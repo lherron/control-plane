@@ -1,0 +1,60 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "REX_PROJECT_ID=rex node /Users/lherron/projects/rex/packages/hooks/dist/index.js pre-tool-use"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "REX_PROJECT_ID=rex node /Users/lherron/projects/rex/packages/hooks/dist/index.js post-tool-use"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "REX_PROJECT_ID=rex node /Users/lherron/projects/rex/packages/hooks/dist/index.js permission-request",
+            "timeout": 300
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "REX_PROJECT_ID=rex node /Users/lherron/projects/rex/packages/hooks/dist/index.js stop"
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "REX_PROJECT_ID=rex node /Users/lherron/projects/rex/packages/hooks/dist/index.js notification"
+          }
+        ]
+      }
+    ]
+  }
+}
