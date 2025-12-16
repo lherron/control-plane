@@ -1,5 +1,5 @@
-import { postEvent } from '@rex/shared';
-import type { HookEvent, NotificationPayload } from '@rex/shared';
+import { postEvent } from '@lherron/rex-shared';
+import type { HookEvent, NotificationPayload } from '@lherron/rex-shared';
 
 interface NotificationInput {
 	notification_type: string;

@@ -1,5 +1,5 @@
 {
-	"name": "@rex/hooks",
+	"name": "@lherron/rex-hooks",
 	"version": "0.1.0",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -18,7 +18,7 @@
 		"dev": "tsc --build --watch"
 	},
 	"dependencies": {
-		"@rex/shared": "*"
+		"@lherron/rex-shared": "*"
 	},
 	"devDependencies": {
 		"@types/node": "^20.0.0",

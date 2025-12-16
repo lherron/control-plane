@@ -1,5 +1,5 @@
-import { postEvent } from '@rex/shared';
-import type { HookEvent, PostToolUsePayload } from '@rex/shared';
+import { postEvent } from '@lherron/rex-shared';
+import type { HookEvent, PostToolUsePayload } from '@lherron/rex-shared';
 
 interface PostToolUseInput {
 	tool_name: string;

@@ -15,7 +15,8 @@
       "Bash(discord-chat messages send-file:*)",
       "Bash(FAL_KEY=\"$FAL_API_KEY\" image-gen:*)",
       "Bash(image-gen seedream:*)",
-      "Bash(todocli:*)"
+      "Bash(todocli:*)",
+      "Bash(discord-chat channels:*)"
     ]
   }
 }

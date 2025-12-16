@@ -137,7 +137,7 @@ async function installHooks(projectPath: string, projectId: string): Promise<voi
 	// In development, use local path; in production, use npx
 	const hooksCommand = process.env.REX_HOOKS_PATH
 		? `node ${process.env.REX_HOOKS_PATH}`
-		: 'npx @rex/hooks';
+		: 'npx @lherron/rex-hooks';
 
 	// Create hooks configuration matching Claude Code's expected format
 	const hooks = {

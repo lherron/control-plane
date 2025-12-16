@@ -6,6 +6,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Rex bridges Discord to local Claude Code sessions via tmux and hooks. Each Discord channel maps to a separate project directory with its own Claude session. Claude Code is unaware of Discord; hooks intercept all tool calls and responses, forwarding them to the bot for progressive message updates.
 
+## Default Behaviors
+
+- **Discord channel**: All Discord messages should go to channel `rex` unless stated otherwise
+- **Image sharing**: Any time an image is created/generated, automatically send it to Discord
+- **Image output**: Save generated images to `./images/` directory (e.g., `--output ./images/my-image.png`)
+
 ## Project Metadata
 
 Use these defaults when invoking tools for this project:

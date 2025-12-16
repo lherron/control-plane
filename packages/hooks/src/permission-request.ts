@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
-import { postEvent } from '@rex/shared';
-import type { HookEvent, HookResponse, PermissionRequestPayload } from '@rex/shared';
+import { postEvent } from '@lherron/rex-shared';
+import type { HookEvent, HookResponse, PermissionRequestPayload } from '@lherron/rex-shared';
 
 const LOG_FILE = '/tmp/rex-hooks.log';
 const INTERNAL_TIMEOUT_MS = 30000; // 30 seconds - auto-approve if no response

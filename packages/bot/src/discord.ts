@@ -210,8 +210,8 @@ export class MessageUpdater {
 			case 'Edit':
 				return `Edited ${tool_input.file_path || 'file'}`;
 			case 'Bash': {
-				const cmd = String(tool_input.command || '').slice(0, 50);
-				return `Ran: ${cmd}${cmd.length >= 50 ? '...' : ''}`;
+				const cmd = String(tool_input.command || '');
+				return `Ran: ${cmd}`;
 			}
 			case 'Glob':
 				return `Found files matching ${tool_input.pattern || '*'}`;

@@ -1,5 +1,5 @@
-import { extractLastAssistantResponse, postEvent } from '@rex/shared';
-import type { HookEvent, StopPayloadWithResponse } from '@rex/shared';
+import { extractLastAssistantResponse, postEvent } from '@lherron/rex-shared';
+import type { HookEvent, StopPayloadWithResponse } from '@lherron/rex-shared';
 
 interface StopInput {
 	transcript_path: string;
