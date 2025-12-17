@@ -1,0 +1,7 @@
+{
+  "hook_event_name": "Stop",
+  "session_id": "test-session-123",
+  "cwd": "/Users/lherron/projects/rex-rearch",
+  "transcript_path": "__TRANSCRIPT_PATH__",
+  "stop_hook_active": true
+}

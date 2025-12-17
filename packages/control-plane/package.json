@@ -1,0 +1,32 @@
+{
+	"name": "@rex/control-plane",
+	"version": "0.2.0",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"bin": {
+		"rex-control-plane": "./dist/index.js"
+	},
+	"exports": {
+		".": {
+			"import": "./dist/index.js",
+			"types": "./dist/index.d.ts"
+		}
+	},
+	"scripts": {
+		"build": "tsc --build",
+		"dev": "tsc --build --watch",
+		"start": "node dist/index.js"
+	},
+	"dependencies": {
+		"@rex/protocol": "*",
+		"@rex/session-tmux-claude": "*",
+		"@rex/shared": "*",
+		"@rex/sidecar": "*",
+		"express": "^4.21.0",
+		"ws": "^8.18.0"
+	},
+	"devDependencies": {
+		"@types/express": "^5.0.0"
+	}
+}

@@ -1,60 +1,88 @@
 {
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "REX_PROJECT_ID=rex node /Users/lherron/projects/rex/packages/hooks/dist/index.js pre-tool-use"
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "REX_PROJECT_ID=rex node /Users/lherron/projects/rex/packages/hooks/dist/index.js post-tool-use"
-          }
-        ]
-      }
-    ],
-    "PermissionRequest": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "REX_PROJECT_ID=rex node /Users/lherron/projects/rex/packages/hooks/dist/index.js permission-request",
-            "timeout": 300
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "REX_PROJECT_ID=rex node /Users/lherron/projects/rex/packages/hooks/dist/index.js stop"
-          }
-        ]
-      }
-    ],
-    "Notification": [
-      {
-        "matcher": "",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "REX_PROJECT_ID=rex node /Users/lherron/projects/rex/packages/hooks/dist/index.js notification"
-          }
-        ]
-      }
-    ]
-  }
+	"hooks": {
+		"PreToolUse": [
+			{
+				"matcher": "",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "REX_TOKEN=dev REX_CP_URL=http://127.0.0.1:7420 REX_LOG_DIR=~/.rex/logs node /Users/lherron/projects/rex-rearch/packages/hooks-bin/dist/index.js",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"PostToolUse": [
+			{
+				"matcher": "",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "REX_TOKEN=dev REX_CP_URL=http://127.0.0.1:7420 REX_LOG_DIR=~/.rex/logs node /Users/lherron/projects/rex-rearch/packages/hooks-bin/dist/index.js",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"PermissionRequest": [
+			{
+				"matcher": "",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "REX_TOKEN=dev REX_CP_URL=http://127.0.0.1:7420 REX_LOG_DIR=~/.rex/logs node /Users/lherron/projects/rex-rearch/packages/hooks-bin/dist/index.js",
+						"timeout": 600
+					}
+				]
+			}
+		],
+		"Stop": [
+			{
+				"matcher": "",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "REX_TOKEN=dev REX_CP_URL=http://127.0.0.1:7420 REX_LOG_DIR=~/.rex/logs node /Users/lherron/projects/rex-rearch/packages/hooks-bin/dist/index.js",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"Notification": [
+			{
+				"matcher": "",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "REX_TOKEN=dev REX_CP_URL=http://127.0.0.1:7420 REX_LOG_DIR=~/.rex/logs node /Users/lherron/projects/rex-rearch/packages/hooks-bin/dist/index.js",
+						"timeout": 2
+					}
+				]
+			}
+		],
+		"SessionStart": [
+			{
+				"matcher": "",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "REX_TOKEN=dev REX_CP_URL=http://127.0.0.1:7420 REX_LOG_DIR=~/.rex/logs node /Users/lherron/projects/rex-rearch/packages/hooks-bin/dist/index.js",
+						"timeout": 5
+					}
+				]
+			}
+		],
+		"SessionEnd": [
+			{
+				"matcher": "",
+				"hooks": [
+					{
+						"type": "command",
+						"command": "REX_TOKEN=dev REX_CP_URL=http://127.0.0.1:7420 REX_LOG_DIR=~/.rex/logs node /Users/lherron/projects/rex-rearch/packages/hooks-bin/dist/index.js",
+						"timeout": 2
+					}
+				]
+			}
+		]
+	}
 }

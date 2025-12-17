@@ -15,8 +15,14 @@
 	},
 	"references": [
 		{ "path": "./packages/shared" },
-		{ "path": "./packages/hooks" },
-		{ "path": "./packages/bot" },
+		{ "path": "./packages/protocol" },
+		{ "path": "./packages/session-tmux-claude" },
+		{ "path": "./packages/sidecar" },
+		{ "path": "./packages/control-plane" },
+		{ "path": "./packages/gateway-core" },
+		{ "path": "./packages/gateway-discord" },
+		{ "path": "./packages/hooks-runtime" },
+		{ "path": "./packages/hooks-bin" },
 		{ "path": "./packages/cli" }
 	]
 }

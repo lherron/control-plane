@@ -1,166 +1,296 @@
-/**
- * Project configuration stored in state/projects.json
- */
-export interface ProjectConfig {
-	projectId: string;
-	channelId: string;
-	projectPath: string;
-	tmuxSession: string;
-	createdAt: string;
-}
+export type EventId = string;
+export type GatewayId = string;
+export type ProjectId = string;
+export type RunId = string;
 
-/**
- * Projects state file structure
- */
-export interface ProjectsState {
-	channels: Record<string, ProjectConfig>; // channelId -> ProjectConfig
-	projects: Record<string, ProjectConfig>; // projectId -> ProjectConfig
-}
-
-/**
- * Hook event types matching Claude Code hooks
- */
-export type HookEventType =
-	| 'pre_tool_use'
-	| 'permission_request'
-	| 'post_tool_use'
-	| 'stop'
-	| 'notification';
-
-/**
- * Base hook event structure
- */
-export interface HookEvent<T = unknown> {
-	type: HookEventType;
-	projectId: string;
-	timestamp: string;
+export interface Envelope<T extends object = object> {
+	v: 1;
+	id: EventId;
+	ts: number;
+	type: string;
+	trace?: {
+		gatewayId?: GatewayId;
+		projectId?: ProjectId;
+		runId?: RunId;
+		sessionId?: string;
+	};
 	payload: T;
 }
 
-/**
- * Claude Code PreToolUse hook input
- */
-export interface PreToolUsePayload {
-	tool_name: string;
-	tool_input: Record<string, unknown>;
-	tool_use_id: string;
+export interface GatewayCapabilities {
+	supportsEdits: boolean;
+	supportsButtons: boolean;
+	supportsReactions: boolean;
+	maxMessageChars: number;
 }
 
-/**
- * Claude Code PermissionRequest hook input
- */
-export interface PermissionRequestPayload {
-	tool_name: string;
-	tool_input: Record<string, unknown>;
-	tool_use_id: string;
+export interface ConversationRef {
+	kind: 'discord' | 'slack' | 'terminal';
+	workspaceId?: string;
+	channelId?: string;
+	threadId?: string;
+	userId?: string;
 }
 
-/**
- * Claude Code PostToolUse hook input
- */
-export interface PostToolUsePayload {
-	tool_name: string;
-	tool_input: Record<string, unknown>;
-	tool_response: unknown;
-	tool_use_id: string;
+export interface AttachmentRef {
+	kind: 'url' | 'file';
+	url?: string;
+	filename?: string;
+	contentType?: string;
+	sizeBytes?: number;
+	sha256?: string;
 }
 
-/**
- * Claude Code Stop hook input
- */
-export interface StopPayload {
-	transcript_path: string;
-	stop_hook_active: boolean;
+export type UiHandle =
+	| { gatewayId: GatewayId; kind: 'message'; id: string; channelId?: string; threadId?: string }
+	| { gatewayId: GatewayId; kind: 'thread'; id: string; channelId: string }
+	| { gatewayId: GatewayId; kind: 'stream'; id: string };
+
+export interface NormalizedInput {
+	gatewayId: GatewayId;
+	conversation: ConversationRef;
+	projectId: ProjectId;
+	ui: UiHandle;
+	content: string;
+	attachments?: AttachmentRef[];
+	metadata?: Record<string, string>;
+	receivedAt: number;
+	inputKind?: 'message' | 'command';
+	command?: { name: string; args?: string };
 }
 
-/**
- * Extended stop payload with parsed response
- */
-export interface StopPayloadWithResponse extends StopPayload {
-	assistant_response: string;
+export interface RenderFrame {
+	runId: RunId;
+	projectId: ProjectId;
+	phase: 'queued' | 'progress' | 'permission' | 'final' | 'error';
+	title?: string;
+	blocks: RenderBlock[];
+	actions?: RenderAction[];
+	statusLine?: string;
+	updatedAt: number;
 }
 
-/**
- * Claude Code Notification hook input
- */
-export interface NotificationPayload {
-	notification_type: string;
+export type RenderBlock =
+	| { t: 'markdown'; md: string }
+	| { t: 'code'; lang?: string; code: string }
+	| { t: 'kv'; items: Array<{ k: string; v: string }> }
+	| {
+			t: 'progress_list';
+			items: Array<{ id: string; text: string; state: 'running' | 'done' | 'fail' }>;
+	  };
+
+export type RenderAction = {
+	id: string;
+	kind: 'approve' | 'deny' | 'always_allow';
+	label: string;
+	style?: 'primary' | 'danger';
+};
+
+export interface GatewayHello {
+	gatewayId: GatewayId;
+	kind: 'discord' | 'slack' | 'terminal';
+	capabilities: GatewayCapabilities;
+	authToken?: string;
+}
+
+export interface GatewayInput {
+	input: NormalizedInput;
+}
+
+export interface GatewayAction {
+	gatewayId: GatewayId;
+	projectId: ProjectId;
+	runId: RunId;
+	ui: UiHandle;
+	actionId: string;
+	actor?: { userId?: string; display?: string };
+	at: number;
+	payload?: unknown;
+}
+
+export interface ControlPlaneHello {
+	serverId: string;
+	protocolVersion: 1;
+	features: { hooksHttp: boolean; sidecar: boolean };
+}
+
+export interface ControlPlaneRender {
+	ui: UiHandle;
+	frame: RenderFrame;
+	mustAck?: boolean;
+}
+
+export interface ControlPlaneSend {
+	gatewayId: GatewayId;
+	channelId: string;
+	threadId?: string;
+	content: string;
+}
+
+export interface ControlPlaneToast {
+	ui?: UiHandle;
+	projectId?: ProjectId;
+	level: 'info' | 'warn' | 'error';
 	message: string;
 }
 
-/**
- * Progress entry in a ProgressMessage
- */
-export interface ProgressEntry {
+export interface Ack {
+	ackOf: EventId;
+}
+
+export interface ControlPlaneError {
+	code: string;
+	message: string;
+	detail?: unknown;
+}
+
+export interface PermissionPolicy {
+	alwaysAllowTools?: string[];
+}
+
+export interface ProjectConfig {
+	projectId: ProjectId;
+	rootDir: string;
+	tmuxSession: string;
+	createdAt: number;
+	permissionPolicy?: PermissionPolicy;
+}
+
+export interface Binding {
+	bindingId: string;
+	gatewayId: GatewayId;
+	conversation: ConversationRef;
+	projectId: ProjectId;
+	createdAt: number;
+}
+
+export interface BindingUpsert {
+	binding: Binding;
+}
+
+export interface BindingsSnapshot {
+	bindings: Binding[];
+}
+
+export type RunStatus =
+	| 'queued'
+	| 'injecting'
+	| 'running'
+	| 'awaiting_permission'
+	| 'completed'
+	| 'failed'
+	| 'cancelled';
+
+export interface Run {
+	runId: RunId;
+	projectId: ProjectId;
+	createdAt: number;
+	input: NormalizedInput;
+	ui: UiHandle;
+	status: RunStatus;
+	lastHookAt?: number;
+	progress?: {
+		toolUseId?: string;
+		lastMessage?: string;
+	};
+}
+
+export interface SessionStatus {
+	projectId: ProjectId;
+	healthy: boolean;
+	tmuxSession?: string;
+	lastSeenAt?: number;
+	claudeSessionId?: string;
+}
+
+export interface SessionBackend {
+	ensureStarted(project: ProjectConfig): Promise<void>;
+	restart(projectId: ProjectId, reason?: string): Promise<void>;
+	status(projectId: ProjectId): Promise<SessionStatus>;
+	sendUserPrompt(
+		projectId: ProjectId,
+		text: string,
+		opts?: { attachments?: AttachmentRef[] },
+	): Promise<void>;
+}
+
+export interface HookIngressMeta {
+	hookRunId: string;
+	pid: number;
+	ts: number;
+	host?: string;
+}
+
+export interface HookIngressBody {
+	hook: unknown;
+	meta: HookIngressMeta;
+}
+
+export type HookPermissionDecision = 'allow' | 'deny';
+
+export interface HookPermissionResponse {
+	decision: HookPermissionDecision;
+	updatedInput?: unknown;
+	message?: string;
+	interrupt?: boolean;
+}
+
+export interface OobRequest {
 	id: string;
-	icon: string;
-	text: string;
-	status: 'pending' | 'running' | 'completed' | 'failed';
+	projectId: ProjectId;
+	runId?: RunId;
+	source: { kind: 'gateway' | 'hook' | 'cp'; ref?: string };
+	kind: 'expand' | 'restart_session' | 'status' | 'summarize' | string;
+	payload?: unknown;
+	replyTo?: UiHandle;
+	createdAt: number;
 }
 
-/**
- * Serializable state for ProgressMessage
- */
-export interface ProgressMessageState {
-	channelId: string;
-	messageIds: string[];
-	entries: ProgressEntry[];
-	statusLine: string | null;
-	isFinalized: boolean;
-}
-
-/**
- * Message state for tracking Discord message edits
- */
-export interface MessageState {
-	discordMessageId: string;
-	channelId: string;
-	projectId: string;
-	replyMessageId: string; // Keep for backwards compatibility
-	status: 'processing' | 'awaiting_permission' | 'completed' | 'error';
-	toolHistory: ToolHistoryEntry[]; // Keep for backwards compatibility
-	progressState?: ProgressMessageState; // New: ProgressMessage state
-	finalResponse?: string;
-	createdAt: string;
-	updatedAt: string;
-}
-
-/**
- * Tool execution history entry
- */
-export interface ToolHistoryEntry {
-	toolName: string;
-	status: 'running' | 'completed' | 'failed';
-	summary?: string;
-	timestamp: string;
-}
-
-/**
- * Queued message for sequential processing
- */
-export interface QueuedMessage {
-	projectId: string;
-	channelId: string;
-	discordMessageId: string;
-	replyMessageId: string;
-	content: string;
-	attachmentPaths: string[];
-	timestamp: Date;
-}
-
-/**
- * Hook HTTP response
- */
-export interface HookResponse {
+export interface OobOutcome {
+	id: string;
 	ok: boolean;
-	error?: string;
-	decision?: PermissionDecision;
+	message?: string;
+	transformedPrompt?: string;
+	sideEffects?: SideEffect[];
 }
 
-/**
- * Permission decision from user (via Discord reaction)
- */
-export interface PermissionDecision {
-	behavior: 'allow' | 'deny';
-	message?: string; // Reason for denial
-}
+export type SideEffect =
+	| { t: 'session.restart'; projectId: ProjectId; reason?: string }
+	| { t: 'gateway.render'; ui: UiHandle; frame: RenderFrame }
+	| { t: 'run.cancel'; projectId: ProjectId; runId: RunId; reason?: string };
+
+export type LedgerEvent =
+	| {
+			t: number;
+			k: 'gateway.input';
+			projectId: ProjectId;
+			runId: RunId;
+			gatewayId: GatewayId;
+			ui: string;
+	  }
+	| { t: number; k: 'run.state'; projectId: ProjectId; runId: RunId; from: string; to: string }
+	| {
+			t: number;
+			k: 'hook.event';
+			projectId: ProjectId;
+			runId?: RunId;
+			hook: string;
+			toolUseId?: string;
+	  }
+	| { t: number; k: 'perm.request'; projectId: ProjectId; runId: RunId; toolUseId?: string }
+	| {
+			t: number;
+			k: 'perm.decision';
+			projectId: ProjectId;
+			runId: RunId;
+			decision: 'allow' | 'deny';
+	  }
+	| { t: number; k: 'oob'; projectId: ProjectId; id: string; kind: string; ok: boolean }
+	| {
+			t: number;
+			k: 'session';
+			projectId: ProjectId;
+			op: 'start' | 'restart' | 'status';
+			ok: boolean;
+			reason?: string;
+	  };
