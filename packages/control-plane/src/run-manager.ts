@@ -12,10 +12,143 @@ import type {
 	UiHandle,
 } from '@rex/shared';
 import { createLogger, extractLastAssistantResponse } from '@rex/shared';
+import { diffLines } from 'diff';
 import type { Ledger } from './ledger.js';
 import { renderError, renderFinal, renderProgress, renderQueued } from './render.js';
 
 const log = createLogger({ component: 'control-plane' });
+
+type StructuredPatch = {
+	oldStart: number;
+	oldLines: number;
+	newStart: number;
+	newLines: number;
+	lines: string[];
+};
+
+function isStructuredPatch(value: unknown): value is StructuredPatch {
+	if (!value || typeof value !== 'object') return false;
+	const patch = value as StructuredPatch;
+	return (
+		typeof patch.oldStart === 'number' &&
+		typeof patch.oldLines === 'number' &&
+		typeof patch.newStart === 'number' &&
+		typeof patch.newLines === 'number' &&
+		Array.isArray(patch.lines)
+	);
+}
+
+function extractStructuredPatches(
+	toolResponse: Record<string, unknown> | undefined,
+): StructuredPatch[] | undefined {
+	if (!toolResponse) return;
+	const candidate = toolResponse.structuredPatch ?? toolResponse.structured_patch;
+	if (!Array.isArray(candidate)) return;
+	const patches = candidate.filter(isStructuredPatch);
+	return patches.length > 0 ? patches : undefined;
+}
+
+function buildEditOutputFromStructuredPatches(
+	patches: StructuredPatch[],
+): { output: string; added: number; removed: number } {
+	const outputLines: string[] = [];
+	let added = 0;
+	let removed = 0;
+
+	for (const patch of patches) {
+		let oldLine = patch.oldStart;
+		let newLine = patch.newStart;
+
+		for (const rawLine of patch.lines) {
+			const prefix = rawLine.length > 0 ? rawLine[0] : ' ';
+			const content = rawLine.length > 0 ? rawLine.slice(1) : '';
+
+			if (prefix === ' ') {
+				outputLines.push(`${newLine}|c|${content}`);
+				oldLine++;
+				newLine++;
+				continue;
+			}
+
+			if (prefix === '+') {
+				outputLines.push(`${newLine}|+|${content}`);
+				added++;
+				newLine++;
+				continue;
+			}
+
+			if (prefix === '-') {
+				outputLines.push(`${oldLine}|-|${content}`);
+				removed++;
+				oldLine++;
+			}
+		}
+	}
+
+	let summary = 'Modified';
+	if (added > 0 && removed > 0) {
+		summary = `Added ${added} lines, removed ${removed} lines`;
+	} else if (added > 0) {
+		summary = `Added ${added} lines`;
+	} else if (removed > 0) {
+		summary = `Removed ${removed} lines`;
+	}
+
+	return { output: [summary, ...outputLines].join('\n'), added, removed };
+}
+
+function splitDiffValue(value: string): string[] {
+	if (value.length === 0) return [];
+	const lines = value.split('\n');
+	if (lines.length > 0 && lines[lines.length - 1] === '') {
+		lines.pop();
+	}
+	return lines;
+}
+
+function buildEditOutputFromLineDiff(
+	changes: Array<{ added?: boolean; removed?: boolean; value: string }>,
+): { output: string; added: number; removed: number } {
+	const outputLines: string[] = [];
+	let added = 0;
+	let removed = 0;
+	let oldLine = 1;
+	let newLine = 1;
+
+	for (const change of changes) {
+		const lines = splitDiffValue(change.value);
+		for (const line of lines) {
+			if (change.added) {
+				outputLines.push(`${newLine}|+|${line}`);
+				added++;
+				newLine++;
+				continue;
+			}
+
+			if (change.removed) {
+				outputLines.push(`${oldLine}|-|${line}`);
+				removed++;
+				oldLine++;
+				continue;
+			}
+
+			outputLines.push(`${newLine}|c|${line}`);
+			oldLine++;
+			newLine++;
+		}
+	}
+
+	let summary = 'Modified';
+	if (added > 0 && removed > 0) {
+		summary = `Added ${added} lines, removed ${removed} lines`;
+	} else if (added > 0) {
+		summary = `Added ${added} lines`;
+	} else if (removed > 0) {
+		summary = `Removed ${removed} lines`;
+	}
+
+	return { output: [summary, ...outputLines].join('\n'), added, removed };
+}
 
 /**
  * Format tool input for display in progress messages.
@@ -47,7 +180,8 @@ function formatToolSummary(
 			break;
 		case 'Edit':
 			if (typeof toolInput.file_path === 'string') {
-				return `Edit \`${truncate(toolInput.file_path, 60)}\``;
+				const fileName = toolInput.file_path.split('/').pop() || toolInput.file_path;
+				return `${truncate(fileName, 60)}`;
 			}
 			break;
 		case 'Glob':
@@ -181,6 +315,13 @@ export class RunManager {
 
 		const hookName = typeof hook.hook_event_name === 'string' ? hook.hook_event_name : 'unknown';
 		const toolUseId = typeof hook.tool_use_id === 'string' ? hook.tool_use_id : undefined;
+		const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : undefined;
+
+		log.info('run.hook.received', {
+			message: `Hook: ${hookName} ${toolName ?? ''}`.trim(),
+			trace: { projectId, runId: run.runId },
+			data: { hookName, toolName, toolUseId },
+		});
 
 		if (hookName === 'PreToolUse') {
 			const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : 'tool';
@@ -203,15 +344,56 @@ export class RunManager {
 
 			// Extract tool output - handle both string and object formats
 			let toolOutput: string | undefined;
+			let toolResponseObject: Record<string, unknown> | undefined;
 			if (typeof hook.tool_response === 'string') {
 				toolOutput = hook.tool_response;
 			} else if (hook.tool_response && typeof hook.tool_response === 'object') {
 				const resp = hook.tool_response as Record<string, unknown>;
+				toolResponseObject = resp;
 				// Prefer stdout, fall back to other string fields
 				if (typeof resp.stdout === 'string' && resp.stdout) {
 					toolOutput = resp.stdout;
 				} else if (typeof resp.stderr === 'string' && resp.stderr) {
 					toolOutput = resp.stderr;
+				}
+			}
+
+			// Special handling for Write tool - generate output from input
+			if (toolName === 'Write' && toolInput) {
+				const filePath = typeof toolInput.file_path === 'string' ? toolInput.file_path : '';
+				const content = typeof toolInput.content === 'string' ? toolInput.content : '';
+				if (filePath && content) {
+					const fileName = filePath.split('/').pop() || filePath;
+					const lines = content.split('\n');
+					const lineCount = lines.length;
+					const ext = fileName.split('.').pop()?.toLowerCase() || '';
+					const langMap: Record<string, string> = {
+						ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript',
+						py: 'python', rb: 'ruby', go: 'go', rs: 'rust', java: 'java',
+						md: 'markdown', json: 'json', yaml: 'yaml', yml: 'yaml',
+						sh: 'bash', bash: 'bash', zsh: 'bash', css: 'css', html: 'html',
+					};
+					const lang = langMap[ext] || ext;
+					// Show first 10 lines as preview
+					const previewLines = lines.slice(0, 10);
+					const preview = previewLines.join('\n');
+					const truncated = lines.length > 10 ? `\n… +${lines.length - 10} more lines` : '';
+					toolOutput = `Created ${fileName} with ${lineCount} lines:\n\n${lang}\n${preview}${truncated}`;
+				}
+			}
+
+			// Special handling for Edit tool - prefer structuredPatch output when available
+			if (toolName === 'Edit' && toolInput) {
+				const structuredPatches = extractStructuredPatches(toolResponseObject);
+				if (structuredPatches && structuredPatches.length > 0) {
+					toolOutput = buildEditOutputFromStructuredPatches(structuredPatches).output;
+				} else {
+					const oldString = typeof toolInput.old_string === 'string' ? toolInput.old_string : '';
+					const newString = typeof toolInput.new_string === 'string' ? toolInput.new_string : '';
+					if (oldString || newString) {
+						const changes = diffLines(oldString, newString);
+						toolOutput = buildEditOutputFromLineDiff(changes).output;
+					}
 				}
 			}
 

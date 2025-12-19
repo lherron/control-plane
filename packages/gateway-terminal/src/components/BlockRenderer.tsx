@@ -449,14 +449,20 @@ function ToolBlock({
 		<Text color="yellow">●</Text>
 	);
 
+	// Display name: Edit -> Update
+	const displayName = toolName === 'Edit' ? 'Update' : toolName;
+
 	// Truncate summary for display (keep first 60 chars)
 	const truncatedSummary = summary.length > 60 ? `${summary.slice(0, 60)}...` : summary;
 
 	// Split output into lines for tree-style rendering
 	const outputLines = output?.split('\n') ?? [];
-	const maxOutputLines = expanded ? outputLines.length : 5;
+	const maxOutputLines = expanded ? outputLines.length : 15;
 	const hasMoreLines = !expanded && outputLines.length > maxOutputLines;
 	const displayLines = expanded ? outputLines : outputLines.slice(0, maxOutputLines);
+
+	// Check if this is a diff-style output (Edit tool)
+	const isDiff = toolName === 'Edit';
 
 	return (
 		<Box flexDirection="column">
@@ -464,7 +470,7 @@ function ToolBlock({
 			<Box>
 				{icon}
 				<Text> </Text>
-				<Text bold color="cyan">{toolName}</Text>
+				<Text bold color="cyan">{displayName}</Text>
 				<Text dimColor>(</Text>
 				<Text>{truncatedSummary}</Text>
 				<Text dimColor>)</Text>
@@ -474,10 +480,62 @@ function ToolBlock({
 			{displayLines.map((line, i) => {
 				const isLast = i === displayLines.length - 1 && !hasMoreLines && !approvalSource;
 				const treeChar = isLast ? '└' : '├';
+
+				// For diff output, parse lineNum|type|content format
+				let lineContent: React.ReactElement;
+				if (isDiff && line.includes('|')) {
+					const parts = line.split('|');
+					if (parts.length >= 3) {
+						const lineNum = parts[0];
+						const changeType = parts[1];
+						const content = parts.slice(2).join('|'); // Rejoin in case content has |
+
+						// Pad line number for alignment
+						const paddedNum = lineNum.padStart(4, ' ');
+
+						if (changeType === '+') {
+							// Added line: muted green background (#2ea043)
+							lineContent = (
+								<Text>
+									<Text dimColor>{paddedNum} </Text>
+									<Text backgroundColor="#2e5a3a">
+										<Text color="green">+</Text>
+										<Text>  {content}</Text>
+									</Text>
+								</Text>
+							);
+						} else if (changeType === '-') {
+							// Removed line: muted red background
+							lineContent = (
+								<Text>
+									<Text dimColor>{paddedNum} </Text>
+									<Text backgroundColor="#5a2e2e">
+										<Text color="red">-</Text>
+										<Text>  {content}</Text>
+									</Text>
+								</Text>
+							);
+						} else if (changeType === 'c') {
+							// Context line: dim, no +/- marker
+							lineContent = (
+								<Text dimColor>
+									{paddedNum}    {content}
+								</Text>
+							);
+						} else {
+							lineContent = <Text>{line}</Text>;
+						}
+					} else {
+						lineContent = <Text>{line}</Text>;
+					}
+				} else {
+					lineContent = <Text>{line}</Text>;
+				}
+
 				return (
 					<Box key={i}>
 						<Text dimColor>{treeChar}   </Text>
-						<Text>{line}</Text>
+						{lineContent}
 					</Box>
 				);
 			})}
@@ -486,7 +544,7 @@ function ToolBlock({
 			{hasMoreLines && (
 				<Box>
 					<Text dimColor>{approvalSource ? '├' : '└'}   </Text>
-					<Text dimColor italic>… +{outputLines.length - 5} lines (ctrl+o to expand)</Text>
+					<Text dimColor italic>… +{outputLines.length - maxOutputLines} lines (ctrl+o to expand)</Text>
 				</Box>
 			)}
 
