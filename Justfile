@@ -12,6 +12,7 @@ token := env_var_or_default("REX_TOKEN", "dev")
 cp_port := env_var_or_default("REX_CP_PORT", "7420")
 cp_host := env_var_or_default("REX_CP_HOST", "127.0.0.1")
 gateway_id := env_var_or_default("REX_GATEWAY_ID", "discord-main")
+use_blockquotes := env_var_or_default("REX_DISCORD_USE_BLOCKQUOTES", "1")
 
 # ─────────────────────────────────────────────────────────────
 # Build & Development
@@ -75,6 +76,7 @@ start-gateway: ensure-logs build
     tmux new-session -d -s rex-gateway \
         "REX_TOKEN={{token}} REX_GATEWAY_ID={{gateway_id}} \
          REX_CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws \
+         REX_DISCORD_USE_BLOCKQUOTES={{use_blockquotes}} \
          npm run start:discord 2>&1 | tee -a {{log_dir}}/gateway.log"
     echo "Started rex-gateway (logging to {{log_dir}}/gateway.log)"
 
@@ -125,9 +127,50 @@ status:
     echo "=== Active runs ==="
     curl -s -H "X-Rex-Token: {{token}}" http://{{cp_host}}:{{cp_port}}/admin/status 2>/dev/null | jq . || echo "Could not fetch status"
 
-# Tail all logs (Ctrl+C to exit)
-watch-logs:
-    tail -F {{log_dir}}/*.log 2>/dev/null || echo "No logs found in {{log_dir}}"
+# Tail all logs with a human-readable viewer (Ctrl+C to exit)
+# Args (optional): n=<lines> component=<substr> project=<id> run=<id> event=<substr> level=debug|info|warn|error
+watch-logs n="200" component="" project="" run="" event="" level="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    LOG_DIR={{log_dir}}
+    if [ ! -d "$LOG_DIR" ]; then
+        echo "No log dir: $LOG_DIR"
+        exit 1
+    fi
+
+    files=()
+    while IFS= read -r -d '' f; do
+        files+=("$f")
+    done < <(find "$LOG_DIR" -type f \\( -name '*.log' -o -name '*.jsonl' \\) -print0 2>/dev/null)
+
+    if [ "${#files[@]}" -eq 0 ]; then
+        echo "No logs found under $LOG_DIR"
+        exit 1
+    fi
+
+    export REX_WATCH_COMPONENT="{{component}}"
+    export REX_WATCH_PROJECT="{{project}}"
+    export REX_WATCH_RUN="{{run}}"
+    export REX_WATCH_EVENT="{{event}}"
+    export REX_WATCH_LEVEL="{{level}}"
+
+    tail -n {{n}} -F "${files[@]}" | node scripts/rex-log-viewer.js
+
+# Tail all logs (raw)
+watch-logs-raw:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    LOG_DIR={{log_dir}}
+    files=()
+    while IFS= read -r -d '' f; do
+        files+=("$f")
+    done < <(find "$LOG_DIR" -type f \\( -name '*.log' -o -name '*.jsonl' \\) -print0 2>/dev/null)
+    if [ "${#files[@]}" -eq 0 ]; then
+        echo "No logs found under $LOG_DIR"
+        exit 1
+    fi
+    tail -n 200 -F "${files[@]}"
 
 # Tail CP log only
 watch-cp:
@@ -152,6 +195,67 @@ ledger count="50":
 # Dump ledger to file
 ledger-dump:
     curl -s -X POST -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/ledger/dump" | jq .
+
+# ─────────────────────────────────────────────────────────────
+# Recording & Playback (hooks)
+# ─────────────────────────────────────────────────────────────
+
+# List recordings
+recordings:
+    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/recordings" | jq .
+
+# Start recording hooks for a project (usage: just record-start myproj "ui-pass-1")
+record-start project name:
+    #!/usr/bin/env bash
+    curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+        -d "{\"projectId\": \"{{project}}\", \"name\": \"{{name}}\"}" \
+        "http://{{cp_host}}:{{cp_port}}/debug/recordings/start" | jq .
+
+# Stop recording hooks for a project (usage: just record-stop myproj)
+record-stop project:
+    #!/usr/bin/env bash
+    curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+        -d "{\"projectId\": \"{{project}}\"}" \
+        "http://{{cp_host}}:{{cp_port}}/debug/recordings/stop" | jq .
+
+# Switch a project to playback backend (replays next recorded segment per prompt)
+# usage: just playback myproj <recordingId> speed=4 max_delay=1500 loop=0
+playback project recording speed="4" max_delay="1500" loop="0":
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    proj=$(curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | \
+        jq -c '.[] | select(.projectId == "{{project}}")')
+    if [ -z "$proj" ]; then
+        echo "Unknown project: {{project}}"
+        exit 1
+    fi
+
+    body=$(echo "$proj" | jq -c \
+        --arg rid "{{recording}}" \
+        --argjson speed {{speed}} \
+        --argjson maxDelay {{max_delay}} \
+        --argjson loop {{loop}} \
+        '{
+            projectId,
+            rootDir,
+            tmuxSession,
+            permissionPolicy,
+            sessionBackend: {
+                kind: "playback",
+                recordingId: $rid,
+                speed: $speed,
+                maxDelayMs: $maxDelay,
+                loop: ($loop == 1)
+            }
+        }')
+
+    echo "$body" | curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+        -d @- "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
+
+# Run terminal gateway for a project (usage: just terminal myproj)
+terminal project:
+    REX_TOKEN={{token}} REX_CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --project {{project}}
 
 # Attach to CP tmux session
 attach-cp:
