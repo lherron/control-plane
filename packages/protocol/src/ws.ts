@@ -162,6 +162,22 @@ export const GatewayActionSchema = z.object({
 export const BindingUpsertSchema = z.object({ binding: BindingSchema });
 export const BindingListSchema = z.object({}).strict();
 
+export const GatewaySubscribeSchema = z.object({
+	projectId: z.string(),
+	mode: z.enum(['watch', 'attach']),
+	runId: z.string().optional(),
+	streamId: z.string().optional(),
+	wantSnapshot: z.boolean().optional(),
+});
+
+export const ControlPlaneSubscribeAckSchema = z.object({
+	projectId: z.string(),
+	mode: z.enum(['watch', 'attach']),
+	runId: z.string().optional(),
+	streamId: z.string(),
+	snapshot: RenderFrameSchema.optional(),
+});
+
 export const ControlPlaneHelloSchema = z.object({
 	serverId: z.string(),
 	protocolVersion: z.literal(1),
@@ -179,6 +195,10 @@ export const ControlPlaneSendSchema = z.object({
 	channelId: z.string(),
 	threadId: z.string().optional(),
 	content: z.string(),
+});
+
+export const ControlPlaneDeleteSchema = z.object({
+	ui: UiHandleSchema,
 });
 
 export const ControlPlaneToastSchema = z.object({

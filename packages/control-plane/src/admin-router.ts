@@ -29,11 +29,18 @@ export function createAdminRouter(deps: {
 
 	router.post('/projects', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const { projectId, rootDir, tmuxSession } = (req.body ?? {}) as Partial<ProjectConfig> & {
+		const { projectId, rootDir, tmuxSession, sessionBackend, permissionPolicy } = (req.body ??
+			{}) as Partial<ProjectConfig> & {
 			rootDir?: string;
 		};
 		if (!rootDir) return res.status(400).json({ error: 'rootDir required' });
-		const project = deps.registry.upsertProject({ projectId, rootDir, tmuxSession });
+		const project = deps.registry.upsertProject({
+			projectId,
+			rootDir,
+			tmuxSession,
+			sessionBackend,
+			permissionPolicy,
+		});
 		return res.json(project);
 	});
 

@@ -1,26 +1,48 @@
 import type { RenderAction, RenderFrame, Run } from '@rex/shared';
 
+function truncatePrompt(content: string, maxLen = 100): string {
+	return content.length > maxLen ? `${content.slice(0, maxLen)}…` : content;
+}
+
 export function renderQueued(run: Run): RenderFrame {
 	return {
 		runId: run.runId,
 		projectId: run.projectId,
 		phase: 'queued',
-		title: `Queued: ${run.projectId}`,
-		blocks: [{ t: 'markdown', md: run.input.content }],
+		title: `⏳ ${truncatePrompt(run.input.content)}`,
+		blocks: [],
 		statusLine: 'queued',
 		updatedAt: Date.now(),
 	};
 }
 
 export function renderProgress(run: Run, statusLine?: string): RenderFrame {
-	const blocks = [];
-	if (run.progress?.lastMessage)
+	const blocks: RenderFrame['blocks'] = [];
+
+	// Add tool history with outputs
+	if (run.toolHistory && run.toolHistory.length > 0) {
+		for (const entry of run.toolHistory) {
+			blocks.push({
+				t: 'tool',
+				toolName: entry.toolName,
+				summary: entry.summary,
+				output: entry.output,
+				approved: entry.approved,
+				approvalSource: entry.approvalSource,
+			});
+		}
+	}
+
+	// Add current progress message
+	if (run.progress?.lastMessage) {
 		blocks.push({ t: 'markdown' as const, md: run.progress.lastMessage });
+	}
+
 	return {
 		runId: run.runId,
 		projectId: run.projectId,
 		phase: 'progress',
-		title: `Running: ${run.projectId}`,
+		title: `⚙️ ${truncatePrompt(run.input.content)}`,
 		blocks: blocks.length ? blocks : [{ t: 'markdown', md: '…' }],
 		statusLine: statusLine ?? run.status,
 		updatedAt: Date.now(),
@@ -28,13 +50,31 @@ export function renderProgress(run: Run, statusLine?: string): RenderFrame {
 }
 
 export function renderFinal(run: Run, output: string): RenderFrame {
+	const blocks: RenderFrame['blocks'] = [];
+
+	// Add tool history with outputs using the tool block type
+	if (run.toolHistory && run.toolHistory.length > 0) {
+		for (const entry of run.toolHistory) {
+			blocks.push({
+				t: 'tool',
+				toolName: entry.toolName,
+				summary: entry.summary,
+				output: entry.output,
+				approved: entry.approved,
+				approvalSource: entry.approvalSource,
+			});
+		}
+	}
+
+	// Add the final output
+	blocks.push({ t: 'markdown', md: output });
+
 	return {
 		runId: run.runId,
 		projectId: run.projectId,
 		phase: 'final',
-		title: `Done: ${run.projectId}`,
-		// Output from Claude is markdown (may contain code blocks), not raw code
-		blocks: [{ t: 'markdown', md: output }],
+		title: `✅ ${truncatePrompt(run.input.content)}`,
+		blocks,
 		statusLine: 'completed',
 		updatedAt: Date.now(),
 	};
@@ -45,7 +85,7 @@ export function renderError(run: Run, message: string): RenderFrame {
 		runId: run.runId,
 		projectId: run.projectId,
 		phase: 'error',
-		title: `Error: ${run.projectId}`,
+		title: `❌ ${truncatePrompt(run.input.content)}`,
 		blocks: [{ t: 'markdown', md: message }],
 		statusLine: 'failed',
 		updatedAt: Date.now(),
@@ -82,7 +122,7 @@ export function renderPermission(
 		runId: run.runId,
 		projectId: run.projectId,
 		phase: 'permission',
-		title: `Running: ${run.projectId}`,
+		title: `🔐 ${truncatePrompt(run.input.content)}`,
 		blocks: blocks.length ? blocks : [{ t: 'markdown', md: 'Permission required' }],
 		actions,
 		statusLine: 'awaiting permission',

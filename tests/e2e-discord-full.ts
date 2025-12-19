@@ -23,7 +23,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { join, dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -33,7 +33,8 @@ const CP_URL = process.env.REX_CP_URL || 'http://127.0.0.1:7420';
 const TOKEN = process.env.REX_TOKEN || 'dev';
 const GATEWAY_ID = process.argv[2];
 const CHANNEL_ID = process.argv[3];
-const TRANSCRIPT_PATH = process.argv[4] || join(__dirname, 'fixtures', 'transcript-with-code.jsonl');
+const TRANSCRIPT_PATH =
+	process.argv[4] || join(__dirname, 'fixtures', 'transcript-with-code.jsonl');
 const PROJECT_ID = 'rex-rearch';
 
 if (!GATEWAY_ID || !CHANNEL_ID) {

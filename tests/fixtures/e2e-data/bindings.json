@@ -1,48 +1,48 @@
 {
-  "bindings": [
-    {
-      "bindingId": "4159b0f0-5613-4529-bd11-fbb5d0c5a4ad",
-      "gatewayId": "e2e-gateway-eb12e7f9",
-      "conversation": {
-        "kind": "discord",
-        "workspaceId": "test-guild",
-        "channelId": "123456789"
-      },
-      "projectId": "e2e-test-project",
-      "createdAt": 1765998003817
-    },
-    {
-      "bindingId": "af3897ff-4e63-4609-90e7-99320f269d19",
-      "gatewayId": "e2e-gateway-d84ae07b",
-      "conversation": {
-        "kind": "discord",
-        "workspaceId": "test-guild",
-        "channelId": "123456789"
-      },
-      "projectId": "e2e-test-project",
-      "createdAt": 1765998029855
-    },
-    {
-      "bindingId": "1448707f-20f0-4074-9a2f-79fb3baa0925",
-      "gatewayId": "e2e-gateway-af938a1d",
-      "conversation": {
-        "kind": "discord",
-        "workspaceId": "test-guild",
-        "channelId": "123456789"
-      },
-      "projectId": "e2e-test-project",
-      "createdAt": 1765998066661
-    },
-    {
-      "bindingId": "d063136c-9249-45b3-9189-1abd440976ca",
-      "gatewayId": "e2e-gateway-c5fc0d06",
-      "conversation": {
-        "kind": "discord",
-        "workspaceId": "test-guild",
-        "channelId": "123456789"
-      },
-      "projectId": "e2e-test-project",
-      "createdAt": 1765998105125
-    }
-  ]
+	"bindings": [
+		{
+			"bindingId": "4159b0f0-5613-4529-bd11-fbb5d0c5a4ad",
+			"gatewayId": "e2e-gateway-eb12e7f9",
+			"conversation": {
+				"kind": "discord",
+				"workspaceId": "test-guild",
+				"channelId": "123456789"
+			},
+			"projectId": "e2e-test-project",
+			"createdAt": 1765998003817
+		},
+		{
+			"bindingId": "af3897ff-4e63-4609-90e7-99320f269d19",
+			"gatewayId": "e2e-gateway-d84ae07b",
+			"conversation": {
+				"kind": "discord",
+				"workspaceId": "test-guild",
+				"channelId": "123456789"
+			},
+			"projectId": "e2e-test-project",
+			"createdAt": 1765998029855
+		},
+		{
+			"bindingId": "1448707f-20f0-4074-9a2f-79fb3baa0925",
+			"gatewayId": "e2e-gateway-af938a1d",
+			"conversation": {
+				"kind": "discord",
+				"workspaceId": "test-guild",
+				"channelId": "123456789"
+			},
+			"projectId": "e2e-test-project",
+			"createdAt": 1765998066661
+		},
+		{
+			"bindingId": "d063136c-9249-45b3-9189-1abd440976ca",
+			"gatewayId": "e2e-gateway-c5fc0d06",
+			"conversation": {
+				"kind": "discord",
+				"workspaceId": "test-guild",
+				"channelId": "123456789"
+			},
+			"projectId": "e2e-test-project",
+			"createdAt": 1765998105125
+		}
+	]
 }

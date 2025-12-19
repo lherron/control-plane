@@ -31,3 +31,12 @@ Rex vNext is split into:
 5. Configure Claude Code hooks to run `rex-hook`:
    - See `.claude/settings.json` (it points at `packages/hooks-bin/dist/index.js`).
 
+## Recording + playback (renderer iteration)
+Rex can record full Claude Code hook payloads to disk and replay them through the same render pipeline.
+
+1. Start/stop a recording for a project:
+   - `REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js record start --project myproj --name "ui-pass-1"`
+   - `REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js record stop --project myproj`
+   - `REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js record list`
+2. Switch a project to the `playback` session backend (replays the next recorded segment per prompt):
+   - `REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js project add /path/to/project --id myproj --backend playback --recording <recordingId>`

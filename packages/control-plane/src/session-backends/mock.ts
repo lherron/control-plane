@@ -23,6 +23,7 @@ export class MockSessionBackend implements SessionBackend {
 		return {
 			projectId,
 			healthy: this.started.has(projectId),
+			backendKind: 'mock',
 			tmuxSession: this.started.has(projectId) ? 'mock' : undefined,
 			lastSeenAt: Date.now(),
 		};

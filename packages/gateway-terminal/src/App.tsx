@@ -53,6 +53,7 @@ export function App({
 
 	const [focusArea, setFocusArea] = useState<FocusArea>('input');
 	const [scrollOffset, setScrollOffset] = useState(0);
+	const [expandToolOutputs, setExpandToolOutputs] = useState(false);
 
 	// Determine if we should show actions
 	const hasActions = frame?.actions && frame.actions.length > 0;
@@ -113,6 +114,12 @@ export function App({
 		// Exit on Ctrl+C
 		if (input === 'c' && key.ctrl) {
 			exit();
+			return;
+		}
+
+		// Toggle tool output expansion on Ctrl+O
+		if (input === 'o' && key.ctrl) {
+			setExpandToolOutputs((prev) => !prev);
 			return;
 		}
 
@@ -200,6 +207,7 @@ export function App({
 					scrollOffset={scrollOffset}
 					focusArea={focusArea}
 					totalLines={totalLines}
+					expandToolOutputs={expandToolOutputs}
 				/>
 			</Box>
 

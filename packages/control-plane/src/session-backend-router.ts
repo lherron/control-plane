@@ -1,0 +1,113 @@
+import type {
+	AttachmentRef,
+	ProjectConfig,
+	ProjectId,
+	SessionBackend,
+	SessionBackendKind,
+	SessionStatus,
+} from '@rex/shared';
+
+export type SessionBackendFactory = () => SessionBackend;
+
+/**
+ * Routes SessionBackend calls per-project based on `project.sessionBackend.kind`.
+ *
+ * This enables mixed fleets where some projects use tmux and others use agents-sdk,
+ * without running multiple control-plane processes.
+ */
+export class SessionBackendRouter implements SessionBackend {
+	private readonly backends = new Map<SessionBackendKind, SessionBackend>();
+
+	constructor(
+		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
+		private readonly factories: Map<SessionBackendKind, SessionBackendFactory>,
+		private readonly defaultKind: SessionBackendKind = 'tmux-claude',
+	) {}
+
+	async ensureStarted(project: ProjectConfig): Promise<void> {
+		const backend = this.getBackendForProject(project);
+		return backend.ensureStarted(project);
+	}
+
+	async restart(projectId: ProjectId, reason?: string): Promise<void> {
+		const project = this.getProject(projectId);
+		if (!project) throw new Error(`Unknown projectId: ${projectId}`);
+		const backend = this.getBackendForProject(project);
+		return backend.restart(projectId, reason);
+	}
+
+	async status(projectId: ProjectId): Promise<SessionStatus> {
+		const project = this.getProject(projectId);
+		if (!project) {
+			return { projectId, healthy: false, backendKind: this.defaultKind };
+		}
+		const backend = this.getBackendForProject(project);
+		return backend.status(projectId);
+	}
+
+	async sendUserPrompt(
+		projectId: ProjectId,
+		text: string,
+		opts?: { attachments?: AttachmentRef[] },
+	): Promise<void> {
+		const project = this.getProject(projectId);
+		if (!project) throw new Error(`Unknown projectId: ${projectId}`);
+		const backend = this.getBackendForProject(project);
+		return backend.sendUserPrompt(projectId, text, opts);
+	}
+
+	/**
+	 * Determine the backend kind for a project using the following precedence:
+	 * 1. If sessionBackend exists, use its kind
+	 * 2. Else if tmuxSession exists (legacy), use tmux-claude
+	 * 3. Else use the default kind
+	 */
+	private resolveBackendKind(project: ProjectConfig): SessionBackendKind {
+		if (project.sessionBackend) {
+			return project.sessionBackend.kind;
+		}
+		if (project.tmuxSession) {
+			return 'tmux-claude';
+		}
+		return this.defaultKind;
+	}
+
+	/**
+	 * Get or create the backend instance for a project.
+	 */
+	private getBackendForProject(project: ProjectConfig): SessionBackend {
+		const kind = this.resolveBackendKind(project);
+		return this.getOrCreateBackend(kind);
+	}
+
+	/**
+	 * Get or lazily create a backend instance by kind.
+	 */
+	private getOrCreateBackend(kind: SessionBackendKind): SessionBackend {
+		let backend = this.backends.get(kind);
+		if (backend) return backend;
+
+		const factory = this.factories.get(kind);
+		if (!factory) {
+			throw new Error(`No factory registered for session backend kind: ${kind}`);
+		}
+
+		backend = factory();
+		this.backends.set(kind, backend);
+		return backend;
+	}
+
+	/**
+	 * Get all registered backend kinds.
+	 */
+	getRegisteredKinds(): SessionBackendKind[] {
+		return [...this.factories.keys()];
+	}
+
+	/**
+	 * Check if a backend kind is supported.
+	 */
+	isKindSupported(kind: SessionBackendKind): boolean {
+		return this.factories.has(kind);
+	}
+}

@@ -16,6 +16,7 @@ import type { ProjectRegistry } from './registry.js';
 import { renderPermission, renderProgress } from './render.js';
 
 type SendRender = (ui: UiHandle, frame: RenderFrame, opts?: { mustAck?: boolean }) => void;
+type SendDelete = (ui: UiHandle) => void;
 
 interface PendingPermission {
 	requestId: string;
@@ -23,6 +24,8 @@ interface PendingPermission {
 	runId: RunId;
 	toolName?: string;
 	toolUseId?: string;
+	toolInput?: Record<string, unknown>;
+	permissionUi?: UiHandle;
 	resolve: (resp: HookPermissionResponse) => void;
 	timer: NodeJS.Timeout;
 }
@@ -35,10 +38,12 @@ export class PermissionManager {
 			registry: ProjectRegistry;
 			ledger: Ledger;
 			sendRender: SendRender;
+			sendDelete: SendDelete;
 			permissionTimeoutMs: number;
 			getActiveRun: (projectId: ProjectId) => Run | undefined;
 			setRunStatus: (projectId: ProjectId, runId: RunId, status: Run['status']) => void;
 			isGatewayConnected: (gatewayId: GatewayId) => boolean;
+			recordApproval: (toolUseId: string, approved: boolean, source: string) => void;
 		},
 	) {}
 
@@ -75,6 +80,9 @@ export class PermissionManager {
 				runId: run.runId,
 				decision: 'allow',
 			});
+			if (toolUseId) {
+				this.deps.recordApproval(toolUseId, true, 'policy');
+			}
 			return { decision: 'allow' };
 		}
 
@@ -87,11 +95,26 @@ export class PermissionManager {
 		const actions: RenderAction[] = [
 			{ id: `perm:${requestId}:allow`, kind: 'approve', label: 'Approve', style: 'primary' },
 			{ id: `perm:${requestId}:deny`, kind: 'deny', label: 'Deny', style: 'danger' },
-			{ id: `perm:${requestId}:always`, kind: 'always_allow', label: 'Always allow', style: 'primary' },
+			{
+				id: `perm:${requestId}:always`,
+				kind: 'always_allow',
+				label: 'Always allow',
+				style: 'primary',
+			},
 		];
 
+		// Create a new UI handle for the permission dialog (separate from run.ui)
+		// Using a placeholder ID - the gateway will create a new message
+		const permissionUi: UiHandle = {
+			gatewayId: run.ui.gatewayId,
+			kind: 'message',
+			id: `perm-${requestId}`,
+			channelId: run.ui.kind === 'message' ? run.ui.channelId : undefined,
+			threadId: run.ui.kind === 'message' ? run.ui.threadId : undefined,
+		};
+
 		const frame = renderPermission(run, { name: toolName, toolUseId, input: toolInput }, actions);
-		this.deps.sendRender(run.ui, frame, { mustAck: true });
+		this.deps.sendRender(permissionUi, frame, { mustAck: true });
 		this.deps.setRunStatus(projectId, run.runId, 'awaiting_permission');
 
 		return new Promise<HookPermissionResponse>((resolve) => {
@@ -114,6 +137,8 @@ export class PermissionManager {
 				runId: run.runId,
 				toolName,
 				toolUseId,
+				toolInput,
+				permissionUi,
 				resolve,
 				timer,
 			});
@@ -151,10 +176,15 @@ export class PermissionManager {
 			decision,
 		});
 
+		// Record approval info for tool history
+		if (pending.toolUseId) {
+			this.deps.recordApproval(pending.toolUseId, decision === 'allow', 'PermissionRequest');
+		}
+
 		this.deps.setRunStatus(pending.projectId, pending.runId, 'running');
 
-		const run = this.deps.getActiveRun(pending.projectId);
-		if (run) this.deps.sendRender(run.ui, renderProgress(run, 'permission resolved'));
+		// Delete the permission dialog message (action.ui is the actual message from Discord)
+		this.deps.sendDelete(action.ui);
 
 		pending.resolve({ decision });
 	}

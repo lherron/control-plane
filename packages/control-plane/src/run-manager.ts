@@ -11,9 +11,74 @@ import type {
 	SessionBackend,
 	UiHandle,
 } from '@rex/shared';
-import { extractLastAssistantResponse } from '@rex/shared';
+import { createLogger, extractLastAssistantResponse } from '@rex/shared';
 import type { Ledger } from './ledger.js';
 import { renderError, renderFinal, renderProgress, renderQueued } from './render.js';
+
+const log = createLogger({ component: 'control-plane' });
+
+/**
+ * Format tool input for display in progress messages.
+ * Returns a short summary of what the tool is doing.
+ */
+function formatToolSummary(
+	toolName: string,
+	toolInput: Record<string, unknown> | undefined,
+): string {
+	if (!toolInput) return toolName;
+
+	const truncate = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}…` : s);
+
+	switch (toolName) {
+		case 'Bash':
+			if (typeof toolInput.command === 'string') {
+				return `\`${truncate(toolInput.command, 80)}\``;
+			}
+			break;
+		case 'Read':
+			if (typeof toolInput.file_path === 'string') {
+				return `Read \`${truncate(toolInput.file_path, 60)}\``;
+			}
+			break;
+		case 'Write':
+			if (typeof toolInput.file_path === 'string') {
+				return `Write \`${truncate(toolInput.file_path, 60)}\``;
+			}
+			break;
+		case 'Edit':
+			if (typeof toolInput.file_path === 'string') {
+				return `Edit \`${truncate(toolInput.file_path, 60)}\``;
+			}
+			break;
+		case 'Glob':
+			if (typeof toolInput.pattern === 'string') {
+				return `Glob \`${truncate(toolInput.pattern, 60)}\``;
+			}
+			break;
+		case 'Grep':
+			if (typeof toolInput.pattern === 'string') {
+				return `Grep \`${truncate(toolInput.pattern, 60)}\``;
+			}
+			break;
+		case 'Task':
+			if (typeof toolInput.description === 'string') {
+				return `Task: ${truncate(toolInput.description, 60)}`;
+			}
+			break;
+		case 'WebFetch':
+			if (typeof toolInput.url === 'string') {
+				return `Fetch \`${truncate(toolInput.url, 60)}\``;
+			}
+			break;
+		case 'WebSearch':
+			if (typeof toolInput.query === 'string') {
+				return `Search: ${truncate(toolInput.query, 60)}`;
+			}
+			break;
+	}
+
+	return toolName;
+}
 
 type SendRender = (ui: UiHandle, frame: RenderFrame, opts?: { mustAck?: boolean }) => void;
 
@@ -21,6 +86,8 @@ export class RunManager {
 	private readonly activeByProject = new Map<ProjectId, Run>();
 	private readonly queueByProject = new Map<ProjectId, Run[]>();
 	private readonly byRunId = new Map<RunId, Run>();
+	// Track approval info by toolUseId for inclusion in tool history
+	private readonly pendingApprovals = new Map<string, { approved: boolean; source: string }>();
 
 	constructor(
 		private readonly deps: {
@@ -61,6 +128,15 @@ export class RunManager {
 			ui: JSON.stringify(input.ui),
 		} satisfies LedgerEvent);
 
+		log.info('run.enqueue', {
+			message: 'Run enqueued',
+			trace: { projectId: run.projectId, runId, gatewayId: input.gatewayId },
+			data: {
+				contentLength: input.content.length,
+				attachmentCount: input.attachments?.length ?? 0,
+			},
+		});
+
 		const q = this.queueByProject.get(run.projectId) ?? [];
 		q.push(run);
 		this.queueByProject.set(run.projectId, q);
@@ -83,6 +159,19 @@ export class RunManager {
 			from,
 			to,
 		});
+		log.info('run.state', {
+			message: `Run state: ${from} → ${to}`,
+			trace: { projectId, runId },
+			data: { from, to },
+		});
+	}
+
+	/**
+	 * Record an approval decision for a tool use.
+	 * Called by PermissionManager when a permission is granted/denied.
+	 */
+	recordApproval(toolUseId: string, approved: boolean, source: string): void {
+		this.pendingApprovals.set(toolUseId, { approved, source });
 	}
 
 	onHookEvent(projectId: ProjectId, hook: Record<string, unknown>): void {
@@ -95,14 +184,55 @@ export class RunManager {
 
 		if (hookName === 'PreToolUse') {
 			const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : 'tool';
-			run.progress = { toolUseId, lastMessage: `Running ${toolName}…` };
+			const toolInput =
+				hook.tool_input && typeof hook.tool_input === 'object'
+					? (hook.tool_input as Record<string, unknown>)
+					: undefined;
+			const summary = formatToolSummary(toolName, toolInput);
+			run.progress = { toolUseId, lastMessage: summary };
 			this.deps.sendRender(run.ui, renderProgress(run));
 			return;
 		}
 
 		if (hookName === 'PostToolUse') {
 			const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : 'tool';
-			run.progress = { toolUseId, lastMessage: `Completed ${toolName}` };
+			const toolInput =
+				hook.tool_input && typeof hook.tool_input === 'object'
+					? (hook.tool_input as Record<string, unknown>)
+					: undefined;
+
+			// Extract tool output - handle both string and object formats
+			let toolOutput: string | undefined;
+			if (typeof hook.tool_response === 'string') {
+				toolOutput = hook.tool_response;
+			} else if (hook.tool_response && typeof hook.tool_response === 'object') {
+				const resp = hook.tool_response as Record<string, unknown>;
+				// Prefer stdout, fall back to other string fields
+				if (typeof resp.stdout === 'string' && resp.stdout) {
+					toolOutput = resp.stdout;
+				} else if (typeof resp.stderr === 'string' && resp.stderr) {
+					toolOutput = resp.stderr;
+				}
+			}
+
+			const summary = formatToolSummary(toolName, toolInput);
+			run.progress = { toolUseId, lastMessage: `✓ ${summary}` };
+
+			// Add to tool history
+			if (!run.toolHistory) run.toolHistory = [];
+
+			// Look up approval info if we have a toolUseId
+			const approvalInfo = toolUseId ? this.pendingApprovals.get(toolUseId) : undefined;
+			if (toolUseId) this.pendingApprovals.delete(toolUseId);
+
+			run.toolHistory.push({
+				toolName,
+				summary,
+				output: toolOutput,
+				approved: approvalInfo?.approved,
+				approvalSource: approvalInfo?.source,
+			});
+
 			this.deps.sendRender(run.ui, renderProgress(run));
 			return;
 		}
@@ -129,7 +259,14 @@ export class RunManager {
 		if (!run) return;
 		this.queueByProject.set(projectId, q);
 		this.startRun(run).catch((error) => {
-			console.error('[control-plane] run start failed:', error);
+			log.error('run.start.failed', {
+				message: 'Failed to start run',
+				trace: { projectId, runId: run.runId },
+				err: {
+					message: error instanceof Error ? error.message : String(error),
+					stack: error instanceof Error ? error.stack : undefined,
+				},
+			});
 			run.status = 'failed';
 			this.deps.sendRender(run.ui, renderError(run, 'Failed to start run'));
 			this.activeByProject.delete(projectId);
@@ -189,7 +326,18 @@ export class RunManager {
 	private completeRun(projectId: ProjectId, run: Run, hook: Record<string, unknown>): void {
 		const transcriptPath =
 			typeof hook.transcript_path === 'string' ? hook.transcript_path : undefined;
-		const output = transcriptPath ? extractLastAssistantResponse(transcriptPath) : '[completed]';
+		const lastResponse = typeof hook.last_response === 'string' ? hook.last_response : undefined;
+
+		// Try transcript first (tmux backend), then last_response (agents-sdk), then fallback
+		let output: string;
+		if (transcriptPath) {
+			output = extractLastAssistantResponse(transcriptPath);
+		} else if (lastResponse) {
+			output = lastResponse;
+		} else {
+			output = '[completed]';
+		}
+
 		this.setStatus(projectId, run.runId, 'completed');
 		run.status = 'completed';
 		this.deps.sendRender(run.ui, renderFinal(run, output), { mustAck: true });

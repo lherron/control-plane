@@ -106,7 +106,14 @@ export function useGatewayConnection(opts: UseGatewayConnectionOptions): UseGate
 			client.on('cp.render', (env: Envelope) => {
 				if (!mountedRef.current) return;
 				const payload = env.payload as { frame: RenderFrame; mustAck?: boolean };
-				setFrame(payload.frame);
+
+				// Don't let progress frames overwrite permission frames - the user needs to respond first
+				setFrame((currentFrame) => {
+					if (currentFrame?.phase === 'permission' && payload.frame.phase === 'progress') {
+						return currentFrame;
+					}
+					return payload.frame;
+				});
 				setFocusedRunId(payload.frame.runId);
 
 				// Send ack if required
@@ -188,6 +195,12 @@ export function useGatewayConnection(opts: UseGatewayConnectionOptions): UseGate
 				ui: { gatewayId: gatewayIdRef.current, kind: 'stream', id: opts.streamId ?? 'main' },
 				actionId,
 				at: Date.now(),
+			});
+
+			// Optimistically clear actions to dismiss the dialog immediately
+			setFrame((currentFrame) => {
+				if (!currentFrame) return currentFrame;
+				return { ...currentFrame, actions: [], phase: 'progress' };
 			});
 		},
 		[frame, focusedRunId, opts.projectId, opts.streamId],

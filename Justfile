@@ -180,13 +180,39 @@ watch-cp:
 watch-gateway:
     tail -F {{log_dir}}/gateway.log
 
-# Tail hooks log only (JSONL format)
+# Tail hooks with minimal output (timestamp + hook + tool)
 watch-hooks:
-    tail -F {{log_dir}}/hooks.log
+    #!/usr/bin/env bash
+    set -euo pipefail
+    log_dir="{{log_dir}}"
+    log_dir="${log_dir/#~/$HOME}"
+    while true; do
+        date="$(date -u +%F)"
+        file="${log_dir}/hooks-bin/${date}.jsonl"
+        tail -F "$file" | jq -r '[ ((.ts / 1000 | floor) | todateiso8601), .trace.hookEventName, (.data.toolName // "") ] | join(" ")' &
+        pid=$!
+        while [ "$(date -u +%F)" = "$date" ]; do
+            sleep 1
+        done
+        kill "$pid" 2>/dev/null || true
+    done
 
-# Tail hooks log with pretty printing
+# Tail hooks log with full JSON pretty printing
 watch-hooks-pretty:
-    tail -F {{log_dir}}/hooks.log | while read line; do echo "$line" | jq -c .; done
+    #!/usr/bin/env bash
+    set -euo pipefail
+    log_dir="{{log_dir}}"
+    log_dir="${log_dir/#~/$HOME}"
+    while true; do
+        date="$(date -u +%F)"
+        file="${log_dir}/hooks-bin/${date}.jsonl"
+        tail -F "$file" | jq -C . &
+        pid=$!
+        while [ "$(date -u +%F)" = "$date" ]; do
+            sleep 1
+        done
+        kill "$pid" 2>/dev/null || true
+    done
 
 # View recent ledger events
 ledger count="50":
@@ -253,9 +279,12 @@ playback project recording speed="4" max_delay="1500" loop="0":
     echo "$body" | curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
         -d @- "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
 
-# Run terminal gateway for a project (usage: just terminal myproj)
+# Run terminal gateway for a project in a clean tmux session (usage: just terminal myproj)
 terminal project:
-    REX_TOKEN={{token}} REX_CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --project {{project}}
+    #!/usr/bin/env bash
+    tmux new-session -s "rex-term-{{project}}" \
+        "REX_TOKEN={{token}} REX_CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --project {{project}}" \; \
+        set-option status off
 
 # Attach to CP tmux session
 attach-cp:

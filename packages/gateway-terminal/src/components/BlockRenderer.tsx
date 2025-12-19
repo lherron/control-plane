@@ -5,14 +5,14 @@ import type { RenderBlock } from '@rex/shared';
 
 export interface BlockRendererProps {
 	block: RenderBlock;
+	expandToolOutputs?: boolean;
 }
 
-// Simple syntax highlighting for common patterns
+// Simple syntax highlighting for code blocks
 function highlightCode(code: string, lang?: string): React.ReactElement[] {
 	const lines = code.split('\n');
 
 	return lines.map((line, lineIdx) => {
-		// Simple token-based highlighting
 		const tokens: React.ReactElement[] = [];
 		let remaining = line;
 		let key = 0;
@@ -26,7 +26,7 @@ function highlightCode(code: string, lang?: string): React.ReactElement[] {
 				continue;
 			}
 
-			// Strings (double or single quotes)
+			// Strings
 			const stringMatch = remaining.match(/^("[^"]*"|'[^']*')/);
 			if (stringMatch) {
 				tokens.push(<Text key={key++} color="green">{stringMatch[0]}</Text>);
@@ -58,7 +58,7 @@ function highlightCode(code: string, lang?: string): React.ReactElement[] {
 				continue;
 			}
 
-			// Flags (--something or -x)
+			// Flags
 			const flagMatch = remaining.match(/^(--?\w[\w-]*)/);
 			if (flagMatch) {
 				tokens.push(<Text key={key++} color="blue">{flagMatch[0]}</Text>);
@@ -66,7 +66,7 @@ function highlightCode(code: string, lang?: string): React.ReactElement[] {
 				continue;
 			}
 
-			// Default: take one character
+			// Default
 			tokens.push(<Text key={key++}>{remaining[0]}</Text>);
 			remaining = remaining.slice(1);
 		}
@@ -77,6 +77,20 @@ function highlightCode(code: string, lang?: string): React.ReactElement[] {
 			</Box>
 		);
 	});
+}
+
+// Check if a line is part of a table
+function isTableLine(line: string): boolean {
+	const trimmed = line.trim();
+	return trimmed.startsWith('|') && trimmed.endsWith('|');
+}
+
+// Strip inline markdown syntax, returning plain text
+function stripInlineMarkdown(text: string): string {
+	return text
+		.replace(/\*\*([^*]+)\*\*/g, '$1') // bold
+		.replace(/\*([^*]+)\*/g, '$1') // italic
+		.replace(/`([^`]+)`/g, '$1'); // inline code
 }
 
 // Parse markdown content, extracting fenced code blocks
@@ -117,20 +131,123 @@ function parseMarkdownWithCodeBlocks(md: string): Array<{ type: 'text' | 'code';
 	return parts;
 }
 
-// Check if a line is part of a table
-function isTableLine(line: string): boolean {
-	const trimmed = line.trim();
-	return trimmed.startsWith('|') && trimmed.endsWith('|');
+// Parse inline markdown (bold, italic, inline code) - returns a single Text element
+function formatInlineMarkdown(text: string): React.ReactElement {
+	const elements: React.ReactNode[] = [];
+	const regex = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+	let lastIndex = 0;
+	let match;
+	let key = 0;
+
+	while ((match = regex.exec(text)) !== null) {
+		if (match.index > lastIndex) {
+			elements.push(text.slice(lastIndex, match.index));
+		}
+
+		const token = match[0];
+		if (token.startsWith('**') && token.endsWith('**')) {
+			elements.push(<Text key={key++} bold>{token.slice(2, -2)}</Text>);
+		} else if (token.startsWith('*') && token.endsWith('*')) {
+			elements.push(<Text key={key++} italic>{token.slice(1, -1)}</Text>);
+		} else if (token.startsWith('`') && token.endsWith('`')) {
+			elements.push(<Text key={key++} color="yellow">{token.slice(1, -1)}</Text>);
+		}
+
+		lastIndex = match.index + token.length;
+	}
+
+	if (lastIndex < text.length) {
+		elements.push(text.slice(lastIndex));
+	}
+
+	if (elements.length === 0) {
+		return <Text>{text}</Text>;
+	}
+
+	return <Text>{elements}</Text>;
 }
 
-// Render a single markdown line
+// Parse a table row into cells (trimmed)
+function parseTableCells(line: string): string[] {
+	const trimmed = line.trim();
+	// Remove leading/trailing pipe, then split by |
+	return trimmed.slice(1, -1).split('|');
+}
+
+// Check if a line is a table separator (e.g., |---|---|)
+function isTableSeparator(line: string): boolean {
+	const trimmed = line.trim();
+	return /^\|[-:| ]+\|$/.test(trimmed);
+}
+
+// Render a complete table with proper column alignment
+function renderTable(lines: string[], startKey: number): React.ReactElement[] {
+	// First pass: parse all rows and calculate max visual width per column
+	const parsedRows: Array<{ cells: string[]; isSeparator: boolean; originalLine: string }> = [];
+	const columnWidths: number[] = [];
+
+	for (const line of lines) {
+		if (isTableSeparator(line)) {
+			parsedRows.push({ cells: [], isSeparator: true, originalLine: line });
+		} else {
+			const cells = parseTableCells(line);
+			parsedRows.push({ cells, isSeparator: false, originalLine: line });
+
+			// Update column widths based on visual width (after stripping markdown)
+			cells.forEach((cell, colIdx) => {
+				const visualWidth = stripInlineMarkdown(cell.trim()).length;
+				if (!columnWidths[colIdx] || visualWidth > columnWidths[colIdx]) {
+					columnWidths[colIdx] = visualWidth;
+				}
+			});
+		}
+	}
+
+	// Second pass: render rows with proper padding
+	const elements: React.ReactElement[] = [];
+
+	parsedRows.forEach((row, rowIdx) => {
+		if (row.isSeparator) {
+			// Render separator with correct widths
+			const sepParts = columnWidths.map((w) => '-'.repeat(w + 2));
+			elements.push(
+				<Text key={startKey + rowIdx} dimColor>|{sepParts.join('|')}|</Text>
+			);
+		} else {
+			// Render data row with padded cells
+			elements.push(
+				<Box key={startKey + rowIdx}>
+					<Text>|</Text>
+					{row.cells.map((cell, colIdx) => {
+						const trimmedCell = cell.trim();
+						const visualWidth = stripInlineMarkdown(trimmedCell).length;
+						const targetWidth = columnWidths[colIdx] || visualWidth;
+						const paddingNeeded = Math.max(0, targetWidth - visualWidth);
+
+						return (
+							<React.Fragment key={colIdx}>
+								<Text> </Text>
+								{formatInlineMarkdown(trimmedCell)}
+								<Text>{' '.repeat(paddingNeeded + 1)}</Text>
+								<Text>|</Text>
+							</React.Fragment>
+						);
+					})}
+				</Box>
+			);
+		}
+	});
+
+	return elements;
+}
+
+// Render a single markdown line (non-table)
 function renderMarkdownLine(line: string, key: number): React.ReactElement {
 	const trimmed = line.trim();
 
-	// Table lines
-	if (isTableLine(line)) {
-		const isSeparator = /^\|[-:| ]+\|$/.test(trimmed);
-		return <Text key={key} dimColor={isSeparator}>{line}</Text>;
+	// Empty lines - preserve as spacing
+	if (trimmed === '') {
+		return <Box key={key} height={1} />;
 	}
 
 	// Headers
@@ -149,7 +266,7 @@ function renderMarkdownLine(line: string, key: number): React.ReactElement {
 		return (
 			<Box key={key}>
 				<Text dimColor>  • </Text>
-				<Text wrap="wrap">{formatInlineText(trimmed.slice(2))}</Text>
+				{formatInlineMarkdown(trimmed.slice(2))}
 			</Box>
 		);
 	}
@@ -160,7 +277,7 @@ function renderMarkdownLine(line: string, key: number): React.ReactElement {
 		return (
 			<Box key={key}>
 				<Text dimColor>  {numberedMatch[1]}. </Text>
-				<Text wrap="wrap">{formatInlineText(numberedMatch[2])}</Text>
+				{formatInlineMarkdown(numberedMatch[2])}
 			</Box>
 		);
 	}
@@ -175,65 +292,52 @@ function renderMarkdownLine(line: string, key: number): React.ReactElement {
 		);
 	}
 
-	// Regular text with inline formatting
+	// Regular text
 	return <Box key={key}>{formatInlineMarkdown(line)}</Box>;
 }
 
 // Render plain markdown text (no code blocks)
 function renderMarkdownText(text: string): React.ReactElement {
 	const lines = text.split('\n');
+	const elements: React.ReactElement[] = [];
+	let i = 0;
+
+	while (i < lines.length) {
+		const line = lines[i];
+
+		// Check if this starts a table block
+		if (isTableLine(line)) {
+			// Collect consecutive table lines
+			const tableLines: string[] = [];
+			while (i < lines.length && isTableLine(lines[i])) {
+				tableLines.push(lines[i]);
+				i++;
+			}
+			// Render the entire table with proper alignment
+			const tableElements = renderTable(tableLines, elements.length);
+			elements.push(...tableElements);
+		} else {
+			// Render regular line
+			elements.push(renderMarkdownLine(line, elements.length));
+			i++;
+		}
+	}
 
 	return (
 		<Box flexDirection="column">
-			{lines.map((line, i) => renderMarkdownLine(line, i))}
+			{elements}
 		</Box>
 	);
 }
 
-// Format inline text (bold, italic, code)
-function formatInlineText(text: string): React.ReactElement[] {
-	return formatInlineMarkdown(text);
-}
-
-// Parse inline markdown
-function formatInlineMarkdown(text: string): React.ReactElement[] {
-	const elements: React.ReactElement[] = [];
-	const regex = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
-	let lastIndex = 0;
-	let match;
-	let key = 0;
-
-	while ((match = regex.exec(text)) !== null) {
-		if (match.index > lastIndex) {
-			elements.push(<Text key={key++} wrap="wrap">{text.slice(lastIndex, match.index)}</Text>);
-		}
-
-		const token = match[0];
-		if (token.startsWith('**') && token.endsWith('**')) {
-			elements.push(<Text key={key++} bold>{token.slice(2, -2)}</Text>);
-		} else if (token.startsWith('*') && token.endsWith('*')) {
-			elements.push(<Text key={key++} italic>{token.slice(1, -1)}</Text>);
-		} else if (token.startsWith('`') && token.endsWith('`')) {
-			elements.push(<Text key={key++} color="yellow">{token.slice(1, -1)}</Text>);
-		}
-
-		lastIndex = match.index + token.length;
-	}
-
-	if (lastIndex < text.length) {
-		elements.push(<Text key={key++} wrap="wrap">{text.slice(lastIndex)}</Text>);
-	}
-
-	if (elements.length === 0) {
-		return [<Text key={0} wrap="wrap">{text}</Text>];
-	}
-
-	return elements;
-}
-
-// Markdown Block - parses fenced code blocks
+// Markdown Block - parses fenced code blocks, renders markdown formatting
 function MarkdownBlock({ md }: { md: string }): React.ReactElement {
 	const parts = parseMarkdownWithCodeBlocks(md);
+
+	// If no code blocks found, just render as text
+	if (parts.length === 0) {
+		return renderMarkdownText(md);
+	}
 
 	return (
 		<Box flexDirection="column">
@@ -262,7 +366,7 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }): React.React
 	);
 }
 
-// KV Block - simple aligned pairs
+// KV Block
 function KvBlock({ items }: { items: Array<{ k: string; v: string }> }): React.ReactElement {
 	const maxKeyLen = Math.max(...items.map((item) => item.k.length), 8);
 
@@ -279,7 +383,7 @@ function KvBlock({ items }: { items: Array<{ k: string; v: string }> }): React.R
 	);
 }
 
-// Progress List - clean status items
+// Progress List
 function ProgressListBlock({
 	items,
 }: {
@@ -320,7 +424,85 @@ function ProgressListBlock({
 	);
 }
 
-export function BlockRenderer({ block }: BlockRendererProps): React.ReactElement {
+// Tool Block - displays tool invocation with output and approval status
+function ToolBlock({
+	toolName,
+	summary,
+	output,
+	approved,
+	approvalSource,
+	expanded,
+}: {
+	toolName: string;
+	summary: string;
+	output?: string;
+	approved?: boolean;
+	approvalSource?: string;
+	expanded?: boolean;
+}): React.ReactElement {
+	// Determine icon based on approval status
+	const icon = approved === false ? (
+		<Text color="red">✗</Text>
+	) : approved === true ? (
+		<Text color="green">✓</Text>
+	) : (
+		<Text color="yellow">●</Text>
+	);
+
+	// Truncate summary for display (keep first 60 chars)
+	const truncatedSummary = summary.length > 60 ? `${summary.slice(0, 60)}...` : summary;
+
+	// Split output into lines for tree-style rendering
+	const outputLines = output?.split('\n') ?? [];
+	const maxOutputLines = expanded ? outputLines.length : 5;
+	const hasMoreLines = !expanded && outputLines.length > maxOutputLines;
+	const displayLines = expanded ? outputLines : outputLines.slice(0, maxOutputLines);
+
+	return (
+		<Box flexDirection="column">
+			{/* Tool header: ✓ Bash(command...) */}
+			<Box>
+				{icon}
+				<Text> </Text>
+				<Text bold color="cyan">{toolName}</Text>
+				<Text dimColor>(</Text>
+				<Text>{truncatedSummary}</Text>
+				<Text dimColor>)</Text>
+			</Box>
+
+			{/* Tool output with tree characters - rendered verbatim */}
+			{displayLines.map((line, i) => {
+				const isLast = i === displayLines.length - 1 && !hasMoreLines && !approvalSource;
+				const treeChar = isLast ? '└' : '├';
+				return (
+					<Box key={i}>
+						<Text dimColor>{treeChar}   </Text>
+						<Text>{line}</Text>
+					</Box>
+				);
+			})}
+
+			{/* Show truncation indicator or collapse hint */}
+			{hasMoreLines && (
+				<Box>
+					<Text dimColor>{approvalSource ? '├' : '└'}   </Text>
+					<Text dimColor italic>… +{outputLines.length - 5} lines (ctrl+o to expand)</Text>
+				</Box>
+			)}
+
+			{/* Approval source */}
+			{approvalSource && (
+				<Box>
+					<Text dimColor>└   </Text>
+					<Text dimColor italic>Allowed by </Text>
+					<Text color="blue">{approvalSource}</Text>
+				</Box>
+			)}
+		</Box>
+	);
+}
+
+export function BlockRenderer({ block, expandToolOutputs }: BlockRendererProps): React.ReactElement {
 	switch (block.t) {
 		case 'markdown':
 			return <MarkdownBlock md={block.md} />;
@@ -330,6 +512,17 @@ export function BlockRenderer({ block }: BlockRendererProps): React.ReactElement
 			return <KvBlock items={block.items} />;
 		case 'progress_list':
 			return <ProgressListBlock items={block.items} />;
+		case 'tool':
+			return (
+				<ToolBlock
+					toolName={block.toolName}
+					summary={block.summary}
+					output={block.output}
+					approved={block.approved}
+					approvalSource={block.approvalSource}
+					expanded={expandToolOutputs}
+				/>
+			);
 		default:
 			return <Text color="red">Unknown block type</Text>;
 	}

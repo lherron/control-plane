@@ -32,3 +32,5 @@ temp/
 
 # Generated images
 images/
+# wrkq database
+.wrkq/

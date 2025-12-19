@@ -1,20 +1,37 @@
 #!/usr/bin/env node
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
+import os from 'node:os';
+import { AgentsSdkBackend } from '@rex/session-agents-sdk';
 import { TmuxClaudeBackend } from '@rex/session-tmux-claude';
-import type { GatewayAction, NormalizedInput, OobRequest, SessionBackend } from '@rex/shared';
+import type {
+	GatewayAction,
+	GatewaySubscribe,
+	NormalizedInput,
+	OobRequest,
+	SessionBackendKind,
+} from '@rex/shared';
+import { createLogger } from '@rex/shared';
 import { NoopPiAgentAdapter, SidecarOrchestrator, SidecarWorker } from '@rex/sidecar';
 import express from 'express';
+
+const log = createLogger({ component: 'control-plane' });
 import { createAdminRouter } from './admin-router.js';
 import { loadConfig } from './config.js';
 import { createDebugRouter } from './debug-router.js';
 import { GatewayServer } from './gateway-server.js';
+import { HookEventBus } from './hook-event-bus.js';
 import { createHooksRouter } from './hooks-router.js';
 import { Ledger } from './ledger.js';
 import { PermissionManager } from './permission-manager.js';
+import { RecordingsManager } from './recordings/manager.js';
+import { RecordingsRepository } from './recordings/repository.js';
 import { ProjectRegistry } from './registry.js';
+import { RenderHub } from './render-hub.js';
 import { RunManager } from './run-manager.js';
+import { type SessionBackendFactory, SessionBackendRouter } from './session-backend-router.js';
 import { MockSessionBackend } from './session-backends/mock.js';
+import { PlaybackSessionBackend } from './session-backends/playback.js';
 import { SessionObserver } from './session-observer.js';
 
 async function main(): Promise<void> {
@@ -27,34 +44,141 @@ async function main(): Promise<void> {
 
 	const ledger = new Ledger(cfg.ledgerSize);
 	const sessions = new SessionObserver();
+	const recordingsRepo = new RecordingsRepository(cfg.stateDir);
+	const recordings = new RecordingsManager(recordingsRepo);
+	await recordings.load();
 
-	const sessionBackend: SessionBackend =
+	// Lazy hookEventBus reference - set after initialization
+	let hookEventBusRef: HookEventBus | null = null;
+	const getHookEventBus = (): HookEventBus => {
+		if (!hookEventBusRef) {
+			throw new Error('HookEventBus not initialized yet');
+		}
+		return hookEventBusRef;
+	};
+
+	// Configure session backend factories
+	const backendFactories = new Map<SessionBackendKind, SessionBackendFactory>();
+	backendFactories.set(
+		'tmux-claude',
+		() =>
+			new TmuxClaudeBackend((projectId) => registry.getProject(projectId), {
+				claudeCmd: process.env.REX_CLAUDE_CMD ? process.env.REX_CLAUDE_CMD.split(' ') : undefined,
+			}),
+	);
+	backendFactories.set('mock', () => new MockSessionBackend());
+	// agents-sdk factory uses lazy hookEventBus reference
+	backendFactories.set(
+		'agents-sdk',
+		() =>
+			new AgentsSdkBackend(
+				(projectId) => registry.getProject(projectId),
+				{
+					emitHook: (projectId, hook) => {
+						recordings.recordHookIngress(projectId, 'sdk', {
+							hookRunId: `sdk-${randomUUID()}`,
+							pid: process.pid,
+							ts: Date.now(),
+							host: os.hostname(),
+						}, hook);
+						getHookEventBus().emitHook(projectId, hook);
+					},
+					requestPermission: async (projectId, hook) => {
+						const capturedAt = Date.now();
+						const meta = {
+							hookRunId: `sdk-${randomUUID()}`,
+							pid: process.pid,
+							ts: capturedAt,
+							host: os.hostname(),
+						};
+						const decision = await getHookEventBus().requestPermission(projectId, hook);
+						recordings.recordPermissionResponse(projectId, 'sdk', meta, hook, decision, {
+							capturedAt,
+						});
+						return decision;
+					},
+					isToolAutoAllowed: (projectId, toolName) =>
+						getHookEventBus().isToolAutoAllowed(projectId, toolName),
+				},
+				{
+					defaultModel: (process.env.REX_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus') ?? 'opus',
+					defaultAllowedTools: process.env.REX_AGENT_SDK_ALLOWED_TOOLS?.split(','),
+				},
+			),
+	);
+	backendFactories.set(
+		'playback',
+		() =>
+			new PlaybackSessionBackend(
+				(projectId) => registry.getProject(projectId),
+				getHookEventBus(),
+				recordingsRepo,
+			),
+	);
+
+	// Determine default backend from environment
+	const defaultBackend: SessionBackendKind =
 		process.env.REX_SESSION_BACKEND === 'mock'
-			? new MockSessionBackend()
-			: new TmuxClaudeBackend((projectId) => registry.getProject(projectId), {
-					claudeCmd: process.env.REX_CLAUDE_CMD ? process.env.REX_CLAUDE_CMD.split(' ') : undefined,
-				});
+			? 'mock'
+			: process.env.REX_SESSION_BACKEND === 'agents-sdk'
+				? 'agents-sdk'
+				: process.env.REX_SESSION_BACKEND === 'playback'
+					? 'playback'
+				: 'tmux-claude';
+
+	// Create the session backend router
+	const sessionBackend = new SessionBackendRouter(
+		(projectId) => registry.getProject(projectId),
+		backendFactories,
+		defaultBackend,
+	);
 
 	const server = http.createServer(app);
 	const gatewayHandlers: {
 		onGatewayInput: (input: NormalizedInput) => void | Promise<void>;
 		onGatewayAction: (action: GatewayAction) => void;
+		onGatewaySubscribe: (gatewayId: string, subscribe: GatewaySubscribe) => void;
+		onGatewayDisconnect: (gatewayId: string) => void;
 	} = {
 		onGatewayInput: () => {},
 		onGatewayAction: () => {},
+		onGatewaySubscribe: () => {},
+		onGatewayDisconnect: () => {},
 	};
+
+	// Lazy renderHub reference - will be set after GatewayServer is created
+	let renderHubRef: RenderHub | null = null;
 
 	const gatewayServer = new GatewayServer(server, {
 		authToken: cfg.authToken,
 		registry,
 		onGatewayInput: (input) => gatewayHandlers.onGatewayInput(input),
 		onGatewayAction: (action) => gatewayHandlers.onGatewayAction(action),
+		onGatewaySubscribe: (gatewayId, subscribe) =>
+			gatewayHandlers.onGatewaySubscribe(gatewayId, subscribe),
+		onGatewayDisconnect: (gatewayId) => gatewayHandlers.onGatewayDisconnect(gatewayId),
 	});
+
+	// Create RenderHub for subscription-based render fanout
+	const renderHub = new RenderHub((gatewayId, env) => gatewayServer.sendToGateway(gatewayId, env));
+	renderHubRef = renderHub;
+
+	// Wrapper that sends to origin gateway and broadcasts to subscribers
+	const sendRenderWithBroadcast = (
+		ui: Parameters<typeof gatewayServer.sendRender>[0],
+		frame: Parameters<typeof gatewayServer.sendRender>[1],
+		opts?: Parameters<typeof gatewayServer.sendRender>[2],
+	) => {
+		// Send to original gateway
+		gatewayServer.sendRender(ui, frame, opts);
+		// Broadcast to subscribers (they get rewritten UI handles)
+		renderHub.broadcastRender(ui, frame, opts);
+	};
 
 	const runs = new RunManager({
 		session: sessionBackend,
 		ledger,
-		sendRender: (ui, frame, opts) => gatewayServer.sendRender(ui, frame, opts),
+		sendRender: (ui, frame, opts) => sendRenderWithBroadcast(ui, frame, opts),
 		getGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		getProject: (projectId) => registry.getProject(projectId),
 	});
@@ -62,12 +186,25 @@ async function main(): Promise<void> {
 	const perms = new PermissionManager({
 		registry,
 		ledger,
-		sendRender: (ui, frame, opts) => gatewayServer.sendRender(ui, frame, opts),
+		sendRender: (ui, frame, opts) => sendRenderWithBroadcast(ui, frame, opts),
+		sendDelete: (ui) => gatewayServer.sendDelete(ui),
 		permissionTimeoutMs: cfg.permissionTimeoutMs,
 		getActiveRun: (projectId) => runs.getActiveRun(projectId),
 		setRunStatus: (projectId, runId, status) => runs.setStatus(projectId, runId, status),
 		isGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
+		recordApproval: (toolUseId, approved, source) => runs.recordApproval(toolUseId, approved, source),
 	});
+
+	// Unified hook event bus for both tmux (HTTP) and agents-sdk (in-process) backends
+	const hookEventBus = new HookEventBus({
+		registry,
+		runs,
+		perms,
+		sessions,
+		ledger,
+	});
+	// Set the lazy reference so agents-sdk backend can access it
+	hookEventBusRef = hookEventBus;
 
 	const sidecar = new SidecarOrchestrator(
 		new SidecarWorker(new NoopPiAgentAdapter()),
@@ -209,28 +346,55 @@ async function main(): Promise<void> {
 		perms.handleGatewayAction(action);
 	};
 
-	app.use(
-		'/hooks',
-		createHooksRouter({ registry, runs, perms, sessions, ledger, authToken: cfg.authToken }),
-	);
+	gatewayHandlers.onGatewaySubscribe = (gatewayId, subscribe) => {
+		renderHub.subscribe(gatewayId, subscribe);
+	};
+
+	gatewayHandlers.onGatewayDisconnect = (gatewayId) => {
+		renderHub.unsubscribe(gatewayId);
+	};
+
+	app.use('/hooks', createHooksRouter({ hookEventBus, recordings, authToken: cfg.authToken }));
 	app.use(
 		'/admin',
-		createAdminRouter({ registry, runs, ledger, authToken: cfg.authToken, stateDir: cfg.stateDir, gatewayServer }),
+		createAdminRouter({
+			registry,
+			runs,
+			ledger,
+			authToken: cfg.authToken,
+			stateDir: cfg.stateDir,
+			gatewayServer,
+		}),
 	);
 	app.use(
 		'/debug',
-		createDebugRouter({ ledger, stateDir: cfg.stateDir, authToken: cfg.authToken, runs, gatewayServer }),
+		createDebugRouter({
+			ledger,
+			recordings,
+			stateDir: cfg.stateDir,
+			authToken: cfg.authToken,
+			runs,
+			gatewayServer,
+		}),
 	);
 
 	app.get('/health', (_req, res) => res.json({ ok: true }));
 
 	server.listen(cfg.port, cfg.host, () => {
-		console.log(`[control-plane] listening on http://${cfg.host}:${cfg.port}`);
-		console.log(`[control-plane] ws on ws://${cfg.host}:${cfg.port}/ws`);
+		log.info('cp.listening', {
+			message: `Listening on http://${cfg.host}:${cfg.port}`,
+			data: { host: cfg.host, port: cfg.port, wsPath: '/ws' },
+		});
 	});
 }
 
 main().catch((error) => {
-	console.error('[control-plane] fatal:', error);
+	log.error('cp.fatal', {
+		message: 'Fatal error during startup',
+		err: {
+			message: error instanceof Error ? error.message : String(error),
+			stack: error instanceof Error ? error.stack : undefined,
+		},
+	});
 	process.exit(1);
 });

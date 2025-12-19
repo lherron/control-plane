@@ -6,7 +6,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 
@@ -52,7 +52,10 @@ console.log(`Content length: ${output.length} chars`);
 // The issue is admin/send sends raw content, not through splitIntoChunks
 
 // Let me just render locally and send chunks via admin/send
-import { renderFrameToDiscordContent, splitIntoChunks } from '../packages/gateway-discord/dist/render.js';
+import {
+	renderFrameToDiscordContent,
+	splitIntoChunks,
+} from '../packages/gateway-discord/dist/render.js';
 
 const frame = {
 	runId: randomUUID(),

@@ -16,7 +16,7 @@
  *   REX_CP_URL=http://localhost:7420 npx tsx tests/e2e-render.ts  # Use existing
  */
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -68,14 +68,14 @@ class MockGateway {
 
 	async connect(): Promise<void> {
 		return new Promise((resolve, reject) => {
-			const wsUrl = this.url.replace(/^http/, 'ws') + '/ws';
+			const wsUrl = `${this.url.replace(/^http/, 'ws')}/ws`;
 			console.log(`[mock-gateway] Connecting to ${wsUrl}`);
 			this.ws = new WebSocket(wsUrl);
 
 			const timeout = setTimeout(() => reject(new Error('Connection timeout')), 5000);
 
 			this.ws.on('open', () => {
-				console.log(`[mock-gateway] WebSocket open, sending hello`);
+				console.log('[mock-gateway] WebSocket open, sending hello');
 				// Send hello
 				this.send('gateway.hello', {
 					gatewayId: this.gatewayId,
@@ -101,7 +101,7 @@ class MockGateway {
 				}
 
 				if (env.type === 'cp.error') {
-					console.error(`[mock-gateway] Error from CP:`, env.payload);
+					console.error('[mock-gateway] Error from CP:', env.payload);
 				}
 
 				if (env.type === 'cp.render') {
@@ -113,7 +113,7 @@ class MockGateway {
 			});
 
 			this.ws.on('error', (err) => {
-				console.error(`[mock-gateway] WebSocket error:`, err);
+				console.error('[mock-gateway] WebSocket error:', err);
 				clearTimeout(timeout);
 				reject(err);
 			});
@@ -258,7 +258,7 @@ async function sendStopHook(cpUrl: string, token: string, transcriptPath: string
 	if (!res.ok) {
 		throw new Error(`Failed to send stop hook: ${res.status} ${await res.text()}`);
 	}
-	console.log(`[test] Sent Stop hook`);
+	console.log('[test] Sent Stop hook');
 }
 
 async function waitForRender(
@@ -382,7 +382,7 @@ async function main(): Promise<void> {
 
 		// Send a user message to create a run
 		await gateway.sendUserMessage(TEST_PROJECT_ID, 'Test message for e2e');
-		console.log(`[test] Sent user message`);
+		console.log('[test] Sent user message');
 
 		// Wait for queued render
 		await waitForRender(gateway, 'queued', 2000).catch(() => {
@@ -395,7 +395,7 @@ async function main(): Promise<void> {
 
 		// Wait for final render
 		const finalRender = await waitForRender(gateway, 'final', 5000);
-		console.log(`\n[test] Received final render from control plane`);
+		console.log('\n[test] Received final render from control plane');
 
 		// Now run through Discord rendering (same as gateway-discord does)
 		const MAX_CHARS = 2000;

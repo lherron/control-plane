@@ -22,7 +22,7 @@
  *   REX_TOKEN     - Auth token (default: dev)
  */
 import { randomUUID } from 'node:crypto';
-import { join, dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..');

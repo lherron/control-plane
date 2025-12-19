@@ -77,6 +77,14 @@ export type RenderBlock =
 	| {
 			t: 'progress_list';
 			items: Array<{ id: string; text: string; state: 'running' | 'done' | 'fail' }>;
+	  }
+	| {
+			t: 'tool';
+			toolName: string;
+			summary: string;
+			output?: string;
+			approved?: boolean;
+			approvalSource?: string;
 	  };
 
 export type RenderAction = {
@@ -108,6 +116,22 @@ export interface GatewayAction {
 	payload?: unknown;
 }
 
+export interface GatewaySubscribe {
+	projectId: ProjectId;
+	mode: 'watch' | 'attach';
+	runId?: RunId;
+	streamId?: string;
+	wantSnapshot?: boolean;
+}
+
+export interface ControlPlaneSubscribeAck {
+	projectId: ProjectId;
+	mode: 'watch' | 'attach';
+	runId?: RunId;
+	streamId: string;
+	snapshot?: RenderFrame;
+}
+
 export interface ControlPlaneHello {
 	serverId: string;
 	protocolVersion: 1;
@@ -125,6 +149,10 @@ export interface ControlPlaneSend {
 	channelId: string;
 	threadId?: string;
 	content: string;
+}
+
+export interface ControlPlaneDelete {
+	ui: UiHandle;
 }
 
 export interface ControlPlaneToast {
@@ -148,12 +176,36 @@ export interface PermissionPolicy {
 	alwaysAllowTools?: string[];
 }
 
+// Session backend configuration types
+export type SessionBackendKind = 'tmux-claude' | 'agents-sdk' | 'mock' | 'playback';
+
+export type SessionBackendConfig =
+	| { kind: 'tmux-claude'; tmuxSession: string; claudeCmd?: string[] }
+	| {
+			kind: 'agents-sdk';
+			model?: 'haiku' | 'sonnet' | 'opus' | 'inherit';
+			allowedTools?: string[];
+			cwdMode?: 'project_root' | 'rex_state_dir';
+	  }
+	| { kind: 'mock' }
+	| {
+			kind: 'playback';
+			recordingId: string;
+			/** Playback speed multiplier (e.g. 4 = 4x faster than real time). */
+			speed?: number;
+			/** Max delay between events after scaling (compress long idle gaps). */
+			maxDelayMs?: number;
+			loop?: boolean;
+	  };
+
 export interface ProjectConfig {
 	projectId: ProjectId;
 	rootDir: string;
-	tmuxSession: string;
 	createdAt: number;
 	permissionPolicy?: PermissionPolicy;
+	/** @deprecated Use sessionBackend.tmuxSession instead */
+	tmuxSession?: string;
+	sessionBackend?: SessionBackendConfig;
 }
 
 export interface Binding {
@@ -181,6 +233,14 @@ export type RunStatus =
 	| 'failed'
 	| 'cancelled';
 
+export interface ToolHistoryEntry {
+	toolName: string;
+	summary: string;
+	output?: string;
+	approved?: boolean;
+	approvalSource?: string;
+}
+
 export interface Run {
 	runId: RunId;
 	projectId: ProjectId;
@@ -193,12 +253,16 @@ export interface Run {
 		toolUseId?: string;
 		lastMessage?: string;
 	};
+	toolHistory?: ToolHistoryEntry[];
 }
 
 export interface SessionStatus {
 	projectId: ProjectId;
 	healthy: boolean;
+	backendKind: SessionBackendKind;
 	tmuxSession?: string;
+	pid?: number;
+	sdkSessionId?: string;
 	lastSeenAt?: number;
 	claudeSessionId?: string;
 }

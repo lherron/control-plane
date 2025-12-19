@@ -1,4 +1,15 @@
-import type { RenderAction, RenderBlock, RenderFrame } from '@rex/shared';
+import { padMarkdownTables, type RenderAction, type RenderBlock, type RenderFrame } from '@rex/shared';
+
+/**
+ * Options for controlling Discord rendering behavior.
+ */
+export interface RenderOptions {
+	/**
+	 * When true, wrap non-code prose in block-quotes (> prefix) instead of code blocks.
+	 * This provides a different visual style in Discord.
+	 */
+	useBlockQuotes?: boolean;
+}
 
 function renderBlock(block: RenderBlock): string {
 	switch (block.t) {
@@ -15,6 +26,18 @@ function renderBlock(block: RenderBlock): string {
 					return `${icon} ${i.text}`;
 				})
 				.join('\n');
+		case 'tool': {
+			const icon = block.approved === false ? '❌' : block.approved === true ? '✅' : '⏳';
+			const truncatedSummary = block.summary.length > 60 ? `${block.summary.slice(0, 60)}...` : block.summary;
+			let result = `${icon} **${block.toolName}**(${truncatedSummary})`;
+			if (block.output) {
+				result += `\n\`\`\`\n${block.output}\n\`\`\``;
+			}
+			if (block.approvalSource) {
+				result += `\n_Allowed by ${block.approvalSource}_`;
+			}
+			return result;
+		}
 	}
 }
 
@@ -28,10 +51,10 @@ export function renderFrameToDiscordContent(frame: RenderFrame, _maxChars: numbe
 }
 
 /**
- * A segment of content, either prose (to be wrapped) or a code block (already fenced).
+ * A segment of content: prose (to be wrapped), code block (already fenced), or table (fixed-width).
  */
 interface ContentSegment {
-	kind: 'prose' | 'code';
+	kind: 'prose' | 'code' | 'table';
 	content: string;
 	lang?: string; // For code blocks, the language specifier
 }
@@ -49,9 +72,9 @@ function splitByCodeFences(content: string): ContentSegment[] {
 	const codeBlockRegex = /(?:^|\n)```(\w*)\n([\s\S]*?)\n```(?=\n|$)/g;
 
 	let lastIndex = 0;
-	let match: RegExpExecArray | null;
+	let match: RegExpExecArray | null = codeBlockRegex.exec(content);
 
-	while ((match = codeBlockRegex.exec(content)) !== null) {
+	while (match !== null) {
 		// Adjust for the leading newline if present
 		const matchStart = match[0].startsWith('\n') ? match.index + 1 : match.index;
 
@@ -71,6 +94,7 @@ function splitByCodeFences(content: string): ContentSegment[] {
 		});
 
 		lastIndex = match.index + match[0].length;
+		match = codeBlockRegex.exec(content);
 	}
 
 	// Add remaining prose after last code block
@@ -82,6 +106,61 @@ function splitByCodeFences(content: string): ContentSegment[] {
 	}
 
 	return segments;
+}
+
+/**
+ * Check if a line is a markdown table line (starts and ends with |).
+ */
+function isTableLine(line: string): boolean {
+	const trimmed = line.trim();
+	return trimmed.startsWith('|') && trimmed.endsWith('|');
+}
+
+/**
+ * Split prose content into alternating prose and table segments.
+ * Tables are detected as contiguous lines that start and end with |.
+ */
+function splitProseByTables(prose: string): ContentSegment[] {
+	const lines = prose.split('\n');
+	const segments: ContentSegment[] = [];
+	let currentLines: string[] = [];
+	let inTable = false;
+
+	const flushSegment = () => {
+		if (currentLines.length === 0) return;
+		const content = currentLines.join('\n').trim();
+		if (content) {
+			segments.push({
+				kind: inTable ? 'table' : 'prose',
+				content,
+			});
+		}
+		currentLines = [];
+	};
+
+	for (const line of lines) {
+		const lineIsTable = isTableLine(line);
+
+		if (lineIsTable !== inTable) {
+			flushSegment();
+			inTable = lineIsTable;
+		}
+		currentLines.push(line);
+	}
+	flushSegment();
+
+	return segments;
+}
+
+/**
+ * Post-process segments to split prose segments by tables.
+ * Only used when useBlockQuotes is enabled.
+ */
+function splitSegmentsByTables(segments: ContentSegment[]): ContentSegment[] {
+	return segments.flatMap((segment) => {
+		if (segment.kind !== 'prose') return [segment];
+		return splitProseByTables(segment.content);
+	});
 }
 
 /**
@@ -125,11 +204,33 @@ function escapeInnerBackticks(content: string): string {
 }
 
 /**
- * Split content into chunks that fit within Discord's message limit.
- * Prose sections are wrapped in code blocks; existing code blocks are preserved.
+ * Wrap content as a Discord block-quote by prefixing each line with "> ".
+ * Empty lines get "> " (with space) to maintain the quote block continuity.
  */
-export function splitIntoChunks(content: string, maxChars: number): string[] {
-	const segments = splitByCodeFences(content);
+function wrapAsBlockQuote(content: string): string {
+	return content
+		.split('\n')
+		.map((line) => `> ${line}`)
+		.join('\n');
+}
+
+/**
+ * Split content into chunks that fit within Discord's message limit.
+ * Prose sections are wrapped in code blocks (default) or block-quotes; existing code blocks are preserved.
+ */
+export function splitIntoChunks(
+	content: string,
+	maxChars: number,
+	options: RenderOptions = {},
+): string[] {
+	const { useBlockQuotes = false } = options;
+	let segments = splitByCodeFences(content);
+
+	// When using block quotes, further split prose by tables so tables get code blocks
+	if (useBlockQuotes) {
+		segments = splitSegmentsByTables(segments);
+	}
+
 	const chunks: string[] = [];
 
 	for (const segment of segments) {
@@ -143,6 +244,27 @@ export function splitIntoChunks(content: string, maxChars: number): string[] {
 			const codeChunks = splitTextBlock(escapedContent, maxCodeContent);
 			for (const codeChunk of codeChunks) {
 				chunks.push(`\`\`\`${lang}\n${codeChunk}\n\`\`\``);
+			}
+		} else if (segment.kind === 'table') {
+			// Tables: pad for alignment and wrap in code block for fixed-width display
+			const paddedTable = padMarkdownTables(segment.content);
+			const fenceOverhead = 4 + 4; // ```\n + \n```
+			const maxTableContent = maxChars - fenceOverhead;
+
+			const tableChunks = splitTextBlock(paddedTable, maxTableContent);
+			for (const tableChunk of tableChunks) {
+				chunks.push(`\`\`\`\n${tableChunk}\n\`\`\``);
+			}
+		} else if (useBlockQuotes) {
+			// Prose: wrap as block-quotes ("> " prefix per line)
+			// Overhead is 2 chars per line ("> "), estimate based on average line length
+			// Use a conservative estimate: assume average line is ~60 chars, so ~3% overhead
+			const estimatedOverhead = Math.ceil(segment.content.length * 0.04);
+			const maxProseContent = maxChars - estimatedOverhead;
+
+			const proseChunks = splitTextBlock(segment.content, maxProseContent);
+			for (const proseChunk of proseChunks) {
+				chunks.push(wrapAsBlockQuote(proseChunk));
 			}
 		} else {
 			// Prose: wrap in plain code block for monospace display

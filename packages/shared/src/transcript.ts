@@ -7,10 +7,46 @@ interface TranscriptEntry {
 	tool_name?: string;
 }
 
+const MAX_CELL_WIDTH = 50;
+
 /**
- * Pads markdown tables to align columns for fixed-width display
+ * Word wrap text to fit within maxWidth characters.
+ * Breaks at word boundaries when possible.
  */
-function padMarkdownTables(text: string): string {
+function wrapText(text: string, maxWidth: number): string[] {
+	if (text.length <= maxWidth) return [text];
+
+	const words = text.split(/\s+/);
+	const lines: string[] = [];
+	let currentLine = '';
+
+	for (const word of words) {
+		if (word.length > maxWidth) {
+			// Word is too long, force break it
+			if (currentLine) {
+				lines.push(currentLine);
+				currentLine = '';
+			}
+			for (let i = 0; i < word.length; i += maxWidth) {
+				lines.push(word.slice(i, i + maxWidth));
+			}
+		} else if (currentLine.length + (currentLine ? 1 : 0) + word.length <= maxWidth) {
+			currentLine += (currentLine ? ' ' : '') + word;
+		} else {
+			if (currentLine) lines.push(currentLine);
+			currentLine = word;
+		}
+	}
+	if (currentLine) lines.push(currentLine);
+
+	return lines.length > 0 ? lines : [''];
+}
+
+/**
+ * Pads markdown tables to align columns for fixed-width display.
+ * Word wraps cell content at MAX_CELL_WIDTH characters.
+ */
+export function padMarkdownTables(text: string): string {
 	const lines = text.split('\n');
 	const result: string[] = [];
 	let tableLines: string[] = [];
@@ -33,32 +69,61 @@ function padMarkdownTables(text: string): string {
 		}
 
 		const colCount = Math.max(...rows.map((r) => r.length));
-		const colWidths: number[] = [];
 
-		for (let col = 0; col < colCount; col++) {
-			let maxWidth = 0;
-			for (const row of rows) {
-				const cell = row[col] ?? '';
-				// Skip separator rows (---) for width calculation
-				if (!/^-+$/.test(cell)) {
-					maxWidth = Math.max(maxWidth, cell.length);
-				}
-			}
-			colWidths.push(maxWidth);
-		}
-
-		// Rebuild table with padding
-		for (let i = 0; i < rows.length; i++) {
-			const row = rows[i];
+		// Wrap cell content and calculate column widths
+		const wrappedRows: string[][][] = []; // [row][col][line]
+		for (const row of rows) {
 			const isSeparator = row.every((cell) => /^-+$/.test(cell) || cell === '');
-			const paddedCells = colWidths.map((width, col) => {
+			const wrappedRow: string[][] = [];
+			for (let col = 0; col < colCount; col++) {
 				const cell = row[col] ?? '';
 				if (isSeparator) {
-					return '-'.repeat(width);
+					wrappedRow.push([cell]); // Don't wrap separator rows
+				} else {
+					wrappedRow.push(wrapText(cell, MAX_CELL_WIDTH));
 				}
-				return cell.padEnd(width);
-			});
-			result.push(`| ${paddedCells.join(' | ')} |`);
+			}
+			wrappedRows.push(wrappedRow);
+		}
+
+		// Calculate column widths based on wrapped content
+		const colWidths: number[] = [];
+		for (let col = 0; col < colCount; col++) {
+			let maxWidth = 0;
+			for (const wrappedRow of wrappedRows) {
+				const cellLines = wrappedRow[col] ?? [''];
+				// Skip separator rows for width calculation
+				if (cellLines.length === 1 && /^-+$/.test(cellLines[0])) continue;
+				for (const line of cellLines) {
+					maxWidth = Math.max(maxWidth, line.length);
+				}
+			}
+			colWidths.push(Math.min(maxWidth, MAX_CELL_WIDTH));
+		}
+
+		// Rebuild table with padding and word wrapping
+		for (let rowIdx = 0; rowIdx < wrappedRows.length; rowIdx++) {
+			const wrappedRow = wrappedRows[rowIdx];
+			const isSeparator = rows[rowIdx].every((cell) => /^-+$/.test(cell) || cell === '');
+
+			if (isSeparator) {
+				// Output single separator line
+				const paddedCells = colWidths.map((width) => '-'.repeat(width));
+				result.push(`| ${paddedCells.join(' | ')} |`);
+			} else {
+				// Find max lines in any cell of this row
+				const maxLines = Math.max(...wrappedRow.map((cell) => cell.length));
+
+				// Output multiple lines for this row
+				for (let lineIdx = 0; lineIdx < maxLines; lineIdx++) {
+					const paddedCells = colWidths.map((width, col) => {
+						const cellLines = wrappedRow[col] ?? [''];
+						const line = cellLines[lineIdx] ?? '';
+						return line.padEnd(width);
+					});
+					result.push(`| ${paddedCells.join(' | ')} |`);
+				}
+			}
 		}
 
 		tableLines = [];

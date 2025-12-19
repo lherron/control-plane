@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WS_URL = process.env.REX_CP_WS_URL || 'ws://127.0.0.1:7420/ws';
@@ -43,7 +43,7 @@ console.log(`Content length: ${output.length} chars`);
 // Alternative: Use the gateway's sendMessage via admin API but with pre-rendered content
 // The issue is admin/send sends raw content, not through splitIntoChunks
 // Let me just render locally and send chunks via admin/send
-import { renderFrameToDiscordContent, splitIntoChunks } from '../packages/gateway-discord/dist/render.js';
+import { renderFrameToDiscordContent, splitIntoChunks, } from '../packages/gateway-discord/dist/render.js';
 const frame = {
     runId: randomUUID(),
     projectId: 'test-project',

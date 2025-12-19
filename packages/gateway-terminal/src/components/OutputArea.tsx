@@ -2,6 +2,7 @@ import { Box, Text, useStdout } from 'ink';
 import React from 'react';
 import type { RenderBlock, RenderFrame } from '@rex/shared';
 import { BlockRenderer } from './BlockRenderer.js';
+import { ShimmerText } from './ShimmerText.js';
 
 export interface OutputAreaProps {
 	frame: RenderFrame | null;
@@ -9,6 +10,7 @@ export interface OutputAreaProps {
 	focusArea: 'output' | 'input' | 'actions';
 	totalLines?: number;
 	onScrollChange?: (offset: number) => void;
+	expandToolOutputs?: boolean;
 }
 
 // Minimal empty state - just centered text, no box
@@ -32,6 +34,7 @@ export function OutputArea({
 	scrollOffset,
 	focusArea,
 	totalLines,
+	expandToolOutputs,
 }: OutputAreaProps): React.ReactElement {
 	const { stdout } = useStdout();
 	const terminalHeight = stdout?.rows ?? 24;
@@ -67,9 +70,15 @@ export function OutputArea({
 			<Box flexDirection="column" flexGrow={1}>
 				{allBlocks.map((block, i) => (
 					<Box key={i} marginBottom={1}>
-						<BlockRenderer block={block} />
+						<BlockRenderer block={block} expandToolOutputs={expandToolOutputs} />
 					</Box>
 				))}
+				{/* Thinking indicator when in progress */}
+				{frame.phase === 'progress' && (
+					<Box marginTop={1}>
+						<ShimmerText text="Thinking" speed={100} />
+					</Box>
+				)}
 			</Box>
 
 			{/* Scroll hint when scrollable */}

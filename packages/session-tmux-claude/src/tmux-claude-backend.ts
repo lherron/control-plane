@@ -45,14 +45,15 @@ export class TmuxClaudeBackend implements SessionBackend {
 	}
 
 	async ensureStarted(project: ProjectConfig): Promise<void> {
-		const has = await run('tmux', ['has-session', '-t', project.tmuxSession]);
+		const tmuxSession = this.getTmuxSession(project);
+		const has = await run('tmux', ['has-session', '-t', tmuxSession]);
 		if (has.code === 0) return;
 
 		const created = await run('tmux', [
 			'new-session',
 			'-d',
 			'-s',
-			project.tmuxSession,
+			tmuxSession,
 			'-c',
 			project.rootDir,
 			...this.claudeCmd,
@@ -68,20 +69,23 @@ export class TmuxClaudeBackend implements SessionBackend {
 
 	async restart(projectId: ProjectId, reason?: string): Promise<void> {
 		const project = this.requireProject(projectId);
-		await run('tmux', ['kill-session', '-t', project.tmuxSession]);
+		const tmuxSession = this.getTmuxSession(project);
+		await run('tmux', ['kill-session', '-t', tmuxSession]);
 		await this.ensureStarted(project);
 		void reason;
 	}
 
 	async status(projectId: ProjectId): Promise<SessionStatus> {
 		const project = this.getProject(projectId);
-		if (!project) return { projectId, healthy: false };
+		if (!project) return { projectId, healthy: false, backendKind: 'tmux-claude' };
 
-		const has = await run('tmux', ['has-session', '-t', project.tmuxSession]);
+		const tmuxSession = this.getTmuxSession(project);
+		const has = await run('tmux', ['has-session', '-t', tmuxSession]);
 		return {
 			projectId,
 			healthy: has.code === 0,
-			tmuxSession: project.tmuxSession,
+			backendKind: 'tmux-claude',
+			tmuxSession,
 			lastSeenAt: Date.now(),
 		};
 	}
@@ -94,6 +98,7 @@ export class TmuxClaudeBackend implements SessionBackend {
 		const project = this.requireProject(projectId);
 		await this.ensureStarted(project);
 
+		const tmuxSession = this.getTmuxSession(project);
 		let content = text;
 		if (opts?.attachments?.length) {
 			const attachmentLines = opts.attachments.map((a) => {
@@ -105,17 +110,17 @@ export class TmuxClaudeBackend implements SessionBackend {
 
 		const lines = content.split('\n');
 		if (lines.length > 0) {
-			const first = await run('tmux', ['send-keys', '-t', project.tmuxSession, lines[0]]);
+			const first = await run('tmux', ['send-keys', '-t', tmuxSession, lines[0]]);
 			if (first.code !== 0)
 				throw new Error(`tmux send-keys failed: ${first.stderr || first.stdout}`);
 		}
 
 		for (let i = 1; i < lines.length; i++) {
-			const res = await run('tmux', ['send-keys', '-t', project.tmuxSession, 'C-j', lines[i]]);
+			const res = await run('tmux', ['send-keys', '-t', tmuxSession, 'C-j', lines[i]]);
 			if (res.code !== 0) throw new Error(`tmux send-keys failed: ${res.stderr || res.stdout}`);
 		}
 
-		const enter = await run('tmux', ['send-keys', '-t', project.tmuxSession, 'Enter']);
+		const enter = await run('tmux', ['send-keys', '-t', tmuxSession, 'Enter']);
 		if (enter.code !== 0)
 			throw new Error(`tmux send-keys Enter failed: ${enter.stderr || enter.stdout}`);
 	}
@@ -124,5 +129,21 @@ export class TmuxClaudeBackend implements SessionBackend {
 		const project = this.getProject(projectId);
 		if (!project) throw new Error(`Unknown projectId: ${projectId}`);
 		return project;
+	}
+
+	/**
+	 * Get tmux session name from project config.
+	 * Supports both legacy tmuxSession field and new sessionBackend config.
+	 */
+	private getTmuxSession(project: ProjectConfig): string {
+		// New sessionBackend config takes precedence
+		if (project.sessionBackend?.kind === 'tmux-claude') {
+			return project.sessionBackend.tmuxSession;
+		}
+		// Fall back to legacy tmuxSession field
+		if (project.tmuxSession) {
+			return project.tmuxSession;
+		}
+		throw new Error(`No tmux session configured for project ${project.projectId}`);
 	}
 }

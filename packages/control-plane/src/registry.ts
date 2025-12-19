@@ -76,18 +76,17 @@ export class ProjectRegistry {
 		return this.projects.get(projectId);
 	}
 
-	upsertProject(input: {
-		projectId?: string;
-		rootDir: string;
-		tmuxSession?: string;
-	}): ProjectConfig {
+	upsertProject(input: Partial<ProjectConfig> & { rootDir: string }): ProjectConfig {
 		const rootDir = canonicalPath(input.rootDir);
 		const projectId = input.projectId || projectIdFromRoot(rootDir);
 		const project: ProjectConfig = {
 			projectId,
 			rootDir,
-			tmuxSession: input.tmuxSession || `rex-${projectId}`,
 			createdAt: Date.now(),
+			// Include optional fields if provided
+			...(input.tmuxSession ? { tmuxSession: input.tmuxSession } : {}),
+			...(input.sessionBackend ? { sessionBackend: input.sessionBackend } : {}),
+			...(input.permissionPolicy ? { permissionPolicy: input.permissionPolicy } : {}),
 		};
 
 		this.projects.set(projectId, project);

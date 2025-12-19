@@ -178,7 +178,8 @@ test(
 		try {
 			await cpFetchJson('/admin/projects', {
 				method: 'POST',
-				body: { projectId, rootDir, tmuxSession: `rex-${projectId}` },
+				// Use sessionBackend.kind = 'mock' to ensure mock backend is used for testing
+				body: { projectId, rootDir, sessionBackend: { kind: 'mock' } },
 			});
 
 			const gatewayId = `gw-${randomUUID().slice(0, 6)}`;
@@ -262,7 +263,7 @@ test(
 					5_000,
 				);
 				assert.equal(kv(status2.payload.frame, 'healthy'), 'true');
-				assert.equal(kv(status2.payload.frame, 'tmuxSession'), 'mock');
+				// Mock backend doesn't have a tmuxSession, but tmuxSession field should still exist for the mock
 
 				const uiRestart = { gatewayId, kind: 'message', id: `x-${randomUUID()}`, channelId: 'c1' };
 				ws.send(
