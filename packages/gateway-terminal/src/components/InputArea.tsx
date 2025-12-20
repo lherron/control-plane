@@ -1,9 +1,11 @@
-import { Box, Text } from 'ink';
+import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
-import React, { useState, useCallback } from 'react';
+import type React from 'react';
+import { useState, useCallback, useRef } from 'react';
 
 export interface InputAreaProps {
 	onSubmit: (content: string, isCommand: boolean, command?: { name: string; args?: string }) => void;
+	onQuit?: () => void;
 	disabled?: boolean;
 	disabledReason?: string;
 	placeholder?: string;
@@ -24,22 +26,74 @@ function parseCommand(input: string): { isCommand: boolean; command?: { name: st
 
 export function InputArea({
 	onSubmit,
+	onQuit,
 	disabled,
 	disabledReason,
 	placeholder,
 	focused = true,
 }: InputAreaProps): React.ReactElement {
 	const [value, setValue] = useState('');
+	const historyRef = useRef<string[]>([]);
+	const [historyIndex, setHistoryIndex] = useState(-1);
+	const [savedInput, setSavedInput] = useState('');
 
 	const handleSubmit = useCallback(
 		(input: string) => {
 			if (!input.trim()) return;
 
+			// Handle /quit command locally
+			if (input.trim() === '/quit') {
+				onQuit?.();
+				return;
+			}
+
+			// Add to history (avoid duplicates of the last entry)
+			const history = historyRef.current;
+			if (history.length === 0 || history[history.length - 1] !== input) {
+				history.push(input);
+			}
+
+			// Reset history navigation
+			setHistoryIndex(-1);
+			setSavedInput('');
+
 			const { isCommand, command } = parseCommand(input);
 			onSubmit(input, isCommand, command);
 			setValue('');
 		},
-		[onSubmit],
+		[onSubmit, onQuit],
+	);
+
+	// Handle up/down arrow for history navigation
+	useInput(
+		(input, key) => {
+			const history = historyRef.current;
+			if (history.length === 0) return;
+
+			if (key.upArrow) {
+				if (historyIndex === -1) {
+					// Save current input before navigating history
+					setSavedInput(value);
+					setHistoryIndex(history.length - 1);
+					setValue(history[history.length - 1]);
+				} else if (historyIndex > 0) {
+					setHistoryIndex(historyIndex - 1);
+					setValue(history[historyIndex - 1]);
+				}
+			} else if (key.downArrow) {
+				if (historyIndex === -1) return;
+
+				if (historyIndex < history.length - 1) {
+					setHistoryIndex(historyIndex + 1);
+					setValue(history[historyIndex + 1]);
+				} else {
+					// Return to saved input
+					setHistoryIndex(-1);
+					setValue(savedInput);
+				}
+			}
+		},
+		{ isActive: focused && !disabled },
 	);
 
 	// Disabled state - minimal

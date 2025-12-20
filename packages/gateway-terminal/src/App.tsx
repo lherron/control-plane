@@ -181,7 +181,7 @@ export function App({
 	} else {
 		hints.push('Tab: switch focus');
 	}
-	hints.push('Ctrl+C: exit');
+	hints.push('/quit or Ctrl+C: exit');
 
 	// Calculate total lines for scroll indicator
 	const totalLines = frame?.blocks.length ?? 0;
@@ -227,6 +227,7 @@ export function App({
 			{!showActions && (
 				<InputArea
 					onSubmit={handleInputSubmit}
+					onQuit={exit}
 					disabled={inputDisabled}
 					disabledReason={inputDisabledReason}
 					focused={focusArea === 'input'}
