@@ -142,7 +142,7 @@ watch-logs n="200" component="" project="" run="" event="" level="":
     files=()
     while IFS= read -r -d '' f; do
         files+=("$f")
-    done < <(find "$LOG_DIR" -type f \\( -name '*.log' -o -name '*.jsonl' \\) -print0 2>/dev/null)
+    done < <(find "$LOG_DIR" -type f \( -name '*.log' -o -name '*.jsonl' \) -print0 2>/dev/null)
 
     if [ "${#files[@]}" -eq 0 ]; then
         echo "No logs found under $LOG_DIR"
@@ -165,7 +165,7 @@ watch-logs-raw:
     files=()
     while IFS= read -r -d '' f; do
         files+=("$f")
-    done < <(find "$LOG_DIR" -type f \\( -name '*.log' -o -name '*.jsonl' \\) -print0 2>/dev/null)
+    done < <(find "$LOG_DIR" -type f \( -name '*.log' -o -name '*.jsonl' \) -print0 2>/dev/null)
     if [ "${#files[@]}" -eq 0 ]; then
         echo "No logs found under $LOG_DIR"
         exit 1

@@ -81,6 +81,14 @@ export const RenderBlockSchema = z.discriminatedUnion('t', [
 			}),
 		),
 	}),
+	z.object({
+		t: z.literal('tool'),
+		toolName: z.string(),
+		summary: z.string(),
+		output: z.string().optional(),
+		approved: z.boolean().optional(),
+		approvalSource: z.string().optional(),
+	}),
 ]);
 
 export const RenderActionSchema = z.discriminatedUnion('kind', [

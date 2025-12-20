@@ -6,8 +6,10 @@ import type {
 	ProjectConfig,
 	ProjectId,
 	RenderFrame,
+	RexSessionEvent,
 	Run,
 	RunId,
+	RunSummary,
 	SessionBackend,
 	UiHandle,
 } from '@rex/shared';
@@ -48,9 +50,11 @@ function extractStructuredPatches(
 	return patches.length > 0 ? patches : undefined;
 }
 
-function buildEditOutputFromStructuredPatches(
-	patches: StructuredPatch[],
-): { output: string; added: number; removed: number } {
+function buildEditOutputFromStructuredPatches(patches: StructuredPatch[]): {
+	output: string;
+	added: number;
+	removed: number;
+} {
 	const outputLines: string[] = [];
 	let added = 0;
 	let removed = 0;
@@ -215,6 +219,7 @@ function formatToolSummary(
 }
 
 type SendRender = (ui: UiHandle, frame: RenderFrame, opts?: { mustAck?: boolean }) => void;
+type EmitEvent = (projectId: ProjectId, event: RexSessionEvent, runId?: RunId) => void;
 
 export class RunManager {
 	private readonly activeByProject = new Map<ProjectId, Run>();
@@ -222,6 +227,8 @@ export class RunManager {
 	private readonly byRunId = new Map<RunId, Run>();
 	// Track approval info by toolUseId for inclusion in tool history
 	private readonly pendingApprovals = new Map<string, { approved: boolean; source: string }>();
+	// Track current turn ID per run for event correlation
+	private readonly turnIds = new Map<RunId, string>();
 
 	constructor(
 		private readonly deps: {
@@ -230,6 +237,8 @@ export class RunManager {
 			sendRender: SendRender;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
+			// New: emit session events (optional for backward compatibility)
+			emitEvent?: EmitEvent;
 		},
 	) {}
 
@@ -241,12 +250,44 @@ export class RunManager {
 		return this.byRunId.get(runId);
 	}
 
+	/**
+	 * Get run summaries for a project (for EventHub snapshots).
+	 */
+	getRunSummaries(projectId: ProjectId): RunSummary[] {
+		const summaries: RunSummary[] = [];
+
+		// Add queued runs
+		const queue = this.queueByProject.get(projectId) ?? [];
+		for (const run of queue) {
+			summaries.push({
+				runId: run.runId,
+				status: run.status as RunSummary['status'],
+				createdAt: run.createdAt,
+				inputPreview: run.input.content.slice(0, 100),
+			});
+		}
+
+		// Add active run
+		const active = this.activeByProject.get(projectId);
+		if (active) {
+			summaries.push({
+				runId: active.runId,
+				status: active.status as RunSummary['status'],
+				createdAt: active.createdAt,
+				inputPreview: active.input.content.slice(0, 100),
+			});
+		}
+
+		return summaries;
+	}
+
 	enqueue(input: NormalizedInput): Run {
 		const runId = randomUUID();
+		const now = Date.now();
 		const run: Run = {
 			runId,
 			projectId: input.projectId,
-			createdAt: Date.now(),
+			createdAt: now,
 			input,
 			ui: input.ui,
 			status: 'queued',
@@ -254,7 +295,7 @@ export class RunManager {
 
 		this.byRunId.set(runId, run);
 		this.deps.ledger.append({
-			t: Date.now(),
+			t: now,
 			k: 'gateway.input',
 			projectId: run.projectId,
 			runId,
@@ -274,6 +315,26 @@ export class RunManager {
 		const q = this.queueByProject.get(run.projectId) ?? [];
 		q.push(run);
 		this.queueByProject.set(run.projectId, q);
+
+		// Emit run_queued event
+		this.deps.emitEvent?.(
+			run.projectId,
+			{
+				type: 'run_queued',
+				runId,
+				projectId: run.projectId,
+				queuedAt: now,
+				input: {
+					content: input.content,
+					attachments: input.attachments?.map((a) => ({
+						kind: a.kind,
+						filename: a.filename,
+					})),
+				},
+				queuePosition: q.length - 1,
+			},
+			runId,
+		);
 
 		this.deps.sendRender(run.ui, renderQueued(run));
 		this.maybeStartNext(run.projectId);
@@ -331,6 +392,21 @@ export class RunManager {
 					: undefined;
 			const summary = formatToolSummary(toolName, toolInput);
 			run.progress = { toolUseId, lastMessage: summary };
+
+			// Emit tool_execution_start event
+			if (toolUseId) {
+				this.deps.emitEvent?.(
+					projectId,
+					{
+						type: 'tool_execution_start',
+						toolUseId,
+						toolName,
+						input: toolInput ?? {},
+					},
+					run.runId,
+				);
+			}
+
 			this.deps.sendRender(run.ui, renderProgress(run));
 			return;
 		}
@@ -368,10 +444,24 @@ export class RunManager {
 					const lineCount = lines.length;
 					const ext = fileName.split('.').pop()?.toLowerCase() || '';
 					const langMap: Record<string, string> = {
-						ts: 'typescript', tsx: 'typescript', js: 'javascript', jsx: 'javascript',
-						py: 'python', rb: 'ruby', go: 'go', rs: 'rust', java: 'java',
-						md: 'markdown', json: 'json', yaml: 'yaml', yml: 'yaml',
-						sh: 'bash', bash: 'bash', zsh: 'bash', css: 'css', html: 'html',
+						ts: 'typescript',
+						tsx: 'typescript',
+						js: 'javascript',
+						jsx: 'javascript',
+						py: 'python',
+						rb: 'ruby',
+						go: 'go',
+						rs: 'rust',
+						java: 'java',
+						md: 'markdown',
+						json: 'json',
+						yaml: 'yaml',
+						yml: 'yaml',
+						sh: 'bash',
+						bash: 'bash',
+						zsh: 'bash',
+						css: 'css',
+						html: 'html',
 					};
 					const lang = langMap[ext] || ext;
 					// Show first 10 lines as preview
@@ -407,13 +497,39 @@ export class RunManager {
 			const approvalInfo = toolUseId ? this.pendingApprovals.get(toolUseId) : undefined;
 			if (toolUseId) this.pendingApprovals.delete(toolUseId);
 
+			// For tmux-claude backend, skip storing output in tool history since Claude's
+			// response already contains it (would show duplicate output)
+			const project = this.deps.getProject(projectId);
+			const isTmuxClaude = project?.sessionBackend?.kind === 'tmux-claude';
+
 			run.toolHistory.push({
 				toolName,
 				summary,
-				output: toolOutput,
-				approved: approvalInfo?.approved,
-				approvalSource: approvalInfo?.source,
+				output: isTmuxClaude ? undefined : toolOutput,
+				// If no explicit approval was recorded, the tool was auto-allowed (no permission needed)
+				approved: approvalInfo?.approved ?? true,
+				approvalSource: approvalInfo?.source ?? 'auto',
 			});
+
+			// Emit tool_execution_end event
+			if (toolUseId) {
+				// Respect is_error from the hook payload
+				const isError = hook.is_error === true;
+				this.deps.emitEvent?.(
+					projectId,
+					{
+						type: 'tool_execution_end',
+						toolUseId,
+						toolName,
+						result: {
+							content: [{ type: 'text', text: toolOutput ?? '' }],
+							details: toolResponseObject,
+						},
+						isError,
+					},
+					run.runId,
+				);
+			}
 
 			this.deps.sendRender(run.ui, renderProgress(run));
 			return;
@@ -422,6 +538,34 @@ export class RunManager {
 		if (hookName === 'Notification') {
 			const message = typeof hook.message === 'string' ? hook.message : 'notification';
 			run.progress = { toolUseId, lastMessage: message };
+
+			// Emit appropriate event based on context
+			if (toolUseId) {
+				// If we have a toolUseId, emit as tool_execution_update
+				this.deps.emitEvent?.(
+					projectId,
+					{
+						type: 'tool_execution_update',
+						toolUseId,
+						message,
+					},
+					run.runId,
+				);
+			} else {
+				// Otherwise emit as a notice
+				this.deps.emitEvent?.(
+					projectId,
+					{
+						type: 'notice',
+						level: 'info',
+						message,
+						projectId,
+						runId: run.runId,
+					},
+					run.runId,
+				);
+			}
+
 			this.deps.sendRender(run.ui, renderProgress(run));
 			return;
 		}
@@ -450,6 +594,20 @@ export class RunManager {
 				},
 			});
 			run.status = 'failed';
+			this.deps.emitEvent?.(
+				projectId,
+				{
+					type: 'run_failed',
+					runId: run.runId,
+					projectId,
+					failedAt: Date.now(),
+					error: {
+						code: 'start_failed',
+						message: error instanceof Error ? error.message : 'Failed to start run',
+					},
+				},
+				run.runId,
+			);
 			this.deps.sendRender(run.ui, renderError(run, 'Failed to start run'));
 			this.activeByProject.delete(projectId);
 			this.maybeStartNext(projectId);
@@ -462,6 +620,17 @@ export class RunManager {
 
 		if (!this.deps.getGatewayConnected(run.ui.gatewayId)) {
 			run.status = 'failed';
+			this.deps.emitEvent?.(
+				run.projectId,
+				{
+					type: 'run_failed',
+					runId: run.runId,
+					projectId: run.projectId,
+					failedAt: Date.now(),
+					error: { code: 'gateway_disconnected', message: 'Gateway disconnected' },
+				},
+				run.runId,
+			);
 			this.deps.sendRender(run.ui, renderError(run, 'Gateway disconnected'));
 			this.activeByProject.delete(run.projectId);
 			this.maybeStartNext(run.projectId);
@@ -471,6 +640,17 @@ export class RunManager {
 		const project = this.deps.getProject(run.projectId);
 		if (!project) {
 			run.status = 'failed';
+			this.deps.emitEvent?.(
+				run.projectId,
+				{
+					type: 'run_failed',
+					runId: run.runId,
+					projectId: run.projectId,
+					failedAt: Date.now(),
+					error: { code: 'unknown_project', message: 'Unknown project' },
+				},
+				run.runId,
+			);
 			this.deps.sendRender(run.ui, renderError(run, 'Unknown project'));
 			this.activeByProject.delete(run.projectId);
 			this.maybeStartNext(run.projectId);
@@ -499,9 +679,73 @@ export class RunManager {
 			throw error;
 		}
 
+		const now = Date.now();
 		this.setStatus(run.projectId, run.runId, 'running');
+
+		// Emit run_started event
+		this.deps.emitEvent?.(
+			run.projectId,
+			{
+				type: 'run_started',
+				runId: run.runId,
+				projectId: run.projectId,
+				startedAt: now,
+			},
+			run.runId,
+		);
+
+		// Emit agent lifecycle events
+		this.deps.emitEvent?.(
+			run.projectId,
+			{
+				type: 'agent_start',
+				sessionId: run.runId,
+			},
+			run.runId,
+		);
+
+		// Emit turn start
+		const turnId = randomUUID();
+		this.turnIds.set(run.runId, turnId);
+		this.deps.emitEvent?.(
+			run.projectId,
+			{
+				type: 'turn_start',
+				turnId,
+			},
+			run.runId,
+		);
+
+		// Emit user message
+		const messageId = randomUUID();
+		this.deps.emitEvent?.(
+			run.projectId,
+			{
+				type: 'message_start',
+				messageId,
+				message: {
+					role: 'user',
+					content: run.input.content,
+				},
+			},
+			run.runId,
+		);
+		this.deps.emitEvent?.(
+			run.projectId,
+			{
+				type: 'message_end',
+				messageId,
+				message: {
+					role: 'user',
+					content: run.input.content,
+				},
+			},
+			run.runId,
+		);
+
 		await this.deps.session.sendUserPrompt(run.projectId, run.input.content, {
 			attachments: run.input.attachments,
+			runId: run.runId,
 		});
 	}
 
@@ -520,8 +764,73 @@ export class RunManager {
 			output = '[completed]';
 		}
 
+		const now = Date.now();
 		this.setStatus(projectId, run.runId, 'completed');
 		run.status = 'completed';
+
+		// Emit assistant message events
+		const assistantMessageId = randomUUID();
+		this.deps.emitEvent?.(
+			projectId,
+			{
+				type: 'message_start',
+				messageId: assistantMessageId,
+				message: {
+					role: 'assistant',
+					content: output,
+				},
+			},
+			run.runId,
+		);
+		this.deps.emitEvent?.(
+			projectId,
+			{
+				type: 'message_end',
+				messageId: assistantMessageId,
+				message: {
+					role: 'assistant',
+					content: output,
+				},
+			},
+			run.runId,
+		);
+
+		// Emit turn_end
+		const turnId = this.turnIds.get(run.runId);
+		this.turnIds.delete(run.runId);
+		this.deps.emitEvent?.(
+			projectId,
+			{
+				type: 'turn_end',
+				turnId,
+			},
+			run.runId,
+		);
+
+		// Emit agent_end
+		this.deps.emitEvent?.(
+			projectId,
+			{
+				type: 'agent_end',
+				sessionId: run.runId,
+				reason: 'completed',
+			},
+			run.runId,
+		);
+
+		// Emit run_completed
+		this.deps.emitEvent?.(
+			projectId,
+			{
+				type: 'run_completed',
+				runId: run.runId,
+				projectId,
+				completedAt: now,
+				finalOutput: output,
+			},
+			run.runId,
+		);
+
 		this.deps.sendRender(run.ui, renderFinal(run, output), { mustAck: true });
 		this.activeByProject.delete(projectId);
 		this.maybeStartNext(projectId);

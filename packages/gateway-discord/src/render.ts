@@ -1,4 +1,9 @@
-import { padMarkdownTables, type RenderAction, type RenderBlock, type RenderFrame } from '@rex/shared';
+import {
+	type RenderAction,
+	type RenderBlock,
+	type RenderFrame,
+	padMarkdownTables,
+} from '@rex/shared';
 
 /**
  * Options for controlling Discord rendering behavior.
@@ -28,10 +33,17 @@ function renderBlock(block: RenderBlock): string {
 				.join('\n');
 		case 'tool': {
 			const icon = block.approved === false ? '❌' : block.approved === true ? '✅' : '⏳';
-			const truncatedSummary = block.summary.length > 60 ? `${block.summary.slice(0, 60)}...` : block.summary;
+			const truncatedSummary =
+				block.summary.length > 60 ? `${block.summary.slice(0, 60)}...` : block.summary;
 			let result = `${icon} **${block.toolName}**(${truncatedSummary})`;
 			if (block.output) {
-				result += `\n\`\`\`\n${block.output}\n\`\`\``;
+				const lines = block.output.split('\n');
+				const maxLines = 15;
+				const truncatedOutput =
+					lines.length > maxLines
+						? `${lines.slice(0, maxLines).join('\n')}\n... (${lines.length - maxLines} more lines)`
+						: block.output;
+				result += `\n\`\`\`\n${truncatedOutput}\n\`\`\``;
 			}
 			if (block.approvalSource) {
 				result += `\n_Allowed by ${block.approvalSource}_`;

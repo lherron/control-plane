@@ -1,3 +1,15 @@
+/**
+ * @deprecated Legacy render frame builders for cp.render protocol.
+ *
+ * These functions build RenderFrame objects for the legacy cp.render WS protocol.
+ * Gateways are transitioning to the new session events protocol (cp.session.event)
+ * which uses event-sourced state instead of pre-rendered frames.
+ *
+ * This module should be removed once all gateways have fully migrated to the
+ * new protocol and no longer depend on cp.render messages.
+ *
+ * TODO: Remove this module and related cp.render code paths after migration.
+ */
 import type { RenderAction, RenderFrame, Run } from '@rex/shared';
 
 function truncatePrompt(content: string, maxLen = 100): string {
@@ -33,8 +45,8 @@ export function renderProgress(run: Run, statusLine?: string): RenderFrame {
 		}
 	}
 
-	// Add current progress message
-	if (run.progress?.lastMessage) {
+	// Only show progress message if no tool history (tool blocks already show status)
+	if (blocks.length === 0 && run.progress?.lastMessage) {
 		blocks.push({ t: 'markdown' as const, md: run.progress.lastMessage });
 	}
 
