@@ -1,0 +1,105 @@
+import { HookIngressBodySchema } from '@rex/protocol';
+import type { HookPermissionResponse } from '@rex/shared';
+import { createLogger } from '@rex/shared';
+import express from 'express';
+import type { HookEventBus } from './hook-event-bus.js';
+import type { RecordingsManager } from './recordings/manager.js';
+
+const log = createLogger({ component: 'control-plane' });
+
+function tokenOk(req: express.Request, expected: string): boolean {
+	const token = req.header('x-rex-token');
+	return Boolean(token && token === expected);
+}
+
+/**
+ * HTTP adapter for hook events from the tmux backend.
+ * This is a thin adapter that routes HTTP → HookEventBus.
+ */
+export function createHooksRouter(deps: {
+	hookEventBus: HookEventBus;
+	recordings: RecordingsManager;
+	authToken: string;
+}): express.Router {
+	const router = express.Router();
+
+	router.post('/event', async (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const body = HookIngressBodySchema.parse(req.body);
+		const hook = body.hook;
+		if (!hook || typeof hook !== 'object') return res.status(204).end();
+
+		const payload = hook as Record<string, unknown>;
+		const projectId = deps.hookEventBus.resolveProjectId(payload);
+
+		if (!projectId) return res.status(204).end();
+
+		deps.recordings.recordHookIngress(projectId, '/hooks/event', body.meta, hook);
+
+		// Emit the hook event (non-blocking)
+		deps.hookEventBus.emitHook(projectId, payload);
+		return res.status(204).end();
+	});
+
+	router.post('/permission', async (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const capturedAt = Date.now();
+		const body = HookIngressBodySchema.parse(req.body);
+		const hook = body.hook;
+
+		// Allow pass-through for invalid payloads (log but don't block)
+		if (!hook || typeof hook !== 'object') {
+			log.warn('hook.permission.passthrough', {
+				message: 'Invalid payload, allowing pass-through',
+			});
+			const allow: HookPermissionResponse = { decision: 'allow' };
+			return res.status(200).json(allow);
+		}
+
+		const payload = hook as Record<string, unknown>;
+		const projectId = deps.hookEventBus.resolveProjectId(payload);
+		const toolName = typeof payload.tool_name === 'string' ? payload.tool_name : undefined;
+
+		// Allow pass-through for unknown projects (log but don't block)
+		if (!projectId) {
+			log.warn('hook.permission.passthrough', {
+				message: 'Unknown project, allowing pass-through',
+				data: { toolName },
+			});
+			const allow: HookPermissionResponse = { decision: 'allow' };
+			return res.status(200).json(allow);
+		}
+
+		const runId = deps.hookEventBus.getActiveRunId(projectId);
+
+		// Allow pass-through when no active run (log but don't block)
+		if (!runId) {
+			log.warn('hook.permission.passthrough', {
+				message: 'No active run, allowing pass-through',
+				trace: { projectId },
+				data: { toolName },
+			});
+			// Still emit the hook for observability, even without an active run
+			deps.hookEventBus.emitHook(projectId, payload);
+			const allow: HookPermissionResponse = { decision: 'allow' };
+			deps.recordings.recordPermissionResponse(projectId, '/hooks/permission', body.meta, hook, allow, {
+				capturedAt,
+			});
+			return res.status(200).json(allow);
+		}
+
+		// Request permission decision (blocking)
+		const decision = await deps.hookEventBus.requestPermission(projectId, payload);
+		deps.recordings.recordPermissionResponse(
+			projectId,
+			'/hooks/permission',
+			body.meta,
+			hook,
+			decision,
+			{ capturedAt },
+		);
+		return res.status(200).json(decision);
+	});
+
+	return router;
+}

@@ -1,0 +1,41 @@
+{
+	"ui": {
+		"gatewayId": "test-gateway",
+		"kind": "message",
+		"id": "1234567890",
+		"channelId": "9876543210"
+	},
+	"frame": {
+		"runId": "run-test-123",
+		"projectId": "test-project",
+		"phase": "final",
+		"title": "Code Splitting Test",
+		"blocks": [
+			{
+				"t": "markdown",
+				"md": "Here's an explanation of the implementation. The solution involves splitting content by code fences first, then by size limits.\n\n## Option 1: Replace Inner Backticks\n\nReplace triple backticks in the content with a visually similar unicode character.\n\n## Option 2: Smart Splitting\n\nParse and send code blocks as separate messages."
+			},
+			{
+				"t": "code",
+				"lang": "typescript",
+				"code": "function splitByCodeFences(content: string): ContentSegment[] {\n\tconst segments: ContentSegment[] = [];\n\tconst codeBlockRegex = /```(\\w*)\\n([\\s\\S]*?)```/g;\n\n\tlet lastIndex = 0;\n\tlet match: RegExpExecArray | null;\n\n\twhile ((match = codeBlockRegex.exec(content)) !== null) {\n\t\tif (match.index > lastIndex) {\n\t\t\tconst prose = content.slice(lastIndex, match.index).trim();\n\t\t\tif (prose) {\n\t\t\t\tsegments.push({ kind: 'prose', content: prose });\n\t\t\t}\n\t\t}\n\n\t\tsegments.push({\n\t\t\tkind: 'code',\n\t\t\tcontent: match[2],\n\t\t\tlang: match[1] || undefined,\n\t\t});\n\n\t\tlastIndex = match.index + match[0].length;\n\t}\n\n\treturn segments;\n}"
+			},
+			{
+				"t": "markdown",
+				"md": "And here's another section with more explanation about how the chunking works. Each segment is processed independently and wrapped appropriately."
+			},
+			{
+				"t": "code",
+				"lang": "bash",
+				"code": "# Example usage\nnpm run build\nnpm run test\ncurl http://localhost:8000/api/render"
+			},
+			{
+				"t": "kv",
+				"items": [{ "k": "Status", "v": "Complete" }, { "k": "Chunks", "v": "4" }]
+			}
+		],
+		"statusLine": "Finished in 2.3s",
+		"updatedAt": 1702839600000
+	},
+	"mustAck": false
+}

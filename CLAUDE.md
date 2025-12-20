@@ -1,152 +1,166 @@
 # CLAUDE.md
 
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview
 
-Rex bridges Discord to local Claude Code sessions via tmux and hooks. Each Discord channel maps to a separate project directory with its own Claude session. Claude Code is unaware of Discord; hooks intercept all tool calls and responses, forwarding them to the bot for progressive message updates.
+Rex vNext bridges interactive frontends (Discord today; Slack/terminal later) to Claude Code sessions running in tmux. The architecture separates concerns into:
 
-## Default Behaviors
+- **Gateway Adapters** - Platform-specific UIs that translate inbound events into a normalized model and render UI-agnostic frames
+- **Control Plane** - Frontend-agnostic orchestration: routing, run queue/state, session lifecycle, hook ingestion, permission workflow, and rendering
+- **Hooks Runtime + `rex-hook`** - Binary invoked by Claude Code hooks; parses stdin JSON, posts events to CP over HTTP, blocks on PermissionRequest until decision
+- **Session Backend** - `tmux + claude` behind a `SessionBackend` interface
+- **Sidecar** - Out-of-band worker for restart/status/expand/summarize (pi-agent adapter stubbed)
 
-- **Discord channel**: All Discord messages should go to channel `rex` unless stated otherwise
-- **Image sharing**: Any time an image is created/generated, automatically send it to Discord
-- **Image output**: Save generated images to `./images/` directory (e.g., `--output ./images/my-image.png`)
-
-## Project Metadata
-
-Use these defaults when invoking tools for this project:
-
-| Tool | Default | Notes |
-|------|---------|-------|
-| todocli | Project: `rex` | Kanban-style board. New todos go to "Ideas" section unless specified |
-
-**todocli sections:** Ideas → To Do → Doing → Done
-
-## Build and Development Commands
+## Build and Development
 
 ```bash
-# Build all packages
-npm run build
-
-# Watch mode for development
-npm run dev
-
-# Lint with Biome
-npm run lint
-npm run lint:fix
-
-# Type checking
-npm run typecheck
+npm install && npm run build    # Build all packages
+npm run dev                     # Watch mode + start control plane
+npm run lint                    # Biome linting
+npm run lint:fix                # Auto-fix lint issues
+npm run typecheck               # Type check without emit
+npm run test                    # Build then run integration tests
 ```
+
+### Running Services
+
+```bash
+# Start Control Plane
+REX_TOKEN=dev REX_CP_PORT=7420 npm run start:cp
+
+# Start Discord Gateway (requires CP running)
+DISCORD_TOKEN=... REX_TOKEN=dev REX_GATEWAY_ID=discord-main REX_CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
+
+# CLI operations (projects/bindings)
+REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js project add /path/to/project --id myproj
+REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId> myproj --gateway discord-main
+```
+
+### Running Tests
+
+```bash
+npm run test                    # All integration tests
+node --test tests/integration/hooks-bin.test.js    # Single test file
+
+# Render pipeline tests
+just test-render-local          # Local test (no infra needed)
+just test-e2e-mock              # E2E with mock gateway (starts own CP)
+just test-e2e-discord <gw> <ch> # Full E2E to real Discord
+
+# To find gateway-id and channel-id:
+just bindings
+```
+
+### E2E Discord Testing
+
+The render pipeline can be tested end-to-end with real Discord messages:
+
+```bash
+# 1. Start infrastructure
+just up
+
+# 2. Find your gateway and channel IDs
+just bindings
+# Output: {"gatewayId":"discord-xxx","conversation":{"channelId":"123..."}}
+
+# 3. Run the test (sends messages to Discord)
+just test-e2e-discord discord-xxx 123456789
+
+# 4. Optionally use a custom transcript
+just test-e2e-discord discord-xxx 123456789 /path/to/transcript.jsonl
+```
+
+Test fixtures are in `tests/fixtures/`:
+- `transcript-with-code.jsonl` - Sample transcript with nested code blocks
+- Add new `.jsonl` transcripts to test different rendering scenarios
 
 ## Package Architecture
 
-This is a monorepo with npm workspaces. All packages use ES modules (`"type": "module"`) and TypeScript with project references.
+Monorepo with npm workspaces. All packages use ES modules and TypeScript with project references.
 
 ```
 packages/
-├── shared/     # @rex/shared - Types, IPC protocol, transcript parsing
-├── hooks/      # @rex/hooks - CLI invoked by Claude Code hooks, POSTs events to bot
-├── bot/        # @rex/bot - Discord client, Express server for hook events, tmux management
-└── cli/        # @rex/cli - Management CLI (rex add-project, rex start, etc.)
+├── shared/              # @rex/shared - Core types (Envelope, Render IR, NormalizedInput)
+├── protocol/            # @rex/protocol - Zod schemas for WS/HTTP payloads
+├── control-plane/       # @rex/control-plane - WS + HTTP server + core services
+├── gateway-core/        # @rex/gateway-core - WS client + envelope helpers
+├── gateway-discord/     # @rex/gateway-discord - Discord gateway implementation
+├── hooks-runtime/       # @rex/hooks-runtime - Hook stdin parsing + HTTP client helpers
+├── hooks-bin/           # @rex/hooks-bin - rex-hook binary (Claude Code hooks entrypoint)
+├── session-tmux-claude/ # @rex/session-tmux-claude - TmuxClaudeBackend
+├── sidecar/             # @rex/sidecar - OOB orchestrator + worker + pi-agent adapter
+└── cli/                 # @rex/cli - rex CLI (projects/bindings/status/ledger)
 ```
 
-**Dependency flow:** `shared` ← `hooks` ← `bot` ← `cli`
-
-### Key Bot Files
-
-| File | Purpose |
-|------|---------|
-| `packages/bot/src/index.ts` | Discord client, message/reaction handlers |
-| `packages/bot/src/discord.ts` | MessageUpdater class, progressive updates |
-| `packages/bot/src/sessions.ts` | tmux session management |
-| `packages/bot/src/event-handler.ts` | Express routes for hook events |
-| `packages/bot/src/state.ts` | Project and message state management |
+**Dependency flow:** `shared` ← `protocol` ← other packages; `control-plane` depends on `protocol`, `session-tmux-claude`, `sidecar`
 
 ## Key Concepts
 
-### Hook Event Flow
-1. User sends Discord message in a project channel
-2. Bot creates placeholder message, routes to tmux session running Claude
-3. Claude Code hooks fire on tool use, POSTing to `http://localhost:7420/event`
-4. Bot updates Discord message progressively (tool status → "✅ Complete")
-5. Final response sent as new message(s), chunked if >2000 chars (Discord limit)
+### Transport Architecture
+- **Gateway ↔ CP**: WebSocket JSON event stream (bidirectional streaming)
+- **Hooks ↔ CP**: HTTP (simple for short-lived processes; PermissionRequest uses long-poll)
+
+### Run Model
+- One active run per project; additional inputs are queued
+- Run states: `queued` → `injecting` → `running` ↔ `awaiting_permission` → `completed/failed/cancelled`
+- Hook events are attributed to the active run for that project
 
 ### Permission Flow
-When Claude requests permission (e.g., for Bash commands):
-1. Bot shows permission request with ✅/❌ reactions
-2. User reacts or sends Y/N text response
-3. Bot sends approval/denial to tmux session
-4. Claude continues or aborts based on decision
+1. Claude Code invokes PermissionRequest hook
+2. `rex-hook` posts `/hooks/permission` (blocking)
+3. CP emits `cp.render` frame with actions to gateway
+4. User clicks approve/deny → gateway sends `gateway.action`
+5. CP resolves permission and responds to blocked HTTP request
+6. Hook prints decision-control JSON to stdout, exits 0
 
-### Project Registration
-Projects are registered via `rex add-project <path>`. This:
-- Creates a Discord channel (or finds existing)
-- Maps channel → project in `state/projects.json`
-- Installs hooks in `<project>/.claude/settings.json`
-
-### tmux Sessions
-Each project gets a dedicated tmux session (`rex-<project-name>`) running Claude Code. Sessions are created lazily on first message and persist for debugging.
-
-## Code Style
-
-- Biome for linting/formatting (tabs, single quotes, semicolons)
-- Line width: 100 characters
-- TypeScript strict mode with NodeNext module resolution
+### Render Pipeline
+CP emits UI-agnostic `RenderFrame` objects; gateways render them appropriately. Frame phases: `queued`, `progress`, `permission`, `final`, `error`.
 
 ## Environment Variables
 
-Copy `.env.example` to `.env`:
-- `DISCORD_TOKEN` - Bot token from Discord Developer Portal
-- `DISCORD_GUILD_ID` - Server ID
-- `REX_STATE_DIR` - Runtime state directory (default: `./state`)
-- `REX_BOT_PORT` - Hook receiver port (default: `7420`)
+```bash
+# Control Plane
+REX_TOKEN=dev                           # Auth token for gateways/hooks
+REX_CP_HOST=127.0.0.1                   # CP bind address
+REX_CP_PORT=7420                        # CP port
+REX_STATE_DIR=~/.rex/state              # Project/binding persistence
 
-## Hook Events
+# Hooks
+REX_CP_URL=http://127.0.0.1:7420        # CP URL for hooks
+REX_HOOK_EVENT_TIMEOUT_MS=1000          # Best-effort event timeout
+REX_HOOK_PERMISSION_TIMEOUT_MS=600000   # Permission long-poll timeout
 
-| Hook | Purpose |
-|------|---------|
-| PreToolUse | Edit message: "Running {tool}..." |
-| PermissionRequest | Add reaction buttons, wait for approval |
-| PostToolUse | Edit message: "{tool} completed" with summary |
-| Stop | Parse transcript, show final response |
-
-See `HOOKS-OVERVIEW.md` for complete Claude Code hooks reference.
-
-## State Files
-
-```
-state/
-├── projects.json           # Channel → project mapping
-└── messages/
-    └── {projectId}.json    # Current message state per project
+# Discord Gateway
+DISCORD_TOKEN=...                       # Discord bot token
+REX_GATEWAY_ID=discord-main             # Gateway identifier
+REX_CP_WS_URL=ws://127.0.0.1:7420/ws    # CP WebSocket URL
 ```
 
-## tmux Commands
+## Code Style
+
+- Biome for linting/formatting
+- Tabs, single quotes, semicolons
+- Line width: 100 characters
+- TypeScript strict mode with NodeNext module resolution
+
+## tmux Commands (Debugging)
 
 ```bash
-# Attach to a Rex session for debugging
-tmux attach -t rex-<project-name>
-
-# Send multiline to Claude (Ctrl+J for newline, Enter to submit)
-tmux send-keys -t rex-<project> "line 1" C-j "line 2" Enter
-
-# Capture what Claude is currently showing
-tmux capture-pane -pt rex-<project> -a
+tmux attach -t rex-<project-name>           # Attach to session
+tmux send-keys -t rex-<project> "text" Enter # Send to Claude
+tmux capture-pane -pt rex-<project> -a       # Capture output
 ```
 
-See `TMUX.md` for detailed tmux I/O patterns.
+## Project Metadata
 
-## Testing and Debugging
+| Tool | Default | Notes |
+|------|---------|-------|
+| todocli | Project: `rex` | Kanban board: Ideas → To Do → Doing → Done |
 
-```bash
-# Kill any existing bot process and start fresh
-lsof -ti:7420 | xargs kill -9 2>/dev/null
-npm run dev
+## Default Behaviors
 
-# Attach to tmux session while bot is running (both can interact)
-tmux attach -t rex-<project>
-
-# Watch for permission approval in logs
-# Look for: "[rex] Permission approved for <project>"
-```
+- **Discord channel**: Messages go to channel `rex` unless stated otherwise
+- **Image sharing**: Generated images should be sent to Discord automatically
+- **Image output**: Save to `./images/` directory

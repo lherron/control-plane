@@ -1,0 +1,21 @@
+{
+	"name": "@rex/hooks-runtime",
+	"version": "0.2.0",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"import": "./dist/index.js",
+			"types": "./dist/index.d.ts"
+		}
+	},
+	"scripts": {
+		"build": "tsc --build",
+		"dev": "tsc --build --watch"
+	},
+	"dependencies": {
+		"@rex/protocol": "*",
+		"@rex/shared": "*"
+	}
+}

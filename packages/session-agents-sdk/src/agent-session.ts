@@ -1,0 +1,264 @@
+import { query } from '@anthropic-ai/claude-agent-sdk';
+import type { ProjectConfig, ProjectId } from '@rex/shared';
+import type { HookEventBusAdapter } from './hooks-bridge.js';
+import { HooksBridge, processSdkMessage } from './hooks-bridge.js';
+import { PromptQueue } from './prompt-queue.js';
+
+/**
+ * Configuration for an agent session.
+ */
+export interface AgentSessionConfig {
+	projectId: ProjectId;
+	cwd: string;
+	model: 'haiku' | 'sonnet' | 'opus';
+	allowedTools?: string[];
+	maxTurns?: number;
+}
+
+/**
+ * State of an agent session.
+ */
+export type AgentSessionState = 'idle' | 'running' | 'stopped' | 'error';
+
+/**
+ * Manages a single Claude Agent SDK session for a project.
+ *
+ * Each project gets one AgentSession that:
+ * - Owns the SDK query iterator
+ * - Accepts user prompts via the prompt queue
+ * - Streams outputs and hook callbacks back to the control plane
+ */
+export class AgentSession {
+	private readonly promptQueue: PromptQueue;
+	private readonly hooksBridge: HooksBridge;
+	private outputIterator: AsyncIterator<unknown> | null = null;
+	private state: AgentSessionState = 'idle';
+	private isListening = false;
+	private lastActivityAt: number = Date.now();
+	private pid?: number;
+	private lastResponse = '';
+
+	constructor(
+		private readonly config: AgentSessionConfig,
+		private readonly hookEventBus: HookEventBusAdapter,
+	) {
+		this.promptQueue = new PromptQueue();
+		this.hooksBridge = new HooksBridge(config.projectId, hookEventBus, config.cwd);
+	}
+
+	/**
+	 * Start the SDK session by initializing the query.
+	 */
+	start(): void {
+		if (this.state !== 'idle') {
+			throw new Error(`Cannot start session in state: ${this.state}`);
+		}
+
+		this.state = 'running';
+		this.lastActivityAt = Date.now();
+
+		// Store PID of current process (the SDK runs in-process)
+		this.pid = process.pid;
+
+		// Initialize the SDK query with the prompt queue as input
+		const result = query({
+			// biome-ignore lint/suspicious/noExplicitAny: SDK type compatibility - accepts simpler message formats at runtime
+			prompt: this.promptQueue as any,
+			options: {
+				maxTurns: this.config.maxTurns ?? 100,
+				model: this.config.model,
+				allowedTools: this.config.allowedTools,
+				cwd: this.config.cwd,
+				permissionMode: 'default',
+				// biome-ignore lint/suspicious/noExplicitAny: SDK type compatibility for canUseTool callback
+				canUseTool: this.hooksBridge.createCanUseToolCallback() as any,
+			},
+		});
+
+		this.outputIterator = result[Symbol.asyncIterator]();
+		this.startOutputListener();
+	}
+
+	/**
+	 * Send a user prompt to the session.
+	 */
+	sendPrompt(content: string): void {
+		if (this.state !== 'running') {
+			throw new Error(`Cannot send prompt in state: ${this.state}`);
+		}
+		this.lastActivityAt = Date.now();
+		this.promptQueue.push(content);
+	}
+
+	/**
+	 * Stop the session.
+	 */
+	stop(reason?: string): void {
+		if (this.state === 'stopped') return;
+
+		this.state = 'stopped';
+		this.promptQueue.close(reason);
+		this.hooksBridge.emitSessionEnd();
+	}
+
+	/**
+	 * Get the current session state.
+	 */
+	getState(): AgentSessionState {
+		return this.state;
+	}
+
+	/**
+	 * Get the PID of the session (for status reporting).
+	 */
+	getPid(): number | undefined {
+		return this.pid;
+	}
+
+	/**
+	 * Get the last activity timestamp.
+	 */
+	getLastActivityAt(): number {
+		return this.lastActivityAt;
+	}
+
+	/**
+	 * Check if the session is healthy.
+	 */
+	isHealthy(): boolean {
+		return this.state === 'running';
+	}
+
+	/**
+	 * Start listening to SDK output messages.
+	 */
+	private startOutputListener(): void {
+		if (this.isListening) return;
+		this.isListening = true;
+
+		this.listenToOutput().catch((error) => {
+			console.error(`[agents-sdk] Error in session ${this.config.projectId}:`, error);
+			this.state = 'error';
+			this.hooksBridge.emitStop();
+		});
+	}
+
+	/**
+	 * Listen to SDK output and process messages.
+	 */
+	private async listenToOutput(): Promise<void> {
+		if (!this.outputIterator) return;
+
+		try {
+			while (true) {
+				const { value, done } = await this.outputIterator.next();
+				if (done) break;
+
+				this.lastActivityAt = Date.now();
+
+				const msg = value as Record<string, unknown>;
+				const msgType = msg?.type;
+
+				// Extract assistant response text from SDK messages
+				const responseText = this.extractResponseText(value);
+				if (responseText) {
+					this.lastResponse = responseText;
+				}
+
+				processSdkMessage(value, this.hooksBridge);
+
+				// When we receive a result message, emit Stop to complete the current run
+				// The SDK session stays alive for subsequent prompts
+				if (msgType === 'result') {
+					this.hooksBridge.emitStop(undefined, this.lastResponse || undefined);
+					// Clear lastResponse for next prompt
+					this.lastResponse = '';
+				}
+			}
+		} finally {
+			this.isListening = false;
+			if (this.state === 'running') {
+				this.state = 'stopped';
+			}
+			// Emit final stop if session ends without a result
+			if (this.lastResponse) {
+				this.hooksBridge.emitStop(undefined, this.lastResponse);
+			}
+		}
+	}
+
+	/**
+	 * Extract text response from SDK message.
+	 */
+	private extractResponseText(message: unknown): string | undefined {
+		if (!message || typeof message !== 'object') return undefined;
+
+		const msg = message as Record<string, unknown>;
+
+		// Handle result messages (final completion with result string)
+		if (msg.type === 'result' && typeof msg.result === 'string') {
+			return msg.result;
+		}
+
+		// Handle assistant messages
+		if (msg.type === 'assistant' && msg.message) {
+			const assistantMsg = msg.message as Record<string, unknown>;
+			const content = assistantMsg.content;
+
+			if (typeof content === 'string') {
+				return content;
+			}
+
+			if (Array.isArray(content)) {
+				// Extract text from content blocks
+				const textParts: string[] = [];
+				for (const block of content) {
+					if (block && typeof block === 'object') {
+						const blockObj = block as Record<string, unknown>;
+						if (blockObj.type === 'text' && typeof blockObj.text === 'string') {
+							textParts.push(blockObj.text);
+						}
+					}
+				}
+				if (textParts.length > 0) {
+					return textParts.join('\n');
+				}
+			}
+		}
+
+		return undefined;
+	}
+}
+
+/**
+ * Resolve agent session configuration from project config.
+ */
+export function resolveSessionConfig(project: ProjectConfig): AgentSessionConfig {
+	const backend = project.sessionBackend;
+
+	// Get model (default to opus)
+	let model: 'haiku' | 'sonnet' | 'opus' = 'opus';
+	if (backend?.kind === 'agents-sdk' && backend.model && backend.model !== 'inherit') {
+		model = backend.model;
+	}
+
+	// Get allowed tools
+	let allowedTools: string[] | undefined;
+	if (backend?.kind === 'agents-sdk' && backend.allowedTools?.length) {
+		allowedTools = backend.allowedTools;
+	}
+
+	// Get cwd
+	let cwd = project.rootDir;
+	if (backend?.kind === 'agents-sdk' && backend.cwdMode === 'rex_state_dir') {
+		// TODO: Support rex_state_dir mode
+		cwd = project.rootDir;
+	}
+
+	return {
+		projectId: project.projectId,
+		cwd,
+		model,
+		allowedTools,
+	};
+}

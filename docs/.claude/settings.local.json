@@ -1,8 +1,5 @@
 {
-  "permissions": {
-    "allow": [
-      "Bash(ls:*)",
-      "Bash(convert:*)"
-    ]
-  }
+	"permissions": {
+		"allow": ["Bash(ls:*)", "Bash(convert:*)"]
+	}
 }
