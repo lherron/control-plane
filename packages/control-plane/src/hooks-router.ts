@@ -82,9 +82,16 @@ export function createHooksRouter(deps: {
 			// Still emit the hook for observability, even without an active run
 			deps.hookEventBus.emitHook(projectId, payload);
 			const allow: HookPermissionResponse = { decision: 'allow' };
-			deps.recordings.recordPermissionResponse(projectId, '/hooks/permission', body.meta, hook, allow, {
-				capturedAt,
-			});
+			deps.recordings.recordPermissionResponse(
+				projectId,
+				'/hooks/permission',
+				body.meta,
+				hook,
+				allow,
+				{
+					capturedAt,
+				},
+			);
 			return res.status(200).json(allow);
 		}
 

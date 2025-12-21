@@ -59,6 +59,10 @@ export interface NormalizedInput {
 	command?: { name: string; args?: string };
 }
 
+/**
+ * RenderFrame is used for UI state representation in gateways.
+ * This is a gateway-side type derived from session events.
+ */
 export interface RenderFrame {
 	runId: RunId;
 	projectId: ProjectId;
@@ -70,9 +74,13 @@ export interface RenderFrame {
 	updatedAt: number;
 }
 
+/**
+ * RenderBlock represents a UI block in a RenderFrame.
+ */
 export type RenderBlock =
 	| { t: 'markdown'; md: string }
 	| { t: 'code'; lang?: string; code: string }
+	| { t: 'image'; data: string; mimeType: string; alt?: string }
 	| { t: 'kv'; items: Array<{ k: string; v: string }> }
 	| {
 			t: 'progress_list';
@@ -83,10 +91,15 @@ export type RenderBlock =
 			toolName: string;
 			summary: string;
 			output?: string;
+			/** Image attachments from tool result (base64 encoded) */
+			images?: Array<{ data: string; mimeType: string }>;
 			approved?: boolean;
 			approvalSource?: string;
 	  };
 
+/**
+ * RenderAction represents an interactive action button in a RenderFrame.
+ */
 export type RenderAction = {
 	id: string;
 	kind: 'approve' | 'deny' | 'always_allow';
@@ -101,10 +114,6 @@ export interface GatewayHello {
 	authToken?: string;
 }
 
-export interface GatewayInput {
-	input: NormalizedInput;
-}
-
 export interface GatewayAction {
 	gatewayId: GatewayId;
 	projectId: ProjectId;
@@ -116,32 +125,10 @@ export interface GatewayAction {
 	payload?: unknown;
 }
 
-export interface GatewaySubscribe {
-	projectId: ProjectId;
-	mode: 'watch' | 'attach';
-	runId?: RunId;
-	streamId?: string;
-	wantSnapshot?: boolean;
-}
-
-export interface ControlPlaneSubscribeAck {
-	projectId: ProjectId;
-	mode: 'watch' | 'attach';
-	runId?: RunId;
-	streamId: string;
-	snapshot?: RenderFrame;
-}
-
 export interface ControlPlaneHello {
 	serverId: string;
-	protocolVersion: 1;
+	protocolVersion: 2;
 	features: { hooksHttp: boolean; sidecar: boolean };
-}
-
-export interface ControlPlaneRender {
-	ui: UiHandle;
-	frame: RenderFrame;
-	mustAck?: boolean;
 }
 
 export interface ControlPlaneSend {
@@ -162,10 +149,6 @@ export interface ControlPlaneToast {
 	message: string;
 }
 
-export interface Ack {
-	ackOf: EventId;
-}
-
 export interface ControlPlaneError {
 	code: string;
 	message: string;
@@ -177,7 +160,7 @@ export interface PermissionPolicy {
 }
 
 // Session backend configuration types
-export type SessionBackendKind = 'tmux-claude' | 'agents-sdk' | 'mock' | 'playback';
+export type SessionBackendKind = 'tmux-claude' | 'agents-sdk' | 'mock' | 'playback' | 'pi';
 
 export type SessionBackendConfig =
 	| { kind: 'tmux-claude'; tmuxSession: string; claudeCmd?: string[] }
@@ -196,6 +179,19 @@ export type SessionBackendConfig =
 			/** Max delay between events after scaling (compress long idle gaps). */
 			maxDelayMs?: number;
 			loop?: boolean;
+	  }
+	| {
+			kind: 'pi';
+			/** Model to use (e.g. 'claude-sonnet-4-20250514'). Uses pi's default if not specified. */
+			model?: string;
+			/** Provider to use (e.g. 'anthropic', 'openai'). Uses pi's default if not specified. */
+			provider?: string;
+			/** Thinking level for reasoning models ('none' | 'low' | 'medium' | 'high'). */
+			thinkingLevel?: 'none' | 'low' | 'medium' | 'high';
+			/** Additional tools to enable beyond the defaults. */
+			additionalTools?: string[];
+			/** Whether to persist pi sessions to disk. Default true. */
+			persistSessions?: boolean;
 	  };
 
 export interface ProjectConfig {
@@ -274,7 +270,7 @@ export interface SessionBackend {
 	sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
-		opts?: { attachments?: AttachmentRef[] },
+		opts?: { attachments?: AttachmentRef[]; runId?: RunId },
 	): Promise<void>;
 }
 
@@ -320,7 +316,6 @@ export interface OobOutcome {
 
 export type SideEffect =
 	| { t: 'session.restart'; projectId: ProjectId; reason?: string }
-	| { t: 'gateway.render'; ui: UiHandle; frame: RenderFrame }
 	| { t: 'run.cancel'; projectId: ProjectId; runId: RunId; reason?: string };
 
 export type LedgerEvent =

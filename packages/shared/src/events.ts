@@ -1,0 +1,426 @@
+/**
+ * AgentSessionEvent types - pi-compatible core events plus Rex extensions.
+ *
+ * These types define the event stream contract between Control Plane and Gateways.
+ * The core events (agent_start, turn_start, message_*, tool_execution_*) are
+ * structurally compatible with pi's AgentSessionEvent model.
+ *
+ * Rex extensions (run_*, permission_*) handle CP-owned concerns that don't exist in pi.
+ */
+
+import type { ProjectId, RunId, UiHandle } from './types.js';
+
+// ============================================================================
+// Message Types (pi-compatible)
+// ============================================================================
+
+/** Content block types used in messages */
+export type ContentBlock =
+	| { type: 'text'; text: string }
+	| { type: 'image'; data: string; mimeType: string }
+	| { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
+	| { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean };
+
+/** Message structure (simplified from pi, adapted for Rex) */
+export interface Message {
+	role: 'user' | 'assistant' | 'toolResult';
+	content: ContentBlock[] | string;
+}
+
+/** Tool execution result */
+export interface ToolResult {
+	content: ContentBlock[];
+	/** Raw details from the tool response */
+	details?: Record<string, unknown>;
+}
+
+// ============================================================================
+// Core Agent Events (pi-compatible)
+// ============================================================================
+
+/** Emitted when an agent session starts processing */
+export interface AgentStartEvent {
+	type: 'agent_start';
+	/** Session identifier (correlates events within a session) */
+	sessionId?: string;
+}
+
+/** Emitted when an agent session ends */
+export interface AgentEndEvent {
+	type: 'agent_end';
+	sessionId?: string;
+	/** Reason for ending (e.g., 'completed', 'error', 'cancelled') */
+	reason?: string;
+}
+
+/** Emitted when a new turn begins (user prompt -> assistant response cycle) */
+export interface TurnStartEvent {
+	type: 'turn_start';
+	turnId?: string;
+}
+
+/** Emitted when a turn ends */
+export interface TurnEndEvent {
+	type: 'turn_end';
+	turnId?: string;
+	/** Tool results from this turn */
+	toolResults?: Array<{
+		toolUseId: string;
+		result: ToolResult;
+	}>;
+}
+
+/** Emitted when a message begins (user or assistant) */
+export interface MessageStartEvent {
+	type: 'message_start';
+	messageId?: string;
+	message: Message;
+}
+
+/** Emitted for streaming message updates (assistant text deltas) */
+export interface MessageUpdateEvent {
+	type: 'message_update';
+	messageId?: string;
+	/** Text delta for streaming */
+	textDelta?: string;
+	/** Updated content blocks (for non-streaming backends) */
+	contentBlocks?: ContentBlock[];
+}
+
+/** Emitted when a message is complete */
+export interface MessageEndEvent {
+	type: 'message_end';
+	messageId?: string;
+	message?: Message;
+}
+
+/** Emitted when a tool execution begins */
+export interface ToolExecutionStartEvent {
+	type: 'tool_execution_start';
+	toolUseId: string;
+	toolName: string;
+	/** Tool input/arguments */
+	input: Record<string, unknown>;
+}
+
+/** Emitted for tool execution progress updates */
+export interface ToolExecutionUpdateEvent {
+	type: 'tool_execution_update';
+	toolUseId: string;
+	/** Progress message or notification */
+	message?: string;
+	/** Partial output if available */
+	partialOutput?: string;
+}
+
+/** Emitted when a tool execution completes */
+export interface ToolExecutionEndEvent {
+	type: 'tool_execution_end';
+	toolUseId: string;
+	toolName: string;
+	result: ToolResult;
+	isError?: boolean;
+	/** Duration in milliseconds */
+	durationMs?: number;
+}
+
+/** Core pi-compatible agent events */
+export type AgentEvent =
+	| AgentStartEvent
+	| AgentEndEvent
+	| TurnStartEvent
+	| TurnEndEvent
+	| MessageStartEvent
+	| MessageUpdateEvent
+	| MessageEndEvent
+	| ToolExecutionStartEvent
+	| ToolExecutionUpdateEvent
+	| ToolExecutionEndEvent;
+
+// ============================================================================
+// Rex Extensions - Run Lifecycle (CP-owned)
+// ============================================================================
+
+/** Emitted when a run is added to the queue */
+export interface RunQueuedEvent {
+	type: 'run_queued';
+	runId: RunId;
+	projectId: ProjectId;
+	queuedAt: number;
+	/** User input that triggered the run */
+	input: {
+		content: string;
+		attachments?: Array<{
+			kind: 'url' | 'file';
+			filename?: string;
+		}>;
+	};
+	/** Position in queue (0 = next to run) */
+	queuePosition?: number;
+}
+
+/** Emitted when a run starts executing */
+export interface RunStartedEvent {
+	type: 'run_started';
+	runId: RunId;
+	projectId: ProjectId;
+	startedAt: number;
+}
+
+/** Emitted when a run completes successfully */
+export interface RunCompletedEvent {
+	type: 'run_completed';
+	runId: RunId;
+	projectId: ProjectId;
+	completedAt: number;
+	/** Final assistant response (optional; may be in message_end instead) */
+	finalOutput?: string;
+}
+
+/** Emitted when a run fails */
+export interface RunFailedEvent {
+	type: 'run_failed';
+	runId: RunId;
+	projectId: ProjectId;
+	failedAt: number;
+	error: {
+		code: string;
+		message: string;
+	};
+}
+
+/** Emitted when a run is cancelled */
+export interface RunCancelledEvent {
+	type: 'run_cancelled';
+	runId: RunId;
+	projectId: ProjectId;
+	cancelledAt: number;
+	reason?: string;
+}
+
+/** Rex run lifecycle events */
+export type RunLifecycleEvent =
+	| RunQueuedEvent
+	| RunStartedEvent
+	| RunCompletedEvent
+	| RunFailedEvent
+	| RunCancelledEvent;
+
+// ============================================================================
+// Rex Extensions - Permission Lifecycle (CP-owned)
+// ============================================================================
+
+/** Action option for permission requests */
+export interface PermissionAction {
+	id: string;
+	kind: 'approve' | 'deny' | 'always_allow';
+	label: string;
+	style?: 'primary' | 'danger';
+}
+
+/** Emitted when a tool requires permission to execute */
+export interface PermissionRequestEvent {
+	type: 'permission_request';
+	requestId: string;
+	runId: RunId;
+	projectId: ProjectId;
+	toolUseId: string;
+	toolName: string;
+	toolInput: Record<string, unknown>;
+	/** Available actions for the UI to render */
+	actions: PermissionAction[];
+	requestedAt: number;
+}
+
+/** Emitted when a permission decision is made */
+export interface PermissionDecisionEvent {
+	type: 'permission_decision';
+	requestId: string;
+	runId: RunId;
+	projectId: ProjectId;
+	toolUseId: string;
+	decision: 'allow' | 'deny' | 'always_allow';
+	/** Source of the decision (e.g., 'user', 'policy', 'timeout') */
+	source: string;
+	decidedAt: number;
+}
+
+/** Rex permission events */
+export type PermissionEvent = PermissionRequestEvent | PermissionDecisionEvent;
+
+// ============================================================================
+// Rex Extensions - Utility Events
+// ============================================================================
+
+/** Notice/toast event for UI notifications */
+export interface NoticeEvent {
+	type: 'notice';
+	level: 'info' | 'warn' | 'error';
+	message: string;
+	projectId?: ProjectId;
+	runId?: RunId;
+}
+
+/** Utility events */
+export type UtilityEvent = NoticeEvent;
+
+// ============================================================================
+// Combined Event Types
+// ============================================================================
+
+/** All Rex session events (pi-compatible core + Rex extensions) */
+export type RexSessionEvent = AgentEvent | RunLifecycleEvent | PermissionEvent | UtilityEvent;
+
+/** Type guard helpers */
+export function isAgentEvent(event: RexSessionEvent): event is AgentEvent {
+	return [
+		'agent_start',
+		'agent_end',
+		'turn_start',
+		'turn_end',
+		'message_start',
+		'message_update',
+		'message_end',
+		'tool_execution_start',
+		'tool_execution_update',
+		'tool_execution_end',
+	].includes(event.type);
+}
+
+export function isRunLifecycleEvent(event: RexSessionEvent): event is RunLifecycleEvent {
+	return ['run_queued', 'run_started', 'run_completed', 'run_failed', 'run_cancelled'].includes(
+		event.type,
+	);
+}
+
+export function isPermissionEvent(event: RexSessionEvent): event is PermissionEvent {
+	return ['permission_request', 'permission_decision'].includes(event.type);
+}
+
+// ============================================================================
+// Session Events Snapshot (for reconnect/late-join)
+// ============================================================================
+
+/** Run summary for snapshot */
+export interface RunSummary {
+	runId: RunId;
+	status: 'queued' | 'running' | 'awaiting_permission' | 'completed' | 'failed' | 'cancelled';
+	createdAt: number;
+	inputPreview?: string;
+}
+
+/** Replay entry with sequence number and run context */
+export interface ReplayEntry {
+	seq: number;
+	runId?: RunId;
+	event: RexSessionEvent;
+}
+
+/** Replay info for snapshot (indicates truncation) */
+export interface ReplayInfo {
+	/** Whether replay was truncated due to cache limits */
+	truncated: boolean;
+	/** Oldest seq included in replay (if any) */
+	oldestSeq?: number;
+}
+
+/** Snapshot provided to late-joining subscribers */
+export interface SessionEventsSnapshot {
+	/** Latest emitted sequence number */
+	seq: number;
+	/** Currently focused run (best-effort in watch mode) */
+	focusedRunId?: RunId;
+	/** Summary of recent runs */
+	runs: RunSummary[];
+	/** Optional bounded replay of recent events (with seq/runId for deduplication) */
+	replay?: ReplayEntry[];
+	/** Metadata about replay contents */
+	replayInfo?: ReplayInfo;
+}
+
+// ============================================================================
+// WS Message Payload Types
+// ============================================================================
+
+/** Replay-on-connect options for initial subscribe */
+export interface ReplayOnConnectOptions {
+	/**
+	 * Scope for replay on initial connect:
+	 * - 'focused_run': replay events for the snapshot's focused run
+	 * - 'last_run_completed': replay events for the most recently completed run
+	 * - 'run': replay events for a specific runId (requires runId)
+	 * - 'none': no replay on initial connect
+	 */
+	scope: 'focused_run' | 'last_run_completed' | 'run' | 'none';
+	/** Run ID when scope is 'run' */
+	runId?: RunId;
+	/** Client hint for max events (CP enforces its own caps) */
+	maxEvents?: number;
+}
+
+/** Gateway -> CP: Subscribe to session events */
+export interface GatewaySessionSubscribe {
+	projectId: ProjectId;
+	mode: 'watch' | 'attach';
+	runId?: RunId;
+	streamId?: string;
+	wantSnapshot?: boolean;
+	since?: { seq?: number };
+	/**
+	 * Request replay of events on initial connect (not just reconnect).
+	 * - Attach mode default: behaves as { scope: 'run', runId } when runId is provided
+	 * - Watch mode default: no replay (unless explicitly requested)
+	 *
+	 * Disable escape hatch:
+	 * - { scope: 'none' }, or { scope: 'run', runId, maxEvents: 0 } (CP treats maxEvents <= 0 as disabled)
+	 */
+	replayOnConnect?: ReplayOnConnectOptions;
+}
+
+/** CP -> Gateway: Subscribe acknowledgment */
+export interface ControlPlaneSessionSubscribeAck {
+	projectId: ProjectId;
+	mode: 'watch' | 'attach';
+	runId?: RunId;
+	streamId: string;
+	snapshot?: SessionEventsSnapshot;
+}
+
+/** CP -> Gateway: Session event delivery */
+export interface ControlPlaneSessionEvent {
+	projectId: ProjectId;
+	runId?: RunId;
+	streamId: string;
+	seq: number;
+	event: RexSessionEvent;
+}
+
+/** Gateway -> CP: User input for session */
+export interface GatewaySessionInput {
+	projectId: ProjectId;
+	content: string;
+	attachments?: Array<{
+		kind: 'url' | 'file';
+		url?: string;
+		filename?: string;
+		contentType?: string;
+	}>;
+	/** UI handle for routing responses */
+	ui?: UiHandle;
+	/** Metadata for routing/tracing */
+	metadata?: Record<string, string>;
+}
+
+/** Gateway -> CP: Action (permission decision, etc.) */
+export interface GatewaySessionAction {
+	projectId: ProjectId;
+	runId: RunId;
+	actionId: string;
+	/** Actor who performed the action */
+	actor?: {
+		userId?: string;
+		display?: string;
+	};
+	ui?: UiHandle;
+	at: number;
+}

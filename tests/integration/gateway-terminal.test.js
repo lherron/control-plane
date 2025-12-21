@@ -92,358 +92,221 @@ async function createProject() {
 	return { projectId, rootDir };
 }
 
-test(
-	'terminal gateway connects with kind=terminal',
-	{ timeout: 10_000 },
-	async () => {
-		const gatewayId = `terminal-${randomUUID().slice(0, 6)}`;
-		const client = new GatewayWsClient({
-			url: wsUrl,
-			hello: {
-				gatewayId,
-				kind: 'terminal',
-				capabilities: {
-					supportsEdits: true,
-					supportsButtons: true,
-					supportsReactions: false,
-					maxMessageChars: 100000,
-				},
-				authToken: token,
+test('terminal gateway connects with kind=terminal', { timeout: 10_000 }, async () => {
+	const gatewayId = `terminal-${randomUUID().slice(0, 6)}`;
+	const client = new GatewayWsClient({
+		url: wsUrl,
+		hello: {
+			gatewayId,
+			kind: 'terminal',
+			capabilities: {
+				supportsEdits: true,
+				supportsButtons: true,
+				supportsReactions: false,
+				maxMessageChars: 100000,
 			},
+			authToken: token,
+		},
+	});
+
+	try {
+		const helloP = once(client, 'cp.hello');
+		await client.connect();
+		const [helloEnv] = await helloP;
+		assert.equal(helloEnv.payload.protocolVersion, 2);
+	} finally {
+		client.close();
+	}
+});
+
+test('terminal gateway receives snapshot on session subscribe', { timeout: 15_000 }, async () => {
+	const { projectId, rootDir } = await createProject();
+	const terminalGatewayId = `terminal-${randomUUID().slice(0, 6)}`;
+
+	const terminal = new GatewayWsClient({
+		url: wsUrl,
+		hello: {
+			gatewayId: terminalGatewayId,
+			kind: 'terminal',
+			capabilities: {
+				supportsEdits: true,
+				supportsButtons: true,
+				supportsReactions: false,
+				maxMessageChars: 100000,
+			},
+			authToken: token,
+		},
+	});
+
+	try {
+		const terminalHelloP = once(terminal, 'cp.hello');
+		await terminal.connect();
+		await terminalHelloP;
+
+		// Subscribe using session events protocol
+		const ackP = once(terminal, 'cp.session.subscribe.ack');
+		terminal.send('gateway.session.subscribe', {
+			projectId,
+			mode: 'watch',
+			wantSnapshot: true,
 		});
 
-		try {
-			const helloP = once(client, 'cp.hello');
-			await client.connect();
-			const [helloEnv] = await helloP;
-			assert.equal(helloEnv.payload.protocolVersion, 1);
-		} finally {
-			client.close();
-		}
-	},
-);
+		const [ackEnv] = await ackP;
+		assert.ok(ackEnv.payload.snapshot, 'Should receive snapshot in subscribe ack');
+		assert.equal(ackEnv.payload.projectId, projectId);
+	} finally {
+		terminal.close();
+		await fs.rm(rootDir, { recursive: true, force: true });
+	}
+});
 
-test(
-	'terminal gateway receives snapshot on subscribe after producer sends input',
-	{ timeout: 15_000 },
-	async () => {
-		const { projectId, rootDir } = await createProject();
-		const producerGatewayId = `producer-${randomUUID().slice(0, 6)}`;
-		const terminalGatewayId = `terminal-${randomUUID().slice(0, 6)}`;
+test('terminal gateway can send input to start a run', { timeout: 15_000 }, async () => {
+	const { projectId, rootDir } = await createProject();
+	const gatewayId = `terminal-${randomUUID().slice(0, 6)}`;
 
-		const producer = new GatewayWsClient({
-			url: wsUrl,
-			hello: {
-				gatewayId: producerGatewayId,
-				kind: 'discord',
-				capabilities: {
-					supportsEdits: true,
-					supportsButtons: true,
-					supportsReactions: false,
-					maxMessageChars: 2000,
-				},
-				authToken: token,
+	const client = new GatewayWsClient({
+		url: wsUrl,
+		hello: {
+			gatewayId,
+			kind: 'terminal',
+			capabilities: {
+				supportsEdits: true,
+				supportsButtons: true,
+				supportsReactions: false,
+				maxMessageChars: 100000,
 			},
+			authToken: token,
+		},
+	});
+
+	try {
+		const helloP = once(client, 'cp.hello');
+		await client.connect();
+		await helloP;
+
+		// Subscribe first using session events protocol
+		const ackP = once(client, 'cp.session.subscribe.ack');
+		client.send('gateway.session.subscribe', {
+			projectId,
+			mode: 'watch',
+			wantSnapshot: true,
+		});
+		await ackP;
+
+		// Send input to start a run using session events
+		const eventP = once(client, 'cp.session.event');
+		client.send('gateway.session.input', {
+			projectId,
+			content: 'test prompt from terminal',
 		});
 
-		try {
-			// Connect producer and create a run
-			const producerHelloP = once(producer, 'cp.hello');
-			await producer.connect();
-			await producerHelloP;
+		const [eventEnv] = await eventP;
+		assert.ok(eventEnv.payload.event, 'Should receive session event');
+		assert.equal(eventEnv.payload.event.type, 'run_queued');
+		assert.ok(eventEnv.payload.event.runId, 'Event should have runId');
+	} finally {
+		client.close();
+		await fs.rm(rootDir, { recursive: true, force: true });
+	}
+});
 
-			const renderP = once(producer, 'cp.render');
-			producer.send('gateway.input', {
-				input: {
-					gatewayId: producerGatewayId,
-					conversation: { kind: 'discord', channelId: 'ch1' },
-					projectId,
-					ui: { gatewayId: producerGatewayId, kind: 'message', id: 'msg1', channelId: 'ch1' },
-					content: 'test prompt',
-					receivedAt: Date.now(),
-				},
-			});
-			await renderP;
+test('terminal gateway can send action for permission approval', { timeout: 20_000 }, async () => {
+	const { projectId, rootDir } = await createProject();
+	const gatewayId = `terminal-${randomUUID().slice(0, 6)}`;
 
-			// Now terminal connects and should get snapshot
-			const terminal = new GatewayWsClient({
-				url: wsUrl,
-				hello: {
-					gatewayId: terminalGatewayId,
-					kind: 'terminal',
-					capabilities: {
-						supportsEdits: true,
-						supportsButtons: true,
-						supportsReactions: false,
-						maxMessageChars: 100000,
-					},
-					authToken: token,
-				},
-			});
-
-			try {
-				const terminalHelloP = once(terminal, 'cp.hello');
-				await terminal.connect();
-				await terminalHelloP;
-
-				const ackP = once(terminal, 'cp.subscribe.ack');
-				terminal.send('gateway.subscribe', {
-					projectId,
-					mode: 'watch',
-					streamId: 'main',
-					wantSnapshot: true,
-				});
-
-				const [ackEnv] = await ackP;
-				assert.ok(ackEnv.payload.snapshot, 'Should receive snapshot in subscribe ack');
-				assert.equal(ackEnv.payload.snapshot.projectId, projectId);
-			} finally {
-				terminal.close();
-			}
-		} finally {
-			producer.close();
-			await fs.rm(rootDir, { recursive: true, force: true });
-		}
-	},
-);
-
-test(
-	'terminal gateway can send input to start a run',
-	{ timeout: 15_000 },
-	async () => {
-		const { projectId, rootDir } = await createProject();
-		const gatewayId = `terminal-${randomUUID().slice(0, 6)}`;
-
-		const client = new GatewayWsClient({
-			url: wsUrl,
-			hello: {
-				gatewayId,
-				kind: 'terminal',
-				capabilities: {
-					supportsEdits: true,
-					supportsButtons: true,
-					supportsReactions: false,
-					maxMessageChars: 100000,
-				},
-				authToken: token,
+	const client = new GatewayWsClient({
+		url: wsUrl,
+		hello: {
+			gatewayId,
+			kind: 'terminal',
+			capabilities: {
+				supportsEdits: true,
+				supportsButtons: true,
+				supportsReactions: false,
+				maxMessageChars: 100000,
 			},
+			authToken: token,
+		},
+	});
+
+	try {
+		const helloP = once(client, 'cp.hello');
+		await client.connect();
+		await helloP;
+
+		// Subscribe first
+		const ackP = once(client, 'cp.session.subscribe.ack');
+		client.send('gateway.session.subscribe', {
+			projectId,
+			mode: 'watch',
+			wantSnapshot: true,
+		});
+		await ackP;
+
+		// Start a run that will trigger a permission request
+		const eventP = once(client, 'cp.session.event');
+		client.send('gateway.session.input', {
+			projectId,
+			content: 'run something that needs permission',
 		});
 
-		try {
-			const helloP = once(client, 'cp.hello');
-			await client.connect();
-			await helloP;
+		const [eventEnv] = await eventP;
+		const runId = eventEnv.payload.event?.runId;
+		assert.ok(runId, 'Should have runId in event');
 
-			// Subscribe first
-			const ackP = once(client, 'cp.subscribe.ack');
-			client.send('gateway.subscribe', {
-				projectId,
-				mode: 'watch',
-				streamId: 'main',
-				wantSnapshot: true,
-			});
-			await ackP;
-
-			// Send input to start a run
-			const renderP = once(client, 'cp.render');
-			client.send('gateway.input', {
-				input: {
-					gatewayId,
-					conversation: { kind: 'terminal' },
-					projectId,
-					ui: { gatewayId, kind: 'stream', id: 'main' },
-					content: 'test prompt from terminal',
-					receivedAt: Date.now(),
-					inputKind: 'message',
-				},
-			});
-
-			const [renderEnv] = await renderP;
-			assert.ok(renderEnv.payload.frame, 'Should receive render frame');
-			assert.ok(renderEnv.payload.frame.runId, 'Frame should have runId');
-			assert.equal(renderEnv.payload.frame.projectId, projectId);
-		} finally {
-			client.close();
-			await fs.rm(rootDir, { recursive: true, force: true });
-		}
-	},
-);
-
-test(
-	'terminal gateway can send /rex command',
-	{ timeout: 15_000 },
-	async () => {
-		const { projectId, rootDir } = await createProject();
-		const gatewayId = `terminal-${randomUUID().slice(0, 6)}`;
-
-		const client = new GatewayWsClient({
-			url: wsUrl,
-			hello: {
-				gatewayId,
-				kind: 'terminal',
-				capabilities: {
-					supportsEdits: true,
-					supportsButtons: true,
-					supportsReactions: false,
-					maxMessageChars: 100000,
-				},
-				authToken: token,
-			},
+		// Send an action (the mock backend may or may not handle it, but it shouldn't crash)
+		client.send('gateway.session.action', {
+			projectId,
+			runId,
+			actionId: 'perm:test:allow',
+			at: Date.now(),
 		});
 
-		try {
-			const helloP = once(client, 'cp.hello');
-			await client.connect();
-			await helloP;
+		// Give control plane a moment to process
+		await delay(200);
 
-			// Subscribe first
-			const ackP = once(client, 'cp.subscribe.ack');
-			client.send('gateway.subscribe', {
-				projectId,
-				mode: 'watch',
-				streamId: 'main',
-				wantSnapshot: true,
-			});
-			await ackP;
+		// Just verify we're still connected after sending action
+		assert.ok(
+			client.readyState === 1 || client.ws?.readyState === 1,
+			'Client should still be connected after action',
+		);
+	} finally {
+		client.close();
+		await fs.rm(rootDir, { recursive: true, force: true });
+	}
+});
 
-			// Send a /rex status command
-			client.send('gateway.input', {
-				input: {
-					gatewayId,
-					conversation: { kind: 'terminal' },
-					projectId,
-					ui: { gatewayId, kind: 'stream', id: 'main' },
-					content: '/rex status',
-					receivedAt: Date.now(),
-					inputKind: 'command',
-					command: { name: 'status' },
-				},
-			});
+test('terminal gateway handles connection loss gracefully', { timeout: 15_000 }, async () => {
+	const gatewayId = `terminal-${randomUUID().slice(0, 6)}`;
 
-			// Give control plane a moment to process
-			await delay(200);
-
-			// Command should not crash - just verify we're still connected
-			assert.ok(client.readyState === 1 || client.ws?.readyState === 1, 'Client should still be connected');
-		} finally {
-			client.close();
-			await fs.rm(rootDir, { recursive: true, force: true });
-		}
-	},
-);
-
-test(
-	'terminal gateway can send action for permission approval',
-	{ timeout: 20_000 },
-	async () => {
-		const { projectId, rootDir } = await createProject();
-		const gatewayId = `terminal-${randomUUID().slice(0, 6)}`;
-
-		const client = new GatewayWsClient({
-			url: wsUrl,
-			hello: {
-				gatewayId,
-				kind: 'terminal',
-				capabilities: {
-					supportsEdits: true,
-					supportsButtons: true,
-					supportsReactions: false,
-					maxMessageChars: 100000,
-				},
-				authToken: token,
+	const client = new GatewayWsClient({
+		url: wsUrl,
+		hello: {
+			gatewayId,
+			kind: 'terminal',
+			capabilities: {
+				supportsEdits: true,
+				supportsButtons: true,
+				supportsReactions: false,
+				maxMessageChars: 100000,
 			},
-		});
+			authToken: token,
+		},
+	});
 
-		try {
-			const helloP = once(client, 'cp.hello');
-			await client.connect();
-			await helloP;
+	try {
+		const helloP = once(client, 'cp.hello');
+		await client.connect();
+		await helloP;
 
-			// Subscribe first
-			const ackP = once(client, 'cp.subscribe.ack');
-			client.send('gateway.subscribe', {
-				projectId,
-				mode: 'watch',
-				streamId: 'main',
-				wantSnapshot: true,
-			});
-			await ackP;
+		// Manually close connection to simulate disconnect
+		const closeP = once(client, 'close');
+		client.close();
+		await closeP;
 
-			// Start a run that will trigger a permission request
-			const renderP = once(client, 'cp.render');
-			client.send('gateway.input', {
-				input: {
-					gatewayId,
-					conversation: { kind: 'terminal' },
-					projectId,
-					ui: { gatewayId, kind: 'stream', id: 'main' },
-					content: 'run something that needs permission',
-					receivedAt: Date.now(),
-					inputKind: 'message',
-				},
-			});
-
-			const [renderEnv] = await renderP;
-			const runId = renderEnv.payload.frame?.runId;
-			assert.ok(runId, 'Should have runId in frame');
-
-			// Send an action (the mock backend may or may not handle it, but it shouldn't crash)
-			client.send('gateway.action', {
-				gatewayId,
-				projectId,
-				runId,
-				ui: { gatewayId, kind: 'stream', id: 'main' },
-				actionId: 'approve',
-				at: Date.now(),
-			});
-
-			// Give control plane a moment to process
-			await delay(200);
-
-			// Just verify we're still connected after sending action
-			assert.ok(client.readyState === 1 || client.ws?.readyState === 1, 'Client should still be connected after action');
-		} finally {
-			client.close();
-			await fs.rm(rootDir, { recursive: true, force: true });
-		}
-	},
-);
-
-test(
-	'terminal gateway handles connection loss gracefully',
-	{ timeout: 15_000 },
-	async () => {
-		const gatewayId = `terminal-${randomUUID().slice(0, 6)}`;
-
-		const client = new GatewayWsClient({
-			url: wsUrl,
-			hello: {
-				gatewayId,
-				kind: 'terminal',
-				capabilities: {
-					supportsEdits: true,
-					supportsButtons: true,
-					supportsReactions: false,
-					maxMessageChars: 100000,
-				},
-				authToken: token,
-			},
-		});
-
-		try {
-			const helloP = once(client, 'cp.hello');
-			await client.connect();
-			await helloP;
-
-			// Manually close connection to simulate disconnect
-			const closeP = once(client, 'close');
-			client.close();
-			await closeP;
-
-			// Verify the close event was emitted
-			assert.ok(true, 'Client emitted close event on disconnect');
-		} finally {
-			// Client already closed
-		}
-	},
-);
+		// Verify the close event was emitted
+		assert.ok(true, 'Client emitted close event on disconnect');
+	} finally {
+		// Client already closed
+	}
+});

@@ -153,6 +153,22 @@ tmux send-keys -t rex-<project> "text" Enter # Send to Claude
 tmux capture-pane -pt rex-<project> -a       # Capture output
 ```
 
+## Discord + Pi-Session Debugging
+
+For debugging the Discord gateway with pi-session backends, see [docs/DEBUG_DISCORD_PI.md](docs/DEBUG_DISCORD_PI.md).
+
+Quick reference:
+```bash
+# Send test message via virtu bot
+./scripts/virtu-send.sh --channel <channel-id> "Test prompt"
+
+# Check gateway render logs
+grep "gw.session.render" ~/.rex/logs/gateway.log | tail -10
+
+# Screenshot Discord window (get coords first via osascript)
+screencapture -x -R <x>,<y>,<w>,<h> /tmp/discord.png
+```
+
 ## Project Metadata
 
 | Tool | Default | Notes |

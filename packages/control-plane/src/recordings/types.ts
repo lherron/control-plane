@@ -26,10 +26,9 @@ export interface TapeEventV1 {
 	v: 1;
 	seq: number;
 	capturedAt: number;
-	source: '/hooks/event' | '/hooks/permission' | 'sdk';
+	source: '/hooks/event' | '/hooks/permission' | 'sdk' | 'pi';
 	meta: HookIngressMeta;
 	hook: unknown;
 	permissionResponse?: HookPermissionResponse;
 	derived?: { lastResponse?: string };
 }
-

@@ -2,6 +2,7 @@ import type {
 	AttachmentRef,
 	ProjectConfig,
 	ProjectId,
+	RunId,
 	SessionBackend,
 	SessionBackendKind,
 	SessionStatus,
@@ -48,7 +49,7 @@ export class SessionBackendRouter implements SessionBackend {
 	async sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
-		opts?: { attachments?: AttachmentRef[] },
+		opts?: { attachments?: AttachmentRef[]; runId?: RunId },
 	): Promise<void> {
 		const project = this.getProject(projectId);
 		if (!project) throw new Error(`Unknown projectId: ${projectId}`);

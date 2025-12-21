@@ -5,18 +5,15 @@ import type {
 	NormalizedInput,
 	ProjectConfig,
 	ProjectId,
-	RenderFrame,
 	RexSessionEvent,
 	Run,
 	RunId,
 	RunSummary,
 	SessionBackend,
-	UiHandle,
 } from '@rex/shared';
 import { createLogger, extractLastAssistantResponse } from '@rex/shared';
 import { diffLines } from 'diff';
 import type { Ledger } from './ledger.js';
-import { renderError, renderFinal, renderProgress, renderQueued } from './render.js';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -218,8 +215,10 @@ function formatToolSummary(
 	return toolName;
 }
 
-type SendRender = (ui: UiHandle, frame: RenderFrame, opts?: { mustAck?: boolean }) => void;
 type EmitEvent = (projectId: ProjectId, event: RexSessionEvent, runId?: RunId) => void;
+
+/** Max completed runs to retain per project for replay */
+const MAX_COMPLETED_RUNS_PER_PROJECT = 5;
 
 export class RunManager {
 	private readonly activeByProject = new Map<ProjectId, Run>();
@@ -229,16 +228,16 @@ export class RunManager {
 	private readonly pendingApprovals = new Map<string, { approved: boolean; source: string }>();
 	// Track current turn ID per run for event correlation
 	private readonly turnIds = new Map<RunId, string>();
+	// Bounded history of completed runs per project (most recent first)
+	private readonly completedByProject = new Map<ProjectId, Run[]>();
 
 	constructor(
 		private readonly deps: {
 			session: SessionBackend;
 			ledger: Ledger;
-			sendRender: SendRender;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
-			// New: emit session events (optional for backward compatibility)
-			emitEvent?: EmitEvent;
+			emitEvent: EmitEvent;
 		},
 	) {}
 
@@ -252,6 +251,7 @@ export class RunManager {
 
 	/**
 	 * Get run summaries for a project (for EventHub snapshots).
+	 * Includes queued, active, and recently completed runs.
 	 */
 	getRunSummaries(projectId: ProjectId): RunSummary[] {
 		const summaries: RunSummary[] = [];
@@ -278,7 +278,27 @@ export class RunManager {
 			});
 		}
 
+		// Add recently completed runs (most recent first)
+		const completed = this.completedByProject.get(projectId) ?? [];
+		for (const run of completed) {
+			summaries.push({
+				runId: run.runId,
+				status: run.status as RunSummary['status'],
+				createdAt: run.createdAt,
+				inputPreview: run.input.content.slice(0, 100),
+			});
+		}
+
 		return summaries;
+	}
+
+	/**
+	 * Get the most recently completed run for a project.
+	 */
+	getLastCompletedRunId(projectId: ProjectId): RunId | undefined {
+		const completed = this.completedByProject.get(projectId);
+		if (!completed || completed.length === 0) return undefined;
+		return completed[0].runId; // Most recent is first
 	}
 
 	enqueue(input: NormalizedInput): Run {
@@ -317,7 +337,7 @@ export class RunManager {
 		this.queueByProject.set(run.projectId, q);
 
 		// Emit run_queued event
-		this.deps.emitEvent?.(
+		this.deps.emitEvent(
 			run.projectId,
 			{
 				type: 'run_queued',
@@ -336,7 +356,6 @@ export class RunManager {
 			runId,
 		);
 
-		this.deps.sendRender(run.ui, renderQueued(run));
 		this.maybeStartNext(run.projectId);
 		return run;
 	}
@@ -395,7 +414,7 @@ export class RunManager {
 
 			// Emit tool_execution_start event
 			if (toolUseId) {
-				this.deps.emitEvent?.(
+				this.deps.emitEvent(
 					projectId,
 					{
 						type: 'tool_execution_start',
@@ -407,7 +426,6 @@ export class RunManager {
 				);
 			}
 
-			this.deps.sendRender(run.ui, renderProgress(run));
 			return;
 		}
 
@@ -515,7 +533,7 @@ export class RunManager {
 			if (toolUseId) {
 				// Respect is_error from the hook payload
 				const isError = hook.is_error === true;
-				this.deps.emitEvent?.(
+				this.deps.emitEvent(
 					projectId,
 					{
 						type: 'tool_execution_end',
@@ -531,7 +549,6 @@ export class RunManager {
 				);
 			}
 
-			this.deps.sendRender(run.ui, renderProgress(run));
 			return;
 		}
 
@@ -542,7 +559,7 @@ export class RunManager {
 			// Emit appropriate event based on context
 			if (toolUseId) {
 				// If we have a toolUseId, emit as tool_execution_update
-				this.deps.emitEvent?.(
+				this.deps.emitEvent(
 					projectId,
 					{
 						type: 'tool_execution_update',
@@ -553,7 +570,7 @@ export class RunManager {
 				);
 			} else {
 				// Otherwise emit as a notice
-				this.deps.emitEvent?.(
+				this.deps.emitEvent(
 					projectId,
 					{
 						type: 'notice',
@@ -566,7 +583,6 @@ export class RunManager {
 				);
 			}
 
-			this.deps.sendRender(run.ui, renderProgress(run));
 			return;
 		}
 
@@ -594,7 +610,7 @@ export class RunManager {
 				},
 			});
 			run.status = 'failed';
-			this.deps.emitEvent?.(
+			this.deps.emitEvent(
 				projectId,
 				{
 					type: 'run_failed',
@@ -608,7 +624,6 @@ export class RunManager {
 				},
 				run.runId,
 			);
-			this.deps.sendRender(run.ui, renderError(run, 'Failed to start run'));
 			this.activeByProject.delete(projectId);
 			this.maybeStartNext(projectId);
 		});
@@ -620,7 +635,7 @@ export class RunManager {
 
 		if (!this.deps.getGatewayConnected(run.ui.gatewayId)) {
 			run.status = 'failed';
-			this.deps.emitEvent?.(
+			this.deps.emitEvent(
 				run.projectId,
 				{
 					type: 'run_failed',
@@ -631,7 +646,6 @@ export class RunManager {
 				},
 				run.runId,
 			);
-			this.deps.sendRender(run.ui, renderError(run, 'Gateway disconnected'));
 			this.activeByProject.delete(run.projectId);
 			this.maybeStartNext(run.projectId);
 			return;
@@ -640,7 +654,7 @@ export class RunManager {
 		const project = this.deps.getProject(run.projectId);
 		if (!project) {
 			run.status = 'failed';
-			this.deps.emitEvent?.(
+			this.deps.emitEvent(
 				run.projectId,
 				{
 					type: 'run_failed',
@@ -651,13 +665,11 @@ export class RunManager {
 				},
 				run.runId,
 			);
-			this.deps.sendRender(run.ui, renderError(run, 'Unknown project'));
 			this.activeByProject.delete(run.projectId);
 			this.maybeStartNext(run.projectId);
 			return;
 		}
 
-		this.deps.sendRender(run.ui, renderProgress(run, 'starting…'));
 		try {
 			await this.deps.session.ensureStarted(project);
 			this.deps.ledger.append({
@@ -683,7 +695,7 @@ export class RunManager {
 		this.setStatus(run.projectId, run.runId, 'running');
 
 		// Emit run_started event
-		this.deps.emitEvent?.(
+		this.deps.emitEvent(
 			run.projectId,
 			{
 				type: 'run_started',
@@ -695,7 +707,7 @@ export class RunManager {
 		);
 
 		// Emit agent lifecycle events
-		this.deps.emitEvent?.(
+		this.deps.emitEvent(
 			run.projectId,
 			{
 				type: 'agent_start',
@@ -707,7 +719,7 @@ export class RunManager {
 		// Emit turn start
 		const turnId = randomUUID();
 		this.turnIds.set(run.runId, turnId);
-		this.deps.emitEvent?.(
+		this.deps.emitEvent(
 			run.projectId,
 			{
 				type: 'turn_start',
@@ -718,7 +730,7 @@ export class RunManager {
 
 		// Emit user message
 		const messageId = randomUUID();
-		this.deps.emitEvent?.(
+		this.deps.emitEvent(
 			run.projectId,
 			{
 				type: 'message_start',
@@ -730,7 +742,7 @@ export class RunManager {
 			},
 			run.runId,
 		);
-		this.deps.emitEvent?.(
+		this.deps.emitEvent(
 			run.projectId,
 			{
 				type: 'message_end',
@@ -768,37 +780,40 @@ export class RunManager {
 		this.setStatus(projectId, run.runId, 'completed');
 		run.status = 'completed';
 
-		// Emit assistant message events
-		const assistantMessageId = randomUUID();
-		this.deps.emitEvent?.(
-			projectId,
-			{
-				type: 'message_start',
-				messageId: assistantMessageId,
-				message: {
-					role: 'assistant',
-					content: output,
+		// Only emit assistant message events if we have actual content
+		// Skip for backends that stream their own content (like pi)
+		if (output !== '[completed]') {
+			const assistantMessageId = randomUUID();
+			this.deps.emitEvent(
+				projectId,
+				{
+					type: 'message_start',
+					messageId: assistantMessageId,
+					message: {
+						role: 'assistant',
+						content: output,
+					},
 				},
-			},
-			run.runId,
-		);
-		this.deps.emitEvent?.(
-			projectId,
-			{
-				type: 'message_end',
-				messageId: assistantMessageId,
-				message: {
-					role: 'assistant',
-					content: output,
+				run.runId,
+			);
+			this.deps.emitEvent(
+				projectId,
+				{
+					type: 'message_end',
+					messageId: assistantMessageId,
+					message: {
+						role: 'assistant',
+						content: output,
+					},
 				},
-			},
-			run.runId,
-		);
+				run.runId,
+			);
+		}
 
 		// Emit turn_end
 		const turnId = this.turnIds.get(run.runId);
 		this.turnIds.delete(run.runId);
-		this.deps.emitEvent?.(
+		this.deps.emitEvent(
 			projectId,
 			{
 				type: 'turn_end',
@@ -808,7 +823,7 @@ export class RunManager {
 		);
 
 		// Emit agent_end
-		this.deps.emitEvent?.(
+		this.deps.emitEvent(
 			projectId,
 			{
 				type: 'agent_end',
@@ -819,19 +834,29 @@ export class RunManager {
 		);
 
 		// Emit run_completed
-		this.deps.emitEvent?.(
+		// Only include finalOutput if we have actual content (not fallback placeholder)
+		this.deps.emitEvent(
 			projectId,
 			{
 				type: 'run_completed',
 				runId: run.runId,
 				projectId,
 				completedAt: now,
-				finalOutput: output,
+				...(output !== '[completed]' && { finalOutput: output }),
 			},
 			run.runId,
 		);
 
-		this.deps.sendRender(run.ui, renderFinal(run, output), { mustAck: true });
+		// Track completed run in history (most recent first)
+		const completed = this.completedByProject.get(projectId) ?? [];
+		completed.unshift(run);
+		// Keep only the most recent N runs
+		if (completed.length > MAX_COMPLETED_RUNS_PER_PROJECT) {
+			const evicted = completed.pop();
+			if (evicted) this.byRunId.delete(evicted.runId);
+		}
+		this.completedByProject.set(projectId, completed);
+
 		this.activeByProject.delete(projectId);
 		this.maybeStartNext(projectId);
 	}

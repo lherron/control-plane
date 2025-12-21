@@ -286,6 +286,11 @@ terminal project:
         "REX_TOKEN={{token}} REX_CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --project {{project}}" \; \
         set-option status off
 
+# Run session-viewer for a project (usage: just viewer myproj)
+# Multiple viewers can subscribe to the same session simultaneously
+viewer project:
+    REX_TOKEN={{token}} node packages/session-viewer/dist/index.js --project {{project}} --ws ws://{{cp_host}}:{{cp_port}}/ws --replay-last-run
+
 # Attach to CP tmux session
 attach-cp:
     tmux attach -t rex-cp
@@ -338,7 +343,8 @@ bind-discord guild channel project:
         -d "{\"binding\": {\"gatewayId\": \"{{gateway_id}}\", \"projectId\": \"{{project}}\", \"conversation\": {\"kind\": \"discord\", \"workspaceId\": \"{{guild}}\", \"channelId\": \"{{channel}}\"}}}" \
         "http://{{cp_host}}:{{cp_port}}/admin/bindings" | jq .
 
-# Send a message to a project's bound Discord channel (usage: just send projectId "message")
+# Send a message to a project's bound Discord channel via virtu bot (usage: just send projectId "message")
+# This sends through Discord properly, triggering the full message flow
 send project message:
     #!/usr/bin/env bash
     channel=$(curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | \
@@ -347,9 +353,8 @@ send project message:
         echo "No binding found for project: {{project}}"
         exit 1
     fi
-    printf '{"gatewayId":"%s","channelId":"%s","content":"%s"}' "{{gateway_id}}" "$channel" "{{message}}" | \
-        curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
-        -d @- "http://{{cp_host}}:{{cp_port}}/admin/send" | jq .
+    echo "Sending to channel $channel via virtu bot..."
+    ./scripts/virtu-send.sh --channel "$channel" "{{message}}"
 
 # ─────────────────────────────────────────────────────────────
 # Testing

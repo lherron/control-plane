@@ -46,83 +46,6 @@ export const UiHandleSchema = z.discriminatedUnion('kind', [
 	}),
 ]);
 
-export const NormalizedInputSchema = z.object({
-	gatewayId: z.string(),
-	conversation: ConversationRefSchema,
-	projectId: z.string(),
-	ui: UiHandleSchema,
-	content: z.string(),
-	attachments: z.array(AttachmentRefSchema).optional(),
-	metadata: z.record(z.string()).optional(),
-	receivedAt: z.number(),
-	inputKind: z.enum(['message', 'command']).optional(),
-	command: z
-		.object({
-			name: z.string(),
-			args: z.string().optional(),
-		})
-		.optional(),
-});
-
-export const RenderBlockSchema = z.discriminatedUnion('t', [
-	z.object({ t: z.literal('markdown'), md: z.string() }),
-	z.object({ t: z.literal('code'), lang: z.string().optional(), code: z.string() }),
-	z.object({
-		t: z.literal('kv'),
-		items: z.array(z.object({ k: z.string(), v: z.string() })),
-	}),
-	z.object({
-		t: z.literal('progress_list'),
-		items: z.array(
-			z.object({
-				id: z.string(),
-				text: z.string(),
-				state: z.enum(['running', 'done', 'fail']),
-			}),
-		),
-	}),
-	z.object({
-		t: z.literal('tool'),
-		toolName: z.string(),
-		summary: z.string(),
-		output: z.string().optional(),
-		approved: z.boolean().optional(),
-		approvalSource: z.string().optional(),
-	}),
-]);
-
-export const RenderActionSchema = z.discriminatedUnion('kind', [
-	z.object({
-		id: z.string(),
-		kind: z.literal('approve'),
-		label: z.string(),
-		style: z.enum(['primary', 'danger']).optional(),
-	}),
-	z.object({
-		id: z.string(),
-		kind: z.literal('deny'),
-		label: z.string(),
-		style: z.enum(['primary', 'danger']).optional(),
-	}),
-	z.object({
-		id: z.string(),
-		kind: z.literal('always_allow'),
-		label: z.string(),
-		style: z.enum(['primary', 'danger']).optional(),
-	}),
-]);
-
-export const RenderFrameSchema = z.object({
-	runId: z.string(),
-	projectId: z.string(),
-	phase: z.enum(['queued', 'progress', 'permission', 'final', 'error']),
-	title: z.string().optional(),
-	blocks: z.array(RenderBlockSchema),
-	actions: z.array(RenderActionSchema).optional(),
-	statusLine: z.string().optional(),
-	updatedAt: z.number(),
-});
-
 export const BindingSchema = z.object({
 	bindingId: z.string(),
 	gatewayId: z.string(),
@@ -154,48 +77,13 @@ export const GatewayHelloSchema = z.object({
 	authToken: z.string().optional(),
 });
 
-export const GatewayInputSchema = z.object({ input: NormalizedInputSchema });
-
-export const GatewayActionSchema = z.object({
-	gatewayId: z.string(),
-	projectId: z.string(),
-	runId: z.string(),
-	ui: UiHandleSchema,
-	actionId: z.string(),
-	actor: z.object({ userId: z.string().optional(), display: z.string().optional() }).optional(),
-	at: z.number(),
-	payload: z.unknown().optional(),
-});
-
 export const BindingUpsertSchema = z.object({ binding: BindingSchema });
 export const BindingListSchema = z.object({}).strict();
 
-export const GatewaySubscribeSchema = z.object({
-	projectId: z.string(),
-	mode: z.enum(['watch', 'attach']),
-	runId: z.string().optional(),
-	streamId: z.string().optional(),
-	wantSnapshot: z.boolean().optional(),
-});
-
-export const ControlPlaneSubscribeAckSchema = z.object({
-	projectId: z.string(),
-	mode: z.enum(['watch', 'attach']),
-	runId: z.string().optional(),
-	streamId: z.string(),
-	snapshot: RenderFrameSchema.optional(),
-});
-
 export const ControlPlaneHelloSchema = z.object({
 	serverId: z.string(),
-	protocolVersion: z.literal(1),
+	protocolVersion: z.literal(2),
 	features: z.object({ hooksHttp: z.boolean(), sidecar: z.boolean() }),
-});
-
-export const ControlPlaneRenderSchema = z.object({
-	ui: UiHandleSchema,
-	frame: RenderFrameSchema,
-	mustAck: z.boolean().optional(),
 });
 
 export const ControlPlaneSendSchema = z.object({
@@ -219,8 +107,6 @@ export const ControlPlaneToastSchema = z.object({
 export const BindingsSnapshotSchema = z.object({
 	bindings: z.array(BindingSchema),
 });
-
-export const AckSchema = z.object({ ackOf: z.string() });
 
 export const ControlPlaneErrorSchema = z.object({
 	code: z.string(),

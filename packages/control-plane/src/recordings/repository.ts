@@ -65,4 +65,3 @@ export class RecordingsRepository {
 		atomicWriteJson(this.indexPath(), this.index);
 	}
 }
-

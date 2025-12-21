@@ -10,6 +10,7 @@
 		{ "path": "../protocol" },
 		{ "path": "../session-tmux-claude" },
 		{ "path": "../session-agents-sdk" },
+		{ "path": "../session-pi" },
 		{ "path": "../sidecar" }
 	]
 }

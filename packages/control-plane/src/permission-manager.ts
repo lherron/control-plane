@@ -4,19 +4,18 @@ import type {
 	GatewayId,
 	HookPermissionResponse,
 	LedgerEvent,
+	PermissionAction,
 	ProjectId,
-	RenderAction,
-	RenderFrame,
+	RexSessionEvent,
 	Run,
 	RunId,
 	UiHandle,
 } from '@rex/shared';
 import type { Ledger } from './ledger.js';
 import type { ProjectRegistry } from './registry.js';
-import { renderPermission, renderProgress } from './render.js';
 
-type SendRender = (ui: UiHandle, frame: RenderFrame, opts?: { mustAck?: boolean }) => void;
 type SendDelete = (ui: UiHandle) => void;
+type EmitEvent = (projectId: ProjectId, event: RexSessionEvent, runId?: RunId) => void;
 
 interface PendingPermission {
 	requestId: string;
@@ -25,7 +24,6 @@ interface PendingPermission {
 	toolName?: string;
 	toolUseId?: string;
 	toolInput?: Record<string, unknown>;
-	permissionUi?: UiHandle;
 	resolve: (resp: HookPermissionResponse) => void;
 	timer: NodeJS.Timeout;
 }
@@ -37,13 +35,13 @@ export class PermissionManager {
 		private readonly deps: {
 			registry: ProjectRegistry;
 			ledger: Ledger;
-			sendRender: SendRender;
 			sendDelete: SendDelete;
 			permissionTimeoutMs: number;
 			getActiveRun: (projectId: ProjectId) => Run | undefined;
 			setRunStatus: (projectId: ProjectId, runId: RunId, status: Run['status']) => void;
 			isGatewayConnected: (gatewayId: GatewayId) => boolean;
 			recordApproval: (toolUseId: string, approved: boolean, source: string) => void;
+			emitEvent: EmitEvent;
 		},
 	) {}
 
@@ -82,6 +80,21 @@ export class PermissionManager {
 			});
 			if (toolUseId) {
 				this.deps.recordApproval(toolUseId, true, 'policy');
+				// Emit permission_decision event for policy auto-allow
+				this.deps.emitEvent(
+					projectId,
+					{
+						type: 'permission_decision',
+						requestId: `policy-${toolUseId}`,
+						runId: run.runId,
+						projectId,
+						toolUseId,
+						decision: 'allow',
+						source: 'policy',
+						decidedAt: Date.now(),
+					},
+					run.runId,
+				);
 			}
 			return { decision: 'allow' };
 		}
@@ -92,7 +105,7 @@ export class PermissionManager {
 
 		// Use short request ID to keep Discord customIds under 100 chars
 		const requestId = randomUUID().slice(0, 8);
-		const actions: RenderAction[] = [
+		const actions: PermissionAction[] = [
 			{ id: `perm:${requestId}:allow`, kind: 'approve', label: 'Approve', style: 'primary' },
 			{ id: `perm:${requestId}:deny`, kind: 'deny', label: 'Deny', style: 'danger' },
 			{
@@ -103,30 +116,55 @@ export class PermissionManager {
 			},
 		];
 
-		// Create a new UI handle for the permission dialog (separate from run.ui)
-		// Using a placeholder ID - the gateway will create a new message
-		const permissionUi: UiHandle = {
-			gatewayId: run.ui.gatewayId,
-			kind: 'message',
-			id: `perm-${requestId}`,
-			channelId: run.ui.kind === 'message' ? run.ui.channelId : undefined,
-			threadId: run.ui.kind === 'message' ? run.ui.threadId : undefined,
-		};
-
-		const frame = renderPermission(run, { name: toolName, toolUseId, input: toolInput }, actions);
-		this.deps.sendRender(permissionUi, frame, { mustAck: true });
 		this.deps.setRunStatus(projectId, run.runId, 'awaiting_permission');
+
+		// Emit permission_request event
+		if (toolUseId) {
+			this.deps.emitEvent(
+				projectId,
+				{
+					type: 'permission_request',
+					requestId,
+					runId: run.runId,
+					projectId,
+					toolUseId,
+					toolName: toolName ?? 'unknown',
+					toolInput: toolInput ?? {},
+					actions,
+					requestedAt: Date.now(),
+				},
+				run.runId,
+			);
+		}
 
 		return new Promise<HookPermissionResponse>((resolve) => {
 			const timer = setTimeout(() => {
 				this.pending.delete(requestId);
+				const now = Date.now();
 				this.deps.ledger.append({
-					t: Date.now(),
+					t: now,
 					k: 'perm.decision',
 					projectId,
 					runId: run.runId,
 					decision: 'deny',
 				});
+				// Emit permission_decision event for timeout
+				if (toolUseId) {
+					this.deps.emitEvent(
+						projectId,
+						{
+							type: 'permission_decision',
+							requestId,
+							runId: run.runId,
+							projectId,
+							toolUseId,
+							decision: 'deny',
+							source: 'timeout',
+							decidedAt: now,
+						},
+						run.runId,
+					);
+				}
 				this.deps.setRunStatus(projectId, run.runId, 'running');
 				resolve({ decision: 'deny', message: 'Timed out waiting for approval', interrupt: true });
 			}, this.deps.permissionTimeoutMs);
@@ -138,7 +176,6 @@ export class PermissionManager {
 				toolName,
 				toolUseId,
 				toolInput,
-				permissionUi,
 				resolve,
 				timer,
 			});
@@ -155,6 +192,7 @@ export class PermissionManager {
 		this.pending.delete(pending.requestId);
 
 		const decision = decisionKind === 'deny' ? ('deny' as const) : ('allow' as const);
+		const eventDecision = decisionKind === 'always' ? 'always_allow' : decision;
 
 		if (decisionKind === 'always' && pending.toolName) {
 			const project = this.deps.registry.getProject(pending.projectId);
@@ -168,8 +206,9 @@ export class PermissionManager {
 			});
 		}
 
+		const now = Date.now();
 		this.deps.ledger.append({
-			t: Date.now(),
+			t: now,
 			k: 'perm.decision',
 			projectId: pending.projectId,
 			runId: pending.runId,
@@ -179,6 +218,21 @@ export class PermissionManager {
 		// Record approval info for tool history
 		if (pending.toolUseId) {
 			this.deps.recordApproval(pending.toolUseId, decision === 'allow', 'PermissionRequest');
+			// Emit permission_decision event
+			this.deps.emitEvent(
+				pending.projectId,
+				{
+					type: 'permission_decision',
+					requestId: pending.requestId,
+					runId: pending.runId,
+					projectId: pending.projectId,
+					toolUseId: pending.toolUseId,
+					decision: eventDecision,
+					source: 'user',
+					decidedAt: now,
+				},
+				pending.runId,
+			);
 		}
 
 		this.deps.setRunStatus(pending.projectId, pending.runId, 'running');

@@ -1,5 +1,6 @@
-import { Text, Box } from 'ink';
-import React, { useState, useEffect } from 'react';
+import { Box, Text } from 'ink';
+import type React from 'react';
+import { useEffect, useState } from 'react';
 
 interface ShimmerTextProps {
 	text?: string;
@@ -32,7 +33,8 @@ export function ShimmerText({
 		if (distance === 0) {
 			// Peak brightness
 			return { bold: true, dim: false };
-		} else if (distance <= glowWidth) {
+		}
+		if (distance <= glowWidth) {
 			// Falloff zone
 			const intensity = 1 - distance / (glowWidth + 1);
 			if (intensity > 0.5) {
@@ -44,12 +46,16 @@ export function ShimmerText({
 		return { bold: false, dim: true };
 	};
 
+	const charCounts = new Map<string, number>();
+
 	return (
 		<Box>
 			{text.split('').map((char, i) => {
+				const seen = charCounts.get(char) ?? 0;
+				charCounts.set(char, seen + 1);
 				const style = getCharStyle(i);
 				return (
-					<Text key={i} bold={style.bold} dimColor={style.dim}>
+					<Text key={`c:${char}:${seen}`} bold={style.bold} dimColor={style.dim}>
 						{char}
 					</Text>
 				);

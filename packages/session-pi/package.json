@@ -1,0 +1,23 @@
+{
+	"name": "@rex/session-pi",
+	"version": "0.2.0",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"import": "./dist/index.js",
+			"types": "./dist/index.d.ts"
+		}
+	},
+	"scripts": {
+		"build": "tsc --build",
+		"dev": "tsc --build --watch"
+	},
+	"dependencies": {
+		"@mariozechner/pi-coding-agent": "^0.24.5",
+		"@mariozechner/pi-agent-core": "^0.24.5",
+		"@mariozechner/pi-ai": "^0.24.5",
+		"@rex/shared": "*"
+	}
+}

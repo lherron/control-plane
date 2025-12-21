@@ -60,13 +60,17 @@ function validateChunks(chunkList: string[], mode: string): boolean {
 	let errors = false;
 	for (let i = 0; i < chunkList.length; i++) {
 		if (chunkList[i].length > maxChars) {
-			console.error(`ERROR [${mode}]: Chunk ${i + 1} exceeds maxChars (${chunkList[i].length} > ${maxChars})`);
+			console.error(
+				`ERROR [${mode}]: Chunk ${i + 1} exceeds maxChars (${chunkList[i].length} > ${maxChars})`,
+			);
 			errors = true;
 		}
 		// Check for nested code blocks (the bug we're fixing)
 		const fenceCount = (chunkList[i].match(/```/g) || []).length;
 		if (fenceCount % 2 !== 0) {
-			console.error(`ERROR [${mode}]: Chunk ${i + 1} has unbalanced code fences (${fenceCount} fences)`);
+			console.error(
+				`ERROR [${mode}]: Chunk ${i + 1} has unbalanced code fences (${fenceCount} fences)`,
+			);
 			errors = true;
 		}
 	}

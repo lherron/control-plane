@@ -1,6 +1,7 @@
-import { Box, Text, useInput } from 'ink';
-import React, { useState, useEffect } from 'react';
 import type { RenderAction } from '@rex/shared';
+import { Box, Text, useInput } from 'ink';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export interface ActionBarProps {
 	actions: RenderAction[];
@@ -24,10 +25,14 @@ function ActionButton({
 	const getColor = () => {
 		if (disabled) return 'gray';
 		switch (action.kind) {
-			case 'approve': return 'green';
-			case 'deny': return 'red';
-			case 'always_allow': return 'blue';
-			default: return 'white';
+			case 'approve':
+				return 'green';
+			case 'deny':
+				return 'red';
+			case 'always_allow':
+				return 'blue';
+			default:
+				return 'white';
 		}
 	};
 
@@ -37,7 +42,7 @@ function ActionButton({
 		<Box>
 			<Text dimColor>{index + 1}:</Text>
 			<Text color={color} bold={isSelected} inverse={isSelected}>
-				 {action.label}
+				{action.label}
 			</Text>
 		</Box>
 	);
@@ -52,10 +57,15 @@ export function ActionBar({
 	const [selectedIndex, setSelectedIndex] = useState(0);
 	const [confirming, setConfirming] = useState(false);
 
+	const actionsKey = actions.map((action) => action.id).join('|');
+	const prevActionsKeyRef = useRef<string>('');
+
 	useEffect(() => {
+		if (prevActionsKeyRef.current === actionsKey) return;
+		prevActionsKeyRef.current = actionsKey;
 		setSelectedIndex(0);
 		setConfirming(false);
-	}, [actions]);
+	}, [actionsKey]);
 
 	useInput(
 		(input, key) => {
@@ -80,7 +90,7 @@ export function ActionBar({
 				setConfirming(false);
 			}
 
-			const num = parseInt(input, 10);
+			const num = Number.parseInt(input, 10);
 			if (num >= 1 && num <= actions.length) {
 				setSelectedIndex(num - 1);
 			}
@@ -116,7 +126,7 @@ export function ActionBar({
 			{/* Confirmation for deny */}
 			{confirming && selectedAction?.kind === 'deny' && (
 				<Box>
-					<Text color="red">  Confirm deny? ↵ yes, Esc cancel</Text>
+					<Text color="red"> Confirm deny? ↵ yes, Esc cancel</Text>
 				</Box>
 			)}
 		</Box>

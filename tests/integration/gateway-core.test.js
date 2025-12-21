@@ -98,7 +98,7 @@ test('gateway-core WS client connects and receives cp.hello', async () => {
 		await client.connect();
 		const [helloEnv] = await helloP;
 		const [snapEnv] = await snapP;
-		assert.equal(helloEnv.payload.protocolVersion, 1);
+		assert.equal(helloEnv.payload.protocolVersion, 2);
 		assert.equal(Array.isArray(snapEnv.payload.bindings), true);
 	} finally {
 		client.close();

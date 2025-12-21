@@ -5,25 +5,22 @@ import { GatewayWsClient } from '@rex/gateway-core';
 import {
 	BindingsSnapshotSchema,
 	ControlPlaneDeleteSchema,
-	ControlPlaneRenderSchema,
 	ControlPlaneSendSchema,
 } from '@rex/protocol';
 import type {
 	Binding,
 	BindingsSnapshot,
 	ControlPlaneDelete,
-	ControlPlaneRender,
 	ControlPlaneSend,
 	Envelope,
-	GatewayAction,
 	GatewayCapabilities,
-	NormalizedInput,
 	RenderFrame,
 	UiHandle,
 } from '@rex/shared';
 import { createLogger } from '@rex/shared';
 import {
 	ActionRowBuilder,
+	AttachmentBuilder,
 	ButtonBuilder,
 	type ButtonInteraction,
 	ButtonStyle,
@@ -34,11 +31,14 @@ import {
 	type Message,
 } from 'discord.js';
 import {
+	type ImageAttachment,
 	type RenderOptions,
+	extractImagesFromFrame,
 	renderActionsToCustomIds,
 	renderFrameToDiscordContent,
 	splitIntoChunks,
 } from './render.js';
+import { SessionEventsManager, runStateToFrame } from './session-events-manager.js';
 
 const DEFAULT_MAX_CHARS = 2000;
 const DEFAULT_CONSUL_PREFIX = 'cfg/dev/_global';
@@ -101,6 +101,17 @@ function getConsulValue(key: string): string | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+/**
+ * Convert ImageAttachments to Discord AttachmentBuilders.
+ * Decodes base64 data and creates attachments with proper filenames.
+ */
+function createDiscordAttachments(images: ImageAttachment[]): AttachmentBuilder[] {
+	return images.map((img) => {
+		const buffer = Buffer.from(img.data, 'base64');
+		return new AttachmentBuilder(buffer, { name: img.filename ?? 'image.png' });
+	});
 }
 
 function requiredEnv(name: string): string {
@@ -203,6 +214,226 @@ async function main(): Promise<void> {
 	let bindingsReceived = false;
 	let discordReady = false;
 
+	// Track run-to-Discord-message mapping for session events mode
+	// Includes primary message and any extra messages sent for overflow chunks
+	const runMessages = new Map<string, { channelId: string; messageId: string; extraMessageIds: string[] }>();
+
+	// Track pending messages per project (waiting for run_queued to assign run ID)
+	// Map: projectId -> array of { messageId, channelId, inputContent }
+	const pendingMessages = new Map<
+		string,
+		Array<{ messageId: string; channelId: string; inputContent: string }>
+	>();
+
+	// Throttle Discord edits to avoid rate limiting (min 750ms between edits per run)
+	const lastRenderTime = new Map<string, number>();
+	const RENDER_THROTTLE_MS = 750;
+
+	// Serialize renders per run to avoid race conditions with extra message IDs
+	const renderQueues = new Map<string, Promise<void>>();
+	const queueRender = (runId: string, renderFn: () => Promise<void>): void => {
+		const prev = renderQueues.get(runId) ?? Promise.resolve();
+		const next = prev.then(renderFn).catch((err) => {
+			log.error('gw.session.render.queue_error', {
+				message: `Queued render error for ${runId}`,
+				trace: { gatewayId, runId },
+				err: { message: err instanceof Error ? err.message : String(err) },
+			});
+		});
+		renderQueues.set(runId, next);
+	};
+
+	// Session events manager for handling session events
+	const sessionEventsManager = new SessionEventsManager(
+		ws,
+		gatewayId,
+		(projectId, runId, frame, run) => {
+			// Throttle renders unless it's a final/error/permission phase
+			const now = Date.now();
+			const lastTime = lastRenderTime.get(runId) ?? 0;
+			const skipThrottle = frame.phase === 'final' || frame.phase === 'error' || frame.phase === 'permission';
+			if (!skipThrottle && now - lastTime < RENDER_THROTTLE_MS) {
+				return; // Skip this render, too soon
+			}
+			lastRenderTime.set(runId, now);
+			if (frame.phase === 'final' || frame.phase === 'error') {
+				lastRenderTime.delete(runId); // Clean up
+			}
+
+			// Queue the render to serialize per-run and avoid race conditions
+			queueRender(runId, async () => {
+
+			// Render callback: update Discord with the new frame
+			log.info('gw.session.render', {
+				message: `Render: ${frame.phase}`,
+				trace: { gatewayId, projectId, runId },
+				data: {
+					phase: frame.phase,
+					assistantMsgLen: run.assistantMessage?.length ?? 0,
+					assistantMsgPreview: run.assistantMessage?.slice(0, 50),
+					toolCount: run.toolExecutions?.length ?? 0,
+					tools: run.toolExecutions?.map((t) => `${t.toolName}:${t.status}:out=${t.output?.length ?? 0}`).join(','),
+				},
+			});
+			const existing = runMessages.get(runId);
+			if (!existing) {
+				// No message yet - this run was likely started via session events input
+				// We'll create a message when we get a render with content
+				log.info('gw.session.render.no_message', {
+					message: `No Discord message for run ${runId}`,
+					trace: { gatewayId, projectId, runId },
+					data: { phase: frame.phase },
+				});
+				return;
+			}
+
+			try {
+				const channel = await client.channels.fetch(existing.channelId);
+				if (!channel?.isTextBased() || !('messages' in channel) || !('send' in channel)) return;
+
+				const message = await channel.messages.fetch(existing.messageId);
+				if (!message) return;
+
+				const actions = renderActionsToCustomIds(projectId, runId, frame.actions);
+				const fullContent = renderFrameToDiscordContent(frame, capabilities.maxMessageChars);
+				const chunks = splitIntoChunks(fullContent, capabilities.maxMessageChars, renderOptions);
+
+				// Extract images from the frame for Discord attachments
+				const imageAttachments = extractImagesFromFrame(frame);
+				const discordFiles = createDiscordAttachments(imageAttachments);
+
+				log.info('gw.session.render.content', {
+					message: `Render content for run ${runId}`,
+					trace: { gatewayId, projectId, runId },
+					data: {
+						fullContentLen: fullContent.length,
+						fullContentPreview: fullContent.slice(0, 500),
+						chunksCount: chunks.length,
+						chunk0Len: chunks[0]?.length,
+						chunk1Len: chunks[1]?.length,
+						chunk2Len: chunks[2]?.length,
+						chunk3Len: chunks[3]?.length,
+						imageCount: imageAttachments.length,
+					},
+				});
+
+				// Build button components
+				const buildComponents = () =>
+					actions.length > 0
+						? [
+								new ActionRowBuilder<ButtonBuilder>().addComponents(
+									actions.map(({ action, customId }) => {
+										const style = action.kind === 'deny' ? ButtonStyle.Danger : ButtonStyle.Primary;
+										return new ButtonBuilder()
+											.setCustomId(customId)
+											.setLabel(action.label)
+											.setStyle(style);
+									}),
+								),
+							]
+						: [];
+
+				// Edit the primary message (include image attachments if any)
+				await message.edit({
+					content: chunks[0] || '...',
+					components: buildComponents(),
+					files: discordFiles.length > 0 ? discordFiles : undefined,
+				});
+
+				// Manage extra messages for overflow chunks
+				const extraChunks = chunks.slice(1);
+				const existingExtraIds = existing.extraMessageIds || [];
+
+				// Edit existing extra messages or send new ones as needed
+				const newExtraIds: string[] = [];
+				for (let i = 0; i < extraChunks.length; i++) {
+					if (i < existingExtraIds.length) {
+						// Edit existing extra message
+						try {
+							const extraMsg = await channel.messages.fetch(existingExtraIds[i]);
+							if (extraMsg) {
+								await extraMsg.edit({ content: extraChunks[i] });
+								newExtraIds.push(existingExtraIds[i]);
+							}
+						} catch {
+							// Message doesn't exist anymore, send a new one
+							const newMsg = await channel.send({ content: extraChunks[i] });
+							newExtraIds.push(newMsg.id);
+						}
+					} else {
+						// Need a new extra message
+						const newMsg = await channel.send({ content: extraChunks[i] });
+						newExtraIds.push(newMsg.id);
+					}
+				}
+
+				// Delete extra messages we no longer need
+				for (let i = extraChunks.length; i < existingExtraIds.length; i++) {
+					try {
+						const extraMsg = await channel.messages.fetch(existingExtraIds[i]);
+						if (extraMsg) await extraMsg.delete();
+					} catch {
+						// Message already deleted or not found, ignore
+					}
+				}
+
+				// Update tracked extra message IDs
+				existing.extraMessageIds = newExtraIds;
+
+				log.debug('gw.session.render.ok', {
+					message: `Session event render for run ${runId}`,
+					trace: { gatewayId, projectId, runId },
+					data: { phase: frame.phase, chunks: chunks.length, extraMsgs: newExtraIds.length },
+				});
+			} catch (error) {
+				log.error('gw.session.render.fail', {
+					message: `Failed to render session event for run ${runId}`,
+					trace: { gatewayId, projectId, runId },
+					err: { message: error instanceof Error ? error.message : String(error) },
+				});
+			}
+			}); // end queueRender
+		},
+		// onRunQueued callback: associate pending messages with runs
+		(projectId, runId, inputContent) => {
+			log.info('gw.session.run_queued', {
+				message: `Run queued callback: ${runId}`,
+				trace: { gatewayId, projectId, runId },
+				data: { inputContent, pendingCount: pendingMessages.get(projectId)?.length ?? 0 },
+			});
+			const pending = pendingMessages.get(projectId);
+			if (!pending || pending.length === 0) {
+				log.info('gw.session.run_queued.no_pending', {
+					message: `No pending message for run ${runId}`,
+					trace: { gatewayId, projectId, runId },
+				});
+				return;
+			}
+
+			// Find a pending message that matches the input content
+			const matchIdx = pending.findIndex((p) => p.inputContent === inputContent);
+			if (matchIdx >= 0) {
+				const matched = pending.splice(matchIdx, 1)[0];
+				runMessages.set(runId, { channelId: matched.channelId, messageId: matched.messageId, extraMessageIds: [] });
+				log.info('gw.session.run_queued.matched', {
+					message: `Associated run ${runId} with message ${matched.messageId}`,
+					trace: { gatewayId, projectId, runId },
+					data: { channelId: matched.channelId, messageId: matched.messageId },
+				});
+			} else {
+				// No exact match - take the oldest pending message (FIFO)
+				const oldest = pending.shift();
+				if (!oldest) return; // Guard for TypeScript (pending.length > 0 checked above)
+				runMessages.set(runId, { channelId: oldest.channelId, messageId: oldest.messageId, extraMessageIds: [] });
+				log.info('gw.session.run_queued.fifo', {
+					message: `FIFO associated run ${runId} with message ${oldest.messageId}`,
+					trace: { gatewayId, projectId, runId },
+					data: { channelId: oldest.channelId, messageId: oldest.messageId },
+				});
+			}
+		},
+	);
+
 	async function maybeSendOnlineMessage(): Promise<void> {
 		if (sentOnlineMessage || !bindingsReceived || !discordReady) return;
 		sentOnlineMessage = true;
@@ -230,56 +461,15 @@ async function main(): Promise<void> {
 				boundChannelCount: bindings.getBoundChannelIds().size,
 			},
 		});
+
+		// Subscribe to session events for each bound project
+		const projectIds = new Set(payload.bindings.map((b) => b.projectId));
+		for (const projectId of projectIds) {
+			sessionEventsManager.subscribe(projectId);
+		}
+
 		bindingsReceived = true;
 		await maybeSendOnlineMessage();
-	});
-
-	ws.on('cp.render', async (env: Envelope) => {
-		const payload = ControlPlaneRenderSchema.parse(env.payload) as ControlPlaneRender;
-		const { ui, frame, mustAck } = payload;
-
-		log.debug('gw.render.received', {
-			message: `Render received: ${frame.phase}`,
-			trace: { gatewayId, projectId: frame.projectId, runId: frame.runId, uiId: ui.id },
-			data: { phase: frame.phase, mustAck },
-		});
-
-		try {
-			const result = await renderToDiscord(
-				client,
-				ui,
-				frame,
-				capabilities.maxMessageChars,
-				renderOptions,
-			);
-			log.info('gw.discord.render.ok', {
-				message: `Render success: ${frame.phase}`,
-				trace: { gatewayId, projectId: frame.projectId, runId: frame.runId, uiId: ui.id },
-				data: {
-					phase: frame.phase,
-					chunks: result.chunks,
-					edited: result.edited,
-					sentExtraCount: result.sentExtraCount,
-				},
-			});
-			if (mustAck) {
-				ws.send('cp.ack', { ackOf: env.id });
-				log.debug('gw.ack.sent', {
-					message: 'Ack sent',
-					trace: { gatewayId, projectId: frame.projectId, runId: frame.runId, uiId: ui.id },
-					data: { ackOf: env.id },
-				});
-			}
-		} catch (error) {
-			log.error('gw.discord.render.fail', {
-				message: 'Render failed',
-				trace: { gatewayId, projectId: frame.projectId, runId: frame.runId, uiId: ui.id },
-				data: { phase: frame.phase },
-				err: { message: error instanceof Error ? error.message : String(error) },
-			});
-			const channelId = ui.kind === 'message' ? ui.channelId : undefined;
-			classifyDiscordError(error, 'edit', { channelId, uiId: ui.id });
-		}
 	});
 
 	ws.on('cp.send', async (env: Envelope) => {
@@ -391,8 +581,16 @@ async function main(): Promise<void> {
 			});
 			return;
 		}
+		// Allow virtu test bot, but ignore our own messages and other bots
+		const VIRTU_BOT_ID = '1165644636807778414';
 		if (message.author.bot) {
-			return; // Don't log bot messages to avoid noise
+			if (message.author.id === VIRTU_BOT_ID) {
+				// Allow virtu test bot through
+			} else if (message.author.id === client.user?.id) {
+				return; // Never process our own messages
+			} else {
+				return; // Ignore other bots
+			}
 		}
 
 		const trimmed = message.content.trim();
@@ -474,33 +672,26 @@ async function main(): Promise<void> {
 			data: { uiId: ui.id, channelId: ui.channelId, threadId: ui.threadId },
 		});
 
-		const input: NormalizedInput = {
-			gatewayId,
-			conversation: convo,
-			projectId,
-			ui,
-			content: message.content,
-			inputKind: command ? 'command' : 'message',
-			command,
-			attachments: message.attachments.map((a) => ({
-				kind: 'url',
-				url: a.url,
-				filename: a.name ?? undefined,
-				contentType: a.contentType ?? undefined,
-				sizeBytes: a.size ?? undefined,
-			})),
-			receivedAt: Date.now(),
-		};
+		// Track this message as pending (waiting for run_queued to assign run ID)
+		let pending = pendingMessages.get(projectId);
+		if (!pending) {
+			pending = [];
+			pendingMessages.set(projectId, pending);
+		}
+		pending.push({
+			messageId: initialMsg.id,
+			channelId: initialMsg.channelId,
+			inputContent: message.content,
+		});
 
-		ws.send('gateway.input', { input });
-		log.info('gw.input.sent', {
-			message: 'Input sent to control plane',
+		// Send input via session events protocol
+		sessionEventsManager.sendInput(projectId, message.content);
+		log.info('gw.session.input.sent', {
+			message: 'Session input sent to control plane',
 			trace: { gatewayId, projectId },
 			data: {
-				uiId: ui.id,
-				inputKind: input.inputKind,
-				len: input.content.length,
-				attachmentCount: input.attachments?.length ?? 0,
+				messageId: initialMsg.id,
+				len: message.content.length,
 			},
 		});
 	});
@@ -530,20 +721,11 @@ async function main(): Promise<void> {
 			data: { customId: button.customId, userId: button.user.id },
 		});
 
-		const action: GatewayAction = {
-			gatewayId,
-			projectId,
-			runId,
-			ui,
-			actionId,
-			actor: { userId: button.user.id, display: button.user.username },
-			at: Date.now(),
-		};
-
-		ws.send('gateway.action', action, { runId });
-		log.info('gw.action.sent', {
-			message: `Action sent: ${actionId}`,
-			trace: { gatewayId, projectId, runId, uiId: ui.id },
+		// Send action via session events protocol
+		sessionEventsManager.sendAction(projectId, runId, actionId);
+		log.info('gw.session.action.sent', {
+			message: `Session action sent: ${actionId}`,
+			trace: { gatewayId, projectId, runId },
 			data: { actionId },
 		});
 

@@ -32,7 +32,7 @@ export class MockSessionBackend implements SessionBackend {
 	async sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
-		opts?: { attachments?: AttachmentRef[] },
+		opts?: { attachments?: AttachmentRef[]; runId?: string },
 	): Promise<void> {
 		const list = this.prompts.get(projectId) ?? [];
 		list.push(text);
