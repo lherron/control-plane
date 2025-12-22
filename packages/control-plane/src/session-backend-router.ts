@@ -5,6 +5,8 @@ import type {
 	RunId,
 	SessionBackend,
 	SessionBackendKind,
+	SessionId,
+	SessionRecord,
 	SessionStatus,
 } from '@rex/shared';
 
@@ -25,31 +27,31 @@ export class SessionBackendRouter implements SessionBackend {
 		private readonly defaultKind: SessionBackendKind = 'tmux-claude',
 	) {}
 
-	async ensureStarted(project: ProjectConfig): Promise<void> {
+	async ensureStarted(project: ProjectConfig, session?: SessionRecord): Promise<void> {
 		const backend = this.getBackendForProject(project);
-		return backend.ensureStarted(project);
+		return backend.ensureStarted(project, session);
 	}
 
-	async restart(projectId: ProjectId, reason?: string): Promise<void> {
+	async restart(projectId: ProjectId, reason?: string, sessionId?: SessionId): Promise<void> {
 		const project = this.getProject(projectId);
 		if (!project) throw new Error(`Unknown projectId: ${projectId}`);
 		const backend = this.getBackendForProject(project);
-		return backend.restart(projectId, reason);
+		return backend.restart(projectId, reason, sessionId);
 	}
 
-	async status(projectId: ProjectId): Promise<SessionStatus> {
+	async status(projectId: ProjectId, sessionId?: SessionId): Promise<SessionStatus> {
 		const project = this.getProject(projectId);
 		if (!project) {
 			return { projectId, healthy: false, backendKind: this.defaultKind };
 		}
 		const backend = this.getBackendForProject(project);
-		return backend.status(projectId);
+		return backend.status(projectId, sessionId);
 	}
 
 	async sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
-		opts?: { attachments?: AttachmentRef[]; runId?: RunId },
+		opts?: { attachments?: AttachmentRef[]; runId?: RunId; sessionId?: SessionId },
 	): Promise<void> {
 		const project = this.getProject(projectId);
 		if (!project) throw new Error(`Unknown projectId: ${projectId}`);

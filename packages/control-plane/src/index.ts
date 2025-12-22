@@ -31,6 +31,7 @@ import { RecordingsManager } from './recordings/manager.js';
 import { RecordingsRepository } from './recordings/repository.js';
 import { ProjectRegistry } from './registry.js';
 import { RunManager } from './run-manager.js';
+import { SessionRepository } from './session-repository.js';
 import { type SessionBackendFactory, SessionBackendRouter } from './session-backend-router.js';
 import { MockSessionBackend } from './session-backends/mock.js';
 import { PlaybackSessionBackend } from './session-backends/playback.js';
@@ -43,6 +44,10 @@ async function main(): Promise<void> {
 
 	const registry = new ProjectRegistry(cfg.stateDir);
 	await registry.load();
+
+	// Session repository for threaded sessions
+	const sessionRepo = new SessionRepository(cfg.stateDir);
+	await sessionRepo.load();
 
 	const ledger = new Ledger(cfg.ledgerSize);
 	const sessions = new SessionObserver();
@@ -241,7 +246,9 @@ async function main(): Promise<void> {
 		ledger,
 		getGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		getProject: (projectId) => registry.getProject(projectId),
-		emitEvent: (projectId, event, runId) => eventHub.emit(projectId, event, runId),
+		getSession: (sessionId) => sessionRepo.getSession(sessionId),
+		emitEvent: (projectId, event, runId, sessionId) =>
+			eventHub.emit(projectId, event, runId, sessionId),
 	});
 	runsRef = runs;
 
@@ -251,11 +258,14 @@ async function main(): Promise<void> {
 		sendDelete: (ui) => gatewayServer.sendDelete(ui),
 		permissionTimeoutMs: cfg.permissionTimeoutMs,
 		getActiveRun: (projectId) => runs.getActiveRun(projectId),
+		getActiveRunForSession: (projectId, sessionId) =>
+			runs.getActiveRunForSession(projectId, sessionId),
 		setRunStatus: (projectId, runId, status) => runs.setStatus(projectId, runId, status),
 		isGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		recordApproval: (toolUseId, approved, source) =>
 			runs.recordApproval(toolUseId, approved, source),
-		emitEvent: (projectId, event, runId) => eventHub.emit(projectId, event, runId),
+		emitEvent: (projectId, event, runId, sessionId) =>
+			eventHub.emit(projectId, event, runId, sessionId),
 	});
 
 	// Unified hook event bus for both tmux (HTTP) and agent-sdk (in-process) backends
@@ -265,6 +275,7 @@ async function main(): Promise<void> {
 		perms,
 		sessions,
 		ledger,
+		sessionRepo,
 	});
 	// Set the lazy reference so agent-sdk backend can access it
 	hookEventBusRef = hookEventBus;
@@ -279,16 +290,94 @@ async function main(): Promise<void> {
 	};
 
 	gatewayHandlers.onSessionInput = (gatewayId, input) => {
+		// Resolve conversation from input or default
+		const conversation = input.conversation ?? { kind: 'terminal' as const };
+
+		// Get project to determine backend kind
+		const project = registry.getProject(input.projectId);
+		const backendKind = project?.sessionBackend?.kind ?? defaultBackend;
+
+		// Handle commands before session resolution
+		if (input.inputKind === 'command' && input.command) {
+			const cmdName = input.command.name;
+
+			// Handle /rex session clear - create new session and rebind
+			if (cmdName === 'session-clear' || cmdName === 'session clear') {
+				if (!project) {
+					log.warn('cp.command.no-project', {
+						message: 'Cannot clear session: project not found',
+						trace: { projectId: input.projectId, gatewayId },
+					});
+					return;
+				}
+
+				// Get channelId from conversation for rebinding
+				const channelId = conversation.kind === 'discord' ? conversation.channelId : undefined;
+
+				// Create new session
+				const newSession = sessionRepo.createAndRebind(input.projectId, backendKind, channelId);
+
+				log.info('cp.session.clear', {
+					message: 'Created new session via /rex session clear',
+					trace: { projectId: input.projectId, gatewayId },
+					data: { newSessionId: newSession.sessionId, channelId },
+				});
+
+				// Emit notice event about the new session
+				eventHub.emit(
+					input.projectId,
+					{
+						type: 'notice',
+						level: 'info',
+						message: `New session created: ${newSession.name ?? newSession.sessionId.slice(0, 8)}`,
+						projectId: input.projectId,
+					},
+					undefined,
+					newSession.sessionId,
+				);
+
+				return; // Command handled, don't enqueue as a run
+			}
+
+			// Unknown command - log and ignore
+			log.warn('cp.command.unknown', {
+				message: `Unknown command: ${cmdName}`,
+				trace: { projectId: input.projectId, gatewayId },
+			});
+			return;
+		}
+
+		// Resolve session for this input
+		let sessionId = input.sessionId;
+		if (!sessionId && project) {
+			const bindings = registry.listBindingsForGateway(gatewayId);
+			const { session } = sessionRepo.resolveSession(
+				input.projectId,
+				conversation,
+				bindings,
+				backendKind,
+			);
+			sessionId = session.sessionId;
+			// Touch session activity
+			sessionRepo.touchSession(sessionId);
+		}
+
 		// Convert session input to NormalizedInput and enqueue
 		const normalizedInput: NormalizedInput = {
 			gatewayId,
-			conversation: { kind: 'terminal' }, // Default; could be enhanced
+			conversation,
 			projectId: input.projectId,
 			ui: input.ui ?? { gatewayId, kind: 'stream', id: 'main' },
 			content: input.content,
 			attachments: input.attachments,
-			metadata: input.metadata,
+			metadata: {
+				...input.metadata,
+				// Pass sessionId in metadata for downstream processing
+				...(sessionId ? { sessionId } : {}),
+			},
 			receivedAt: Date.now(),
+			inputKind: input.inputKind,
+			command: input.command,
 		};
 		runs.enqueue(normalizedInput);
 	};

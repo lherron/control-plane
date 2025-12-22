@@ -9,18 +9,25 @@ import type {
 	RexSessionEvent,
 	Run,
 	RunId,
+	SessionId,
 	UiHandle,
 } from '@rex/shared';
 import type { Ledger } from './ledger.js';
 import type { ProjectRegistry } from './registry.js';
 
 type SendDelete = (ui: UiHandle) => void;
-type EmitEvent = (projectId: ProjectId, event: RexSessionEvent, runId?: RunId) => void;
+type EmitEvent = (
+	projectId: ProjectId,
+	event: RexSessionEvent,
+	runId?: RunId,
+	sessionId?: SessionId,
+) => void;
 
 interface PendingPermission {
 	requestId: string;
 	projectId: ProjectId;
 	runId: RunId;
+	sessionId?: SessionId;
 	toolName?: string;
 	toolUseId?: string;
 	toolInput?: Record<string, unknown>;
@@ -38,6 +45,7 @@ export class PermissionManager {
 			sendDelete: SendDelete;
 			permissionTimeoutMs: number;
 			getActiveRun: (projectId: ProjectId) => Run | undefined;
+			getActiveRunForSession: (projectId: ProjectId, sessionId?: SessionId) => Run | undefined;
 			setRunStatus: (projectId: ProjectId, runId: RunId, status: Run['status']) => void;
 			isGatewayConnected: (gatewayId: GatewayId) => boolean;
 			recordApproval: (toolUseId: string, approved: boolean, source: string) => void;
@@ -48,11 +56,18 @@ export class PermissionManager {
 	async requestDecision(
 		projectId: ProjectId,
 		hook: Record<string, unknown>,
+		sessionId?: SessionId,
 	): Promise<HookPermissionResponse> {
-		const run = this.deps.getActiveRun(projectId);
+		// Use session-scoped lookup if sessionId is provided
+		const run = sessionId
+			? this.deps.getActiveRunForSession(projectId, sessionId)
+			: this.deps.getActiveRun(projectId);
 		if (!run) {
 			return { decision: 'deny', message: 'No active run for project', interrupt: true };
 		}
+
+		// Use sessionId from run if not explicitly provided
+		const resolvedSessionId = sessionId ?? run.sessionId;
 
 		const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : undefined;
 		const toolUseId = typeof hook.tool_use_id === 'string' ? hook.tool_use_id : undefined;
@@ -80,7 +95,7 @@ export class PermissionManager {
 			});
 			if (toolUseId) {
 				this.deps.recordApproval(toolUseId, true, 'policy');
-				// Emit permission_decision event for policy auto-allow
+				// Emit permission_decision event for policy auto-allow (with session scope)
 				this.deps.emitEvent(
 					projectId,
 					{
@@ -94,6 +109,7 @@ export class PermissionManager {
 						decidedAt: Date.now(),
 					},
 					run.runId,
+					resolvedSessionId,
 				);
 			}
 			return { decision: 'allow' };
@@ -118,7 +134,7 @@ export class PermissionManager {
 
 		this.deps.setRunStatus(projectId, run.runId, 'awaiting_permission');
 
-		// Emit permission_request event
+		// Emit permission_request event (with session scope)
 		if (toolUseId) {
 			this.deps.emitEvent(
 				projectId,
@@ -134,6 +150,7 @@ export class PermissionManager {
 					requestedAt: Date.now(),
 				},
 				run.runId,
+				resolvedSessionId,
 			);
 		}
 
@@ -148,7 +165,7 @@ export class PermissionManager {
 					runId: run.runId,
 					decision: 'deny',
 				});
-				// Emit permission_decision event for timeout
+				// Emit permission_decision event for timeout (with session scope)
 				if (toolUseId) {
 					this.deps.emitEvent(
 						projectId,
@@ -163,6 +180,7 @@ export class PermissionManager {
 							decidedAt: now,
 						},
 						run.runId,
+						resolvedSessionId,
 					);
 				}
 				this.deps.setRunStatus(projectId, run.runId, 'running');
@@ -173,6 +191,7 @@ export class PermissionManager {
 				requestId,
 				projectId,
 				runId: run.runId,
+				sessionId: resolvedSessionId,
 				toolName,
 				toolUseId,
 				toolInput,
@@ -218,7 +237,7 @@ export class PermissionManager {
 		// Record approval info for tool history
 		if (pending.toolUseId) {
 			this.deps.recordApproval(pending.toolUseId, decision === 'allow', 'PermissionRequest');
-			// Emit permission_decision event
+			// Emit permission_decision event (with session scope)
 			this.deps.emitEvent(
 				pending.projectId,
 				{
@@ -232,6 +251,7 @@ export class PermissionManager {
 					decidedAt: now,
 				},
 				pending.runId,
+				pending.sessionId,
 			);
 		}
 

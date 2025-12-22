@@ -287,6 +287,7 @@ export const RexSessionEventSchema = z.union([
 
 export const RunSummarySchema = z.object({
 	runId: z.string(),
+	sessionId: z.string().optional(),
 	status: z.enum(['queued', 'running', 'awaiting_permission', 'completed', 'failed', 'cancelled']),
 	createdAt: z.number(),
 	inputPreview: z.string().optional(),
@@ -358,6 +359,23 @@ export const ControlPlaneSessionEventSchema = z.object({
 /** Gateway -> CP: User input for session */
 export const GatewaySessionInputSchema = z.object({
 	projectId: z.string(),
+	conversation: z
+		.object({
+			kind: z.enum(['discord', 'slack', 'terminal']),
+			workspaceId: z.string().optional(),
+			channelId: z.string().optional(),
+			threadId: z.string().optional(),
+			userId: z.string().optional(),
+		})
+		.optional(),
+	sessionId: z.string().optional(),
+	inputKind: z.enum(['message', 'command']).optional(),
+	command: z
+		.object({
+			name: z.string(),
+			args: z.string().optional(),
+		})
+		.optional(),
 	content: z.string(),
 	attachments: z
 		.array(

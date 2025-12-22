@@ -305,6 +305,8 @@ export function isPermissionEvent(event: RexSessionEvent): event is PermissionEv
 /** Run summary for snapshot */
 export interface RunSummary {
 	runId: RunId;
+	/** Session this run belongs to (for threaded sessions) */
+	sessionId?: string;
 	status: 'queued' | 'running' | 'awaiting_permission' | 'completed' | 'failed' | 'cancelled';
 	createdAt: number;
 	inputPreview?: string;
@@ -399,6 +401,20 @@ export interface ControlPlaneSessionEvent {
 /** Gateway -> CP: User input for session */
 export interface GatewaySessionInput {
 	projectId: ProjectId;
+	/** Conversation reference for session resolution */
+	conversation?: {
+		kind: 'discord' | 'slack' | 'terminal';
+		workspaceId?: string;
+		channelId?: string;
+		threadId?: string;
+		userId?: string;
+	};
+	/** Explicit session ID (overrides conversation-based resolution) */
+	sessionId?: string;
+	/** Input kind for command routing */
+	inputKind?: 'message' | 'command';
+	/** Command info when inputKind is 'command' */
+	command?: { name: string; args?: string };
 	content: string;
 	attachments?: Array<{
 		kind: 'url' | 'file';

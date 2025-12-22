@@ -771,14 +771,15 @@ async function main(): Promise<void> {
 			inputContent: message.content,
 		});
 
-		// Send input via session events protocol
-		sessionEventsManager.sendInput(projectId, message.content);
+		// Send input via session events protocol with conversation metadata for session resolution
+		sessionEventsManager.sendInput(projectId, message.content, convo);
 		log.info('gw.session.input.sent', {
 			message: 'Session input sent to control plane',
 			trace: { gatewayId, projectId },
 			data: {
 				messageId: initialMsg.id,
 				len: message.content.length,
+				threadId: convo.threadId,
 			},
 		});
 	});

@@ -2,6 +2,7 @@ export type EventId = string;
 export type GatewayId = string;
 export type ProjectId = string;
 export type RunId = string;
+export type SessionId = string;
 
 export interface Envelope<T extends object = object> {
 	v: 1;
@@ -210,6 +211,8 @@ export interface Binding {
 	gatewayId: GatewayId;
 	conversation: ConversationRef;
 	projectId: ProjectId;
+	/** Optional sessionId for threaded sessions. When present, binds conversation to specific session. */
+	sessionId?: SessionId;
 	createdAt: number;
 }
 
@@ -219,6 +222,59 @@ export interface BindingUpsert {
 
 export interface BindingsSnapshot {
 	bindings: Binding[];
+}
+
+// ============================================================================
+// Session Types (Threaded Sessions)
+// ============================================================================
+
+/** Session status values */
+export type SessionRecordStatus = 'active' | 'archived';
+
+/** Reference to backend-specific session information */
+export interface SessionBackendRef {
+	/** Backend's own session ID (e.g., Claude --resume ID, SDK session ID) */
+	sessionId?: string;
+	/** Path to session state file (e.g., pi JSONL path) */
+	sessionPath?: string;
+}
+
+/** Gateway-specific metadata for a session */
+export interface SessionGatewayMeta {
+	discord?: {
+		channelId?: string;
+		threadId?: string;
+	};
+}
+
+/** Canonical session record owned by Control Plane */
+export interface SessionRecord {
+	/** CP-canonical session UUID */
+	sessionId: SessionId;
+	/** Project this session belongs to */
+	projectId: ProjectId;
+	/** Session status */
+	status: SessionRecordStatus;
+	/** Creation timestamp */
+	createdAt: number;
+	/** Last activity timestamp */
+	lastActivityAt: number;
+	/** Optional human-readable name */
+	name?: string;
+	/** Optional description */
+	description?: string;
+	/** Backend kind for this session */
+	backendKind: SessionBackendKind;
+	/** Backend-specific reference info (session IDs, paths) */
+	backend?: SessionBackendRef;
+	/** Gateway-specific metadata */
+	gatewayMeta?: SessionGatewayMeta;
+}
+
+/** Sessions index schema for persistence */
+export interface SessionsIndex {
+	v: 1;
+	sessions: SessionRecord[];
 }
 
 export type RunStatus =
@@ -241,6 +297,8 @@ export interface ToolHistoryEntry {
 export interface Run {
 	runId: RunId;
 	projectId: ProjectId;
+	/** Session this run belongs to (for threaded sessions) */
+	sessionId?: SessionId;
 	createdAt: number;
 	input: NormalizedInput;
 	ui: UiHandle;
@@ -255,6 +313,8 @@ export interface Run {
 
 export interface SessionStatus {
 	projectId: ProjectId;
+	/** Session ID when operating in multi-session mode */
+	sessionId?: SessionId;
 	healthy: boolean;
 	backendKind: SessionBackendKind;
 	tmuxSession?: string;
@@ -265,13 +325,27 @@ export interface SessionStatus {
 }
 
 export interface SessionBackend {
-	ensureStarted(project: ProjectConfig): Promise<void>;
-	restart(projectId: ProjectId, reason?: string): Promise<void>;
-	status(projectId: ProjectId): Promise<SessionStatus>;
+	/**
+	 * Ensure the backend is started for a project.
+	 * When session is provided, prepares backend for that specific session.
+	 */
+	ensureStarted(project: ProjectConfig, session?: SessionRecord): Promise<void>;
+	/**
+	 * Restart the backend. When sessionId is provided, restarts only that session.
+	 */
+	restart(projectId: ProjectId, reason?: string, sessionId?: SessionId): Promise<void>;
+	/**
+	 * Get session status. When sessionId is provided, returns status for that session.
+	 */
+	status(projectId: ProjectId, sessionId?: SessionId): Promise<SessionStatus>;
+	/**
+	 * Send user prompt to the backend.
+	 * When sessionId is provided, routes to that specific session.
+	 */
 	sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
-		opts?: { attachments?: AttachmentRef[]; runId?: RunId },
+		opts?: { attachments?: AttachmentRef[]; runId?: RunId; sessionId?: SessionId },
 	): Promise<void>;
 }
 

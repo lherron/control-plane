@@ -21,6 +21,10 @@ export interface PiSessionConfig {
 	additionalTools?: string[];
 	persistSessions?: boolean;
 	stateDir?: string;
+	/** Custom session path for threaded sessions (overrides default) */
+	customSessionPath?: string;
+	/** Custom session ID for threaded sessions (CP-canonical sessionId) */
+	customSessionId?: string;
 }
 
 /**
@@ -65,7 +69,8 @@ export class PiSession {
 		private readonly hookEventBus: PiHookEventBusAdapter,
 		private readonly emitRexEvent: EmitRexEvent,
 	) {
-		this.sessionId = `pi-${config.projectId}-${Date.now()}`;
+		// Use CP-canonical sessionId if provided, otherwise generate one
+		this.sessionId = config.customSessionId ?? `pi-${config.projectId}-${Date.now()}`;
 	}
 
 	/**
@@ -87,6 +92,20 @@ export class PiSession {
 				model = result.model ?? undefined;
 			}
 
+			// Determine session manager based on config
+			// Use custom session path if provided (for threaded sessions),
+			// otherwise use default cwd-based path
+			let sessionManager;
+			if (!this.config.persistSessions) {
+				sessionManager = SessionManager.inMemory();
+			} else if (this.config.customSessionPath) {
+				// Use custom path for session-specific persistence
+				sessionManager = SessionManager.create(this.config.customSessionPath);
+			} else {
+				// Default: use project cwd
+				sessionManager = SessionManager.create(this.config.cwd);
+			}
+
 			// Create the agent session using the SDK factory
 			const { session } = await createAgentSession({
 				cwd: this.config.cwd,
@@ -94,9 +113,7 @@ export class PiSession {
 				thinkingLevel: this.mapThinkingLevel(this.config.thinkingLevel),
 				getApiKey: defaultGetApiKey(),
 				additionalCustomToolPaths: this.config.additionalTools,
-				sessionManager: this.config.persistSessions
-					? SessionManager.create(this.config.cwd)
-					: SessionManager.inMemory(),
+				sessionManager,
 			});
 
 			this.agentSession = session;
@@ -237,6 +254,7 @@ export class PiSession {
 
 	/**
 	 * Emit hooks for pi events (legacy compatibility with hook-based systems).
+	 * Includes session_id for proper session-scoped routing.
 	 */
 	private emitHookForEvent(event: PiAgentSessionEvent): void {
 		switch (event.type) {
@@ -247,6 +265,7 @@ export class PiSession {
 					tool_input: event.args,
 					tool_use_id: event.toolCallId,
 					cwd: this.config.cwd,
+					session_id: this.sessionId,
 				});
 				break;
 
@@ -259,6 +278,7 @@ export class PiSession {
 					tool_use_id: event.toolCallId,
 					is_error: event.isError,
 					cwd: this.config.cwd,
+					session_id: this.sessionId,
 				});
 				break;
 
@@ -266,6 +286,7 @@ export class PiSession {
 				this.hookEventBus.emitHook(this.config.projectId, {
 					hook_event_name: 'Stop',
 					cwd: this.config.cwd,
+					session_id: this.sessionId,
 				});
 				break;
 		}

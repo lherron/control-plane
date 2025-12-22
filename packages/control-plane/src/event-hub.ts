@@ -25,6 +25,7 @@ import type {
 	RunId,
 	RunSummary,
 	SessionEventsSnapshot,
+	SessionId,
 } from '@rex/shared';
 import { createLogger } from '@rex/shared';
 
@@ -172,13 +173,38 @@ export class EventHub {
 
 	/**
 	 * Emit an event to all subscribers for a project.
+	 * Supports dual-stream emission: always emits to 'main', and optionally to session stream.
+	 *
+	 * @param projectId - Project ID
+	 * @param event - The event to emit
+	 * @param runId - Optional run ID for filtering attach-mode subscribers
+	 * @param sessionId - Optional session ID for session-scoped stream emission
 	 */
-	emit(projectId: ProjectId, event: RexSessionEvent, runId?: RunId): void {
-		const streamId = 'main'; // For now, all events go to 'main' stream
+	emit(projectId: ProjectId, event: RexSessionEvent, runId?: RunId, sessionId?: SessionId): void {
+		// Emit to project-level 'main' stream
+		this.emitToStream(projectId, 'main', event, runId);
+
+		// Also emit to session-specific stream if sessionId is provided
+		if (sessionId) {
+			this.emitToStream(projectId, sessionId, event, runId);
+		}
+	}
+
+	/**
+	 * Emit an event to a specific stream.
+	 */
+	private emitToStream(
+		projectId: ProjectId,
+		streamId: string,
+		event: RexSessionEvent,
+		runId?: RunId,
+	): void {
 		const seq = this.getNextSeq(projectId, streamId);
 
-		// Cache the event
-		this.cacheEvent(projectId, seq, event, runId);
+		// Cache the event (only for main stream to avoid duplication)
+		if (streamId === 'main') {
+			this.cacheEvent(projectId, seq, event, runId);
+		}
 
 		// Build the envelope payload
 		const payload: ControlPlaneSessionEvent = {
@@ -189,22 +215,28 @@ export class EventHub {
 			event,
 		};
 
-		// Count subscribers for this project
+		// Count subscribers for this stream
 		let subscriberCount = 0;
 		for (const subs of this.subscriptions.values()) {
-			subscriberCount += subs.filter((s) => s.projectId === projectId).length;
+			subscriberCount += subs.filter(
+				(s) => s.projectId === projectId && s.streamId === streamId,
+			).length;
 		}
 
-		log.info('event-hub.emit', {
-			message: `Event: ${event.type} (${subscriberCount} subscribers)`,
-			trace: { projectId, runId },
-			data: { eventType: event.type, seq, subscriberCount },
-		});
+		// Only log for main stream to reduce noise
+		if (streamId === 'main') {
+			log.info('event-hub.emit', {
+				message: `Event: ${event.type} (${subscriberCount} subscribers)`,
+				trace: { projectId, runId },
+				data: { eventType: event.type, seq, subscriberCount },
+			});
+		}
 
 		// Broadcast to all matching subscribers
 		for (const [gatewayId, subs] of this.subscriptions.entries()) {
 			for (const sub of subs) {
 				if (sub.projectId !== projectId) continue;
+				if (sub.streamId !== streamId) continue;
 
 				// For attach mode, only deliver events for the subscribed run
 				// Events without runId or with a different runId are not delivered
@@ -226,6 +258,7 @@ export class EventHub {
 						gatewayId,
 						projectId,
 						runId,
+						sessionId: streamId !== 'main' ? streamId : undefined,
 					},
 					payload,
 				});
@@ -271,6 +304,10 @@ export class EventHub {
 	 * 2. If replayOnConnect is provided: use the specified scope
 	 * 3. Default for attach mode with runId: replay that run by default (bounded)
 	 * 4. Default for watch mode: no replay on initial connect
+	 *
+	 * Session filtering:
+	 * - If streamId is 'main', include all runs for the project
+	 * - If streamId is a sessionId, filter runs to only that session
 	 */
 	private buildSnapshot(
 		projectId: ProjectId,
@@ -281,7 +318,13 @@ export class EventHub {
 		replayOnConnect?: ReplayOnConnectOptions,
 	): SessionEventsSnapshot {
 		const currentSeq = this.getCurrentSeq(projectId, streamId);
-		const runs = this.getRunSummaries(projectId);
+		const allRuns = this.getRunSummaries(projectId);
+
+		// Filter runs by session if streamId is a sessionId (not 'main')
+		const runs =
+			streamId === 'main'
+				? allRuns
+				: allRuns.filter((r) => r.sessionId === streamId);
 
 		// Find focused run with explicit priority ordering:
 		// awaiting_permission > running > queued > most recent
@@ -302,7 +345,7 @@ export class EventHub {
 
 		// Case 1: Reconnect with sinceSeq - replay missed events
 		if (sinceSeq !== undefined && sinceSeq < currentSeq) {
-			const result = this.buildReplayFromSeq(projectId, sinceSeq, mode, runId);
+			const result = this.buildReplayFromSeq(projectId, sinceSeq, mode, runId, streamId);
 			replay = result.replay;
 			replayInfo = result.replayInfo;
 		}
@@ -357,6 +400,7 @@ export class EventHub {
 		sinceSeq: number,
 		mode: 'watch' | 'attach',
 		runId?: RunId,
+		streamId?: string,
 	): { replay?: ReplayEntry[]; replayInfo?: ReplayInfo } {
 		const cached = this.eventCache.get(projectId) ?? [];
 
@@ -365,6 +409,13 @@ export class EventHub {
 			// For attach mode, only include events for the subscribed run
 			if (mode === 'attach' && runId) {
 				if (e.runId !== runId) return false;
+			}
+			// For session streams, filter by sessionId in the event
+			// Note: events in cache may have sessionId in trace or we check the run
+			if (streamId && streamId !== 'main') {
+				// Get sessionId from event trace if available
+				const eventSessionId = (e.event as { sessionId?: string })?.sessionId;
+				if (eventSessionId && eventSessionId !== streamId) return false;
 			}
 			return true;
 		});

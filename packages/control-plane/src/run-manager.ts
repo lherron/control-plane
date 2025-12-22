@@ -10,6 +10,8 @@ import type {
 	RunId,
 	RunSummary,
 	SessionBackend,
+	SessionId,
+	SessionRecord,
 } from '@rex/shared';
 import { createLogger, extractLastAssistantResponse } from '@rex/shared';
 import { diffLines } from 'diff';
@@ -215,21 +217,45 @@ function formatToolSummary(
 	return toolName;
 }
 
-type EmitEvent = (projectId: ProjectId, event: RexSessionEvent, runId?: RunId) => void;
+type EmitEvent = (
+	projectId: ProjectId,
+	event: RexSessionEvent,
+	runId?: RunId,
+	sessionId?: SessionId,
+) => void;
 
-/** Max completed runs to retain per project for replay */
-const MAX_COMPLETED_RUNS_PER_PROJECT = 5;
+/** Max completed runs to retain per session for replay */
+const MAX_COMPLETED_RUNS_PER_SESSION = 5;
+
+/** Max sessions to include in project-level snapshots */
+const MAX_SESSIONS_IN_SNAPSHOT = 20;
+
+/**
+ * Generate a key for session-scoped storage.
+ * Uses sessionId if available, otherwise falls back to projectId for backward compatibility.
+ */
+function sessionKey(projectId: ProjectId, sessionId?: SessionId): string {
+	return sessionId ? `${projectId}:${sessionId}` : projectId;
+}
+
+/**
+ * Extract sessionId from run metadata (passed from session resolution).
+ */
+function getSessionIdFromRun(run: Run): SessionId | undefined {
+	return run.sessionId ?? run.input.metadata?.sessionId;
+}
 
 export class RunManager {
-	private readonly activeByProject = new Map<ProjectId, Run>();
-	private readonly queueByProject = new Map<ProjectId, Run[]>();
+	// Session-keyed maps for multi-session support
+	private readonly activeBySession = new Map<string, Run>();
+	private readonly queueBySession = new Map<string, Run[]>();
 	private readonly byRunId = new Map<RunId, Run>();
 	// Track approval info by toolUseId for inclusion in tool history
 	private readonly pendingApprovals = new Map<string, { approved: boolean; source: string }>();
 	// Track current turn ID per run for event correlation
 	private readonly turnIds = new Map<RunId, string>();
-	// Bounded history of completed runs per project (most recent first)
-	private readonly completedByProject = new Map<ProjectId, Run[]>();
+	// Bounded history of completed runs per session (most recent first)
+	private readonly completedBySession = new Map<string, Run[]>();
 
 	constructor(
 		private readonly deps: {
@@ -237,12 +263,29 @@ export class RunManager {
 			ledger: Ledger;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
+			getSession: (sessionId: SessionId) => SessionRecord | undefined;
 			emitEvent: EmitEvent;
 		},
 	) {}
 
+	/**
+	 * Get active run for a project (backward compatible - returns first active run).
+	 * For session-scoped lookup, use getActiveRunForSession.
+	 */
 	getActiveRun(projectId: ProjectId): Run | undefined {
-		return this.activeByProject.get(projectId);
+		// For backward compatibility, find first active run for project
+		for (const run of this.activeBySession.values()) {
+			if (run.projectId === projectId) return run;
+		}
+		return undefined;
+	}
+
+	/**
+	 * Get active run for a specific session.
+	 */
+	getActiveRunForSession(projectId: ProjectId, sessionId?: SessionId): Run | undefined {
+		const key = sessionKey(projectId, sessionId);
+		return this.activeBySession.get(key);
 	}
 
 	getRun(runId: RunId): Run | undefined {
@@ -251,62 +294,102 @@ export class RunManager {
 
 	/**
 	 * Get run summaries for a project (for EventHub snapshots).
-	 * Includes queued, active, and recently completed runs.
+	 * Includes queued, active, and recently completed runs across all sessions.
+	 * Applies MAX_SESSIONS_IN_SNAPSHOT cap to limit total sessions included.
 	 */
 	getRunSummaries(projectId: ProjectId): RunSummary[] {
 		const summaries: RunSummary[] = [];
+		const sessionsIncluded = new Set<string>();
 
-		// Add queued runs
-		const queue = this.queueByProject.get(projectId) ?? [];
-		for (const run of queue) {
-			summaries.push({
-				runId: run.runId,
-				status: run.status as RunSummary['status'],
-				createdAt: run.createdAt,
-				inputPreview: run.input.content.slice(0, 100),
-			});
+		// Add queued runs from all sessions for this project
+		for (const [key, queue] of this.queueBySession) {
+			for (const run of queue) {
+				if (run.projectId === projectId) {
+					const sid = getSessionIdFromRun(run) ?? 'default';
+					sessionsIncluded.add(sid);
+					summaries.push({
+						runId: run.runId,
+						sessionId: getSessionIdFromRun(run),
+						status: run.status as RunSummary['status'],
+						createdAt: run.createdAt,
+						inputPreview: run.input.content.slice(0, 100),
+					});
+				}
+			}
 		}
 
-		// Add active run
-		const active = this.activeByProject.get(projectId);
-		if (active) {
-			summaries.push({
-				runId: active.runId,
-				status: active.status as RunSummary['status'],
-				createdAt: active.createdAt,
-				inputPreview: active.input.content.slice(0, 100),
-			});
+		// Add active runs from all sessions for this project
+		for (const run of this.activeBySession.values()) {
+			if (run.projectId === projectId) {
+				const sid = getSessionIdFromRun(run) ?? 'default';
+				sessionsIncluded.add(sid);
+				summaries.push({
+					runId: run.runId,
+					sessionId: getSessionIdFromRun(run),
+					status: run.status as RunSummary['status'],
+					createdAt: run.createdAt,
+					inputPreview: run.input.content.slice(0, 100),
+				});
+			}
 		}
 
-		// Add recently completed runs (most recent first)
-		const completed = this.completedByProject.get(projectId) ?? [];
-		for (const run of completed) {
-			summaries.push({
-				runId: run.runId,
-				status: run.status as RunSummary['status'],
-				createdAt: run.createdAt,
-				inputPreview: run.input.content.slice(0, 100),
-			});
+		// Add recently completed runs from all sessions for this project (most recent first)
+		// Apply session cap to completed runs to avoid unbounded growth
+		for (const completed of this.completedBySession.values()) {
+			for (const run of completed) {
+				if (run.projectId === projectId) {
+					const sid = getSessionIdFromRun(run) ?? 'default';
+
+					// Skip if we've hit the session cap (unless this session is already included)
+					if (
+						sessionsIncluded.size >= MAX_SESSIONS_IN_SNAPSHOT &&
+						!sessionsIncluded.has(sid)
+					) {
+						continue;
+					}
+
+					sessionsIncluded.add(sid);
+					summaries.push({
+						runId: run.runId,
+						sessionId: getSessionIdFromRun(run),
+						status: run.status as RunSummary['status'],
+						createdAt: run.createdAt,
+						inputPreview: run.input.content.slice(0, 100),
+					});
+				}
+			}
 		}
 
 		return summaries;
 	}
 
 	/**
-	 * Get the most recently completed run for a project.
+	 * Get the most recently completed run for a project (across all sessions).
 	 */
 	getLastCompletedRunId(projectId: ProjectId): RunId | undefined {
-		const completed = this.completedByProject.get(projectId);
-		if (!completed || completed.length === 0) return undefined;
-		return completed[0].runId; // Most recent is first
+		let mostRecent: Run | undefined;
+		for (const completed of this.completedBySession.values()) {
+			for (const run of completed) {
+				if (run.projectId === projectId) {
+					if (!mostRecent || run.createdAt > mostRecent.createdAt) {
+						mostRecent = run;
+					}
+				}
+			}
+		}
+		return mostRecent?.runId;
 	}
 
 	enqueue(input: NormalizedInput): Run {
 		const runId = randomUUID();
 		const now = Date.now();
+		// Extract sessionId from metadata (set by session resolution in CP)
+		const resolvedSessionId = input.metadata?.sessionId;
+
 		const run: Run = {
 			runId,
 			projectId: input.projectId,
+			sessionId: resolvedSessionId,
 			createdAt: now,
 			input,
 			ui: input.ui,
@@ -323,18 +406,20 @@ export class RunManager {
 			ui: JSON.stringify(input.ui),
 		} satisfies LedgerEvent);
 
+		const key = sessionKey(run.projectId, resolvedSessionId);
 		log.info('run.enqueue', {
 			message: 'Run enqueued',
-			trace: { projectId: run.projectId, runId, gatewayId: input.gatewayId },
+			trace: { projectId: run.projectId, runId, gatewayId: input.gatewayId, sessionId: resolvedSessionId },
 			data: {
 				contentLength: input.content.length,
 				attachmentCount: input.attachments?.length ?? 0,
+				sessionKey: key,
 			},
 		});
 
-		const q = this.queueByProject.get(run.projectId) ?? [];
+		const q = this.queueBySession.get(key) ?? [];
 		q.push(run);
-		this.queueByProject.set(run.projectId, q);
+		this.queueBySession.set(key, q);
 
 		// Emit run_queued event
 		this.deps.emitEvent(
@@ -354,9 +439,10 @@ export class RunManager {
 				queuePosition: q.length - 1,
 			},
 			runId,
+			resolvedSessionId,
 		);
 
-		this.maybeStartNext(run.projectId);
+		this.maybeStartNext(run.projectId, resolvedSessionId);
 		return run;
 	}
 
@@ -388,8 +474,12 @@ export class RunManager {
 		this.pendingApprovals.set(toolUseId, { approved, source });
 	}
 
-	onHookEvent(projectId: ProjectId, hook: Record<string, unknown>): void {
-		const run = this.activeByProject.get(projectId);
+	onHookEvent(projectId: ProjectId, hook: Record<string, unknown>, sessionId?: SessionId): void {
+		// If sessionId is provided (from CP session resolution), use it for precise routing
+		// Otherwise, fall back to finding any active run for the project
+		const run = sessionId
+			? this.getActiveRunForSession(projectId, sessionId)
+			: this.getActiveRun(projectId);
 		if (!run) return;
 		run.lastHookAt = Date.now();
 
@@ -423,6 +513,7 @@ export class RunManager {
 						input: toolInput ?? {},
 					},
 					run.runId,
+					sessionId,
 				);
 			}
 
@@ -546,6 +637,7 @@ export class RunManager {
 						isError,
 					},
 					run.runId,
+					sessionId,
 				);
 			}
 
@@ -567,6 +659,7 @@ export class RunManager {
 						message,
 					},
 					run.runId,
+					sessionId,
 				);
 			} else {
 				// Otherwise emit as a notice
@@ -580,6 +673,7 @@ export class RunManager {
 						runId: run.runId,
 					},
 					run.runId,
+					sessionId,
 				);
 			}
 
@@ -592,18 +686,19 @@ export class RunManager {
 		}
 	}
 
-	private maybeStartNext(projectId: ProjectId): void {
-		if (this.activeByProject.has(projectId)) return;
-		const q = this.queueByProject.get(projectId);
+	private maybeStartNext(projectId: ProjectId, sessionId?: SessionId): void {
+		const key = sessionKey(projectId, sessionId);
+		if (this.activeBySession.has(key)) return;
+		const q = this.queueBySession.get(key);
 		if (!q || q.length === 0) return;
 
 		const run = q.shift();
 		if (!run) return;
-		this.queueByProject.set(projectId, q);
+		this.queueBySession.set(key, q);
 		this.startRun(run).catch((error) => {
 			log.error('run.start.failed', {
 				message: 'Failed to start run',
-				trace: { projectId, runId: run.runId },
+				trace: { projectId, runId: run.runId, sessionId },
 				err: {
 					message: error instanceof Error ? error.message : String(error),
 					stack: error instanceof Error ? error.stack : undefined,
@@ -623,14 +718,17 @@ export class RunManager {
 					},
 				},
 				run.runId,
+				sessionId,
 			);
-			this.activeByProject.delete(projectId);
-			this.maybeStartNext(projectId);
+			this.activeBySession.delete(key);
+			this.maybeStartNext(projectId, sessionId);
 		});
 	}
 
 	private async startRun(run: Run): Promise<void> {
-		this.activeByProject.set(run.projectId, run);
+		const sessionId = getSessionIdFromRun(run);
+		const key = sessionKey(run.projectId, sessionId);
+		this.activeBySession.set(key, run);
 		this.setStatus(run.projectId, run.runId, 'injecting');
 
 		if (!this.deps.getGatewayConnected(run.ui.gatewayId)) {
@@ -645,9 +743,10 @@ export class RunManager {
 					error: { code: 'gateway_disconnected', message: 'Gateway disconnected' },
 				},
 				run.runId,
+				sessionId,
 			);
-			this.activeByProject.delete(run.projectId);
-			this.maybeStartNext(run.projectId);
+			this.activeBySession.delete(key);
+			this.maybeStartNext(run.projectId, sessionId);
 			return;
 		}
 
@@ -664,14 +763,18 @@ export class RunManager {
 					error: { code: 'unknown_project', message: 'Unknown project' },
 				},
 				run.runId,
+				sessionId,
 			);
-			this.activeByProject.delete(run.projectId);
-			this.maybeStartNext(run.projectId);
+			this.activeBySession.delete(key);
+			this.maybeStartNext(run.projectId, sessionId);
 			return;
 		}
 
+		// Get session record for session-aware backend initialization
+		const sessionRecord = sessionId ? this.deps.getSession(sessionId) : undefined;
+
 		try {
-			await this.deps.session.ensureStarted(project);
+			await this.deps.session.ensureStarted(project, sessionRecord);
 			this.deps.ledger.append({
 				t: Date.now(),
 				k: 'session',
@@ -704,16 +807,18 @@ export class RunManager {
 				startedAt: now,
 			},
 			run.runId,
+			sessionId,
 		);
 
-		// Emit agent lifecycle events
+		// Emit agent lifecycle events (use CP sessionId for agent_start/end)
 		this.deps.emitEvent(
 			run.projectId,
 			{
 				type: 'agent_start',
-				sessionId: run.runId,
+				sessionId: sessionId ?? run.runId,
 			},
 			run.runId,
+			sessionId,
 		);
 
 		// Emit turn start
@@ -726,6 +831,7 @@ export class RunManager {
 				turnId,
 			},
 			run.runId,
+			sessionId,
 		);
 
 		// Emit user message
@@ -741,6 +847,7 @@ export class RunManager {
 				},
 			},
 			run.runId,
+			sessionId,
 		);
 		this.deps.emitEvent(
 			run.projectId,
@@ -753,15 +860,19 @@ export class RunManager {
 				},
 			},
 			run.runId,
+			sessionId,
 		);
 
 		await this.deps.session.sendUserPrompt(run.projectId, run.input.content, {
 			attachments: run.input.attachments,
 			runId: run.runId,
+			sessionId,
 		});
 	}
 
 	private completeRun(projectId: ProjectId, run: Run, hook: Record<string, unknown>): void {
+		const sessionId = getSessionIdFromRun(run);
+		const key = sessionKey(projectId, sessionId);
 		const transcriptPath =
 			typeof hook.transcript_path === 'string' ? hook.transcript_path : undefined;
 		const lastResponse = typeof hook.last_response === 'string' ? hook.last_response : undefined;
@@ -795,6 +906,7 @@ export class RunManager {
 					},
 				},
 				run.runId,
+				sessionId,
 			);
 			this.deps.emitEvent(
 				projectId,
@@ -807,6 +919,7 @@ export class RunManager {
 					},
 				},
 				run.runId,
+				sessionId,
 			);
 		}
 
@@ -820,17 +933,19 @@ export class RunManager {
 				turnId,
 			},
 			run.runId,
+			sessionId,
 		);
 
-		// Emit agent_end
+		// Emit agent_end (use CP sessionId)
 		this.deps.emitEvent(
 			projectId,
 			{
 				type: 'agent_end',
-				sessionId: run.runId,
+				sessionId: sessionId ?? run.runId,
 				reason: 'completed',
 			},
 			run.runId,
+			sessionId,
 		);
 
 		// Emit run_completed
@@ -845,19 +960,20 @@ export class RunManager {
 				...(output !== '[completed]' && { finalOutput: output }),
 			},
 			run.runId,
+			sessionId,
 		);
 
-		// Track completed run in history (most recent first)
-		const completed = this.completedByProject.get(projectId) ?? [];
+		// Track completed run in history (most recent first, per session)
+		const completed = this.completedBySession.get(key) ?? [];
 		completed.unshift(run);
 		// Keep only the most recent N runs
-		if (completed.length > MAX_COMPLETED_RUNS_PER_PROJECT) {
+		if (completed.length > MAX_COMPLETED_RUNS_PER_SESSION) {
 			const evicted = completed.pop();
 			if (evicted) this.byRunId.delete(evicted.runId);
 		}
-		this.completedByProject.set(projectId, completed);
+		this.completedBySession.set(key, completed);
 
-		this.activeByProject.delete(projectId);
-		this.maybeStartNext(projectId);
+		this.activeBySession.delete(key);
+		this.maybeStartNext(projectId, sessionId);
 	}
 }

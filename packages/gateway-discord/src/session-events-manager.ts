@@ -545,10 +545,21 @@ export class SessionEventsManager {
 	/**
 	 * Send user input for a project.
 	 */
-	sendInput(projectId: string, content: string): void {
+	sendInput(
+		projectId: string,
+		content: string,
+		conversation?: {
+			kind: 'discord' | 'slack' | 'terminal';
+			workspaceId?: string;
+			channelId?: string;
+			threadId?: string;
+			userId?: string;
+		},
+	): void {
 		this.ws.send('gateway.session.input', {
 			projectId,
 			content,
+			conversation,
 		});
 	}
 
