@@ -9,9 +9,9 @@ import { AgentSession, resolveSessionConfig } from './agent-session.js';
 import type { HookEventBusAdapter } from './hooks-bridge.js';
 
 /**
- * Configuration for the AgentsSdkBackend.
+ * Configuration for the AgentSDKBackend.
  */
-export interface AgentsSdkBackendOptions {
+export interface AgentSDKBackendOptions {
 	/** Default model to use if not specified in project config */
 	defaultModel?: 'haiku' | 'sonnet' | 'opus';
 	/** Default allowed tools if not specified in project config */
@@ -26,13 +26,13 @@ export interface AgentsSdkBackendOptions {
  * - Receives hooks programmatically (no external rex-hook process)
  * - Supports one session per project
  */
-export class AgentsSdkBackend implements SessionBackend {
+export class AgentSDKBackend implements SessionBackend {
 	private readonly sessions = new Map<ProjectId, AgentSession>();
 
 	constructor(
 		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
 		private readonly hookEventBus: HookEventBusAdapter,
-		private readonly options: AgentsSdkBackendOptions = {},
+		private readonly options: AgentSDKBackendOptions = {},
 	) {}
 
 	/**
@@ -94,14 +94,14 @@ export class AgentsSdkBackend implements SessionBackend {
 			return {
 				projectId,
 				healthy: false,
-				backendKind: 'agents-sdk',
+				backendKind: 'agent-sdk',
 			};
 		}
 
 		return {
 			projectId,
 			healthy: session.isHealthy(),
-			backendKind: 'agents-sdk',
+			backendKind: 'agent-sdk',
 			pid: session.getPid(),
 			sdkSessionId: `sdk-${projectId}`,
 			lastSeenAt: session.getLastActivityAt(),

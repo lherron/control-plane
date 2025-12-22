@@ -6,11 +6,11 @@ import type { RunManager } from './run-manager.js';
 import type { SessionObserver } from './session-observer.js';
 
 /**
- * Unified hook event bus for both tmux (HTTP) and agents-sdk (in-process) backends.
+ * Unified hook event bus for both tmux (HTTP) and agent-sdk (in-process) backends.
  *
  * This abstraction allows:
  * - tmux backend: hooks-router adapts HTTP → HookEventBus
- * - agents-sdk backend: SDK hooks emit directly → HookEventBus
+ * - agent-sdk backend: SDK hooks emit directly → HookEventBus
  */
 export class HookEventBus {
 	constructor(
@@ -102,7 +102,7 @@ export class HookEventBus {
 
 	/**
 	 * Check if a tool is auto-allowed by the project's permission policy.
-	 * Useful for agents-sdk to skip full permission flow for allowed tools.
+	 * Useful for agent-sdk to skip full permission flow for allowed tools.
 	 */
 	isToolAutoAllowed(projectId: ProjectId, toolName: string): boolean {
 		const policy = this.deps.registry.getProject(projectId)?.permissionPolicy;

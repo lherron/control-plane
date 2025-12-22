@@ -22,6 +22,14 @@ export const ImageContentBlockSchema = z.object({
 	mimeType: z.string(),
 });
 
+export const MediaRefContentBlockSchema = z.object({
+	type: z.literal('media_ref'),
+	url: z.string().url(),
+	mimeType: z.string().optional(),
+	filename: z.string().optional(),
+	alt: z.string().optional(),
+});
+
 export const ToolUseContentBlockSchema = z.object({
 	type: z.literal('tool_use'),
 	id: z.string(),
@@ -39,6 +47,7 @@ export const ToolResultContentBlockSchema = z.object({
 export const ContentBlockSchema = z.discriminatedUnion('type', [
 	TextContentBlockSchema,
 	ImageContentBlockSchema,
+	MediaRefContentBlockSchema,
 	ToolUseContentBlockSchema,
 	ToolResultContentBlockSchema,
 ]);

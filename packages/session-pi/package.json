@@ -15,9 +15,9 @@
 		"dev": "tsc --build --watch"
 	},
 	"dependencies": {
-		"@mariozechner/pi-coding-agent": "^0.24.5",
-		"@mariozechner/pi-agent-core": "^0.24.5",
-		"@mariozechner/pi-ai": "^0.24.5",
+		"@mariozechner/pi-coding-agent": "file:/Users/lherron/projects/pi-mono/packages/coding-agent",
+		"@mariozechner/pi-agent-core": "file:/Users/lherron/projects/pi-mono/packages/agent",
+		"@mariozechner/pi-ai": "file:/Users/lherron/projects/pi-mono/packages/ai",
 		"@rex/shared": "*"
 	}
 }

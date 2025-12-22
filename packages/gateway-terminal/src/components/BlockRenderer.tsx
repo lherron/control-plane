@@ -669,6 +669,12 @@ export function BlockRenderer({
 					[Image: {block.mimeType}, {Math.round(block.data.length / 1024)}KB]
 				</Text>
 			);
+		case 'media_ref':
+			return (
+				<Text color="gray" italic>
+					[Media: {block.filename ?? block.mimeType ?? 'unknown'}]
+				</Text>
+			);
 		case 'kv':
 			return <KvBlock items={block.items} />;
 		case 'progress_list':

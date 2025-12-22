@@ -31,9 +31,9 @@ function buildSessionBackend(
 				kind: 'tmux-claude',
 				tmuxSession: tmuxSession || 'rex-default',
 			};
-		case 'agents-sdk':
+		case 'agent-sdk':
 			return {
-				kind: 'agents-sdk',
+				kind: 'agent-sdk',
 				model: (model as 'haiku' | 'sonnet' | 'opus') || 'opus',
 			};
 		case 'mock':
@@ -50,8 +50,8 @@ project
 	.command('add <rootDir>')
 	.option('--id <projectId>', 'Project id (defaults to directory name)')
 	.option('--tmux <tmuxSession>', 'tmux session name (defaults to rex-<id>)')
-	.option('--backend <kind>', 'Session backend: tmux-claude, agents-sdk, playback, or mock')
-	.option('--model <model>', 'Model for agents-sdk backend: haiku, sonnet, opus (default: opus)')
+	.option('--backend <kind>', 'Session backend: tmux-claude, agent-sdk, playback, or mock')
+	.option('--model <model>', 'Model for agent-sdk backend: haiku, sonnet, opus (default: opus)')
 	.option('--recording <recordingId>', 'Recording id for playback backend')
 	.action(async (rootDir, options) => {
 		const sessionBackend = buildSessionBackend(

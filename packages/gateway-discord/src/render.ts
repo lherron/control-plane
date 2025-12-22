@@ -28,6 +28,16 @@ export interface ImageAttachment {
 	filename?: string;
 }
 
+/**
+ * Represents a media reference to be fetched by the gateway.
+ */
+export interface MediaRefAttachment {
+	url: string;
+	mimeType?: string;
+	filename?: string;
+	alt?: string;
+}
+
 function renderBlock(block: RenderBlock): string {
 	switch (block.t) {
 		case 'markdown':
@@ -37,6 +47,12 @@ function renderBlock(block: RenderBlock): string {
 		case 'image':
 			// Images are rendered as attachments, just add a placeholder in text
 			return '_[Image attached]_';
+		case 'media_ref': {
+			const label = block.filename ?? block.mimeType ?? 'media';
+			// Escape underscores to prevent Discord from interpreting them as italic markers
+			const escapedLabel = label.replace(/_/g, '\\_');
+			return `_[Media attached: ${escapedLabel}]_`;
+		}
 		case 'kv':
 			return block.items.map((i) => `**${i.k}:** ${i.v}`).join('\n');
 		case 'progress_list':
@@ -124,6 +140,26 @@ export function extractImagesFromFrame(frame: RenderFrame): ImageAttachment[] {
 	}
 
 	return images;
+}
+
+/**
+ * Extract all media refs from a RenderFrame for gateway-side fetching.
+ */
+export function extractMediaRefsFromFrame(frame: RenderFrame): MediaRefAttachment[] {
+	const mediaRefs: MediaRefAttachment[] = [];
+
+	for (const block of frame.blocks) {
+		if (block.t === 'media_ref') {
+			mediaRefs.push({
+				url: block.url,
+				mimeType: block.mimeType,
+				filename: block.filename,
+				alt: block.alt,
+			});
+		}
+	}
+
+	return mediaRefs;
 }
 
 /**

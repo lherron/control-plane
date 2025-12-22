@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
-import { AgentsSdkBackend } from '@rex/session-agents-sdk';
+import { AgentSDKBackend } from '@rex/session-agent-sdk';
 import { PiSessionBackend } from '@rex/session-pi';
 import { TmuxClaudeBackend } from '@rex/session-tmux-claude';
 import type {
@@ -25,6 +25,7 @@ import { GatewayServer } from './gateway-server.js';
 import { HookEventBus } from './hook-event-bus.js';
 import { createHooksRouter } from './hooks-router.js';
 import { Ledger } from './ledger.js';
+import { createMediaRouter } from './media-router.js';
 import { PermissionManager } from './permission-manager.js';
 import { RecordingsManager } from './recordings/manager.js';
 import { RecordingsRepository } from './recordings/repository.js';
@@ -68,11 +69,11 @@ async function main(): Promise<void> {
 			}),
 	);
 	backendFactories.set('mock', () => new MockSessionBackend());
-	// agents-sdk factory uses lazy hookEventBus reference
+	// agent-sdk factory uses lazy hookEventBus reference
 	backendFactories.set(
-		'agents-sdk',
+		'agent-sdk',
 		() =>
-			new AgentsSdkBackend(
+			new AgentSDKBackend(
 				(projectId) => registry.getProject(projectId),
 				{
 					emitHook: (projectId, hook) => {
@@ -183,8 +184,8 @@ async function main(): Promise<void> {
 	const defaultBackend: SessionBackendKind =
 		process.env.REX_SESSION_BACKEND === 'mock'
 			? 'mock'
-			: process.env.REX_SESSION_BACKEND === 'agents-sdk'
-				? 'agents-sdk'
+			: process.env.REX_SESSION_BACKEND === 'agent-sdk'
+				? 'agent-sdk'
 				: process.env.REX_SESSION_BACKEND === 'playback'
 					? 'playback'
 					: process.env.REX_SESSION_BACKEND === 'pi'
@@ -257,7 +258,7 @@ async function main(): Promise<void> {
 		emitEvent: (projectId, event, runId) => eventHub.emit(projectId, event, runId),
 	});
 
-	// Unified hook event bus for both tmux (HTTP) and agents-sdk (in-process) backends
+	// Unified hook event bus for both tmux (HTTP) and agent-sdk (in-process) backends
 	const hookEventBus = new HookEventBus({
 		registry,
 		runs,
@@ -265,7 +266,7 @@ async function main(): Promise<void> {
 		sessions,
 		ledger,
 	});
-	// Set the lazy reference so agents-sdk backend can access it
+	// Set the lazy reference so agent-sdk backend can access it
 	hookEventBusRef = hookEventBus;
 
 	gatewayHandlers.onGatewayDisconnect = (gatewayId) => {
@@ -307,6 +308,7 @@ async function main(): Promise<void> {
 	};
 
 	app.use('/hooks', createHooksRouter({ hookEventBus, recordings, authToken: cfg.authToken }));
+	app.use(createMediaRouter({ authToken: cfg.authToken, stateDir: cfg.stateDir }));
 	app.use(
 		'/admin',
 		createAdminRouter({

@@ -1,7 +1,7 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import type { ProjectConfig, ProjectId } from '@rex/shared';
 import type { HookEventBusAdapter } from './hooks-bridge.js';
-import { HooksBridge, processSdkMessage } from './hooks-bridge.js';
+import { HooksBridge, processSDKMessage } from './hooks-bridge.js';
 import { PromptQueue } from './prompt-queue.js';
 
 /**
@@ -137,7 +137,7 @@ export class AgentSession {
 		this.isListening = true;
 
 		this.listenToOutput().catch((error) => {
-			console.error(`[agents-sdk] Error in session ${this.config.projectId}:`, error);
+			console.error(`[agent-sdk] Error in session ${this.config.projectId}:`, error);
 			this.state = 'error';
 			this.hooksBridge.emitStop();
 		});
@@ -165,7 +165,7 @@ export class AgentSession {
 					this.lastResponse = responseText;
 				}
 
-				processSdkMessage(value, this.hooksBridge);
+				processSDKMessage(value, this.hooksBridge);
 
 				// When we receive a result message, emit Stop to complete the current run
 				// The SDK session stays alive for subsequent prompts
@@ -238,19 +238,19 @@ export function resolveSessionConfig(project: ProjectConfig): AgentSessionConfig
 
 	// Get model (default to opus)
 	let model: 'haiku' | 'sonnet' | 'opus' = 'opus';
-	if (backend?.kind === 'agents-sdk' && backend.model && backend.model !== 'inherit') {
+	if (backend?.kind === 'agent-sdk' && backend.model && backend.model !== 'inherit') {
 		model = backend.model;
 	}
 
 	// Get allowed tools
 	let allowedTools: string[] | undefined;
-	if (backend?.kind === 'agents-sdk' && backend.allowedTools?.length) {
+	if (backend?.kind === 'agent-sdk' && backend.allowedTools?.length) {
 		allowedTools = backend.allowedTools;
 	}
 
 	// Get cwd
 	let cwd = project.rootDir;
-	if (backend?.kind === 'agents-sdk' && backend.cwdMode === 'rex_state_dir') {
+	if (backend?.kind === 'agent-sdk' && backend.cwdMode === 'rex_state_dir') {
 		// TODO: Support rex_state_dir mode
 		cwd = project.rootDir;
 	}

@@ -47,6 +47,8 @@ function blockKeyBase(block: RenderBlock): string {
 			return `code:${block.lang ?? ''}:${previewKey(block.code, 160)}:${block.code.length}`;
 		case 'image':
 			return `image:${block.mimeType}:${block.data.length}`;
+		case 'media_ref':
+			return `media:${block.url}:${block.mimeType ?? ''}:${block.filename ?? ''}`;
 		case 'kv':
 			return `kv:${block.items.map((item) => `${item.k}=${previewKey(item.v, 80)}`).join('|')}`;
 		case 'progress_list':

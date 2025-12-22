@@ -17,12 +17,20 @@ import type {
 // State Types
 // ============================================================================
 
+export interface MediaRef {
+	url: string;
+	mimeType?: string;
+	filename?: string;
+	alt?: string;
+}
+
 export interface ToolExecution {
 	toolUseId: string;
 	toolName: string;
 	input: Record<string, unknown>;
 	status: 'running' | 'completed' | 'failed';
 	output?: string;
+	mediaRefs?: MediaRef[];
 	startedAt?: number;
 	endedAt?: number;
 	durationMs?: number;
@@ -302,10 +310,20 @@ function applyEvent(
 			if (!runId) break;
 			const run = getOrCreateRun(runId);
 			const toolIdx = run.toolExecutions.findIndex((t) => t.toolUseId === event.toolUseId);
-			// Extract output from result.content, fallback to result.details.content
+			// Extract output and mediaRefs from result.content, fallback to result.details.content
 			let output = extractToolOutput(event.result.content);
-			if (!output && event.result.details && Array.isArray((event.result.details as Record<string, unknown>).content)) {
-				output = extractToolOutput((event.result.details as Record<string, unknown>).content as ContentBlock[]);
+			let mediaRefs = extractMediaRefs(event.result.content);
+			if (
+				!output &&
+				event.result.details &&
+				Array.isArray((event.result.details as Record<string, unknown>).content)
+			) {
+				const detailsContent = (event.result.details as Record<string, unknown>)
+					.content as ContentBlock[];
+				output = extractToolOutput(detailsContent);
+				if (mediaRefs.length === 0) {
+					mediaRefs = extractMediaRefs(detailsContent);
+				}
 			}
 			const now = Date.now();
 
@@ -316,6 +334,7 @@ function applyEvent(
 					status: event.isError ? 'failed' : 'completed',
 					// Don't overwrite existing output with empty string
 					output: output || tool.output,
+					mediaRefs: mediaRefs.length > 0 ? mediaRefs : tool.mediaRefs,
 					endedAt: now,
 					durationMs: event.durationMs ?? (tool.startedAt ? now - tool.startedAt : undefined),
 				};
@@ -326,6 +345,7 @@ function applyEvent(
 					input: {},
 					status: event.isError ? 'failed' : 'completed',
 					output,
+					mediaRefs: mediaRefs.length > 0 ? mediaRefs : undefined,
 					endedAt: now,
 					durationMs: event.durationMs,
 				});
@@ -383,6 +403,27 @@ function extractMessageContent(content: ContentBlock[] | string): string {
 
 function extractToolOutput(content: ContentBlock[]): string {
 	return content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+}
+
+function extractMediaRefs(content: ContentBlock[]): MediaRef[] {
+	return content
+		.filter(
+			(
+				b,
+			): b is {
+				type: 'media_ref';
+				url: string;
+				mimeType?: string;
+				filename?: string;
+				alt?: string;
+			} => b.type === 'media_ref' && typeof (b as { url?: string }).url === 'string',
+		)
+		.map((b) => ({
+			url: b.url,
+			mimeType: b.mimeType,
+			filename: b.filename,
+			alt: b.alt,
+		}));
 }
 
 /**

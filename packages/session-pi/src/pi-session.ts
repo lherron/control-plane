@@ -1,59 +1,13 @@
-import { mkdirSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
-import type { Agent } from '@mariozechner/pi-agent-core';
+import {
+	createAgentSession,
+	findModel,
+	defaultGetApiKey,
+	SessionManager,
+	type AgentSession,
+} from '@mariozechner/pi-coding-agent';
 import type { ProjectId } from '@rex/shared';
 import { type PiAgentSessionEvent, mapPiEventToRexEvent } from './event-adapter.js';
 import type { EmitRexEvent, PiHookEventBusAdapter } from './pi-backend.js';
-
-/**
- * Wrap tools to resolve relative paths against the project's cwd.
- * Pi-coding-agent tools use process.cwd() by default, which is wrong for Rex
- * since the CP runs from a different directory than the project.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function wrapToolsWithCwd(tools: any[], cwd: string): any[] {
-	return tools.map((tool) => {
-		// Create a wrapped execute function
-		const originalExecute = tool.execute;
-
-		const wrappedExecute = async (
-			toolCallId: string,
-			args: Record<string, unknown>,
-			signal?: AbortSignal,
-			onUpdate?: unknown,
-		) => {
-			// Clone args to avoid mutating the original
-			const resolvedArgs = { ...args };
-
-			// Resolve 'path' parameter if present and relative
-			if (typeof resolvedArgs.path === 'string' && !isAbsolute(resolvedArgs.path)) {
-				// Expand ~ to home directory first
-				const pathValue = resolvedArgs.path;
-				if (pathValue === '~' || pathValue.startsWith('~/')) {
-					// Let the original tool handle ~ expansion
-				} else {
-					// Resolve relative path against project cwd
-					resolvedArgs.path = resolve(cwd, pathValue);
-				}
-			}
-
-			// Also handle bash commands that might reference relative paths
-			// (This is best-effort; bash is complex)
-			if (tool.name === 'bash' && typeof resolvedArgs.command === 'string') {
-				// Prepend cd to the project directory
-				resolvedArgs.command = `cd ${JSON.stringify(cwd)} && ${resolvedArgs.command}`;
-			}
-
-			return originalExecute.call(tool, toolCallId, resolvedArgs, signal, onUpdate);
-		};
-
-		// Return a new tool with the wrapped execute
-		return {
-			...tool,
-			execute: wrappedExecute,
-		};
-	});
-}
 
 /**
  * Configuration for creating a pi session.
@@ -94,7 +48,7 @@ export type PiSessionState = 'idle' | 'running' | 'streaming' | 'stopped' | 'err
  * 3. Returning a tool error result to the LLM if permission is denied
  *
  * For now, the pi backend operates in a "trusted mode" where tools execute
- * without Rex permission gating. Use the agents-sdk backend for full permission support.
+ * without Rex permission gating. Use the agent-sdk backend for full permission support.
  */
 export class PiSession {
 	private state: PiSessionState = 'idle';
@@ -103,7 +57,7 @@ export class PiSession {
 	private currentRunId?: string;
 
 	// Pi session components (set during start)
-	private agentSession: unknown = null;
+	private agentSession: AgentSession | null = null;
 	private unsubscribe?: () => void;
 
 	constructor(
@@ -123,109 +77,29 @@ export class PiSession {
 		}
 
 		try {
-			// Dynamically import pi packages to avoid build-time dependency issues
-			const piAgentCore: typeof import('@mariozechner/pi-agent-core') = await import(
-				'@mariozechner/pi-agent-core',
-			);
-			const piCodingAgent: typeof import('@mariozechner/pi-coding-agent') = await import(
-				'@mariozechner/pi-coding-agent',
-			);
-
-			// Get available models
-			const { models: availableModels, error: modelsError } =
-				await piCodingAgent.getAvailableModels();
-			if (modelsError) {
-				throw new Error(`Failed to get available models: ${modelsError}`);
-			}
-			const requestedModel = this.config.model;
-			const requestedProvider = this.config.provider;
-
-			let model = availableModels.find((m) => {
-				if (requestedModel && requestedProvider) {
-					return m.id === requestedModel && m.provider === requestedProvider;
+			// Find model if specified
+			let model = undefined;
+			if (this.config.model && this.config.provider) {
+				const result = findModel(this.config.provider, this.config.model);
+				if (result.error) {
+					console.warn(`[session-pi] Model lookup warning: ${result.error}`);
 				}
-				if (requestedModel) {
-					return m.id === requestedModel;
-				}
-				if (requestedProvider) {
-					return m.provider === requestedProvider;
-				}
-				return false;
-			});
-
-			if (!model && availableModels.length > 0) {
-				model = availableModels[0];
-			}
-			if (!model) {
-				throw new Error('No models available. Check your API keys.');
+				model = result.model ?? undefined;
 			}
 
-			// NOTE: We intentionally do NOT call process.chdir() here because:
-			// - It affects the entire Node process, causing races in multi-project/multi-run scenarios
-			// - Pi tools should respect the cwd from the system prompt context
-			// - If tools require absolute paths, we include cwd in the system prompt
-			// Future improvement: use worker threads or spawn processes for full isolation
-
-			// Create session manager for persistence
-			// SessionManager(continueSession?: boolean, customSessionPath?: string)
-			const continueSession = this.config.persistSessions ?? true;
-			const customSessionPath = this.config.stateDir
-				? `${this.config.stateDir}/pi/${this.config.projectId}.jsonl`
-				: undefined;
-
-			// Ensure state directory exists before SessionManager tries to write
-			if (this.config.stateDir) {
-				mkdirSync(`${this.config.stateDir}/pi`, { recursive: true });
-			}
-
-			const sessionManager = new piCodingAgent.SessionManager(continueSession, customSessionPath);
-
-			// Create settings manager
-			const settingsBaseDir = this.config.stateDir ? `${this.config.stateDir}/pi` : undefined;
-			const settingsManager = new piCodingAgent.SettingsManager(settingsBaseDir);
-
-			// Create the agent with coding tools.
-			// Use pi-coding-agent's getApiKeyForModel so OAuth resolution matches AgentSession.prompt validation.
-			// We'll use the default coding tools since we can't easily integrate Rex's permission system
-			// at the tool level without more complex wrapping.
-			let agent: Agent;
-			const transport = new piAgentCore.ProviderTransport({
-				getApiKey: async (_provider: string) => {
-					const currentModel = agent.state.model;
-					if (!currentModel) {
-						throw new Error('No model selected');
-					}
-
-					const apiKey = await piCodingAgent.getApiKeyForModel(currentModel);
-					if (!apiKey) {
-						throw new Error(`No API key found for ${currentModel.provider}.`);
-					}
-
-					return apiKey;
-				},
+			// Create the agent session using the SDK factory
+			const { session } = await createAgentSession({
+				cwd: this.config.cwd,
+				model,
+				thinkingLevel: this.mapThinkingLevel(this.config.thinkingLevel),
+				getApiKey: defaultGetApiKey(),
+				additionalCustomToolPaths: this.config.additionalTools,
+				sessionManager: this.config.persistSessions
+					? SessionManager.create(this.config.cwd)
+					: SessionManager.inMemory(),
 			});
 
-			// Wrap tools to resolve relative paths against project cwd
-			const wrappedTools = wrapToolsWithCwd(piCodingAgent.codingTools, this.config.cwd);
-
-			agent = new piAgentCore.Agent({
-				initialState: {
-					systemPrompt: this.getSystemPrompt(),
-					model,
-					tools: wrappedTools,
-					thinkingLevel: this.mapThinkingLevel(this.config.thinkingLevel),
-				},
-				messageTransformer: piCodingAgent.messageTransformer,
-				queueMode: settingsManager.getQueueMode(),
-				transport,
-			});
-
-			// Create the agent session
-			this.agentSession = new piCodingAgent.AgentSession({
-				agent,
-				sessionManager,
-				settingsManager,
-			});
+			this.agentSession = session;
 
 			// Subscribe to events and forward to Rex
 			this.subscribeToEvents();
@@ -244,7 +118,7 @@ export class PiSession {
 	 * @param runId The CP-assigned run ID to correlate events with
 	 */
 	async sendPrompt(text: string, runId?: string): Promise<void> {
-		if (this.state !== 'running') {
+		if (this.state !== 'running' || !this.agentSession) {
 			throw new Error(`Cannot send prompt in state: ${this.state}`);
 		}
 
@@ -256,12 +130,7 @@ export class PiSession {
 			this.currentRunId = runId ?? `run-${Date.now()}`;
 
 			// Call pi's prompt method
-			const session = this.agentSession as { prompt?: (text: string) => Promise<void> };
-			if (session?.prompt) {
-				await session.prompt(text);
-			} else {
-				console.warn('[session-pi] AgentSession.prompt not available');
-			}
+			await this.agentSession.prompt(text);
 		} catch (error) {
 			console.error('[session-pi] Error in sendPrompt:', error);
 			throw error;
@@ -283,9 +152,8 @@ export class PiSession {
 		}
 
 		// Abort any running operations
-		const session = this.agentSession as { abort?: () => void };
-		if (session?.abort) {
-			session.abort();
+		if (this.agentSession) {
+			this.agentSession.abort();
 		}
 
 		// Emit a hook for session end
@@ -327,21 +195,6 @@ export class PiSession {
 	}
 
 	/**
-	 * Get the system prompt for the coding agent.
-	 */
-	private getSystemPrompt(): string {
-		return `You are a highly skilled coding assistant. You can help with:
-- Reading, writing, and editing files
-- Running shell commands
-- Searching codebases with grep and find
-- Debugging and explaining code
-
-Always be helpful, concise, and accurate. When making changes to code, explain what you're doing and why.
-
-Working directory: ${this.config.cwd}`;
-	}
-
-	/**
 	 * Map Rex thinking level to pi thinking level.
 	 * Pi uses "off" instead of "none".
 	 */
@@ -358,20 +211,19 @@ Working directory: ${this.config.cwd}`;
 	 * Subscribe to pi's event stream and forward to Rex.
 	 */
 	private subscribeToEvents(): void {
-		const session = this.agentSession as {
-			subscribe?: (callback: (event: PiAgentSessionEvent) => void) => () => void;
-		};
-
-		if (!session?.subscribe) {
-			console.warn('[session-pi] AgentSession.subscribe not available');
+		if (!this.agentSession) {
+			console.warn('[session-pi] AgentSession not available');
 			return;
 		}
 
-		this.unsubscribe = session.subscribe((event: PiAgentSessionEvent) => {
+		this.unsubscribe = this.agentSession.subscribe((event) => {
 			this.lastActivityAt = Date.now();
 
+			// Cast SDK event to our local type for the event adapter
+			const piEvent = event as PiAgentSessionEvent;
+
 			// Map pi event to Rex event(s)
-			const rexEvents = mapPiEventToRexEvent(event, this.config.projectId, this.currentRunId);
+			const rexEvents = mapPiEventToRexEvent(piEvent, this.config.projectId, this.currentRunId);
 
 			// Emit each Rex event
 			for (const rexEvent of rexEvents) {
@@ -379,7 +231,7 @@ Working directory: ${this.config.cwd}`;
 			}
 
 			// Also emit hooks for tool lifecycle events (for legacy compatibility)
-			this.emitHookForEvent(event);
+			this.emitHookForEvent(piEvent);
 		});
 	}
 

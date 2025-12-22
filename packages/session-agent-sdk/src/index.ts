@@ -1,5 +1,5 @@
 // Main exports
-export { AgentsSdkBackend, type AgentsSdkBackendOptions } from './agents-sdk-backend.js';
+export { AgentSDKBackend, type AgentSDKBackendOptions } from './agent-sdk-backend.js';
 export {
 	AgentSession,
 	resolveSessionConfig,
@@ -8,8 +8,8 @@ export {
 } from './agent-session.js';
 export {
 	HooksBridge,
-	processSdkMessage,
+	processSDKMessage,
 	type HookEventBusAdapter,
 	type CanUseToolResult,
 } from './hooks-bridge.js';
-export { PromptQueue, type SdkUserMessage } from './prompt-queue.js';
+export { PromptQueue, type SDKUserMessage } from './prompt-queue.js';

@@ -23,6 +23,8 @@ interface ToolExecution {
 	output?: string;
 	/** Image attachments from tool result (base64 encoded) */
 	images?: Array<{ data: string; mimeType: string }>;
+	/** Media references from tool result (CP-hosted URLs) */
+	mediaRefs?: Array<{ url: string; mimeType?: string; filename?: string; alt?: string }>;
 }
 
 interface RunState {
@@ -199,7 +201,30 @@ function processEvent(
 			// Check both result.content and result.details.content (pi-session sends both)
 			let output = '';
 			const images: Array<{ data: string; mimeType: string }> = [];
-			const result = event.result as { content?: Array<{ type: string; text?: string; data?: string; mimeType?: string }>; details?: { content?: Array<{ type: string; text?: string; data?: string; mimeType?: string }> } };
+			const mediaRefs: Array<{ url: string; mimeType?: string; filename?: string; alt?: string }> =
+				[];
+			const result = event.result as {
+				content?: Array<{
+					type: string;
+					text?: string;
+					data?: string;
+					mimeType?: string;
+					url?: string;
+					filename?: string;
+					alt?: string;
+				}>;
+				details?: {
+					content?: Array<{
+						type: string;
+						text?: string;
+						data?: string;
+						mimeType?: string;
+						url?: string;
+						filename?: string;
+						alt?: string;
+					}>;
+				};
+			};
 			const contentBlocks = result?.content ?? result?.details?.content ?? [];
 			if (Array.isArray(contentBlocks)) {
 				for (const block of contentBlocks) {
@@ -207,6 +232,15 @@ function processEvent(
 						output += block.text;
 					} else if (block.type === 'image' && block.data && block.mimeType) {
 						images.push({ data: block.data, mimeType: block.mimeType });
+					} else if (block.type === 'media_ref') {
+						const url = block.url;
+						if (!url) continue;
+						mediaRefs.push({
+							url,
+							mimeType: block.mimeType,
+							filename: block.filename,
+							alt: block.alt,
+						});
 					}
 				}
 			}
@@ -214,8 +248,10 @@ function processEvent(
 			// Only update if we have output, or if this is a new tool
 			const existingOutput = toolIdx >= 0 ? run.toolExecutions[toolIdx].output : undefined;
 			const existingImages = toolIdx >= 0 ? run.toolExecutions[toolIdx].images : undefined;
+			const existingMediaRefs = toolIdx >= 0 ? run.toolExecutions[toolIdx].mediaRefs : undefined;
 			const finalOutput = output || existingOutput || '';
 			const finalImages = images.length > 0 ? images : existingImages;
+			const finalMediaRefs = mediaRefs.length > 0 ? mediaRefs : existingMediaRefs;
 
 			if (toolIdx >= 0) {
 				run.toolExecutions[toolIdx] = {
@@ -223,6 +259,7 @@ function processEvent(
 					status: event.isError ? 'failed' : 'completed',
 					output: finalOutput,
 					images: finalImages,
+					mediaRefs: finalMediaRefs,
 				};
 			} else {
 				run.toolExecutions.push({
@@ -232,6 +269,7 @@ function processEvent(
 					status: event.isError ? 'failed' : 'completed',
 					output: finalOutput,
 					images: finalImages,
+					mediaRefs: finalMediaRefs,
 				});
 			}
 			newState.runs.set(runId, run);
@@ -303,6 +341,10 @@ export function runStateToFrame(run: RunState): RenderFrame {
 	const blocks: RenderFrame['blocks'] = [];
 	const truncate = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}...` : s);
 
+	// Collect all mediaRefs to add at the end (so image attachments appear at bottom)
+	const allMediaRefs: Array<{ url: string; mimeType?: string; filename?: string; alt?: string }> =
+		[];
+
 	// Add tool history
 	for (const tool of run.toolExecutions) {
 		blocks.push({
@@ -313,6 +355,10 @@ export function runStateToFrame(run: RunState): RenderFrame {
 			images: tool.images,
 			approved: tool.status === 'completed' ? true : tool.status === 'failed' ? false : undefined,
 		});
+		// Collect mediaRefs instead of adding them inline
+		if (tool.mediaRefs && tool.mediaRefs.length > 0) {
+			allMediaRefs.push(...tool.mediaRefs);
+		}
 	}
 
 	// Add permission request tool info
@@ -342,6 +388,17 @@ export function runStateToFrame(run: RunState): RenderFrame {
 		} else {
 			blocks.push({ t: 'markdown', md: '...' });
 		}
+	}
+
+	// Add all collected mediaRefs at the end (so image attachments appear at bottom)
+	for (const media of allMediaRefs) {
+		blocks.push({
+			t: 'media_ref',
+			url: media.url,
+			mimeType: media.mimeType,
+			filename: media.filename,
+			alt: media.alt,
+		});
 	}
 
 	// Build actions for permission request

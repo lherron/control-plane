@@ -165,7 +165,7 @@ export class HooksBridge {
  * @param message - SDK output message
  * @param bridge - HooksBridge to emit events to
  */
-export function processSdkMessage(message: unknown, bridge: HooksBridge): void {
+export function processSDKMessage(message: unknown, bridge: HooksBridge): void {
 	if (!message || typeof message !== 'object') return;
 
 	const msg = message as Record<string, unknown>;

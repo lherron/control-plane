@@ -32,8 +32,10 @@ import {
 } from 'discord.js';
 import {
 	type ImageAttachment,
+	type MediaRefAttachment,
 	type RenderOptions,
 	extractImagesFromFrame,
+	extractMediaRefsFromFrame,
 	renderActionsToCustomIds,
 	renderFrameToDiscordContent,
 	splitIntoChunks,
@@ -112,6 +114,66 @@ function createDiscordAttachments(images: ImageAttachment[]): AttachmentBuilder[
 		const buffer = Buffer.from(img.data, 'base64');
 		return new AttachmentBuilder(buffer, { name: img.filename ?? 'image.png' });
 	});
+}
+
+const DEFAULT_MEDIA_MAX_BYTES = 25 * 1024 * 1024;
+const MEDIA_MIME_EXT: Record<string, string> = {
+	'image/png': 'png',
+	'image/jpeg': 'jpg',
+	'image/gif': 'gif',
+	'image/webp': 'webp',
+	'image/svg+xml': 'svg',
+	'video/mp4': 'mp4',
+	'audio/mpeg': 'mp3',
+	'audio/wav': 'wav',
+	'application/pdf': 'pdf',
+};
+
+function guessFilename(ref: MediaRefAttachment, index: number): string {
+	if (ref.filename) return ref.filename;
+	try {
+		const url = new URL(ref.url);
+		const base = url.pathname.split('/').pop();
+		if (base) return base;
+	} catch {
+		// ignore URL parse errors
+	}
+	const ext = ref.mimeType ? MEDIA_MIME_EXT[ref.mimeType] : undefined;
+	return ext ? `media_${index}.${ext}` : `media_${index}.bin`;
+}
+
+async function fetchMediaAttachments(
+	mediaRefs: MediaRefAttachment[],
+	authToken: string | undefined,
+): Promise<AttachmentBuilder[]> {
+	if (mediaRefs.length === 0) return [];
+	const maxBytes =
+		Number.parseInt(process.env.REX_DISCORD_MEDIA_MAX_BYTES || '', 10) || DEFAULT_MEDIA_MAX_BYTES;
+
+	const results = await Promise.all(
+		mediaRefs.map(async (ref, index) => {
+			try {
+				const res = await fetch(ref.url, {
+					headers: authToken ? { 'x-rex-token': authToken } : undefined,
+				});
+				if (!res.ok) return null;
+
+				const lengthHeader = res.headers.get('content-length');
+				const contentLength = lengthHeader ? Number.parseInt(lengthHeader, 10) : undefined;
+				if (contentLength && contentLength > maxBytes) return null;
+
+				const buffer = Buffer.from(await res.arrayBuffer());
+				if (buffer.length > maxBytes) return null;
+
+				const filename = guessFilename(ref, index);
+				return new AttachmentBuilder(buffer, { name: filename });
+			} catch {
+				return null;
+			}
+		}),
+	);
+
+	return results.filter((item): item is AttachmentBuilder => Boolean(item));
 }
 
 function requiredEnv(name: string): string {
@@ -216,7 +278,10 @@ async function main(): Promise<void> {
 
 	// Track run-to-Discord-message mapping for session events mode
 	// Includes primary message and any extra messages sent for overflow chunks
-	const runMessages = new Map<string, { channelId: string; messageId: string; extraMessageIds: string[] }>();
+	const runMessages = new Map<
+		string,
+		{ channelId: string; messageId: string; extraMessageIds: string[] }
+	>();
 
 	// Track pending messages per project (waiting for run_queued to assign run ID)
 	// Map: projectId -> array of { messageId, channelId, inputContent }
@@ -225,9 +290,9 @@ async function main(): Promise<void> {
 		Array<{ messageId: string; channelId: string; inputContent: string }>
 	>();
 
-	// Throttle Discord edits to avoid rate limiting (min 750ms between edits per run)
+	// Throttle Discord edits to avoid rate limiting (min 3s between edits per run)
 	const lastRenderTime = new Map<string, number>();
-	const RENDER_THROTTLE_MS = 750;
+	const RENDER_THROTTLE_MS = 3000;
 
 	// Serialize renders per run to avoid race conditions with extra message IDs
 	const renderQueues = new Map<string, Promise<void>>();
@@ -251,7 +316,8 @@ async function main(): Promise<void> {
 			// Throttle renders unless it's a final/error/permission phase
 			const now = Date.now();
 			const lastTime = lastRenderTime.get(runId) ?? 0;
-			const skipThrottle = frame.phase === 'final' || frame.phase === 'error' || frame.phase === 'permission';
+			const skipThrottle =
+				frame.phase === 'final' || frame.phase === 'error' || frame.phase === 'permission';
 			if (!skipThrottle && now - lastTime < RENDER_THROTTLE_MS) {
 				return; // Skip this render, too soon
 			}
@@ -262,136 +328,149 @@ async function main(): Promise<void> {
 
 			// Queue the render to serialize per-run and avoid race conditions
 			queueRender(runId, async () => {
-
-			// Render callback: update Discord with the new frame
-			log.info('gw.session.render', {
-				message: `Render: ${frame.phase}`,
-				trace: { gatewayId, projectId, runId },
-				data: {
-					phase: frame.phase,
-					assistantMsgLen: run.assistantMessage?.length ?? 0,
-					assistantMsgPreview: run.assistantMessage?.slice(0, 50),
-					toolCount: run.toolExecutions?.length ?? 0,
-					tools: run.toolExecutions?.map((t) => `${t.toolName}:${t.status}:out=${t.output?.length ?? 0}`).join(','),
-				},
-			});
-			const existing = runMessages.get(runId);
-			if (!existing) {
-				// No message yet - this run was likely started via session events input
-				// We'll create a message when we get a render with content
-				log.info('gw.session.render.no_message', {
-					message: `No Discord message for run ${runId}`,
-					trace: { gatewayId, projectId, runId },
-					data: { phase: frame.phase },
-				});
-				return;
-			}
-
-			try {
-				const channel = await client.channels.fetch(existing.channelId);
-				if (!channel?.isTextBased() || !('messages' in channel) || !('send' in channel)) return;
-
-				const message = await channel.messages.fetch(existing.messageId);
-				if (!message) return;
-
-				const actions = renderActionsToCustomIds(projectId, runId, frame.actions);
-				const fullContent = renderFrameToDiscordContent(frame, capabilities.maxMessageChars);
-				const chunks = splitIntoChunks(fullContent, capabilities.maxMessageChars, renderOptions);
-
-				// Extract images from the frame for Discord attachments
-				const imageAttachments = extractImagesFromFrame(frame);
-				const discordFiles = createDiscordAttachments(imageAttachments);
-
-				log.info('gw.session.render.content', {
-					message: `Render content for run ${runId}`,
+				// Render callback: update Discord with the new frame
+				log.info('gw.session.render', {
+					message: `Render: ${frame.phase}`,
 					trace: { gatewayId, projectId, runId },
 					data: {
-						fullContentLen: fullContent.length,
-						fullContentPreview: fullContent.slice(0, 500),
-						chunksCount: chunks.length,
-						chunk0Len: chunks[0]?.length,
-						chunk1Len: chunks[1]?.length,
-						chunk2Len: chunks[2]?.length,
-						chunk3Len: chunks[3]?.length,
-						imageCount: imageAttachments.length,
+						phase: frame.phase,
+						assistantMsgLen: run.assistantMessage?.length ?? 0,
+						assistantMsgPreview: run.assistantMessage?.slice(0, 50),
+						toolCount: run.toolExecutions?.length ?? 0,
+						tools: run.toolExecutions
+							?.map((t) => `${t.toolName}:${t.status}:out=${t.output?.length ?? 0}`)
+							.join(','),
 					},
 				});
+				const existing = runMessages.get(runId);
+				if (!existing) {
+					// No message yet - this run was likely started via session events input
+					// We'll create a message when we get a render with content
+					log.info('gw.session.render.no_message', {
+						message: `No Discord message for run ${runId}`,
+						trace: { gatewayId, projectId, runId },
+						data: { phase: frame.phase },
+					});
+					return;
+				}
 
-				// Build button components
-				const buildComponents = () =>
-					actions.length > 0
-						? [
-								new ActionRowBuilder<ButtonBuilder>().addComponents(
-									actions.map(({ action, customId }) => {
-										const style = action.kind === 'deny' ? ButtonStyle.Danger : ButtonStyle.Primary;
-										return new ButtonBuilder()
-											.setCustomId(customId)
-											.setLabel(action.label)
-											.setStyle(style);
-									}),
-								),
-							]
-						: [];
+				try {
+					const channel = await client.channels.fetch(existing.channelId);
+					if (!channel?.isTextBased() || !('messages' in channel) || !('send' in channel)) return;
 
-				// Edit the primary message (include image attachments if any)
-				await message.edit({
-					content: chunks[0] || '...',
-					components: buildComponents(),
-					files: discordFiles.length > 0 ? discordFiles : undefined,
-				});
+					const message = await channel.messages.fetch(existing.messageId);
+					if (!message) return;
 
-				// Manage extra messages for overflow chunks
-				const extraChunks = chunks.slice(1);
-				const existingExtraIds = existing.extraMessageIds || [];
+					const actions = renderActionsToCustomIds(projectId, runId, frame.actions);
+					const fullContent = renderFrameToDiscordContent(frame, capabilities.maxMessageChars);
+					const chunks = splitIntoChunks(fullContent, capabilities.maxMessageChars, renderOptions);
 
-				// Edit existing extra messages or send new ones as needed
-				const newExtraIds: string[] = [];
-				for (let i = 0; i < extraChunks.length; i++) {
-					if (i < existingExtraIds.length) {
-						// Edit existing extra message
-						try {
-							const extraMsg = await channel.messages.fetch(existingExtraIds[i]);
-							if (extraMsg) {
-								await extraMsg.edit({ content: extraChunks[i] });
-								newExtraIds.push(existingExtraIds[i]);
+					// Extract images from the frame for Discord attachments
+					const imageAttachments = extractImagesFromFrame(frame);
+					const mediaRefs = extractMediaRefsFromFrame(frame);
+					const mediaFiles = await fetchMediaAttachments(mediaRefs, authToken);
+					const discordFiles = [...createDiscordAttachments(imageAttachments), ...mediaFiles];
+
+					log.info('gw.session.render.content', {
+						message: `Render content for run ${runId}`,
+						trace: { gatewayId, projectId, runId },
+						data: {
+							fullContentLen: fullContent.length,
+							fullContentPreview: fullContent.slice(0, 500),
+							chunksCount: chunks.length,
+							chunk0Len: chunks[0]?.length,
+							chunk1Len: chunks[1]?.length,
+							chunk2Len: chunks[2]?.length,
+							chunk3Len: chunks[3]?.length,
+							imageCount: imageAttachments.length,
+							mediaCount: mediaRefs.length,
+						},
+					});
+
+					// Build button components
+					const buildComponents = () =>
+						actions.length > 0
+							? [
+									new ActionRowBuilder<ButtonBuilder>().addComponents(
+										actions.map(({ action, customId }) => {
+											const style =
+												action.kind === 'deny' ? ButtonStyle.Danger : ButtonStyle.Primary;
+											return new ButtonBuilder()
+												.setCustomId(customId)
+												.setLabel(action.label)
+												.setStyle(style);
+										}),
+									),
+								]
+							: [];
+
+					// Edit the primary message (images will be attached to last chunk)
+					await message.edit({
+						content: chunks[0] || '...',
+						components: buildComponents(),
+						// Only attach files here if there's a single chunk
+						files: chunks.length === 1 && discordFiles.length > 0 ? discordFiles : undefined,
+					});
+
+					// Manage extra messages for overflow chunks
+					const extraChunks = chunks.slice(1);
+					const existingExtraIds = existing.extraMessageIds || [];
+
+					// Edit existing extra messages or send new ones as needed
+					// Attach images to the LAST chunk so they appear at the bottom
+					const newExtraIds: string[] = [];
+					for (let i = 0; i < extraChunks.length; i++) {
+						const isLastChunk = i === extraChunks.length - 1;
+						const filesToAttach = isLastChunk && discordFiles.length > 0 ? discordFiles : undefined;
+
+						if (i < existingExtraIds.length) {
+							// Edit existing extra message
+							try {
+								const extraMsg = await channel.messages.fetch(existingExtraIds[i]);
+								if (extraMsg) {
+									await extraMsg.edit({ content: extraChunks[i], files: filesToAttach });
+									newExtraIds.push(existingExtraIds[i]);
+								}
+							} catch {
+								// Message doesn't exist anymore, send a new one
+								const newMsg = await channel.send({
+									content: extraChunks[i],
+									files: filesToAttach,
+								});
+								newExtraIds.push(newMsg.id);
 							}
-						} catch {
-							// Message doesn't exist anymore, send a new one
-							const newMsg = await channel.send({ content: extraChunks[i] });
+						} else {
+							// Need a new extra message
+							const newMsg = await channel.send({ content: extraChunks[i], files: filesToAttach });
 							newExtraIds.push(newMsg.id);
 						}
-					} else {
-						// Need a new extra message
-						const newMsg = await channel.send({ content: extraChunks[i] });
-						newExtraIds.push(newMsg.id);
 					}
-				}
 
-				// Delete extra messages we no longer need
-				for (let i = extraChunks.length; i < existingExtraIds.length; i++) {
-					try {
-						const extraMsg = await channel.messages.fetch(existingExtraIds[i]);
-						if (extraMsg) await extraMsg.delete();
-					} catch {
-						// Message already deleted or not found, ignore
+					// Delete extra messages we no longer need
+					for (let i = extraChunks.length; i < existingExtraIds.length; i++) {
+						try {
+							const extraMsg = await channel.messages.fetch(existingExtraIds[i]);
+							if (extraMsg) await extraMsg.delete();
+						} catch {
+							// Message already deleted or not found, ignore
+						}
 					}
+
+					// Update tracked extra message IDs
+					existing.extraMessageIds = newExtraIds;
+
+					log.debug('gw.session.render.ok', {
+						message: `Session event render for run ${runId}`,
+						trace: { gatewayId, projectId, runId },
+						data: { phase: frame.phase, chunks: chunks.length, extraMsgs: newExtraIds.length },
+					});
+				} catch (error) {
+					log.error('gw.session.render.fail', {
+						message: `Failed to render session event for run ${runId}`,
+						trace: { gatewayId, projectId, runId },
+						err: { message: error instanceof Error ? error.message : String(error) },
+					});
 				}
-
-				// Update tracked extra message IDs
-				existing.extraMessageIds = newExtraIds;
-
-				log.debug('gw.session.render.ok', {
-					message: `Session event render for run ${runId}`,
-					trace: { gatewayId, projectId, runId },
-					data: { phase: frame.phase, chunks: chunks.length, extraMsgs: newExtraIds.length },
-				});
-			} catch (error) {
-				log.error('gw.session.render.fail', {
-					message: `Failed to render session event for run ${runId}`,
-					trace: { gatewayId, projectId, runId },
-					err: { message: error instanceof Error ? error.message : String(error) },
-				});
-			}
 			}); // end queueRender
 		},
 		// onRunQueued callback: associate pending messages with runs
@@ -414,7 +493,11 @@ async function main(): Promise<void> {
 			const matchIdx = pending.findIndex((p) => p.inputContent === inputContent);
 			if (matchIdx >= 0) {
 				const matched = pending.splice(matchIdx, 1)[0];
-				runMessages.set(runId, { channelId: matched.channelId, messageId: matched.messageId, extraMessageIds: [] });
+				runMessages.set(runId, {
+					channelId: matched.channelId,
+					messageId: matched.messageId,
+					extraMessageIds: [],
+				});
 				log.info('gw.session.run_queued.matched', {
 					message: `Associated run ${runId} with message ${matched.messageId}`,
 					trace: { gatewayId, projectId, runId },
@@ -424,7 +507,11 @@ async function main(): Promise<void> {
 				// No exact match - take the oldest pending message (FIFO)
 				const oldest = pending.shift();
 				if (!oldest) return; // Guard for TypeScript (pending.length > 0 checked above)
-				runMessages.set(runId, { channelId: oldest.channelId, messageId: oldest.messageId, extraMessageIds: [] });
+				runMessages.set(runId, {
+					channelId: oldest.channelId,
+					messageId: oldest.messageId,
+					extraMessageIds: [],
+				});
 				log.info('gw.session.run_queued.fifo', {
 					message: `FIFO associated run ${runId} with message ${oldest.messageId}`,
 					trace: { gatewayId, projectId, runId },

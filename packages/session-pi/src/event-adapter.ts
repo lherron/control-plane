@@ -144,7 +144,8 @@ type PiContentBlock =
 	| { type: 'text'; text: string }
 	| { type: 'thinking'; thinking: string }
 	| { type: 'toolCall'; id: string; name: string; arguments: Record<string, unknown> }
-	| { type: 'image'; data: string; mimeType: string };
+	| { type: 'image'; data: string; mimeType: string }
+	| { type: 'media_ref'; url: string; mimeType?: string; filename?: string; alt?: string };
 
 interface PiAssistantMessageEvent {
 	type:
@@ -358,10 +359,27 @@ function mapToolExecutionEnd(piEvent: PiToolExecutionEndEvent): ToolExecutionEnd
 	} else if (Array.isArray(piEvent.result)) {
 		resultContent = piEvent.result.map((item: unknown) => {
 			if (typeof item === 'object' && item !== null && 'type' in item) {
-				const block = item as { type: string; text?: string; data?: string; mimeType?: string };
+				const block = item as {
+					type: string;
+					text?: string;
+					data?: string;
+					mimeType?: string;
+					url?: string;
+					filename?: string;
+					alt?: string;
+				};
 				// Handle image content blocks from tool results
 				if (block.type === 'image' && block.data && block.mimeType) {
 					return { type: 'image' as const, data: block.data, mimeType: block.mimeType };
+				}
+				if (block.type === 'media_ref' && block.url) {
+					return {
+						type: 'media_ref' as const,
+						url: block.url,
+						mimeType: block.mimeType,
+						filename: block.filename,
+						alt: block.alt,
+					};
 				}
 				// Handle text content blocks
 				if (block.type === 'text' && block.text !== undefined) {
@@ -379,9 +397,26 @@ function mapToolExecutionEnd(piEvent: PiToolExecutionEndEvent): ToolExecutionEnd
 			// Map content blocks, handling images properly
 			resultContent = (obj.content as unknown[]).map((item: unknown) => {
 				if (typeof item === 'object' && item !== null && 'type' in item) {
-					const block = item as { type: string; text?: string; data?: string; mimeType?: string };
+					const block = item as {
+						type: string;
+						text?: string;
+						data?: string;
+						mimeType?: string;
+						url?: string;
+						filename?: string;
+						alt?: string;
+					};
 					if (block.type === 'image' && block.data && block.mimeType) {
 						return { type: 'image' as const, data: block.data, mimeType: block.mimeType };
+					}
+					if (block.type === 'media_ref' && block.url) {
+						return {
+							type: 'media_ref' as const,
+							url: block.url,
+							mimeType: block.mimeType,
+							filename: block.filename,
+							alt: block.alt,
+						};
 					}
 					if (block.type === 'text' && block.text !== undefined) {
 						return { type: 'text' as const, text: block.text };
@@ -440,9 +475,15 @@ function mapContentBlocks(piBlocks: PiContentBlock[]): ContentBlock[] {
 			): block is
 				| { type: 'text'; text: string }
 				| { type: 'image'; data: string; mimeType: string }
+				| { type: 'media_ref'; url: string; mimeType?: string; filename?: string; alt?: string }
 				| { type: 'toolCall'; id: string; name: string; arguments: Record<string, unknown> } => {
 				// Map text, image, and toolCall blocks (skip thinking)
-				return block.type === 'text' || block.type === 'image' || block.type === 'toolCall';
+				return (
+					block.type === 'text' ||
+					block.type === 'image' ||
+					block.type === 'media_ref' ||
+					block.type === 'toolCall'
+				);
 			},
 		)
 		.map((block): ContentBlock => {
@@ -451,6 +492,15 @@ function mapContentBlocks(piBlocks: PiContentBlock[]): ContentBlock[] {
 			}
 			if (block.type === 'image') {
 				return { type: 'image', data: block.data, mimeType: block.mimeType };
+			}
+			if (block.type === 'media_ref') {
+				return {
+					type: 'media_ref',
+					url: block.url,
+					mimeType: block.mimeType,
+					filename: block.filename,
+					alt: block.alt,
+				};
 			}
 			// toolCall -> tool_use
 			return {

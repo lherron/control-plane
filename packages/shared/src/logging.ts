@@ -25,7 +25,7 @@ export type LogComponent =
 	| 'hooks-bin'
 	| 'hooks-runtime'
 	| 'session-tmux-claude'
-	| 'session-agents-sdk'
+	| 'session-agent-sdk'
 	| 'sidecar'
 	| 'cli';
 

@@ -27,6 +27,7 @@ interface ToolExecution {
 	input: Record<string, unknown>;
 	status: 'running' | 'completed' | 'failed';
 	output?: string;
+	mediaRefs?: Array<{ url: string; mimeType?: string; filename?: string; alt?: string }>;
 }
 
 interface RunState {
@@ -186,20 +187,58 @@ function uiReducer(state: UIState, action: UIAction): UIState {
 					if (toolIdx >= 0) {
 						const content = event.result.content;
 						const output = content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+						const mediaRefs = content
+							.filter(
+								(
+									b,
+								): b is {
+									type: 'media_ref';
+									url: string;
+									mimeType?: string;
+									filename?: string;
+									alt?: string;
+								} => b.type === 'media_ref' && typeof (b as { url?: string }).url === 'string',
+							)
+							.map((b) => ({
+								url: b.url,
+								mimeType: b.mimeType,
+								filename: b.filename,
+								alt: b.alt,
+							}));
 						run.toolExecutions[toolIdx] = {
 							...run.toolExecutions[toolIdx],
 							status: event.isError ? 'failed' : 'completed',
 							output,
+							mediaRefs: mediaRefs.length > 0 ? mediaRefs : run.toolExecutions[toolIdx].mediaRefs,
 						};
 					} else {
 						const content = event.result.content;
 						const output = content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+						const mediaRefs = content
+							.filter(
+								(
+									b,
+								): b is {
+									type: 'media_ref';
+									url: string;
+									mimeType?: string;
+									filename?: string;
+									alt?: string;
+								} => b.type === 'media_ref' && typeof (b as { url?: string }).url === 'string',
+							)
+							.map((b) => ({
+								url: b.url,
+								mimeType: b.mimeType,
+								filename: b.filename,
+								alt: b.alt,
+							}));
 						run.toolExecutions.push({
 							toolUseId: event.toolUseId,
 							toolName: event.toolName,
 							input: {},
 							status: event.isError ? 'failed' : 'completed',
 							output,
+							mediaRefs: mediaRefs.length > 0 ? mediaRefs : undefined,
 						});
 					}
 					newState.runs.set(runId, run);
@@ -275,6 +314,17 @@ function toRenderFrame(state: UIState): RenderFrame | null {
 			summary: formatToolSummary(tool.toolName, tool.input),
 			output: tool.output,
 		});
+		if (tool.mediaRefs && tool.mediaRefs.length > 0) {
+			for (const media of tool.mediaRefs) {
+				blocks.push({
+					t: 'media_ref',
+					url: media.url,
+					mimeType: media.mimeType,
+					filename: media.filename,
+					alt: media.alt,
+				});
+			}
+		}
 	}
 
 	// Add permission request tool info

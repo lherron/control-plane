@@ -20,7 +20,7 @@
 	},
 	"dependencies": {
 		"@rex/protocol": "*",
-		"@rex/session-agents-sdk": "*",
+		"@rex/session-agent-sdk": "*",
 		"@rex/session-pi": "*",
 		"@rex/session-tmux-claude": "*",
 		"@rex/shared": "*",

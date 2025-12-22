@@ -766,7 +766,7 @@ export class RunManager {
 			typeof hook.transcript_path === 'string' ? hook.transcript_path : undefined;
 		const lastResponse = typeof hook.last_response === 'string' ? hook.last_response : undefined;
 
-		// Try transcript first (tmux backend), then last_response (agents-sdk), then fallback
+		// Try transcript first (tmux backend), then last_response (agent-sdk), then fallback
 		let output: string;
 		if (transcriptPath) {
 			output = extractLastAssistantResponse(transcriptPath);

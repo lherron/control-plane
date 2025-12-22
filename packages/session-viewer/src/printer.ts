@@ -273,6 +273,16 @@ export class DeltaPrinter {
 		if (this.opts.toolOutput && tool.output) {
 			this.printToolOutput(tool.output);
 		}
+
+		// Print media refs if present
+		if (tool.mediaRefs && tool.mediaRefs.length > 0) {
+			for (const media of tool.mediaRefs) {
+				const label = media.filename ?? media.mimeType ?? 'media';
+				this.println(
+					`  ${this.styles.dim('|')} ${this.styles.dim('[Media:')} ${label}${this.styles.dim(']')}`,
+				);
+			}
+		}
 	}
 
 	private printToolOutput(output: string): void {

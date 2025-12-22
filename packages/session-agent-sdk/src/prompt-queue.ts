@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
  * User message format expected by the Claude Agent SDK for multi-turn prompts.
  * This matches the SDK's SDKUserMessage type requirements.
  */
-export type SdkUserMessage = {
+export type SDKUserMessage = {
 	type: 'user';
 	message: { role: 'user'; content: string };
 	parent_tool_use_id: string | null;
@@ -22,9 +22,9 @@ export type SdkUserMessage = {
  * - `iterate()` - async generator yielding prompts
  * - `close()` - signal completion (stops iteration)
  */
-export class PromptQueue implements AsyncIterable<SdkUserMessage> {
-	private messages: SdkUserMessage[] = [];
-	private waiting: ((msg: SdkUserMessage) => void) | null = null;
+export class PromptQueue implements AsyncIterable<SDKUserMessage> {
+	private messages: SDKUserMessage[] = [];
+	private waiting: ((msg: SDKUserMessage) => void) | null = null;
 	private closed = false;
 	private closeReason?: string;
 	private sessionId: string;
@@ -45,7 +45,7 @@ export class PromptQueue implements AsyncIterable<SdkUserMessage> {
 			);
 		}
 
-		const msg: SdkUserMessage = {
+		const msg: SDKUserMessage = {
 			type: 'user',
 			message: {
 				role: 'user',
@@ -76,14 +76,14 @@ export class PromptQueue implements AsyncIterable<SdkUserMessage> {
 	/**
 	 * AsyncIterator implementation for consumption by the SDK.
 	 */
-	async *[Symbol.asyncIterator](): AsyncIterableIterator<SdkUserMessage> {
+	async *[Symbol.asyncIterator](): AsyncIterableIterator<SDKUserMessage> {
 		while (!this.closed) {
 			if (this.messages.length > 0) {
 				const msg = this.messages.shift();
 				if (msg) yield msg;
 			} else {
 				// Wait for next message or close
-				const msg = await new Promise<SdkUserMessage | null>((resolve) => {
+				const msg = await new Promise<SDKUserMessage | null>((resolve) => {
 					this.waiting = (m) => resolve(m);
 					// Check if we closed while waiting
 					if (this.closed) {

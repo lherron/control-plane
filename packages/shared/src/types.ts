@@ -81,6 +81,7 @@ export type RenderBlock =
 	| { t: 'markdown'; md: string }
 	| { t: 'code'; lang?: string; code: string }
 	| { t: 'image'; data: string; mimeType: string; alt?: string }
+	| { t: 'media_ref'; url: string; mimeType?: string; filename?: string; alt?: string }
 	| { t: 'kv'; items: Array<{ k: string; v: string }> }
 	| {
 			t: 'progress_list';
@@ -160,12 +161,12 @@ export interface PermissionPolicy {
 }
 
 // Session backend configuration types
-export type SessionBackendKind = 'tmux-claude' | 'agents-sdk' | 'mock' | 'playback' | 'pi';
+export type SessionBackendKind = 'tmux-claude' | 'agent-sdk' | 'mock' | 'playback' | 'pi';
 
 export type SessionBackendConfig =
 	| { kind: 'tmux-claude'; tmuxSession: string; claudeCmd?: string[] }
 	| {
-			kind: 'agents-sdk';
+			kind: 'agent-sdk';
 			model?: 'haiku' | 'sonnet' | 'opus' | 'inherit';
 			allowedTools?: string[];
 			cwdMode?: 'project_root' | 'rex_state_dir';

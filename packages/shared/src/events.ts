@@ -18,6 +18,7 @@ import type { ProjectId, RunId, UiHandle } from './types.js';
 export type ContentBlock =
 	| { type: 'text'; text: string }
 	| { type: 'image'; data: string; mimeType: string }
+	| { type: 'media_ref'; url: string; mimeType?: string; filename?: string; alt?: string }
 	| { type: 'tool_use'; id: string; name: string; input: Record<string, unknown> }
 	| { type: 'tool_result'; tool_use_id: string; content: string; is_error?: boolean };
 

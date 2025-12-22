@@ -44,7 +44,6 @@ function ConnectionDot({ status }: { status: ConnectionStatus }): React.ReactEle
 					<Spinner type="dots" />
 				</Text>
 			);
-		case 'disconnected':
 		default:
 			return <Text color="red">○</Text>;
 	}
