@@ -1,9 +1,10 @@
 {
 	"name": "@lherron/rex-shared",
-	"version": "0.1.3",
+	"version": "0.1.5",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
+	"files": ["dist"],
 	"exports": {
 		".": {
 			"import": "./dist/index.js",
