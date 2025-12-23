@@ -1,6 +1,15 @@
 #!/usr/bin/env node
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Binding, ProjectConfig, SessionBackendConfig, SessionBackendKind } from '@lherron/shared';
+import {
+	buildBackfillSource,
+	runBackfill,
+	type BackfillBackend,
+} from '@lherron/control-plane/backfill';
+import { RecordingsRepository } from '@lherron/control-plane/recordings/repository';
+import { RunHistoryRepository } from '@lherron/control-plane/run-history-repository';
 import { Command } from 'commander';
 import { rexFetchJson } from './http.js';
 
@@ -164,5 +173,85 @@ record.command('list').action(async () => {
 	const recordings = await rexFetchJson<unknown>('/debug/recordings', { token });
 	console.log(JSON.stringify(recordings, null, 2));
 });
+
+// Backfill command - runs locally without requiring control plane
+const backfill = program.command('backfill').description('Backfill run history and recordings from JSONL files');
+
+backfill
+	.command('run')
+	.requiredOption('--backend <backend>', 'Source backend: pi or agent-sdk')
+	.requiredOption('--project <projectId>', 'Project id')
+	.option('--source <path>', 'Source JSONL file path (default: auto-detected from backend)')
+	.option('--session <sessionId>', 'Filter to specific session')
+	.option('--write-runs', 'Write run history', false)
+	.option('--write-recording', 'Write recording for playback', false)
+	.option('--recording-name <name>', 'Name for the recording')
+	.option('--since <timestamp>', 'Only process events after this timestamp (ms)')
+	.option('--dry-run', 'Show what would be done without writing', false)
+	.option('--state-dir <path>', 'Rex state directory', join(homedir(), '.rex', 'state'))
+	.action(async (options) => {
+		const stateDir = options.stateDir;
+		const backend = options.backend as BackfillBackend;
+
+		if (backend !== 'pi' && backend !== 'agent-sdk') {
+			console.error(`Invalid backend: ${backend}. Must be 'pi' or 'agent-sdk'`);
+			process.exit(1);
+		}
+
+		if (!options.writeRuns && !options.writeRecording) {
+			console.error('At least one of --write-runs or --write-recording must be specified');
+			process.exit(1);
+		}
+
+		try {
+			// Build source configuration
+			const source = buildBackfillSource({
+				backend,
+				projectId: options.project,
+				stateDir,
+				path: options.source,
+				sessionId: options.session,
+			});
+
+			console.log(`[backfill] Source: ${source.path}`);
+			console.log(`[backfill] Backend: ${backend}`);
+			console.log(`[backfill] Project: ${options.project}`);
+
+			// Initialize repositories
+			const runHistoryRepo = new RunHistoryRepository(stateDir, { maxRuns: 1000 });
+			const recordingsRepo = new RecordingsRepository(stateDir);
+
+			await runHistoryRepo.load();
+			await recordingsRepo.load();
+
+			// Run backfill
+			const result = runBackfill({
+				options: {
+					source,
+					writeRuns: options.writeRuns,
+					writeRecording: options.writeRecording,
+					recordingName: options.recordingName,
+					since: options.since ? Number(options.since) : undefined,
+					dryRun: options.dryRun,
+				},
+				runHistoryRepo,
+				recordingsRepo,
+			});
+
+			console.log(`[backfill] Events read: ${result.eventsRead}`);
+			console.log(`[backfill] Runs written: ${result.runsWritten}`);
+			console.log(`[backfill] Recordings written: ${result.recordingsWritten}`);
+
+			if (result.warnings.length > 0) {
+				console.log('[backfill] Warnings:');
+				for (const warning of result.warnings) {
+					console.log(`  - ${warning}`);
+				}
+			}
+		} catch (err) {
+			console.error(`[backfill] Error: ${err}`);
+			process.exit(1);
+		}
+	});
 
 program.parse();

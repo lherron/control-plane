@@ -19,7 +19,9 @@ const statusConfig: Record<Status, { label: string; color: string; dotColor: str
 
   // Run statuses
   queued: { label: 'Queued', color: 'text-status-warning', dotColor: 'bg-status-warning' },
+  injecting: { label: 'Injecting', color: 'text-status-active', dotColor: 'bg-status-active' },
   running: { label: 'Running', color: 'text-status-active', dotColor: 'bg-status-active' },
+  awaiting_permission: { label: 'Awaiting', color: 'text-status-warning', dotColor: 'bg-status-warning' },
   completed: { label: 'Completed', color: 'text-status-healthy', dotColor: 'bg-status-healthy' },
   failed: { label: 'Failed', color: 'text-status-error', dotColor: 'bg-status-error' },
   cancelled: { label: 'Cancelled', color: 'text-muted-foreground', dotColor: 'bg-muted-foreground' },

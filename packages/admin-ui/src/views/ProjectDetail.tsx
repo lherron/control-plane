@@ -222,6 +222,13 @@ export function ProjectDetail() {
       ),
     },
     {
+      key: 'runCount',
+      header: 'Runs',
+      render: (session) => (
+        <span className="font-mono text-xs">{session.runCount ?? 0}</span>
+      ),
+    },
+    {
       key: 'backendKind',
       header: 'Backend',
       render: (session) => (

@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { BindingSchema } from '@lherron/protocol';
-import type { Binding, ProjectConfig, Run, SessionRecord } from '@lherron/shared';
+import type { Binding, ProjectConfig, RunStatus, SessionRecord } from '@lherron/shared';
 import express from 'express';
 import type { EventHub } from './event-hub.js';
 import type { GatewayServer, GatewayConnection } from './gateway-server.js';
 import type { Ledger } from './ledger.js';
+import type { RunHistoryRepository } from './run-history-repository.js';
 import type { ProjectRegistry } from './registry.js';
 import type { RunManager } from './run-manager.js';
 import type { SessionRepository } from './session-repository.js';
@@ -17,6 +18,7 @@ function tokenOk(req: express.Request, expected: string): boolean {
 export function createAdminRouter(deps: {
 	registry: ProjectRegistry;
 	runs: RunManager;
+	runHistory?: RunHistoryRepository;
 	ledger: Ledger;
 	authToken: string;
 	stateDir: string;
@@ -131,9 +133,54 @@ export function createAdminRouter(deps: {
 		const session = deps.sessionRepo.getSession(req.params.sessionId);
 		if (!session) return res.status(404).json({ error: 'session not found' });
 
-		// Get run summaries for the project and filter by session
+		const sessionId = req.params.sessionId;
+
+		// Collect runs from live manager + persisted history
+		const runMap = new Map<string, {
+			runId: string;
+			projectId: string;
+			sessionId?: string;
+			status: string;
+			createdAt: number;
+			completedAt?: number;
+			inputPreview?: string;
+		}>();
+
+		// Get live runs
 		const runSummaries = deps.runs.getRunSummaries(session.projectId);
-		const sessionRuns = runSummaries.filter((r) => r.sessionId === req.params.sessionId);
+		for (const run of runSummaries) {
+			if (run.sessionId === sessionId) {
+				runMap.set(run.runId, {
+					runId: run.runId,
+					projectId: session.projectId,
+					sessionId: run.sessionId,
+					status: run.status,
+					createdAt: run.createdAt,
+					completedAt: run.completedAt,
+					inputPreview: run.inputPreview ?? '',
+				});
+			}
+		}
+
+		// Get historical runs
+		if (deps.runHistory) {
+			const historyRuns = deps.runHistory.listIndexEntries({ sessionId });
+			for (const run of historyRuns) {
+				if (runMap.has(run.runId)) continue;
+				runMap.set(run.runId, {
+					runId: run.runId,
+					projectId: run.projectId,
+					sessionId: run.sessionId,
+					status: run.status,
+					createdAt: run.createdAt,
+					completedAt: run.completedAt,
+					inputPreview: run.inputPreview ?? '',
+				});
+			}
+		}
+
+		// Sort by createdAt descending
+		const sessionRuns = [...runMap.values()].sort((a, b) => b.createdAt - a.createdAt);
 
 		return res.json({ runs: sessionRuns });
 	});
@@ -207,7 +254,9 @@ export function createAdminRouter(deps: {
 		const gateways = deps.getConnectedGateways().map((conn) => ({
 			gatewayId: conn.gatewayId,
 			kind: conn.kind,
-			connected: true,
+			status: 'online' as const,
+			capabilities: [],
+			lastSeen: new Date().toISOString(),
 		}));
 		return res.json({ gateways });
 	});
@@ -223,39 +272,62 @@ export function createAdminRouter(deps: {
 			limit?: string;
 		};
 
-		// Collect all runs from all projects
-		let allRuns: Array<{
+		// Collect runs from live manager + persisted history (if available)
+		const runMap = new Map<string, {
 			runId: string;
 			projectId: string;
 			sessionId?: string;
 			status: string;
 			createdAt: number;
+			completedAt?: number;
 			inputPreview?: string;
-		}> = [];
+		}>();
 
-		// Get runs from all projects
 		const projects = deps.registry.listProjects();
 		for (const project of projects) {
 			if (projectId && project.projectId !== projectId) continue;
 			const projectRuns = deps.runs.getRunSummaries(project.projectId);
-			allRuns.push(
-				...projectRuns.map((r) => ({
-					runId: r.runId,
+			for (const run of projectRuns) {
+				runMap.set(run.runId, {
+					runId: run.runId,
 					projectId: project.projectId,
-					sessionId: r.sessionId,
-					status: r.status,
-					createdAt: r.createdAt,
-					inputPreview: r.inputPreview ?? '',
-				})),
-			);
+					sessionId: run.sessionId,
+					status: run.status,
+					createdAt: run.createdAt,
+					completedAt: run.completedAt,
+					inputPreview: run.inputPreview ?? '',
+				});
+			}
 		}
 
-		// Filter by status
+		if (deps.runHistory) {
+			const historyRuns = deps.runHistory.listIndexEntries({
+				projectId: projectId || undefined,
+				sessionId: sessionId || undefined,
+				status: status as RunStatus | undefined,
+			});
+			for (const run of historyRuns) {
+				if (runMap.has(run.runId)) continue;
+				runMap.set(run.runId, {
+					runId: run.runId,
+					projectId: run.projectId,
+					sessionId: run.sessionId,
+					status: run.status,
+					createdAt: run.createdAt,
+					completedAt: run.completedAt,
+					inputPreview: run.inputPreview ?? '',
+				});
+			}
+		}
+
+		let allRuns = [...runMap.values()];
+
+		// Filter by status (history list already filtered, but live list isn't)
 		if (status) {
 			allRuns = allRuns.filter((r) => r.status === status);
 		}
 
-		// Filter by sessionId
+		// Filter by sessionId (history list already filtered, but live list isn't)
 		if (sessionId) {
 			allRuns = allRuns.filter((r) => r.sessionId === sessionId);
 		}
@@ -277,25 +349,10 @@ export function createAdminRouter(deps: {
 	// GET /runs/:runId - Get single run
 	router.get('/runs/:runId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const run = deps.runs.getRun(req.params.runId);
-		if (!run) return res.status(404).json({ error: 'run not found' });
+		const runDetail = deps.runs.getRunDetail(req.params.runId) ?? deps.runHistory?.getRunDetail(req.params.runId);
+		if (!runDetail) return res.status(404).json({ error: 'run not found' });
 
-		return res.json({
-			runId: run.runId,
-			projectId: run.projectId,
-			sessionId: run.sessionId,
-			status: run.status,
-			createdAt: run.createdAt,
-			input: {
-				content: run.input.content,
-				attachments: run.input.attachments?.map((a) => ({
-					kind: a.kind,
-					filename: a.filename,
-				})),
-			},
-			progress: run.progress,
-			toolHistory: run.toolHistory,
-		});
+		return res.json(runDetail);
 	});
 
 	// POST /runs/:runId/cancel - Cancel a run

@@ -21,6 +21,7 @@ export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export type LogComponent =
 	| 'control-plane'
+	| 'gateway-core'
 	| 'gateway-discord'
 	| 'hooks-bin'
 	| 'hooks-runtime'

@@ -11,6 +11,18 @@
 		".": {
 			"import": "./dist/index.js",
 			"types": "./dist/index.d.ts"
+		},
+		"./backfill": {
+			"import": "./dist/backfill/index.js",
+			"types": "./dist/backfill/index.d.ts"
+		},
+		"./recordings/repository": {
+			"import": "./dist/recordings/repository.js",
+			"types": "./dist/recordings/repository.d.ts"
+		},
+		"./run-history-repository": {
+			"import": "./dist/run-history-repository.js",
+			"types": "./dist/run-history-repository.d.ts"
 		}
 	},
 	"scripts": {

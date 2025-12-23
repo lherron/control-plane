@@ -52,6 +52,12 @@ interface EventCacheEntry {
 type SendToGateway = (gatewayId: GatewayId, env: Envelope) => void;
 type GetRunSummaries = (projectId: ProjectId) => RunSummary[];
 type GetLastCompletedRunId = (projectId: ProjectId) => RunId | undefined;
+type OnRexEvent = (
+	projectId: ProjectId,
+	event: RexSessionEvent,
+	runId?: RunId,
+	sessionId?: SessionId,
+) => void;
 
 /** Max events to cache per project for replay */
 const MAX_EVENTS_PER_PROJECT = 100;
@@ -67,6 +73,7 @@ export class EventHub {
 		private readonly sendToGateway: SendToGateway,
 		private readonly getRunSummaries: GetRunSummaries,
 		private readonly getLastCompletedRunId: GetLastCompletedRunId = () => undefined,
+		private readonly onEvent?: OnRexEvent,
 	) {}
 
 	private seqKey(projectId: ProjectId, streamId: string): string {
@@ -181,6 +188,7 @@ export class EventHub {
 	 * @param sessionId - Optional session ID for session-scoped stream emission
 	 */
 	emit(projectId: ProjectId, event: RexSessionEvent, runId?: RunId, sessionId?: SessionId): void {
+		this.onEvent?.(projectId, event, runId, sessionId);
 		// Emit to project-level 'main' stream
 		this.emitToStream(projectId, 'main', event, runId);
 

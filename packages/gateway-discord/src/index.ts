@@ -232,6 +232,15 @@ class BindingIndex {
 		}
 		return channelIds;
 	}
+
+	getChannelForProject(projectId: string): string | undefined {
+		for (const binding of this.byKey.values()) {
+			if (binding.projectId === projectId && binding.conversation.channelId) {
+				return binding.conversation.channelId;
+			}
+		}
+		return undefined;
+	}
 }
 
 async function main(): Promise<void> {
@@ -277,10 +286,15 @@ async function main(): Promise<void> {
 	let discordReady = false;
 
 	// Track run-to-Discord-message mapping for session events mode
-	// Includes primary message and any extra messages sent for overflow chunks
+	// Includes primary message, extra messages for overflow chunks, and last sent content per chunk
 	const runMessages = new Map<
 		string,
-		{ channelId: string; messageId: string; extraMessageIds: string[] }
+		{
+			channelId: string;
+			messageId: string;
+			extraMessageIds: string[];
+			lastContent: string[]; // Content of each chunk (index 0 = primary, 1+ = extra)
+		}
 	>();
 
 	// Track pending messages per project (waiting for run_queued to assign run ID)
@@ -290,9 +304,9 @@ async function main(): Promise<void> {
 		Array<{ messageId: string; channelId: string; inputContent: string }>
 	>();
 
-	// Throttle Discord edits to avoid rate limiting (min 3s between edits per run)
+	// Throttle Discord edits to avoid rate limiting (min 5s between edits per run)
 	const lastRenderTime = new Map<string, number>();
-	const RENDER_THROTTLE_MS = 3000;
+	const RENDER_THROTTLE_MS = 5000;
 
 	// Serialize renders per run to avoid race conditions with extra message IDs
 	const renderQueues = new Map<string, Promise<void>>();
@@ -342,16 +356,57 @@ async function main(): Promise<void> {
 							.join(','),
 					},
 				});
-				const existing = runMessages.get(runId);
+				let existing = runMessages.get(runId);
 				if (!existing) {
-					// No message yet - this run was likely started via session events input
-					// We'll create a message when we get a render with content
-					log.info('gw.session.render.no_message', {
-						message: `No Discord message for run ${runId}`,
-						trace: { gatewayId, projectId, runId },
-						data: { phase: frame.phase },
-					});
-					return;
+					// No message yet - this run was started from another gateway
+					// Create a new message in the bound channel
+					const channelId = bindings.getChannelForProject(projectId);
+					if (!channelId) {
+						log.warn('gw.session.render.no_channel', {
+							message: `No bound channel for project ${projectId}`,
+							trace: { gatewayId, projectId, runId },
+						});
+						return;
+					}
+
+					try {
+						const channel = await client.channels.fetch(channelId);
+						if (!channel?.isTextBased() || !('send' in channel)) {
+							log.warn('gw.session.render.channel_not_sendable', {
+								message: `Channel ${channelId} not sendable`,
+								trace: { gatewayId, projectId, runId },
+							});
+							return;
+						}
+
+						// Create initial message for external run
+						const truncatedInput =
+							run.inputContent.length > 80
+								? `${run.inputContent.slice(0, 80)}…`
+								: run.inputContent;
+						const initialMsg = await channel.send(`⚡ **External run:** ${truncatedInput}`);
+
+						existing = {
+							channelId,
+							messageId: initialMsg.id,
+							extraMessageIds: [],
+							lastContent: [],
+						};
+						runMessages.set(runId, existing);
+
+						log.info('gw.session.render.created_external', {
+							message: `Created message for external run ${runId}`,
+							trace: { gatewayId, projectId, runId },
+							data: { channelId, messageId: initialMsg.id },
+						});
+					} catch (error) {
+						log.error('gw.session.render.create_failed', {
+							message: `Failed to create message for external run ${runId}`,
+							trace: { gatewayId, projectId, runId },
+							err: { message: error instanceof Error ? error.message : String(error) },
+						});
+						return;
+					}
 				}
 
 				try {
@@ -405,12 +460,20 @@ async function main(): Promise<void> {
 							: [];
 
 					// Edit the primary message (images will be attached to last chunk)
-					await message.edit({
-						content: chunks[0] || '...',
-						components: buildComponents(),
-						// Only attach files here if there's a single chunk
-						files: chunks.length === 1 && discordFiles.length > 0 ? discordFiles : undefined,
-					});
+					// Skip edit if content unchanged (avoids 0-byte Discord API calls)
+					const primaryContent = chunks[0] || '...';
+					const primaryHasFiles = chunks.length === 1 && discordFiles.length > 0;
+					const primaryChanged = primaryContent !== existing.lastContent[0];
+					let skippedEdits = 0;
+					if (primaryChanged || primaryHasFiles) {
+						await message.edit({
+							content: primaryContent,
+							components: buildComponents(),
+							files: primaryHasFiles ? discordFiles : undefined,
+						});
+					} else {
+						skippedEdits++;
+					}
 
 					// Manage extra messages for overflow chunks
 					const extraChunks = chunks.slice(1);
@@ -422,26 +485,32 @@ async function main(): Promise<void> {
 					for (let i = 0; i < extraChunks.length; i++) {
 						const isLastChunk = i === extraChunks.length - 1;
 						const filesToAttach = isLastChunk && discordFiles.length > 0 ? discordFiles : undefined;
+						const chunkContent = extraChunks[i];
+						const chunkChanged = chunkContent !== existing.lastContent[i + 1];
 
 						if (i < existingExtraIds.length) {
-							// Edit existing extra message
+							// Edit existing extra message only if content changed or has files
 							try {
 								const extraMsg = await channel.messages.fetch(existingExtraIds[i]);
 								if (extraMsg) {
-									await extraMsg.edit({ content: extraChunks[i], files: filesToAttach });
+									if (chunkChanged || filesToAttach) {
+										await extraMsg.edit({ content: chunkContent, files: filesToAttach });
+									} else {
+										skippedEdits++;
+									}
 									newExtraIds.push(existingExtraIds[i]);
 								}
 							} catch {
 								// Message doesn't exist anymore, send a new one
 								const newMsg = await channel.send({
-									content: extraChunks[i],
+									content: chunkContent,
 									files: filesToAttach,
 								});
 								newExtraIds.push(newMsg.id);
 							}
 						} else {
 							// Need a new extra message
-							const newMsg = await channel.send({ content: extraChunks[i], files: filesToAttach });
+							const newMsg = await channel.send({ content: chunkContent, files: filesToAttach });
 							newExtraIds.push(newMsg.id);
 						}
 					}
@@ -456,13 +525,19 @@ async function main(): Promise<void> {
 						}
 					}
 
-					// Update tracked extra message IDs
+					// Update tracked extra message IDs and content
 					existing.extraMessageIds = newExtraIds;
+					existing.lastContent = chunks;
 
 					log.debug('gw.session.render.ok', {
 						message: `Session event render for run ${runId}`,
 						trace: { gatewayId, projectId, runId },
-						data: { phase: frame.phase, chunks: chunks.length, extraMsgs: newExtraIds.length },
+						data: {
+							phase: frame.phase,
+							chunks: chunks.length,
+							extraMsgs: newExtraIds.length,
+							skippedEdits,
+						},
 					});
 				} catch (error) {
 					log.error('gw.session.render.fail', {
@@ -497,6 +572,7 @@ async function main(): Promise<void> {
 					channelId: matched.channelId,
 					messageId: matched.messageId,
 					extraMessageIds: [],
+					lastContent: [],
 				});
 				log.info('gw.session.run_queued.matched', {
 					message: `Associated run ${runId} with message ${matched.messageId}`,
@@ -511,6 +587,7 @@ async function main(): Promise<void> {
 					channelId: oldest.channelId,
 					messageId: oldest.messageId,
 					extraMessageIds: [],
+					lastContent: [],
 				});
 				log.info('gw.session.run_queued.fifo', {
 					message: `FIFO associated run ${runId} with message ${oldest.messageId}`,

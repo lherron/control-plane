@@ -8,6 +8,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import * as readline from 'node:readline';
 import { GatewayWsClient } from '@lherron/gateway-core';
 import type {
 	ControlPlaneSessionEvent,
@@ -57,6 +58,8 @@ program
 		(v) => Number.parseInt(v, 10),
 		20,
 	)
+	.option('--prompt <text>', 'Start a new run with a prompt after connecting')
+	.option('--interactive', 'Enable interactive prompt input')
 	.option('--stream-assistant', 'Stream assistant message updates in real-time')
 	.option('--coalesce <ms>', 'Output coalescing window in ms', (v) => Number.parseInt(v, 10), 100)
 	.option('--replay-last-run', 'Replay last completed run on connect (watch mode)')
@@ -80,6 +83,8 @@ interface Options {
 	verbose: boolean;
 	toolOutput: boolean;
 	maxToolOutputLines: number;
+	prompt?: string;
+	interactive: boolean;
 	streamAssistant: boolean;
 	coalesce: number;
 	replayLastRun: boolean;
@@ -114,7 +119,8 @@ async function main(opts: Options): Promise<void> {
 	if (opts.toolOutput !== undefined) printerOpts.toolOutput = opts.toolOutput;
 	if (opts.streamAssistant !== undefined) printerOpts.streamAssistant = opts.streamAssistant;
 
-	const printer = createPrinter(printerOpts);
+	let promptController: PromptController | null = null;
+	let client: GatewayWsClient | null = null;
 	const mode = opts.attach ? 'attach' : 'watch';
 	const attachedRunId = opts.attach;
 	const gatewayId = opts.gatewayId ?? `text-viewer-${randomUUID().slice(0, 8)}`;
@@ -122,8 +128,8 @@ async function main(opts: Options): Promise<void> {
 	let state = createInitialState(mode, attachedRunId);
 	let backoff = INITIAL_BACKOFF_MS;
 	let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-	let client: GatewayWsClient | null = null;
 	let lastSeq = 0;
+	let promptSent = false;
 
 	// Print startup info (to stderr for clean stdout piping)
 	if (!noAnsi) {
@@ -137,6 +143,48 @@ async function main(opts: Options): Promise<void> {
 		console.error(`[text-viewer] Project: ${opts.project}`);
 		console.error(`[text-viewer] Mode: ${mode}${attachedRunId ? ` (${attachedRunId})` : ''}`);
 	}
+
+	if (opts.interactive) {
+		promptController = createPromptController((line) => {
+			if (!client) {
+				promptController?.suspend();
+				logWarn('Not connected yet; dropping input', noAnsi);
+				promptController?.resume();
+				return;
+			}
+			client.send('gateway.session.input', {
+				projectId: opts.project,
+				content: line,
+			});
+		});
+
+		if (!promptController) {
+			logWarn('Interactive mode requires a TTY; disabled', noAnsi);
+		} else {
+			printerOpts.onBeforeWrite = () => promptController?.suspend();
+			printerOpts.onAfterWrite = () => promptController?.resume();
+		}
+	}
+
+	const logInfoWithPrompt = (msg: string) => {
+		promptController?.suspend();
+		logInfo(msg, noAnsi);
+		promptController?.resume();
+	};
+
+	const logWarnWithPrompt = (msg: string) => {
+		promptController?.suspend();
+		logWarn(msg, noAnsi);
+		promptController?.resume();
+	};
+
+	const logErrorWithPrompt = (msg: string) => {
+		promptController?.suspend();
+		logError(msg, noAnsi);
+		promptController?.resume();
+	};
+
+	const printer = createPrinter(printerOpts);
 
 	const connect = () => {
 		client = new GatewayWsClient({
@@ -156,11 +204,11 @@ async function main(opts: Options): Promise<void> {
 		});
 
 		client.on('open', () => {
-			logInfo('Connected, authenticating...', noAnsi);
+			logInfoWithPrompt('Connected, authenticating...');
 		});
 
 		client.on('cp.hello', () => {
-			logInfo('Authenticated, subscribing...', noAnsi);
+			logInfoWithPrompt('Authenticated, subscribing...');
 			backoff = INITIAL_BACKOFF_MS;
 
 			// Build subscribe request
@@ -186,13 +234,22 @@ async function main(opts: Options): Promise<void> {
 
 		client.on('cp.session.subscribe.ack', (env: Envelope) => {
 			const ack = env.payload as ControlPlaneSessionSubscribeAck;
-			logInfo(`Subscribed (seq: ${ack.snapshot?.seq ?? 0})`, noAnsi);
+			logInfoWithPrompt(`Subscribed (seq: ${ack.snapshot?.seq ?? 0})`);
 
 			// Apply snapshot
 			if (ack.snapshot) {
 				lastSeq = ack.snapshot.seq;
 				state = viewerReducer(state, { type: 'APPLY_SNAPSHOT', snapshot: ack.snapshot });
 				printer.update(state);
+			}
+
+			if (opts.prompt && !promptSent) {
+				promptSent = true;
+				logInfoWithPrompt('Sending initial prompt...');
+				client?.send('gateway.session.input', {
+					projectId: opts.project,
+					content: opts.prompt,
+				});
 			}
 		});
 
@@ -206,9 +263,8 @@ async function main(opts: Options): Promise<void> {
 
 			// Verbose logging
 			if (opts.verbose) {
-				logInfo(
+				logInfoWithPrompt(
 					`Event: ${payload.event.type} seq=${payload.seq} runId=${payload.runId ?? '-'}`,
-					noAnsi,
 				);
 			}
 
@@ -225,18 +281,18 @@ async function main(opts: Options): Promise<void> {
 		});
 
 		client.on('close', ({ code, reason }: { code: number; reason: string }) => {
-			logWarn(`Disconnected (code=${code}, reason=${reason})`, noAnsi);
+			logWarnWithPrompt(`Disconnected (code=${code}, reason=${reason})`);
 			printer.flush();
 			scheduleReconnect();
 		});
 
 		client.on('error', (err: Error) => {
-			logError(`Connection error: ${err.message}`, noAnsi);
+			logErrorWithPrompt(`Connection error: ${err.message}`);
 			scheduleReconnect();
 		});
 
 		client.connect().catch((err) => {
-			logError(`Failed to connect: ${err.message}`, noAnsi);
+			logErrorWithPrompt(`Failed to connect: ${err.message}`);
 			scheduleReconnect();
 		});
 	};
@@ -256,7 +312,7 @@ async function main(opts: Options): Promise<void> {
 		printer.reset();
 		state = createInitialState(mode, attachedRunId);
 
-		logInfo(`Reconnecting in ${backoff}ms...`, noAnsi);
+		logInfoWithPrompt(`Reconnecting in ${backoff}ms...`);
 
 		reconnectTimer = setTimeout(() => {
 			reconnectTimer = null;
@@ -268,8 +324,9 @@ async function main(opts: Options): Promise<void> {
 
 	// Handle graceful shutdown
 	const shutdown = () => {
-		logInfo('Shutting down...', noAnsi);
+		logInfoWithPrompt('Shutting down...');
 		printer.flush();
+		promptController?.close();
 
 		if (reconnectTimer) {
 			clearTimeout(reconnectTimer);
@@ -318,4 +375,55 @@ function logError(msg: string, noAnsi: boolean): void {
 	} else {
 		console.error(`\x1b[31m[text-viewer] ${msg}\x1b[0m`);
 	}
+}
+
+// ============================================================================
+// Interactive Prompt
+// ============================================================================
+
+interface PromptController {
+	suspend: () => void;
+	resume: () => void;
+	close: () => void;
+}
+
+function createPromptController(send: (line: string) => void): PromptController | null {
+	if (!process.stdin.isTTY || !process.stderr.isTTY) return null;
+
+	const rl = readline.createInterface({
+		input: process.stdin,
+		output: process.stderr,
+		terminal: true,
+	});
+
+	let closed = false;
+	rl.setPrompt('> ');
+	rl.prompt();
+
+	rl.on('line', (line) => {
+		const trimmed = line.trim();
+		if (trimmed.length > 0) {
+			send(trimmed);
+		}
+		if (!closed) rl.prompt();
+	});
+
+	const suspend = () => {
+		if (closed) return;
+		readline.clearLine(process.stderr, 0);
+		readline.cursorTo(process.stderr, 0);
+	};
+
+	const resume = () => {
+		if (closed) return;
+		rl.prompt(true);
+	};
+
+	const close = () => {
+		if (closed) return;
+		closed = true;
+		rl.close();
+	};
+
+	return { suspend, resume, close };
 }

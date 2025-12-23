@@ -8,6 +8,7 @@ import {
   Plus,
   ArrowRight,
   Activity,
+  Clock,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { MetricTile } from '@/components/ui/metric-tile';
@@ -16,7 +17,7 @@ import { DashboardSkeleton } from '@/components/ui/skeleton';
 import { InlineError } from '@/components/ErrorBoundary';
 import { useApiData } from '@/hooks';
 import { getDashboardData, type DashboardData } from '@/lib/api-client';
-import type { SessionRecord, ProjectConfig } from '@/types/api';
+import type { SessionRecord, ProjectConfig, Run } from '@/types/api';
 
 // Polling interval for dashboard data (10 seconds)
 const POLLING_INTERVAL = 10000;
@@ -45,68 +46,67 @@ export function Dashboard() {
     return null;
   }
 
-  const { projects, sessions, bindings, metrics } = data;
-  const activeSessions = sessions.filter((s) => s.status === 'active');
+  const { projects, sessions, recentRuns, metrics } = data;
 
   return (
     <div className="space-y-6">
-      {/* Quick Actions */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-sm font-medium text-muted-foreground">Quick Actions</h2>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" asChild>
-            <Link to="/projects?action=create">
-              <Plus className="w-4 h-4 mr-2" />
-              Add Project
-            </Link>
-          </Button>
-          <Button size="sm" variant="outline" asChild>
-            <Link to="/bindings?action=create">
-              <Link2 className="w-4 h-4 mr-2" />
-              Add Binding
-            </Link>
-          </Button>
-        </div>
+      {/* Metrics Grid with Quick Actions */}
+      <div className="flex items-center justify-end gap-2">
+        <Button size="sm" variant="outline" asChild>
+          <Link to="/projects?action=create">
+            <Plus className="w-4 h-4 mr-2" />
+            Add Project
+          </Link>
+        </Button>
+        <Button size="sm" variant="outline" asChild>
+          <Link to="/bindings?action=create">
+            <Link2 className="w-4 h-4 mr-2" />
+            Add Binding
+          </Link>
+        </Button>
       </div>
 
-      {/* Metrics Grid */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         <MetricTile
           label="Projects"
           value={metrics.totalProjects}
           icon={FolderKanban}
+          href="/projects"
           status="neutral"
         />
         <MetricTile
           label="Active Sessions"
           value={metrics.activeSessions}
           icon={Radio}
+          href="/sessions?status=active"
           status={metrics.activeSessions > 0 ? 'healthy' : 'neutral'}
         />
         <MetricTile
           label="Running"
           value={metrics.runningRuns}
           icon={Zap}
+          href="/runs?status=running"
           status={metrics.runningRuns > 0 ? 'healthy' : 'neutral'}
         />
         <MetricTile
           label="Queued"
           value={metrics.queuedRuns}
           icon={Activity}
+          href="/runs?status=queued"
           status={metrics.queuedRuns > 0 ? 'warning' : 'neutral'}
         />
         <MetricTile
           label="Gateways Online"
           value={metrics.onlineGateways}
           icon={Router}
+          href="/gateways"
           status={metrics.onlineGateways > 0 ? 'healthy' : 'error'}
         />
         <MetricTile
           label="Bindings"
           value={metrics.totalBindings}
           icon={Link2}
+          href="/bindings"
           status="neutral"
         />
       </div>
@@ -146,58 +146,35 @@ export function Dashboard() {
           )}
         </div>
 
-        {/* Active Sessions */}
+        {/* Recent Runs */}
         <div className="space-y-4">
-          <h3 className="text-sm font-medium uppercase tracking-wider text-muted-foreground">Active Sessions</h3>
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-medium uppercase tracking-wider text-muted-foreground">Recent Runs</h3>
+            <Link to="/runs" className="text-xs text-primary hover:underline flex items-center gap-1">
+              View All <ArrowRight className="w-3 h-3" />
+            </Link>
+          </div>
 
-          {activeSessions.length === 0 ? (
+          {recentRuns.length === 0 ? (
             <div className="rounded-lg border border-border bg-card p-4 text-center">
-              <Radio className="w-6 h-6 text-muted-foreground mx-auto mb-2" />
-              <p className="text-sm text-muted-foreground">No active sessions</p>
+              <Zap className="w-6 h-6 text-muted-foreground mx-auto mb-2" />
+              <p className="text-sm text-muted-foreground">No runs yet</p>
             </div>
           ) : (
             <div className="space-y-2">
-              {activeSessions.slice(0, 5).map((session) => (
-                <SessionCard key={session.sessionId} session={session} />
+              {recentRuns.slice(0, 8).map((run) => (
+                <RunCard key={run.runId} run={run} />
               ))}
-              {activeSessions.length > 5 && (
+              {recentRuns.length > 8 && (
                 <Link
-                  to="/sessions?status=active"
+                  to="/runs"
                   className="block text-center text-xs text-primary hover:underline py-2"
                 >
-                  +{activeSessions.length - 5} more active sessions
+                  +{recentRuns.length - 8} more runs
                 </Link>
               )}
             </div>
           )}
-
-          {/* Recent Bindings */}
-          <div className="mt-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-medium uppercase tracking-wider text-muted-foreground">Recent Bindings</h3>
-              <Link to="/bindings" className="text-xs text-primary hover:underline flex items-center gap-1">
-                View All <ArrowRight className="w-3 h-3" />
-              </Link>
-            </div>
-
-            {bindings.length === 0 ? (
-              <div className="rounded-lg border border-border bg-card p-4 text-center">
-                <Link2 className="w-6 h-6 text-muted-foreground mx-auto mb-2" />
-                <p className="text-sm text-muted-foreground">No bindings configured</p>
-              </div>
-            ) : (
-              <div className="rounded-lg border border-border bg-card divide-y divide-border">
-                {bindings.slice(0, 4).map((binding) => (
-                  <div key={binding.bindingId} className="p-3 text-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-primary">{binding.projectId}</span>
-                      <span className="text-xs text-muted-foreground">{binding.gatewayId}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
       </div>
     </div>
@@ -235,24 +212,38 @@ function ProjectHealthCard({
   );
 }
 
-function SessionCard({ session }: { session: SessionRecord }) {
+function RunCard({ run }: { run: Run }) {
+  const formatRelativeTime = (timestamp: string | number) => {
+    const date = new Date(timestamp);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMins / 60);
+
+    if (diffMins < 1) return 'just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    return date.toLocaleDateString();
+  };
+
   return (
     <Link
-      to={`/sessions/${session.sessionId}`}
+      to={`/runs/${run.runId}`}
       className="block rounded-lg border border-border bg-card p-3 hover:border-primary/30 transition-colors"
     >
       <div className="flex items-center justify-between mb-1">
-        <span className="text-sm font-medium">{session.name || session.sessionId}</span>
-        <StatusBadge status={session.status} pulse />
+        <span className="text-sm line-clamp-1">
+          {run.inputPreview || run.ui?.title || 'Untitled run'}
+        </span>
+        <StatusBadge status={run.status} pulse={run.status === 'running'} />
       </div>
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="font-mono text-primary">{session.projectId}</span>
-        {session.gatewayMeta && (
-          <>
-            <span>·</span>
-            <span>{session.gatewayMeta.gatewayKind}</span>
-          </>
-        )}
+        <span className="font-mono text-primary">{run.projectId}</span>
+        <span>·</span>
+        <span className="flex items-center gap-1">
+          <Clock className="w-3 h-3" />
+          {formatRelativeTime(run.createdAt)}
+        </span>
       </div>
     </Link>
   );

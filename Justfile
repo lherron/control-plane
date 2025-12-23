@@ -1,7 +1,10 @@
 # Rex vNext Development Justfile
-# Run `just --list` to see available recipes
 
 set dotenv-load := true
+
+# List available recipes
+default:
+    @just --list
 
 # Directories
 log_dir := env_var_or_default("REX_LOG_DIR", "~/.rex/logs")
@@ -315,9 +318,21 @@ terminal project:
         set-option status off
 
 # Run text-viewer for a project (usage: just viewer myproj)
+# With prompt: just viewer myproj "what is 2+2"
 # Multiple viewers can subscribe to the same session simultaneously
-viewer project:
-    REX_TOKEN={{token}} node packages/text-viewer/dist/index.js --project {{project}} --ws ws://{{cp_host}}:{{cp_port}}/ws --replay-last-run
+viewer project prompt='':
+    #!/usr/bin/env bash
+    set -euo pipefail
+    args=(
+        --project "{{project}}"
+        --ws "ws://{{cp_host}}:{{cp_port}}/ws"
+        --replay-last-run
+        --interactive
+    )
+    if [[ -n "{{prompt}}" ]]; then
+        args+=(--prompt "{{prompt}}")
+    fi
+    REX_TOKEN={{token}} node packages/text-viewer/dist/index.js "${args[@]}"
 
 # Attach to CP tmux session
 attach-cp:

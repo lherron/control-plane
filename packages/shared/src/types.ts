@@ -286,11 +286,20 @@ export type RunStatus =
 	| 'cancelled';
 
 export interface ToolHistoryEntry {
+	toolUseId?: string;
 	toolName: string;
 	summary: string;
+	input?: string;
 	output?: string;
+	status?: 'running' | 'completed' | 'failed';
+	startedAt?: number;
+	completedAt?: number;
 	approved?: boolean;
 	approvalSource?: string;
+	truncated?: {
+		input?: boolean;
+		output?: boolean;
+	};
 }
 
 export interface Run {
@@ -299,6 +308,7 @@ export interface Run {
 	/** Session this run belongs to (for threaded sessions) */
 	sessionId?: SessionId;
 	createdAt: number;
+	completedAt?: number;
 	input: NormalizedInput;
 	ui: UiHandle;
 	status: RunStatus;
@@ -308,6 +318,39 @@ export interface Run {
 		lastMessage?: string;
 	};
 	toolHistory?: ToolHistoryEntry[];
+	finalOutput?: string;
+	finalOutputTruncated?: boolean;
+	error?: {
+		code: string;
+		message: string;
+	};
+}
+
+export interface RunDetail {
+	runId: RunId;
+	projectId: ProjectId;
+	sessionId?: SessionId;
+	status: RunStatus;
+	createdAt: number;
+	completedAt?: number;
+	input: {
+		content: string;
+		truncated?: boolean;
+		attachments?: Array<{ kind: 'url' | 'file'; filename?: string }>;
+	};
+	progress?: {
+		toolUseId?: string;
+		lastMessage?: string;
+	};
+	toolHistory?: ToolHistoryEntry[];
+	response?: {
+		content: string;
+		truncated?: boolean;
+	};
+	error?: {
+		code: string;
+		message: string;
+	};
 }
 
 export interface SessionStatus {

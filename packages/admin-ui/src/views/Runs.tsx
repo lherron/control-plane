@@ -9,7 +9,6 @@ import {
   Pause,
   RefreshCw,
   Search,
-  AlertTriangle,
   Loader2,
   ArrowUpRight,
   Timer,
@@ -70,14 +69,14 @@ export function Runs() {
     const matchesSearch =
       run.runId.toLowerCase().includes(searchQuery.toLowerCase()) ||
       run.projectId.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      run.ui.title?.toLowerCase().includes(searchQuery.toLowerCase());
+      run.ui?.title?.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesProject = projectFilter === 'all' || run.projectId === projectFilter;
 
     return matchesSearch && matchesProject;
   });
 
-  const formatTime = (timestamp: string) => {
+  const formatTime = (timestamp: string | number) => {
     const date = new Date(timestamp);
     return date.toLocaleString('en-US', {
       month: 'short',
@@ -88,7 +87,7 @@ export function Runs() {
     });
   };
 
-  const formatDuration = (start: string, end?: string) => {
+  const formatDuration = (start: string | number, end?: string | number) => {
     const startDate = new Date(start);
     const endDate = end ? new Date(end) : new Date();
     const durationMs = endDate.getTime() - startDate.getTime();
@@ -107,18 +106,21 @@ export function Runs() {
 
   const columns: Column<Run>[] = [
     {
-      key: 'runId',
-      header: 'Run',
+      key: 'inputPreview',
+      header: 'Prompt',
       render: (run) => (
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-xs">{run.runId.slice(0, 12)}...</span>
-            {run.status === 'running' && (
-              <Loader2 className="w-3 h-3 animate-spin text-status-active" />
-            )}
-          </div>
-          {run.ui.title && (
-            <p className="text-sm text-foreground">{run.ui.title}</p>
+          <Link
+            to={`/runs/${run.runId}`}
+            className="text-sm hover:text-primary transition-colors line-clamp-2"
+          >
+            {run.inputPreview || run.ui?.title || 'Untitled run'}
+          </Link>
+          {run.status === 'running' && (
+            <div className="flex items-center gap-1 text-xs text-status-active">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              <span>Running</span>
+            </div>
           )}
         </div>
       ),
@@ -155,32 +157,6 @@ export function Runs() {
       key: 'status',
       header: 'Status',
       render: (run) => <StatusBadge status={run.status} pulse={run.status === 'running'} />,
-    },
-    {
-      key: 'progress',
-      header: 'Progress',
-      render: (run) => {
-        if (!run.progress) return <span className="text-xs text-muted-foreground">—</span>;
-        const percent = Math.round((run.progress.current / run.progress.total) * 100);
-        return (
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <div className="w-16 h-1.5 bg-muted rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-primary rounded-full transition-all"
-                  style={{ width: `${percent}%` }}
-                />
-              </div>
-              <span className="text-xs font-mono">{percent}%</span>
-            </div>
-            {run.progress.message && (
-              <p className="text-xs text-muted-foreground truncate max-w-[150px]">
-                {run.progress.message}
-              </p>
-            )}
-          </div>
-        );
-      },
     },
     {
       key: 'createdAt',
@@ -369,18 +345,6 @@ export function Runs() {
           </Button>
         </div>
       </div>
-
-      {/* API Notice */}
-      {!runs || runs.length === 0 ? (
-        <div className="flex items-center gap-3 p-3 rounded-lg border border-status-warning/30 bg-status-warning/5 text-sm">
-          <AlertTriangle className="w-4 h-4 text-status-warning flex-shrink-0" />
-          <span className="text-muted-foreground">
-            Runs list will be populated when the{' '}
-            <code className="font-mono text-xs bg-muted px-1 py-0.5 rounded">/admin/runs</code>{' '}
-            endpoint is implemented. Currently showing empty state.
-          </span>
-        </div>
-      ) : null}
 
       {/* Runs Table */}
       {filteredRuns.length === 0 ? (

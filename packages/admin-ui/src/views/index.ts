@@ -4,6 +4,7 @@ export { ProjectDetail } from './ProjectDetail';
 export { Sessions } from './Sessions';
 export { SessionDetail } from './SessionDetail';
 export { Runs } from './Runs';
+export { RunDetail } from './RunDetail';
 export { Bindings } from './Bindings';
 export { Gateways } from './Gateways';
 export { System } from './System';

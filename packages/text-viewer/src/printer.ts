@@ -29,6 +29,10 @@ export interface PrinterOptions {
 	coalesceMs: number;
 	/** Stream assistant message updates */
 	streamAssistant: boolean;
+	/** Optional hook before each write */
+	onBeforeWrite?: () => void;
+	/** Optional hook after each write */
+	onAfterWrite?: () => void;
 }
 
 const defaultOptions: PrinterOptions = {
@@ -209,7 +213,7 @@ export class DeltaPrinter {
 					}
 					const delta = run.assistantMessage.slice(this.state.lastAssistantLen);
 					// Stream raw text without newline (allows inline accumulation)
-					process.stdout.write(delta);
+					this.write(delta);
 					this.state.lastAssistantLen = run.assistantMessage.length;
 				}
 			}
@@ -397,7 +401,13 @@ export class DeltaPrinter {
 	}
 
 	private println(line: string): void {
-		process.stdout.write(`${line}\n`);
+		this.write(`${line}\n`);
+	}
+
+	private write(text: string): void {
+		this.opts.onBeforeWrite?.();
+		process.stdout.write(text);
+		this.opts.onAfterWrite?.();
 	}
 
 	private timestamp(): string {

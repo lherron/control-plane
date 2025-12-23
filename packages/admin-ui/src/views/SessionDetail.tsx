@@ -33,7 +33,7 @@ const POLLING_INTERVAL = 30000;
 export function SessionDetail() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'events' | 'runs'>('events');
+  const [activeTab, setActiveTab] = useState<'events' | 'runs'>('runs');
 
   // Fetch session details
   const { data: session, isLoading, error, refetch, isRefetching } = useApiData(
@@ -122,31 +122,29 @@ export function SessionDetail() {
 
   const runColumns: Column<Run>[] = [
     {
-      key: 'runId',
-      header: 'Run ID',
+      key: 'inputPreview',
+      header: 'Prompt',
       render: (run) => (
-        <span className="font-mono text-xs">{run.runId}</span>
+        <Link
+          to={`/runs/${run.runId}`}
+          className="text-sm hover:text-primary transition-colors line-clamp-2"
+        >
+          {run.inputPreview || run.ui?.title || 'Untitled run'}
+        </Link>
       ),
     },
     {
       key: 'status',
       header: 'Status',
       render: (run) => (
-        <StatusBadge status={run.status} />
-      ),
-    },
-    {
-      key: 'ui.title',
-      header: 'Title',
-      render: (run) => (
-        <span className="text-sm">{run.ui.title || '—'}</span>
+        <StatusBadge status={run.status} pulse={run.status === 'running'} />
       ),
     },
     {
       key: 'createdAt',
       header: 'Started',
       render: (run) => (
-        <span className="text-xs text-muted-foreground">{formatRelativeTime(run.createdAt)}</span>
+        <span className="text-xs text-muted-foreground">{formatRelativeTime(String(run.createdAt))}</span>
       ),
     },
     {
@@ -278,22 +276,6 @@ export function SessionDetail() {
       <div className="border-b border-border">
         <div className="flex gap-1">
           <button
-            onClick={() => setActiveTab('events')}
-            className={cn(
-              'px-4 py-2 text-sm font-medium border-b-2 transition-colors',
-              activeTab === 'events'
-                ? 'border-primary text-foreground'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            )}
-          >
-            Events
-            {events.length > 0 && (
-              <span className="ml-2 px-1.5 py-0.5 text-xs rounded-full bg-primary/10 text-primary">
-                {events.length}
-              </span>
-            )}
-          </button>
-          <button
             onClick={() => setActiveTab('runs')}
             className={cn(
               'px-4 py-2 text-sm font-medium border-b-2 transition-colors',
@@ -306,6 +288,22 @@ export function SessionDetail() {
             {session.runs.length > 0 && (
               <span className="ml-2 px-1.5 py-0.5 text-xs rounded-full bg-muted text-muted-foreground">
                 {session.runs.length}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setActiveTab('events')}
+            className={cn(
+              'px-4 py-2 text-sm font-medium border-b-2 transition-colors',
+              activeTab === 'events'
+                ? 'border-primary text-foreground'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            )}
+          >
+            Events
+            {events.length > 0 && (
+              <span className="ml-2 px-1.5 py-0.5 text-xs rounded-full bg-primary/10 text-primary">
+                {events.length}
               </span>
             )}
           </button>

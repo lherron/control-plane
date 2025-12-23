@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type {
 	GatewayId,
 	LedgerEvent,
+	Message,
 	NormalizedInput,
 	ProjectConfig,
 	ProjectId,
+	RunDetail,
 	RexSessionEvent,
 	Run,
 	RunId,
@@ -16,8 +18,57 @@ import type {
 import { createLogger, extractLastAssistantResponse } from '@lherron/shared';
 import { diffLines } from 'diff';
 import type { Ledger } from './ledger.js';
+import type { RunHistoryRepository } from './run-history-repository.js';
 
 const log = createLogger({ component: 'control-plane' });
+
+const MAX_REQUEST_BYTES = Number.parseInt(process.env.REX_RUN_REQUEST_MAX_BYTES || '16384', 10);
+const MAX_TOOL_INPUT_BYTES = Number.parseInt(process.env.REX_TOOL_INPUT_MAX_BYTES || '16384', 10);
+const MAX_TOOL_OUTPUT_BYTES = Number.parseInt(process.env.REX_TOOL_OUTPUT_MAX_BYTES || '65536', 10);
+const MAX_RESPONSE_BYTES = Number.parseInt(process.env.REX_RUN_RESPONSE_MAX_BYTES || '131072', 10);
+const TRUNCATION_SUFFIX = '\n…(truncated)';
+
+function truncateText(value: string, maxBytes: number): { value: string; truncated: boolean } {
+	const buf = Buffer.from(value, 'utf8');
+	if (buf.length <= maxBytes) return { value, truncated: false };
+	const suffixBytes = Buffer.byteLength(TRUNCATION_SUFFIX, 'utf8');
+	const sliceBytes = Math.max(0, maxBytes - suffixBytes);
+	const sliced = buf.subarray(0, sliceBytes).toString('utf8');
+	return { value: `${sliced}${TRUNCATION_SUFFIX}`, truncated: true };
+}
+
+function stringifyToolValue(value: unknown): string | undefined {
+	if (value === undefined || value === null) return undefined;
+	if (typeof value === 'string') return value;
+	if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+		return String(value);
+	}
+	try {
+		return JSON.stringify(value, null, 2);
+	} catch {
+		return String(value);
+	}
+}
+
+function asToolInputRecord(value: unknown): Record<string, unknown> | undefined {
+	if (!value || typeof value !== 'object') return undefined;
+	return value as Record<string, unknown>;
+}
+
+function extractTextFromContent(content: Message['content']): string {
+	if (typeof content === 'string') return content;
+	if (Array.isArray(content)) {
+		return content
+			.map((block) => (block.type === 'text' && typeof block.text === 'string' ? block.text : ''))
+			.filter(Boolean)
+			.join('\n');
+	}
+	return '';
+}
+
+function extractTextFromMessage(message: Message): string {
+	return extractTextFromContent(message.content);
+}
 
 type StructuredPatch = {
 	oldStart: number;
@@ -256,11 +307,13 @@ export class RunManager {
 	private readonly turnIds = new Map<RunId, string>();
 	// Bounded history of completed runs per session (most recent first)
 	private readonly completedBySession = new Map<string, Run[]>();
+	private readonly assistantDrafts = new Map<RunId, string>();
 
 	constructor(
 		private readonly deps: {
 			session: SessionBackend;
 			ledger: Ledger;
+			runHistory?: RunHistoryRepository;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
 			getSession: (sessionId: SessionId) => SessionRecord | undefined;
@@ -292,6 +345,55 @@ export class RunManager {
 		return this.byRunId.get(runId);
 	}
 
+	getRunDetail(runId: RunId): RunDetail | undefined {
+		const run = this.byRunId.get(runId);
+		if (!run) return undefined;
+		return this.buildRunDetail(run);
+	}
+
+	onSessionEvent(
+		projectId: ProjectId,
+		event: RexSessionEvent,
+		runId?: RunId,
+		sessionId?: SessionId,
+	): void {
+		if (!runId) return;
+		const run = this.byRunId.get(runId);
+		if (!run || run.projectId !== projectId) return;
+
+		if (event.type === 'message_start') {
+			if (event.message?.role === 'assistant') {
+				const content = extractTextFromMessage(event.message);
+				this.assistantDrafts.set(runId, content);
+			}
+			return;
+		}
+
+		if (event.type === 'message_update') {
+			if (typeof event.textDelta === 'string' && event.textDelta.length > 0) {
+				const prev = this.assistantDrafts.get(runId) ?? '';
+				this.assistantDrafts.set(runId, `${prev}${event.textDelta}`);
+			} else if (event.contentBlocks && Array.isArray(event.contentBlocks)) {
+				const content = extractTextFromContent(event.contentBlocks);
+				if (content) {
+					this.assistantDrafts.set(runId, content);
+				}
+			}
+			return;
+		}
+
+		if (event.type === 'message_end') {
+			if (event.message?.role !== 'assistant') return;
+			const content = extractTextFromMessage(event.message) || this.assistantDrafts.get(runId) || '';
+			this.assistantDrafts.delete(runId);
+			if (!content) return;
+			const response = truncateText(content, MAX_RESPONSE_BYTES);
+			run.finalOutput = response.value;
+			run.finalOutputTruncated = response.truncated;
+			this.persistRun(run);
+		}
+	}
+
 	/**
 	 * Get run summaries for a project (for EventHub snapshots).
 	 * Includes queued, active, and recently completed runs across all sessions.
@@ -312,6 +414,7 @@ export class RunManager {
 						sessionId: getSessionIdFromRun(run),
 						status: run.status as RunSummary['status'],
 						createdAt: run.createdAt,
+						completedAt: run.completedAt,
 						inputPreview: run.input.content.slice(0, 100),
 					});
 				}
@@ -328,6 +431,7 @@ export class RunManager {
 					sessionId: getSessionIdFromRun(run),
 					status: run.status as RunSummary['status'],
 					createdAt: run.createdAt,
+					completedAt: run.completedAt,
 					inputPreview: run.input.content.slice(0, 100),
 				});
 			}
@@ -354,6 +458,7 @@ export class RunManager {
 						sessionId: getSessionIdFromRun(run),
 						status: run.status as RunSummary['status'],
 						createdAt: run.createdAt,
+						completedAt: run.completedAt,
 						inputPreview: run.input.content.slice(0, 100),
 					});
 				}
@@ -397,6 +502,7 @@ export class RunManager {
 		};
 
 		this.byRunId.set(runId, run);
+		this.persistRun(run);
 		this.deps.ledger.append({
 			t: now,
 			k: 'gateway.input',
@@ -451,6 +557,10 @@ export class RunManager {
 		if (!run || run.projectId !== projectId) return;
 		const from = run.status;
 		run.status = to;
+		if ((to === 'completed' || to === 'failed' || to === 'cancelled') && !run.completedAt) {
+			run.completedAt = Date.now();
+		}
+		this.persistRun(run);
 		this.deps.ledger.append({
 			t: Date.now(),
 			k: 'run.state',
@@ -495,12 +605,11 @@ export class RunManager {
 
 		if (hookName === 'PreToolUse') {
 			const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : 'tool';
-			const toolInput =
-				hook.tool_input && typeof hook.tool_input === 'object'
-					? (hook.tool_input as Record<string, unknown>)
-					: undefined;
+			const rawToolInput = hook.tool_input;
+			const toolInput = asToolInputRecord(rawToolInput);
 			const summary = formatToolSummary(toolName, toolInput);
 			run.progress = { toolUseId, lastMessage: summary };
+			this.recordToolStart(run, toolUseId, toolName, rawToolInput, summary);
 
 			// Emit tool_execution_start event
 			if (toolUseId) {
@@ -522,24 +631,28 @@ export class RunManager {
 
 		if (hookName === 'PostToolUse') {
 			const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : 'tool';
-			const toolInput =
-				hook.tool_input && typeof hook.tool_input === 'object'
-					? (hook.tool_input as Record<string, unknown>)
-					: undefined;
+			const rawToolInput = hook.tool_input;
+			const toolInput = asToolInputRecord(rawToolInput);
 
 			// Extract tool output - handle both string and object formats
 			let toolOutput: string | undefined;
 			let toolResponseObject: Record<string, unknown> | undefined;
 			if (typeof hook.tool_response === 'string') {
 				toolOutput = hook.tool_response;
+			} else if (Array.isArray(hook.tool_response)) {
+				toolResponseObject = { content: hook.tool_response };
+				toolOutput = extractTextFromContent(hook.tool_response as Message['content']);
 			} else if (hook.tool_response && typeof hook.tool_response === 'object') {
 				const resp = hook.tool_response as Record<string, unknown>;
 				toolResponseObject = resp;
 				// Prefer stdout, fall back to other string fields
-				if (typeof resp.stdout === 'string' && resp.stdout) {
+				if (typeof resp.stdout === 'string') {
 					toolOutput = resp.stdout;
-				} else if (typeof resp.stderr === 'string' && resp.stderr) {
+				} else if (typeof resp.stderr === 'string') {
 					toolOutput = resp.stderr;
+				}
+				if (toolOutput === undefined && Array.isArray(resp.content)) {
+					toolOutput = extractTextFromContent(resp.content as Message['content']);
 				}
 			}
 
@@ -596,6 +709,10 @@ export class RunManager {
 				}
 			}
 
+			if (toolOutput === undefined && hook.tool_response !== undefined) {
+				toolOutput = stringifyToolValue(hook.tool_response);
+			}
+
 			const summary = formatToolSummary(toolName, toolInput);
 			run.progress = { toolUseId, lastMessage: `✓ ${summary}` };
 
@@ -606,13 +723,15 @@ export class RunManager {
 			const approvalInfo = toolUseId ? this.pendingApprovals.get(toolUseId) : undefined;
 			if (toolUseId) this.pendingApprovals.delete(toolUseId);
 
-			run.toolHistory.push({
+			const isError = hook.is_error === true;
+			this.recordToolEnd(run, {
+				toolUseId,
 				toolName,
+				toolInput: rawToolInput,
 				summary,
 				output: toolOutput,
-				// If no explicit approval was recorded, the tool was auto-allowed (no permission needed)
-				approved: approvalInfo?.approved ?? true,
-				approvalSource: approvalInfo?.source ?? 'auto',
+				approvalInfo,
+				isError,
 			});
 
 			// Emit tool_execution_end event
@@ -681,6 +800,129 @@ export class RunManager {
 		}
 	}
 
+	private recordToolStart(
+		run: Run,
+		toolUseId: string | undefined,
+		toolName: string,
+		toolInput: unknown,
+		summary: string,
+	): void {
+		const inputText = stringifyToolValue(toolInput);
+		const inputResult = inputText ? truncateText(inputText, MAX_TOOL_INPUT_BYTES) : undefined;
+		const entry = {
+			toolUseId,
+			toolName,
+			summary,
+			input: inputResult?.value,
+			status: 'running' as const,
+			startedAt: Date.now(),
+			truncated: inputResult?.truncated ? { input: true } : undefined,
+		};
+
+		if (!run.toolHistory) run.toolHistory = [];
+		if (toolUseId) {
+			const existingIndex = run.toolHistory.findIndex((item) => item.toolUseId === toolUseId);
+			if (existingIndex >= 0) {
+				run.toolHistory[existingIndex] = { ...run.toolHistory[existingIndex], ...entry };
+			} else {
+				run.toolHistory.push(entry);
+			}
+		} else {
+			run.toolHistory.push(entry);
+		}
+
+		this.persistRun(run);
+	}
+
+	private recordToolEnd(
+		run: Run,
+		opts: {
+			toolUseId: string | undefined;
+			toolName: string;
+			toolInput: unknown;
+			summary: string;
+			output: string | undefined;
+			approvalInfo?: { approved: boolean; source: string };
+			isError: boolean;
+		},
+	): void {
+		const inputText = stringifyToolValue(opts.toolInput);
+		const inputResult = inputText ? truncateText(inputText, MAX_TOOL_INPUT_BYTES) : undefined;
+		const outputResult = opts.output
+			? truncateText(opts.output, MAX_TOOL_OUTPUT_BYTES)
+			: undefined;
+		const status: 'completed' | 'failed' = opts.isError ? 'failed' : 'completed';
+		const entry = {
+			toolUseId: opts.toolUseId,
+			toolName: opts.toolName,
+			summary: opts.summary,
+			input: inputResult?.value,
+			output: outputResult?.value,
+			status,
+			completedAt: Date.now(),
+			approved: opts.approvalInfo?.approved ?? true,
+			approvalSource: opts.approvalInfo?.source ?? 'auto',
+			truncated:
+				inputResult?.truncated || outputResult?.truncated
+					? { input: inputResult?.truncated, output: outputResult?.truncated }
+					: undefined,
+		};
+
+		if (!run.toolHistory) run.toolHistory = [];
+		if (opts.toolUseId) {
+			const existingIndex = run.toolHistory.findIndex((item) => item.toolUseId === opts.toolUseId);
+			if (existingIndex >= 0) {
+				run.toolHistory[existingIndex] = { ...run.toolHistory[existingIndex], ...entry };
+			} else {
+				run.toolHistory.push(entry);
+			}
+		} else {
+			run.toolHistory.push(entry);
+		}
+
+		this.persistRun(run);
+	}
+
+	private buildRunDetail(run: Run): RunDetail {
+		const inputResult = truncateText(run.input.content, MAX_REQUEST_BYTES);
+		const responseContent = run.finalOutput
+			? { value: run.finalOutput, truncated: run.finalOutputTruncated ?? false }
+			: undefined;
+
+		return {
+			runId: run.runId,
+			projectId: run.projectId,
+			sessionId: run.sessionId,
+			status: run.status,
+			createdAt: run.createdAt,
+			completedAt: run.completedAt,
+			input: {
+				content: inputResult.value,
+				truncated: inputResult.truncated,
+				attachments: run.input.attachments?.map((a) => ({
+					kind: a.kind,
+					filename: a.filename,
+				})),
+			},
+			progress: run.progress,
+			toolHistory: run.toolHistory,
+			...(responseContent
+				? {
+						response: {
+							content: responseContent.value,
+							truncated: responseContent.truncated,
+						},
+				  }
+				: {}),
+			...(run.error ? { error: run.error } : {}),
+		};
+	}
+
+	private persistRun(run: Run): void {
+		if (!this.deps.runHistory) return;
+		this.deps.runHistory.saveRunDetail(this.buildRunDetail(run));
+	}
+
 	private maybeStartNext(projectId: ProjectId, sessionId?: SessionId): void {
 		const key = sessionKey(projectId, sessionId);
 		if (this.activeBySession.has(key)) return;
@@ -699,7 +941,12 @@ export class RunManager {
 					stack: error instanceof Error ? error.stack : undefined,
 				},
 			});
-			run.status = 'failed';
+			const runError = {
+				code: 'start_failed',
+				message: error instanceof Error ? error.message : 'Failed to start run',
+			};
+			run.error = runError;
+			this.setStatus(run.projectId, run.runId, 'failed');
 			this.deps.emitEvent(
 				projectId,
 				{
@@ -707,10 +954,7 @@ export class RunManager {
 					runId: run.runId,
 					projectId,
 					failedAt: Date.now(),
-					error: {
-						code: 'start_failed',
-						message: error instanceof Error ? error.message : 'Failed to start run',
-					},
+					error: runError,
 				},
 				run.runId,
 				sessionId,
@@ -727,7 +971,9 @@ export class RunManager {
 		this.setStatus(run.projectId, run.runId, 'injecting');
 
 		if (!this.deps.getGatewayConnected(run.ui.gatewayId)) {
-			run.status = 'failed';
+			const runError = { code: 'gateway_disconnected', message: 'Gateway disconnected' };
+			run.error = runError;
+			this.setStatus(run.projectId, run.runId, 'failed');
 			this.deps.emitEvent(
 				run.projectId,
 				{
@@ -735,7 +981,7 @@ export class RunManager {
 					runId: run.runId,
 					projectId: run.projectId,
 					failedAt: Date.now(),
-					error: { code: 'gateway_disconnected', message: 'Gateway disconnected' },
+					error: runError,
 				},
 				run.runId,
 				sessionId,
@@ -747,7 +993,9 @@ export class RunManager {
 
 		const project = this.deps.getProject(run.projectId);
 		if (!project) {
-			run.status = 'failed';
+			const runError = { code: 'unknown_project', message: 'Unknown project' };
+			run.error = runError;
+			this.setStatus(run.projectId, run.runId, 'failed');
 			this.deps.emitEvent(
 				run.projectId,
 				{
@@ -755,7 +1003,7 @@ export class RunManager {
 					runId: run.runId,
 					projectId: run.projectId,
 					failedAt: Date.now(),
-					error: { code: 'unknown_project', message: 'Unknown project' },
+					error: runError,
 				},
 				run.runId,
 				sessionId,
@@ -884,7 +1132,13 @@ export class RunManager {
 
 		const now = Date.now();
 		this.setStatus(projectId, run.runId, 'completed');
-		run.status = 'completed';
+		run.completedAt = now;
+
+		if (output !== '[completed]') {
+			const response = truncateText(output, MAX_RESPONSE_BYTES);
+			run.finalOutput = response.value;
+			run.finalOutputTruncated = response.truncated;
+		}
 
 		// Only emit assistant message events if we have actual content
 		// Skip for backends that stream their own content (like pi)
@@ -969,6 +1223,7 @@ export class RunManager {
 		this.completedBySession.set(key, completed);
 
 		this.activeBySession.delete(key);
+		this.persistRun(run);
 		this.maybeStartNext(projectId, sessionId);
 	}
 }

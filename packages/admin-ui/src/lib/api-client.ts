@@ -6,8 +6,10 @@ import type {
   ProjectDetail,
   SessionEvent,
   Run,
+  RunDetail,
   ServerStatus,
   DashboardMetrics,
+  Gateway,
 } from '@/types/api';
 
 // API base URL - defaults to same origin in production, configurable for dev
@@ -130,13 +132,24 @@ export async function updateProject(
 
 // Get aggregated project detail (project + sessions + bindings)
 export async function getProjectDetail(projectId: string): Promise<ProjectDetail> {
-  const [project, allSessions, allBindings] = await Promise.all([
+  const [project, allSessions, allBindings, allRuns] = await Promise.all([
     getProject(projectId),
     listSessions(),
     listBindings(),
+    listRuns({ projectId }).catch(() => []),
   ]);
 
-  const sessions = allSessions.filter((s) => s.projectId === projectId);
+  // Count runs per session
+  const runCountBySession = new Map<string, number>();
+  for (const run of allRuns) {
+    if (run.sessionId) {
+      runCountBySession.set(run.sessionId, (runCountBySession.get(run.sessionId) || 0) + 1);
+    }
+  }
+
+  const sessions = allSessions
+    .filter((s) => s.projectId === projectId)
+    .map((s) => ({ ...s, runCount: runCountBySession.get(s.sessionId) || 0 }));
   const bindings = allBindings.filter((b) => b.projectId === projectId);
   const activeSessions = sessions.filter((s) => s.status === 'active').length;
   const lastActivity = sessions.length > 0
@@ -188,6 +201,24 @@ export async function deleteBinding(bindingId: string): Promise<void> {
 export async function listSessions(): Promise<SessionRecord[]> {
   const result = await fetchWithAuth<SessionRecord[] | { sessions: SessionRecord[] }>('/admin/sessions');
   return Array.isArray(result) ? result : (result.sessions || []);
+}
+
+// List sessions with run counts attached
+export async function listSessionsWithRunCounts(): Promise<SessionRecord[]> {
+  const [sessions, runs] = await Promise.all([
+    listSessions(),
+    listRuns().catch(() => []),
+  ]);
+
+  // Count runs per session
+  const runCountBySession = new Map<string, number>();
+  for (const run of runs) {
+    if (run.sessionId) {
+      runCountBySession.set(run.sessionId, (runCountBySession.get(run.sessionId) || 0) + 1);
+    }
+  }
+
+  return sessions.map((s) => ({ ...s, runCount: runCountBySession.get(s.sessionId) || 0 }));
 }
 
 export async function getSession(sessionId: string): Promise<SessionRecord> {
@@ -257,8 +288,12 @@ export async function listRuns(options: ListRunsOptions = {}): Promise<Run[]> {
   return result.runs || [];
 }
 
-export async function getRun(runId: string): Promise<Run> {
-  return fetchWithAuth<Run>(`/admin/runs/${encodeURIComponent(runId)}`);
+export async function getRun(runId: string): Promise<RunDetail> {
+  return fetchWithAuth<RunDetail>(`/admin/runs/${encodeURIComponent(runId)}`);
+}
+
+export async function getRunDetail(runId: string): Promise<RunDetail> {
+  return getRun(runId);
 }
 
 export async function cancelRun(runId: string): Promise<void> {
@@ -299,6 +334,15 @@ export async function getServerStatus(): Promise<ServerStatus> {
 }
 
 // =============================================================================
+// Gateways API
+// =============================================================================
+
+export async function listGateways(): Promise<Gateway[]> {
+  const result = await fetchWithAuth<{ gateways: Gateway[] }>('/admin/gateways');
+  return result.gateways || [];
+}
+
+// =============================================================================
 // Send Message API
 // =============================================================================
 
@@ -324,28 +368,33 @@ export interface DashboardData {
   projects: ProjectConfig[];
   sessions: SessionRecord[];
   bindings: Binding[];
+  recentRuns: Run[];
   status: ServerStatus;
   metrics: DashboardMetrics;
 }
 
 export async function getDashboardData(): Promise<DashboardData> {
   // Fetch all data in parallel
-  const [projects, sessions, bindings, status] = await Promise.all([
+  const [projects, sessions, bindings, status, gateways, runsSummary, recentRuns] = await Promise.all([
     listProjects(),
     listSessions(),
     listBindings(),
     getServerStatus(),
+    listGateways().catch(() => []),
+    getRunsSummary().catch(() => ({ queued: 0, running: 0, recentCompleted: [], recentFailed: [] })),
+    listRuns({ limit: 10 }).catch(() => []),
   ]);
 
   // Compute metrics
   const activeSessions = sessions.filter((s) => s.status === 'active').length;
+  const onlineGateways = gateways.filter((g) => g.status === 'online').length;
 
   const metrics: DashboardMetrics = {
     totalProjects: projects.length,
     activeSessions,
-    queuedRuns: 0, // Will be populated when runs API is available
-    runningRuns: 0,
-    onlineGateways: 0, // Will be populated when gateways API is available
+    queuedRuns: runsSummary.queued,
+    runningRuns: runsSummary.running,
+    onlineGateways,
     totalBindings: bindings.length,
   };
 
@@ -353,6 +402,7 @@ export async function getDashboardData(): Promise<DashboardData> {
     projects,
     sessions,
     bindings,
+    recentRuns,
     status,
     metrics,
   };

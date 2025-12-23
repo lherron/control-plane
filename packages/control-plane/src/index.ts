@@ -32,6 +32,7 @@ import { RecordingsManager } from './recordings/manager.js';
 import { RecordingsRepository } from './recordings/repository.js';
 import { ProjectRegistry } from './registry.js';
 import { RunManager } from './run-manager.js';
+import { RunHistoryRepository } from './run-history-repository.js';
 import { SessionRepository } from './session-repository.js';
 import { type SessionBackendFactory, SessionBackendRouter } from './session-backend-router.js';
 import { MockSessionBackend } from './session-backends/mock.js';
@@ -69,6 +70,11 @@ async function main(): Promise<void> {
 	// Session repository for threaded sessions
 	const sessionRepo = new SessionRepository(cfg.stateDir);
 	await sessionRepo.load();
+
+	const runHistory = cfg.runHistoryEnabled
+		? new RunHistoryRepository(cfg.stateDir, { maxRuns: cfg.runHistoryMaxRuns })
+		: null;
+	if (runHistory) await runHistory.load();
 
 	const ledger = new Ledger(cfg.ledgerSize);
 	const sessions = new SessionObserver();
@@ -251,6 +257,8 @@ async function main(): Promise<void> {
 		(gatewayId, env) => gatewayServer.sendToGateway(gatewayId, env),
 		(projectId) => runsRef?.getRunSummaries(projectId) ?? [],
 		(projectId) => runsRef?.getLastCompletedRunId(projectId),
+		(projectId, event, runId, sessionId) =>
+			runsRef?.onSessionEvent(projectId, event, runId, sessionId),
 	);
 	// Set the lazy reference for pi backend
 	eventHubRef = eventHub;
@@ -258,6 +266,7 @@ async function main(): Promise<void> {
 	const runs = new RunManager({
 		session: sessionBackend,
 		ledger,
+		runHistory: runHistory ?? undefined,
 		getGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		getProject: (projectId) => registry.getProject(projectId),
 		getSession: (sessionId) => sessionRepo.getSession(sessionId),
@@ -417,6 +426,7 @@ async function main(): Promise<void> {
 		createAdminRouter({
 			registry,
 			runs,
+			runHistory: runHistory ?? undefined,
 			ledger,
 			authToken: cfg.authToken,
 			stateDir: cfg.stateDir,

@@ -44,6 +44,7 @@ export interface SessionRecord {
   backendKind: 'pi-session' | 'agents-sdk-session';
   backend?: SessionBackendConfig;
   gatewayMeta?: GatewayMeta;
+  runCount?: number;
 }
 
 export type SessionStatus = 'active' | 'idle' | 'archived' | 'error';
@@ -60,14 +61,22 @@ export interface Run {
   projectId: string;
   sessionId?: string;
   status: RunStatus;
-  createdAt: string;
-  completedAt?: string;
+  createdAt: string | number;
+  completedAt?: string | number;
+  inputPreview?: string;
   ui: RunUI;
   progress?: RunProgress;
   toolHistory?: ToolCall[];
 }
 
-export type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+export type RunStatus =
+  | 'queued'
+  | 'injecting'
+  | 'running'
+  | 'awaiting_permission'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
 
 export interface RunUI {
   title?: string;
@@ -81,11 +90,20 @@ export interface RunProgress {
 }
 
 export interface ToolCall {
+  toolUseId?: string;
   toolName: string;
-  input: Record<string, unknown>;
-  output?: unknown;
-  status: 'pending' | 'running' | 'completed' | 'failed';
-  timestamp: string;
+  summary: string;
+  input?: string;
+  output?: string;
+  status?: 'running' | 'completed' | 'failed';
+  startedAt?: string | number;
+  completedAt?: string | number;
+  approved?: boolean;
+  approvalSource?: string;
+  truncated?: {
+    input?: boolean;
+    output?: boolean;
+  };
 }
 
 export interface Gateway {
@@ -137,7 +155,7 @@ export interface SessionEvent {
   eventId: string;
   sessionId: string;
   type: SessionEventType;
-  timestamp: string;
+  timestamp: string | number;
   data: SessionEventData;
 }
 
@@ -155,6 +173,33 @@ export type SessionEventData =
 export interface SessionDetail extends SessionRecord {
   runs: Run[];
   eventCount: number;
+}
+
+export interface RunDetail {
+  runId: string;
+  projectId: string;
+  sessionId?: string;
+  status: RunStatus;
+  createdAt: string | number;
+  completedAt?: string | number;
+  input: {
+    content: string;
+    truncated?: boolean;
+    attachments?: Array<{ kind: 'url' | 'file'; filename?: string }>;
+  };
+  progress?: {
+    toolUseId?: string;
+    lastMessage?: string;
+  };
+  toolHistory?: ToolCall[];
+  response?: {
+    content: string;
+    truncated?: boolean;
+  };
+  error?: {
+    code: string;
+    message: string;
+  };
 }
 
 // Extended project detail with related data

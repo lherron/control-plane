@@ -309,6 +309,7 @@ export interface RunSummary {
 	sessionId?: string;
 	status: 'queued' | 'running' | 'awaiting_permission' | 'completed' | 'failed' | 'cancelled';
 	createdAt: number;
+	completedAt?: number;
 	inputPreview?: string;
 }
 

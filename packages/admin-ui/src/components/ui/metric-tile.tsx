@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 
@@ -5,6 +6,7 @@ interface MetricTileProps {
   label: string;
   value: number | string;
   icon: LucideIcon;
+  href?: string;
   trend?: { value: number; direction: 'up' | 'down' };
   status?: 'healthy' | 'warning' | 'error' | 'neutral';
   className?: string;
@@ -28,18 +30,13 @@ export function MetricTile({
   label,
   value,
   icon: Icon,
+  href,
   trend,
   status = 'neutral',
   className,
 }: MetricTileProps) {
-  return (
-    <div
-      className={cn(
-        'relative overflow-hidden rounded-lg border p-4 transition-all duration-200 hover:border-primary/30',
-        statusStyles[status],
-        className
-      )}
-    >
+  const content = (
+    <>
       {/* Background grid pattern */}
       <div className="absolute inset-0 grid-pattern opacity-30 pointer-events-none" />
 
@@ -61,6 +58,23 @@ export function MetricTile({
           <Icon className="w-5 h-5" />
         </div>
       </div>
-    </div>
+    </>
   );
+
+  const tileClasses = cn(
+    'relative overflow-hidden rounded-lg border p-4 transition-all duration-200 hover:border-primary/30',
+    statusStyles[status],
+    href && 'cursor-pointer',
+    className
+  );
+
+  if (href) {
+    return (
+      <Link to={href} className={cn(tileClasses, 'block')}>
+        {content}
+      </Link>
+    );
+  }
+
+  return <div className={tileClasses}>{content}</div>;
 }

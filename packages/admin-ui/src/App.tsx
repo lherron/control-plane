@@ -10,6 +10,7 @@ import {
   Sessions,
   SessionDetail,
   Runs,
+  RunDetail,
   Bindings,
   Gateways,
   System,
@@ -48,6 +49,7 @@ function AppContent() {
           <Route path="/sessions" element={<Sessions />} />
           <Route path="/sessions/:sessionId" element={<SessionDetail />} />
           <Route path="/runs" element={<Runs />} />
+          <Route path="/runs/:runId" element={<RunDetail />} />
           <Route path="/bindings" element={<Bindings />} />
           <Route path="/gateways" element={<Gateways />} />
           <Route path="/system" element={<System />} />

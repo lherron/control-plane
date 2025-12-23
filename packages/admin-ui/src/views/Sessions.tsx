@@ -13,7 +13,7 @@ import { DataTable, type Column } from '@/components/ui/data-table';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { InlineError } from '@/components/ErrorBoundary';
 import { useApiData } from '@/hooks';
-import { listSessions, listProjects } from '@/lib/api-client';
+import { listSessionsWithRunCounts, listProjects } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import type { SessionRecord, SessionStatus } from '@/types/api';
 
@@ -30,7 +30,7 @@ export function Sessions() {
   const [statusFilter, setStatusFilter] = useState<SessionStatus | 'all'>('all');
   const [projectFilter, setProjectFilter] = useState<string>('all');
 
-  const { data: sessions, isLoading: sessionsLoading, error: sessionsError, refetch } = useApiData(listSessions);
+  const { data: sessions, isLoading: sessionsLoading, error: sessionsError, refetch } = useApiData(listSessionsWithRunCounts);
   const { data: projects } = useApiData(listProjects);
 
   const filteredSessions = (sessions || []).filter((session) => {
@@ -91,6 +91,13 @@ export function Sessions() {
           status={session.status}
           pulse={session.status === 'active'}
         />
+      ),
+    },
+    {
+      key: 'runCount',
+      header: 'Runs',
+      render: (session) => (
+        <span className="font-mono text-xs">{session.runCount ?? 0}</span>
       ),
     },
     {

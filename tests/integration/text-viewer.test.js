@@ -139,6 +139,9 @@ function spawnViewer(projectId, opts = {}) {
 	if (opts.toolOutput) {
 		args.push('--tool-output');
 	}
+	if (opts.prompt) {
+		args.push('--prompt', opts.prompt);
+	}
 
 	const proc = spawn(process.execPath, args, {
 		stdio: ['ignore', 'pipe', 'pipe'],
@@ -313,6 +316,49 @@ test('text-viewer attach mode', { timeout: 15_000 }, async () => {
 		);
 	} finally {
 		viewer.kill();
+		await fs.rm(rootDir, { recursive: true, force: true });
+	}
+});
+
+test('text-viewer prompt option starts a run', { timeout: 20_000 }, async () => {
+	const { projectId, rootDir } = await createProject();
+	const observerGatewayId = `observer-${randomUUID().slice(0, 6)}`;
+	const prompt = 'viewer prompt run';
+
+	const observer = createClient(observerGatewayId);
+	let viewer;
+
+	try {
+		await observer.connect();
+		await once(observer, 'cp.hello');
+
+		const ackP = once(observer, 'cp.session.subscribe.ack');
+		observer.send('gateway.session.subscribe', {
+			projectId,
+			mode: 'watch',
+			streamId: 'main',
+			wantSnapshot: true,
+		});
+		await ackP;
+
+		viewer = spawnViewer(projectId, { prompt });
+
+		const runQueued = await Promise.race([
+			new Promise((resolve) => {
+				observer.on('cp.session.event', (env) => {
+					const payload = env.payload;
+					if (payload?.event?.type === 'run_queued' && payload.event.input?.content === prompt) {
+						resolve(payload.event);
+					}
+				});
+			}),
+			delay(8000).then(() => null),
+		]);
+
+		assert.ok(runQueued, 'Expected run_queued event from --prompt');
+	} finally {
+		if (viewer) viewer.kill();
+		observer.close();
 		await fs.rm(rootDir, { recursive: true, force: true });
 	}
 });
