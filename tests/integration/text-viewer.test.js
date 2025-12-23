@@ -1,7 +1,7 @@
 /**
- * Integration tests for session-viewer.
+ * Integration tests for text-viewer.
  *
- * Tests the session-viewer CLI tool:
+ * Tests the text-viewer CLI tool:
  * - Connects to control plane
  * - Subscribes to session events
  * - Prints run status and tool output
@@ -56,7 +56,7 @@ before(async () => {
 	const port = await getFreePort();
 	baseUrl = `http://127.0.0.1:${port}`;
 	wsUrl = `ws://127.0.0.1:${port}/ws`;
-	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-session-viewer-itest-'));
+	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-text-viewer-itest-'));
 
 	cpProc = spawn(process.execPath, ['packages/control-plane/dist/index.js'], {
 		stdio: ['ignore', 'ignore', 'pipe'],
@@ -119,7 +119,7 @@ function createClient(gatewayId) {
 
 function spawnViewer(projectId, opts = {}) {
 	const args = [
-		'packages/session-viewer/dist/index.js',
+		'packages/text-viewer/dist/index.js',
 		'--project',
 		projectId,
 		'--ws',
@@ -166,7 +166,7 @@ function spawnViewer(projectId, opts = {}) {
 	};
 }
 
-test('session-viewer connects and shows startup info', { timeout: 15_000 }, async () => {
+test('text-viewer connects and shows startup info', { timeout: 15_000 }, async () => {
 	const { projectId, rootDir } = await createProject();
 
 	const viewer = spawnViewer(projectId);
@@ -180,8 +180,8 @@ test('session-viewer connects and shows startup info', { timeout: 15_000 }, asyn
 
 		// Should show connection info in stderr
 		assert.ok(
-			stderr.includes('[session-viewer]'),
-			`Stderr should include session-viewer logs. Got: ${stderr}`,
+			stderr.includes('[text-viewer]'),
+			`Stderr should include text-viewer logs. Got: ${stderr}`,
 		);
 		assert.ok(
 			stderr.includes('Connecting') ||
@@ -195,7 +195,7 @@ test('session-viewer connects and shows startup info', { timeout: 15_000 }, asyn
 	}
 });
 
-test('session-viewer displays run events', { timeout: 20_000 }, async () => {
+test('text-viewer displays run events', { timeout: 20_000 }, async () => {
 	const { projectId, rootDir } = await createProject();
 	const producerGatewayId = `producer-${randomUUID().slice(0, 6)}`;
 
@@ -244,7 +244,7 @@ test('session-viewer displays run events', { timeout: 20_000 }, async () => {
 	}
 });
 
-test('session-viewer handles verbose mode', { timeout: 15_000 }, async () => {
+test('text-viewer handles verbose mode', { timeout: 15_000 }, async () => {
 	const { projectId, rootDir } = await createProject();
 	const producerGatewayId = `producer-${randomUUID().slice(0, 6)}`;
 
@@ -293,7 +293,7 @@ test('session-viewer handles verbose mode', { timeout: 15_000 }, async () => {
 	}
 });
 
-test('session-viewer attach mode', { timeout: 15_000 }, async () => {
+test('text-viewer attach mode', { timeout: 15_000 }, async () => {
 	const { projectId, rootDir } = await createProject();
 	const runId = randomUUID();
 
@@ -317,7 +317,7 @@ test('session-viewer attach mode', { timeout: 15_000 }, async () => {
 	}
 });
 
-test('session-viewer handles disconnection gracefully', { timeout: 20_000 }, async () => {
+test('text-viewer handles disconnection gracefully', { timeout: 20_000 }, async () => {
 	const { projectId, rootDir } = await createProject();
 
 	const viewer = spawnViewer(projectId);
@@ -328,7 +328,7 @@ test('session-viewer handles disconnection gracefully', { timeout: 20_000 }, asy
 
 		// Connection status goes to stderr
 		const stderr = viewer.getStderr();
-		assert.ok(stderr.includes('[session-viewer]'), 'Should show initial connection in stderr');
+		assert.ok(stderr.includes('[text-viewer]'), 'Should show initial connection in stderr');
 
 		// Note: We're not testing actual reconnection here as it would require
 		// restarting the control plane. The reconnection logic is tested implicitly

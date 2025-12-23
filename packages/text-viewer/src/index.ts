@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * rex-session-viewer: Append-only diagnostic session observer.
+ * rex-text-viewer: Append-only diagnostic session observer.
  *
  * Connects to Rex control-plane over WebSocket, subscribes to session events,
  * and prints a readable, colorized, properly rendered markdown view to stdout.
@@ -34,7 +34,7 @@ const BACKOFF_MULTIPLIER = 2;
 const program = new Command();
 
 program
-	.name('rex-session-viewer')
+	.name('rex-text-viewer')
 	.description(
 		'Append-only diagnostic session viewer for Rex.\n\n' +
 			'Connects to the control-plane, subscribes to session events,\n' +
@@ -92,13 +92,13 @@ async function main(opts: Options): Promise<void> {
 
 	// P1: Fail fast on missing auth
 	if (!opts.token) {
-		console.error('[session-viewer] ERROR: --token or REX_TOKEN is required');
+		console.error('[text-viewer] ERROR: --token or REX_TOKEN is required');
 		process.exit(1);
 	}
 
 	// P1: Validate WebSocket URL
 	if (!opts.ws) {
-		console.error('[session-viewer] ERROR: --ws or REX_CP_WS_URL is required');
+		console.error('[text-viewer] ERROR: --ws or REX_CP_WS_URL is required');
 		process.exit(1);
 	}
 
@@ -117,7 +117,7 @@ async function main(opts: Options): Promise<void> {
 	const printer = createPrinter(printerOpts);
 	const mode = opts.attach ? 'attach' : 'watch';
 	const attachedRunId = opts.attach;
-	const gatewayId = opts.gatewayId ?? `session-viewer-${randomUUID().slice(0, 8)}`;
+	const gatewayId = opts.gatewayId ?? `text-viewer-${randomUUID().slice(0, 8)}`;
 
 	let state = createInitialState(mode, attachedRunId);
 	let backoff = INITIAL_BACKOFF_MS;
@@ -127,15 +127,15 @@ async function main(opts: Options): Promise<void> {
 
 	// Print startup info (to stderr for clean stdout piping)
 	if (!noAnsi) {
-		console.error(`\x1b[2m[session-viewer] Connecting to ${opts.ws}\x1b[0m`);
-		console.error(`\x1b[2m[session-viewer] Project: ${opts.project}\x1b[0m`);
+		console.error(`\x1b[2m[text-viewer] Connecting to ${opts.ws}\x1b[0m`);
+		console.error(`\x1b[2m[text-viewer] Project: ${opts.project}\x1b[0m`);
 		console.error(
-			`\x1b[2m[session-viewer] Mode: ${mode}${attachedRunId ? ` (${attachedRunId})` : ''}\x1b[0m`,
+			`\x1b[2m[text-viewer] Mode: ${mode}${attachedRunId ? ` (${attachedRunId})` : ''}\x1b[0m`,
 		);
 	} else {
-		console.error(`[session-viewer] Connecting to ${opts.ws}`);
-		console.error(`[session-viewer] Project: ${opts.project}`);
-		console.error(`[session-viewer] Mode: ${mode}${attachedRunId ? ` (${attachedRunId})` : ''}`);
+		console.error(`[text-viewer] Connecting to ${opts.ws}`);
+		console.error(`[text-viewer] Project: ${opts.project}`);
+		console.error(`[text-viewer] Mode: ${mode}${attachedRunId ? ` (${attachedRunId})` : ''}`);
 	}
 
 	const connect = () => {
@@ -298,24 +298,24 @@ async function main(opts: Options): Promise<void> {
 // P1: All diagnostic logs go to stderr so stdout stays cleanly pipeable
 function logInfo(msg: string, noAnsi: boolean): void {
 	if (noAnsi) {
-		console.error(`[session-viewer] ${msg}`);
+		console.error(`[text-viewer] ${msg}`);
 	} else {
-		console.error(`\x1b[2m[session-viewer] ${msg}\x1b[0m`);
+		console.error(`\x1b[2m[text-viewer] ${msg}\x1b[0m`);
 	}
 }
 
 function logWarn(msg: string, noAnsi: boolean): void {
 	if (noAnsi) {
-		console.error(`[session-viewer] WARN: ${msg}`);
+		console.error(`[text-viewer] WARN: ${msg}`);
 	} else {
-		console.error(`\x1b[33m[session-viewer] ${msg}\x1b[0m`);
+		console.error(`\x1b[33m[text-viewer] ${msg}\x1b[0m`);
 	}
 }
 
 function logError(msg: string, noAnsi: boolean): void {
 	if (noAnsi) {
-		console.error(`[session-viewer] ERROR: ${msg}`);
+		console.error(`[text-viewer] ERROR: ${msg}`);
 	} else {
-		console.error(`\x1b[31m[session-viewer] ${msg}\x1b[0m`);
+		console.error(`\x1b[31m[text-viewer] ${msg}\x1b[0m`);
 	}
 }

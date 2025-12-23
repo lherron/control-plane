@@ -1,5 +1,5 @@
 /**
- * Session event reducer for session-viewer.
+ * Session event reducer for text-viewer.
  *
  * Manages run state derived from session events, tracking focus,
  * tool executions, and permission requests.

@@ -1,5 +1,5 @@
 /**
- * Markdown renderer for session-viewer.
+ * Markdown renderer for text-viewer.
  *
  * Renders markdown to styled terminal output using chalk.
  * This is a custom regex-based renderer (not parser-based) that supports

@@ -23,7 +23,7 @@
 		{ "path": "./packages/gateway-core" },
 		{ "path": "./packages/gateway-discord" },
 		{ "path": "./packages/gateway-terminal" },
-		{ "path": "./packages/session-viewer" },
+		{ "path": "./packages/text-viewer" },
 		{ "path": "./packages/hooks-runtime" },
 		{ "path": "./packages/hooks-bin" },
 		{ "path": "./packages/cli" }

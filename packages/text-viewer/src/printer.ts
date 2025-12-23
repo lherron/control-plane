@@ -1,5 +1,5 @@
 /**
- * Delta printer for session-viewer.
+ * Delta printer for text-viewer.
  *
  * Append-only output that emits incremental updates, avoiding reprinting
  * entire frames. Supports optional coalescing to reduce output spam.

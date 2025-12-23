@@ -1,11 +1,11 @@
 {
-	"name": "@lherron/session-viewer",
+	"name": "@lherron/text-viewer",
 	"version": "0.1.0",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
 	"bin": {
-		"rex-session-viewer": "./dist/index.js"
+		"rex-text-viewer": "./dist/index.js"
 	},
 	"exports": {
 		".": {
