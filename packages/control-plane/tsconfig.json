@@ -8,7 +8,6 @@
 	"references": [
 		{ "path": "../shared" },
 		{ "path": "../protocol" },
-		{ "path": "../session-tmux-claude" },
 		{ "path": "../session-agent-sdk" },
 		{ "path": "../session-pi" },
 		{ "path": "../sidecar" }

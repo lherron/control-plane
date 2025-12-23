@@ -1,4 +1,4 @@
-import type { RenderAction } from '@rex/shared';
+import type { RenderAction } from '@lherron/shared';
 import { Box, Text, useInput } from 'ink';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';

@@ -1,5 +1,5 @@
 {
-	"name": "@rex/gateway-discord",
+	"name": "@lherron/gateway-discord",
 	"version": "0.2.0",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -19,9 +19,9 @@
 		"start": "node dist/index.js"
 	},
 	"dependencies": {
-		"@rex/gateway-core": "*",
-		"@rex/protocol": "*",
-		"@rex/shared": "*",
+		"@lherron/gateway-core": "*",
+		"@lherron/protocol": "*",
+		"@lherron/shared": "*",
 		"discord.js": "^14.16.0"
 	}
 }

@@ -1,4 +1,4 @@
-import type { HookPermissionResponse, ProjectId } from '@rex/shared';
+import type { HookPermissionResponse, ProjectId } from '@lherron/shared';
 
 /**
  * Interface for the HookEventBus that this bridge will emit to.

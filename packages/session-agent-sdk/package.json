@@ -1,5 +1,5 @@
 {
-	"name": "@rex/session-agent-sdk",
+	"name": "@lherron/session-agent-sdk",
 	"version": "0.2.0",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -16,6 +16,6 @@
 	},
 	"dependencies": {
 		"@anthropic-ai/claude-agent-sdk": "^0.1.72",
-		"@rex/shared": "*"
+		"@lherron/shared": "*"
 	}
 }

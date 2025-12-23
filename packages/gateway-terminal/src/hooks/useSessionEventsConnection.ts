@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { GatewayWsClient } from '@rex/gateway-core';
+import { GatewayWsClient } from '@lherron/gateway-core';
 import type {
 	ControlPlaneSessionEvent,
 	ControlPlaneSessionSubscribeAck,
@@ -7,7 +7,7 @@ import type {
 	PermissionAction,
 	RenderFrame,
 	RexSessionEvent,
-} from '@rex/shared';
+} from '@lherron/shared';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'reconnecting';

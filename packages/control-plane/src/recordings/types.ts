@@ -1,4 +1,4 @@
-import type { HookIngressMeta, HookPermissionResponse, ProjectId } from '@rex/shared';
+import type { HookIngressMeta, HookPermissionResponse, ProjectId } from '@lherron/shared';
 
 export type RecordingStatus = 'recording' | 'stopped';
 

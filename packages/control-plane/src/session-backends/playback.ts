@@ -6,8 +6,8 @@ import type {
 	ProjectId,
 	SessionBackend,
 	SessionStatus,
-} from '@rex/shared';
-import { createLogger } from '@rex/shared';
+} from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 import type { HookEventBus } from '../hook-event-bus.js';
 import type { RecordingsRepository } from '../recordings/repository.js';
 import type { TapeEventV1 } from '../recordings/types.js';
@@ -147,7 +147,6 @@ export class PlaybackSessionBackend implements SessionBackend {
 			projectId,
 			healthy: Boolean(st),
 			backendKind: 'playback',
-			tmuxSession: st ? `playback:${st.recordingId}` : undefined,
 			lastSeenAt: st?.lastSeenAt ?? undefined,
 		};
 	}
@@ -209,7 +208,7 @@ export class PlaybackSessionBackend implements SessionBackend {
 			const hookEventName =
 				typeof hookObj.hook_event_name === 'string' ? hookObj.hook_event_name : undefined;
 
-			// For tmux-derived Stop hooks, prefer the recorded derived output and avoid reading transcripts.
+			// For Stop hooks with recorded derived output, prefer it and avoid reading transcripts.
 			if (hookEventName === 'Stop' && ev.derived?.lastResponse) {
 				const rewritten = { ...hookObj, last_response: ev.derived.lastResponse };
 				(rewritten as Record<string, unknown>).transcript_path = undefined;

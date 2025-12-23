@@ -1,6 +1,6 @@
-import { HookIngressBodySchema } from '@rex/protocol';
-import type { HookPermissionResponse } from '@rex/shared';
-import { createLogger } from '@rex/shared';
+import { HookIngressBodySchema } from '@lherron/protocol';
+import type { HookPermissionResponse } from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 import express from 'express';
 import type { HookEventBus } from './hook-event-bus.js';
 import type { RecordingsManager } from './recordings/manager.js';
@@ -13,7 +13,7 @@ function tokenOk(req: express.Request, expected: string): boolean {
 }
 
 /**
- * HTTP adapter for hook events from the tmux backend.
+ * HTTP adapter for external hook events.
  * This is a thin adapter that routes HTTP → HookEventBus.
  */
 export function createHooksRouter(deps: {

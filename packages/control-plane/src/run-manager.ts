@@ -12,8 +12,8 @@ import type {
 	SessionBackend,
 	SessionId,
 	SessionRecord,
-} from '@rex/shared';
-import { createLogger, extractLastAssistantResponse } from '@rex/shared';
+} from '@lherron/shared';
+import { createLogger, extractLastAssistantResponse } from '@lherron/shared';
 import { diffLines } from 'diff';
 import type { Ledger } from './ledger.js';
 
@@ -606,15 +606,10 @@ export class RunManager {
 			const approvalInfo = toolUseId ? this.pendingApprovals.get(toolUseId) : undefined;
 			if (toolUseId) this.pendingApprovals.delete(toolUseId);
 
-			// For tmux-claude backend, skip storing output in tool history since Claude's
-			// response already contains it (would show duplicate output)
-			const project = this.deps.getProject(projectId);
-			const isTmuxClaude = project?.sessionBackend?.kind === 'tmux-claude';
-
 			run.toolHistory.push({
 				toolName,
 				summary,
-				output: isTmuxClaude ? undefined : toolOutput,
+				output: toolOutput,
 				// If no explicit approval was recorded, the tool was auto-allowed (no permission needed)
 				approved: approvalInfo?.approved ?? true,
 				approvalSource: approvalInfo?.source ?? 'auto',
@@ -877,7 +872,7 @@ export class RunManager {
 			typeof hook.transcript_path === 'string' ? hook.transcript_path : undefined;
 		const lastResponse = typeof hook.last_response === 'string' ? hook.last_response : undefined;
 
-		// Try transcript first (tmux backend), then last_response (agent-sdk), then fallback
+		// Try transcript path first (when provided), then last_response, then fallback
 		let output: string;
 		if (transcriptPath) {
 			output = extractLastAssistantResponse(transcriptPath);

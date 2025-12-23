@@ -1,4 +1,4 @@
-import type { RenderBlock } from '@rex/shared';
+import type { RenderBlock } from '@lherron/shared';
 import { Box, Text } from 'ink';
 import Spinner from 'ink-spinner';
 import React from 'react';

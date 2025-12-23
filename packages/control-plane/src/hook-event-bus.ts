@@ -1,4 +1,4 @@
-import type { HookPermissionResponse, ProjectId, RunId, SessionId } from '@rex/shared';
+import type { HookPermissionResponse, ProjectId, RunId, SessionId } from '@lherron/shared';
 import type { Ledger } from './ledger.js';
 import type { PermissionManager } from './permission-manager.js';
 import type { ProjectRegistry } from './registry.js';
@@ -7,11 +7,11 @@ import type { SessionObserver } from './session-observer.js';
 import type { SessionRepository } from './session-repository.js';
 
 /**
- * Unified hook event bus for both tmux (HTTP) and agent-sdk (in-process) backends.
+ * Unified hook event bus for external HTTP hooks and in-process backends.
  *
  * This abstraction allows:
- * - tmux backend: hooks-router adapts HTTP → HookEventBus
- * - agent-sdk backend: SDK hooks emit directly → HookEventBus
+ * - HTTP hooks: hooks-router adapts HTTP → HookEventBus
+ * - in-process backends: emit directly → HookEventBus
  */
 export class HookEventBus {
 	constructor(
@@ -79,7 +79,7 @@ export class HookEventBus {
 		let resolvedSessionId = sessionId ?? this.resolveSessionId(hook);
 
 		// If we have a hook session_id but couldn't resolve it, try to update the mapping
-		// This handles tmux backend where Claude's session_id comes in hooks
+		// This handles backends where the session_id arrives in hooks before mapping exists
 		if (!resolvedSessionId && hookSessionId && this.deps.sessionRepo) {
 			const run = this.deps.runs.getActiveRun(projectId);
 			if (run?.sessionId) {

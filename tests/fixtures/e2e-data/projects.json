@@ -3,7 +3,6 @@
 		"e2e-test-project": {
 			"projectId": "e2e-test-project",
 			"rootDir": "/Users/lherron/projects/rex-rearch/tests/fixtures/e2e-project",
-			"tmuxSession": "rex-e2e-test-project",
 			"createdAt": 1765998105111
 		}
 	}

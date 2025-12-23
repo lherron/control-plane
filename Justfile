@@ -265,7 +265,6 @@ playback project recording speed="4" max_delay="1500" loop="0":
         '{
             projectId,
             rootDir,
-            tmuxSession,
             permissionPolicy,
             sessionBackend: {
                 kind: "playback",
@@ -303,9 +302,18 @@ attach-gateway:
 # Project & Binding Management (via CLI)
 # ─────────────────────────────────────────────────────────────
 
-# List projects
+# List projects and sessions
 projects:
+    #!/usr/bin/env bash
+    echo "=== Projects ==="
     curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
+    echo ""
+    echo "=== Sessions ==="
+    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/sessions" | jq .
+
+# List sessions only
+sessions:
+    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/sessions" | jq .
 
 # List bindings
 bindings:

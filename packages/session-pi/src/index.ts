@@ -1,5 +1,5 @@
 /**
- * @rex/session-pi - Pi-coding-agent session backend for Rex
+ * @lherron/session-pi - Pi-coding-agent session backend for Rex
  *
  * This package provides a SessionBackend implementation that runs
  * pi-coding-agent in-process and forwards its AgentSessionEvent stream

@@ -8,12 +8,12 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { GatewayWsClient } from '@rex/gateway-core';
+import { GatewayWsClient } from '@lherron/gateway-core';
 import type {
 	ControlPlaneSessionEvent,
 	ControlPlaneSessionSubscribeAck,
 	Envelope,
-} from '@rex/shared';
+} from '@lherron/shared';
 import { Command } from 'commander';
 import { type DeltaPrinter, type PrinterOptions, createPrinter } from './printer.js';
 import { type ViewerState, createInitialState, viewerReducer } from './state.js';

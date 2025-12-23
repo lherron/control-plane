@@ -153,7 +153,6 @@ async function registerProject(cpUrl, token) {
         body: JSON.stringify({
             projectId: TEST_PROJECT_ID,
             rootDir: projectDir,
-            tmuxSession: `rex-${TEST_PROJECT_ID}`,
         }),
     });
     if (!res.ok && res.status !== 409) {
@@ -250,6 +249,7 @@ async function startControlPlane() {
             REX_CP_PORT: String(port),
             REX_TOKEN: TEST_TOKEN,
             REX_STATE_DIR: join(REPO_ROOT, 'tests', 'fixtures', 'e2e-data'),
+            REX_SESSION_BACKEND: 'mock',
         },
         stdio: ['ignore', 'pipe', 'pipe'],
     });

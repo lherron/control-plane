@@ -1,6 +1,6 @@
 import { Type } from '@sinclair/typebox';
 import type { CustomToolFactory } from '@mariozechner/pi-coding-agent';
-import { storeMediaBuffer } from '@rex/shared';
+import { storeMediaBuffer } from '@lherron/shared';
 import { readFileSync, statSync } from 'node:fs';
 import { basename, extname, isAbsolute, resolve } from 'node:path';
 

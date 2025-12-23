@@ -21,7 +21,7 @@ import type {
 	ToolExecutionUpdateEvent,
 	TurnEndEvent,
 	TurnStartEvent,
-} from '@rex/shared';
+} from '@lherron/shared';
 
 // ============================================================================
 // Pi AgentSessionEvent Types (subset used for mapping)

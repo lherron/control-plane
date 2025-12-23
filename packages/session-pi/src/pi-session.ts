@@ -5,7 +5,7 @@ import {
 	SessionManager,
 	type AgentSession,
 } from '@mariozechner/pi-coding-agent';
-import type { ProjectId } from '@rex/shared';
+import type { ProjectId } from '@lherron/shared';
 import { type PiAgentSessionEvent, mapPiEventToRexEvent } from './event-adapter.js';
 import type { EmitRexEvent, PiHookEventBusAdapter } from './pi-backend.js';
 

@@ -162,10 +162,9 @@ export interface PermissionPolicy {
 }
 
 // Session backend configuration types
-export type SessionBackendKind = 'tmux-claude' | 'agent-sdk' | 'mock' | 'playback' | 'pi';
+export type SessionBackendKind = 'agent-sdk' | 'mock' | 'playback' | 'pi';
 
 export type SessionBackendConfig =
-	| { kind: 'tmux-claude'; tmuxSession: string; claudeCmd?: string[] }
 	| {
 			kind: 'agent-sdk';
 			model?: 'haiku' | 'sonnet' | 'opus' | 'inherit';
@@ -201,9 +200,9 @@ export interface ProjectConfig {
 	rootDir: string;
 	createdAt: number;
 	permissionPolicy?: PermissionPolicy;
-	/** @deprecated Use sessionBackend.tmuxSession instead */
-	tmuxSession?: string;
 	sessionBackend?: SessionBackendConfig;
+	/** Legacy: tmux session name for pi backend */
+	tmuxSession?: string;
 }
 
 export interface Binding {
@@ -317,7 +316,6 @@ export interface SessionStatus {
 	sessionId?: SessionId;
 	healthy: boolean;
 	backendKind: SessionBackendKind;
-	tmuxSession?: string;
 	pid?: number;
 	sdkSessionId?: string;
 	lastSeenAt?: number;

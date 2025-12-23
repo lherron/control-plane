@@ -84,7 +84,7 @@ before(async () => {
 
 	await cpFetchJson(baseUrl, token, '/admin/projects', {
 		method: 'POST',
-		body: { projectId, rootDir, tmuxSession: `rex-${projectId}` },
+		body: { projectId, rootDir },
 	});
 });
 

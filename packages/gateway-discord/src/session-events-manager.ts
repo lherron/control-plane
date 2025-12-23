@@ -1,4 +1,4 @@
-import type { GatewayWsClient } from '@rex/gateway-core';
+import type { GatewayWsClient } from '@lherron/gateway-core';
 import type {
 	ControlPlaneSessionEvent,
 	ControlPlaneSessionSubscribeAck,
@@ -6,8 +6,8 @@ import type {
 	PermissionAction,
 	RenderFrame,
 	RexSessionEvent,
-} from '@rex/shared';
-import { createLogger } from '@rex/shared';
+} from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 
 const log = createLogger({ component: 'gateway-discord' });
 

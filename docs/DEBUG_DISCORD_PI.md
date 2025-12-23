@@ -1,6 +1,6 @@
 # Discord + Session Backend Debug Loop
 
-This document describes the debugging workflow for testing the Discord gateway with session backends (pi-session, tmux-session, agent-sdk-session).
+This document describes the debugging workflow for testing the Discord gateway with session backends (pi-session, agent-sdk-session).
 
 ## Overview
 
@@ -21,7 +21,6 @@ The debug loop uses four components:
 | Project | Channel ID | Backend |
 |---------|------------|---------|
 | dnd-friends | 1452036862813409310 | pi-session |
-| rex-rearch | 1450887352795795526 | tmux-session |
 | evaiskills | 1450525364370800670 | agent-sdk-session |
 
 ### virtu Bot
@@ -161,7 +160,7 @@ grep "run.state" ~/.rex/logs/cp.log | tail -10
 
 ### Different Backends Emit Events Differently
 - **pi-session:** Single message_start/message_end pair per turn
-- **tmux-session/agent-sdk:** May emit multiple message pairs (before and after tool use)
+- **agent-sdk-session:** May emit multiple message pairs (before and after tool use)
 
 Check event sequence:
 ```bash
@@ -210,11 +209,10 @@ For debugging, use short prompts that produce predictable output:
 ./scripts/virtu-send.sh --channel <ch> "Search web for nodejs"
 ```
 
-### Test All Three Backends
-When fixing rendering issues, test across all backends as they emit events differently:
+### Test Both Backends
+When fixing rendering issues, test across both backends as they emit events differently:
 1. **dnd-friends** (pi-session) - gold standard for event structure
-2. **rex-rearch** (tmux-session) - may have different timing
-3. **evaiskills** (agent-sdk-session) - may have permission flows
+2. **evaiskills** (agent-sdk-session) - may have permission flows
 
 ### Trace a Specific Run
 Get the runId from logs and trace all activity:

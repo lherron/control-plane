@@ -1,4 +1,4 @@
-import { isValidMediaId, readMediaRecord } from '@rex/shared';
+import { isValidMediaId, readMediaRecord } from '@lherron/shared';
 import express from 'express';
 
 function tokenOk(req: express.Request, expected: string): boolean {

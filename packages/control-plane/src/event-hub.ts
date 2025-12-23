@@ -26,8 +26,8 @@ import type {
 	RunSummary,
 	SessionEventsSnapshot,
 	SessionId,
-} from '@rex/shared';
-import { createLogger } from '@rex/shared';
+} from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 
 const log = createLogger({ component: 'control-plane' });
 

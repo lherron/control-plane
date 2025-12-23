@@ -1,5 +1,5 @@
 {
-	"name": "@rex/session-pi",
+	"name": "@lherron/session-pi",
 	"version": "0.2.0",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -18,6 +18,6 @@
 		"@mariozechner/pi-coding-agent": "file:/Users/lherron/tools/pi-mono/packages/coding-agent",
 		"@mariozechner/pi-agent-core": "file:/Users/lherron/tools/pi-mono/packages/agent",
 		"@mariozechner/pi-ai": "file:/Users/lherron/tools/pi-mono/packages/ai",
-		"@rex/shared": "*"
+		"@lherron/shared": "*"
 	}
 }

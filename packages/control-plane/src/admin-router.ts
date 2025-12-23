@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { BindingSchema } from '@rex/protocol';
-import type { Binding, ProjectConfig } from '@rex/shared';
+import { BindingSchema } from '@lherron/protocol';
+import type { Binding, ProjectConfig } from '@lherron/shared';
 import express from 'express';
 import type { GatewayServer } from './gateway-server.js';
 import type { Ledger } from './ledger.js';
 import type { ProjectRegistry } from './registry.js';
 import type { RunManager } from './run-manager.js';
+import type { SessionRepository } from './session-repository.js';
 
 function tokenOk(req: express.Request, expected: string): boolean {
 	const token = req.header('x-rex-token');
@@ -19,6 +20,7 @@ export function createAdminRouter(deps: {
 	authToken: string;
 	stateDir: string;
 	gatewayServer: GatewayServer;
+	sessionRepo: SessionRepository;
 }): express.Router {
 	const router = express.Router();
 
@@ -29,7 +31,7 @@ export function createAdminRouter(deps: {
 
 	router.post('/projects', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const { projectId, rootDir, tmuxSession, sessionBackend, permissionPolicy } = (req.body ??
+		const { projectId, rootDir, sessionBackend, permissionPolicy } = (req.body ??
 			{}) as Partial<ProjectConfig> & {
 			rootDir?: string;
 		};
@@ -37,7 +39,6 @@ export function createAdminRouter(deps: {
 		const project = deps.registry.upsertProject({
 			projectId,
 			rootDir,
-			tmuxSession,
 			sessionBackend,
 			permissionPolicy,
 		});
@@ -72,6 +73,15 @@ export function createAdminRouter(deps: {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const ok = deps.registry.removeBinding(req.params.bindingId);
 		return res.status(ok ? 204 : 404).end();
+	});
+
+	router.get('/sessions', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const { projectId } = req.query as { projectId?: string };
+		const sessions = projectId
+			? deps.sessionRepo.listSessionsForProject(projectId)
+			: deps.sessionRepo.listSessions();
+		return res.json(sessions);
 	});
 
 	router.get('/status', (req, res) => {

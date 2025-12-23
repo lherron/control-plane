@@ -24,7 +24,6 @@ export type LogComponent =
 	| 'gateway-discord'
 	| 'hooks-bin'
 	| 'hooks-runtime'
-	| 'session-tmux-claude'
 	| 'session-agent-sdk'
 	| 'sidecar'
 	| 'cli';

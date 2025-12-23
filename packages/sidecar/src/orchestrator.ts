@@ -1,4 +1,4 @@
-import type { OobOutcome, OobRequest, ProjectId } from '@rex/shared';
+import type { OobOutcome, OobRequest, ProjectId } from '@lherron/shared';
 import type { SidecarWorker } from './worker.js';
 
 export type SidecarContextResolver = (

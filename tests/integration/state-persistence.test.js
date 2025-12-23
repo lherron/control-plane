@@ -102,7 +102,7 @@ test(
 		try {
 			await cpFetchJson(url1, token, '/admin/projects', {
 				method: 'POST',
-				body: { projectId, rootDir, tmuxSession: `rex-${projectId}` },
+				body: { projectId, rootDir },
 			});
 			await cpFetchJson(url1, token, '/admin/bindings', {
 				method: 'POST',

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 import { execSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { GatewayWsClient } from '@rex/gateway-core';
+import { GatewayWsClient } from '@lherron/gateway-core';
 import {
 	BindingsSnapshotSchema,
 	ControlPlaneDeleteSchema,
 	ControlPlaneSendSchema,
-} from '@rex/protocol';
+} from '@lherron/protocol';
 import type {
 	Binding,
 	BindingsSnapshot,
@@ -16,8 +16,8 @@ import type {
 	GatewayCapabilities,
 	RenderFrame,
 	UiHandle,
-} from '@rex/shared';
-import { createLogger } from '@rex/shared';
+} from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 import {
 	ActionRowBuilder,
 	AttachmentBuilder,

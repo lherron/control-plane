@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { randomUUID } from 'node:crypto';
-import type { Binding, ProjectConfig, SessionBackendConfig, SessionBackendKind } from '@rex/shared';
+import type { Binding, ProjectConfig, SessionBackendConfig, SessionBackendKind } from '@lherron/shared';
 import { Command } from 'commander';
 import { rexFetchJson } from './http.js';
 
@@ -16,21 +16,14 @@ const project = program.command('project').description('Manage projects');
  */
 function buildSessionBackend(
 	backend: SessionBackendKind | undefined,
-	tmuxSession: string | undefined,
 	model: string | undefined,
 	recordingId: string | undefined,
 ): SessionBackendConfig | undefined {
 	if (!backend) {
-		// Legacy mode: if only tmuxSession provided, don't set sessionBackend
 		return undefined;
 	}
 
 	switch (backend) {
-		case 'tmux-claude':
-			return {
-				kind: 'tmux-claude',
-				tmuxSession: tmuxSession || 'rex-default',
-			};
 		case 'agent-sdk':
 			return {
 				kind: 'agent-sdk',
@@ -41,6 +34,8 @@ function buildSessionBackend(
 		case 'playback':
 			if (!recordingId) throw new Error('playback backend requires --recording <recordingId>');
 			return { kind: 'playback', recordingId };
+		case 'pi':
+			return { kind: 'pi' };
 		default:
 			throw new Error(`Unknown backend: ${backend}`);
 	}
@@ -49,29 +44,18 @@ function buildSessionBackend(
 project
 	.command('add <rootDir>')
 	.option('--id <projectId>', 'Project id (defaults to directory name)')
-	.option('--tmux <tmuxSession>', 'tmux session name (defaults to rex-<id>)')
-	.option('--backend <kind>', 'Session backend: tmux-claude, agent-sdk, playback, or mock')
+	.option('--backend <kind>', 'Session backend: agent-sdk, playback, mock, or pi')
 	.option('--model <model>', 'Model for agent-sdk backend: haiku, sonnet, opus (default: opus)')
 	.option('--recording <recordingId>', 'Recording id for playback backend')
 	.action(async (rootDir, options) => {
-		const sessionBackend = buildSessionBackend(
-			options.backend,
-			options.tmux,
-			options.model,
-			options.recording,
-		);
+		const sessionBackend = buildSessionBackend(options.backend, options.model, options.recording);
 
 		const body: Record<string, unknown> = {
 			rootDir,
 			projectId: options.id,
 		};
 
-		if (sessionBackend) {
-			body.sessionBackend = sessionBackend;
-		} else if (options.tmux) {
-			// Legacy mode: just set tmuxSession
-			body.tmuxSession = options.tmux;
-		}
+		if (sessionBackend) body.sessionBackend = sessionBackend;
 
 		const created = await rexFetchJson<ProjectConfig>('/admin/projects', {
 			method: 'POST',

@@ -2,9 +2,10 @@
 import { randomUUID } from 'node:crypto';
 import http from 'node:http';
 import os from 'node:os';
-import { AgentSDKBackend } from '@rex/session-agent-sdk';
-import { PiSessionBackend } from '@rex/session-pi';
-import { TmuxClaudeBackend } from '@rex/session-tmux-claude';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AgentSDKBackend } from '@lherron/session-agent-sdk';
+import { PiSessionBackend } from '@lherron/session-pi';
 import type {
 	GatewayAction,
 	GatewaySessionAction,
@@ -12,8 +13,8 @@ import type {
 	GatewaySessionSubscribe,
 	NormalizedInput,
 	SessionBackendKind,
-} from '@rex/shared';
-import { createLogger } from '@rex/shared';
+} from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 import express from 'express';
 
 const log = createLogger({ component: 'control-plane' });
@@ -40,6 +41,9 @@ import { SessionObserver } from './session-observer.js';
 async function main(): Promise<void> {
 	const cfg = loadConfig();
 	const app = express();
+	const __dirname = dirname(fileURLToPath(import.meta.url));
+	const adminUiPath = join(__dirname, '../../admin-ui');
+	app.use('/admin/ui', express.static(adminUiPath));
 	app.use(express.json({ limit: '2mb' }));
 
 	const registry = new ProjectRegistry(cfg.stateDir);
@@ -66,13 +70,6 @@ async function main(): Promise<void> {
 
 	// Configure session backend factories
 	const backendFactories = new Map<SessionBackendKind, SessionBackendFactory>();
-	backendFactories.set(
-		'tmux-claude',
-		() =>
-			new TmuxClaudeBackend((projectId) => registry.getProject(projectId), {
-				claudeCmd: process.env.REX_CLAUDE_CMD ? process.env.REX_CLAUDE_CMD.split(' ') : undefined,
-			}),
-	);
 	backendFactories.set('mock', () => new MockSessionBackend());
 	// agent-sdk factory uses lazy hookEventBus reference
 	backendFactories.set(
@@ -195,7 +192,7 @@ async function main(): Promise<void> {
 					? 'playback'
 					: process.env.REX_SESSION_BACKEND === 'pi'
 						? 'pi'
-						: 'tmux-claude';
+						: 'agent-sdk';
 
 	// Create the session backend router
 	const sessionBackend = new SessionBackendRouter(
@@ -268,7 +265,7 @@ async function main(): Promise<void> {
 			eventHub.emit(projectId, event, runId, sessionId),
 	});
 
-	// Unified hook event bus for both tmux (HTTP) and agent-sdk (in-process) backends
+	// Unified hook event bus for external HTTP hooks and in-process backends
 	const hookEventBus = new HookEventBus({
 		registry,
 		runs,
@@ -407,6 +404,7 @@ async function main(): Promise<void> {
 			authToken: cfg.authToken,
 			stateDir: cfg.stateDir,
 			gatewayServer,
+			sessionRepo,
 		}),
 	);
 	app.use(

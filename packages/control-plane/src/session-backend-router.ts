@@ -8,14 +8,14 @@ import type {
 	SessionId,
 	SessionRecord,
 	SessionStatus,
-} from '@rex/shared';
+} from '@lherron/shared';
 
 export type SessionBackendFactory = () => SessionBackend;
 
 /**
  * Routes SessionBackend calls per-project based on `project.sessionBackend.kind`.
  *
- * This enables mixed fleets where some projects use tmux and others use agents-sdk,
+ * This enables mixed fleets where some projects use different backends,
  * without running multiple control-plane processes.
  */
 export class SessionBackendRouter implements SessionBackend {
@@ -24,7 +24,7 @@ export class SessionBackendRouter implements SessionBackend {
 	constructor(
 		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
 		private readonly factories: Map<SessionBackendKind, SessionBackendFactory>,
-		private readonly defaultKind: SessionBackendKind = 'tmux-claude',
+		private readonly defaultKind: SessionBackendKind = 'agent-sdk',
 	) {}
 
 	async ensureStarted(project: ProjectConfig, session?: SessionRecord): Promise<void> {
@@ -62,15 +62,16 @@ export class SessionBackendRouter implements SessionBackend {
 	/**
 	 * Determine the backend kind for a project using the following precedence:
 	 * 1. If sessionBackend exists, use its kind
-	 * 2. Else if tmuxSession exists (legacy), use tmux-claude
+	 * 2. If tmuxSession is set (legacy config), use 'pi' backend
 	 * 3. Else use the default kind
 	 */
 	private resolveBackendKind(project: ProjectConfig): SessionBackendKind {
 		if (project.sessionBackend) {
 			return project.sessionBackend.kind;
 		}
+		// Legacy: projects with tmuxSession configured should use pi backend
 		if (project.tmuxSession) {
-			return 'tmux-claude';
+			return 'pi';
 		}
 		return this.defaultKind;
 	}

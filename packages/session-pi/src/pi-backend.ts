@@ -7,7 +7,7 @@ import type {
 	SessionId,
 	SessionRecord,
 	SessionStatus,
-} from '@rex/shared';
+} from '@lherron/shared';
 import type { PiSession } from './pi-session.js';
 import { type PiSessionConfig, createPiSession } from './pi-session.js';
 
@@ -29,7 +29,7 @@ export interface PiHookEventBusAdapter {
  */
 export type EmitRexEvent = (
 	projectId: ProjectId,
-	event: import('@rex/shared').RexSessionEvent,
+	event: import('@lherron/shared').RexSessionEvent,
 	runId?: string,
 ) => void;
 

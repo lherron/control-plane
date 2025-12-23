@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
-import type { HookIngressMeta, HookPermissionResponse, ProjectId } from '@rex/shared';
-import { extractLastAssistantResponse } from '@rex/shared';
+import type { HookIngressMeta, HookPermissionResponse, ProjectId } from '@lherron/shared';
+import { extractLastAssistantResponse } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from '../fs.js';
 import type { RecordingsRepository } from './repository.js';
 import type { RecordingMetaV1, RecordingSummary, TapeEventV1 } from './types.js';

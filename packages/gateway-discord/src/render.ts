@@ -3,7 +3,7 @@ import {
 	type RenderBlock,
 	type RenderFrame,
 	padMarkdownTables,
-} from '@rex/shared';
+} from '@lherron/shared';
 
 /**
  * Options for controlling Discord rendering behavior.

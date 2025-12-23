@@ -1,4 +1,4 @@
-import type { RenderBlock, RenderFrame } from '@rex/shared';
+import type { RenderBlock, RenderFrame } from '@lherron/shared';
 import { Box, Text, useStdout } from 'ink';
 import type React from 'react';
 import { BlockRenderer } from './BlockRenderer.js';

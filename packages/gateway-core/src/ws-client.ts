@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
-import { parseEnvelope } from '@rex/protocol';
-import type { Envelope, GatewayHello } from '@rex/shared';
+import { parseEnvelope } from '@lherron/protocol';
+import type { Envelope, GatewayHello } from '@lherron/shared';
 import WebSocket from 'ws';
 import { makeEnvelope } from './envelope.js';
 

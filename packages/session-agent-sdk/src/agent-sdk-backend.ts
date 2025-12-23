@@ -4,7 +4,7 @@ import type {
 	ProjectId,
 	SessionBackend,
 	SessionStatus,
-} from '@rex/shared';
+} from '@lherron/shared';
 import { AgentSession, resolveSessionConfig } from './agent-session.js';
 import type { HookEventBusAdapter } from './hooks-bridge.js';
 
@@ -22,7 +22,7 @@ export interface AgentSDKBackendOptions {
  * SessionBackend implementation using the Claude Agent SDK.
  *
  * This backend:
- * - Runs Claude Code as an in-process SDK session (no tmux)
+ * - Runs Claude Code as an in-process SDK session
  * - Receives hooks programmatically (no external rex-hook process)
  * - Supports one session per project
  */

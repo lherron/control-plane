@@ -8,7 +8,7 @@ import {
 	GatewaySessionInputSchema,
 	GatewaySessionSubscribeSchema,
 	parseEnvelope,
-} from '@rex/protocol';
+} from '@lherron/protocol';
 import type {
 	BindingUpsert,
 	ControlPlaneDelete,
@@ -22,8 +22,8 @@ import type {
 	GatewaySessionInput,
 	GatewaySessionSubscribe,
 	UiHandle,
-} from '@rex/shared';
-import { createLogger } from '@rex/shared';
+} from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 import WebSocket, { WebSocketServer } from 'ws';
 import type { ProjectRegistry } from './registry.js';
 

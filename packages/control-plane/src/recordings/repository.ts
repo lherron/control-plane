@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ProjectId } from '@rex/shared';
+import type { ProjectId } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from '../fs.js';
 import type { RecordingIndexFileV1, RecordingSummary } from './types.js';
 

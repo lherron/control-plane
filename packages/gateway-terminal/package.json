@@ -1,5 +1,5 @@
 {
-	"name": "@rex/gateway-terminal",
+	"name": "@lherron/gateway-terminal",
 	"version": "0.2.0",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -19,9 +19,9 @@
 		"start": "node dist/index.js"
 	},
 	"dependencies": {
-		"@rex/gateway-core": "*",
-		"@rex/protocol": "*",
-		"@rex/shared": "*",
+		"@lherron/gateway-core": "*",
+		"@lherron/protocol": "*",
+		"@lherron/shared": "*",
 		"commander": "^12.0.0",
 		"ink": "^5.0.1",
 		"ink-spinner": "^5.0.0",

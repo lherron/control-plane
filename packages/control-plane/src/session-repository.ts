@@ -19,7 +19,7 @@ import type {
 	SessionId,
 	SessionRecord,
 	SessionsIndex,
-} from '@rex/shared';
+} from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from './fs.js';
 
 /** Options for creating a new session */

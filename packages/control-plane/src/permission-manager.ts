@@ -11,7 +11,7 @@ import type {
 	RunId,
 	SessionId,
 	UiHandle,
-} from '@rex/shared';
+} from '@lherron/shared';
 import type { Ledger } from './ledger.js';
 import type { ProjectRegistry } from './registry.js';
 

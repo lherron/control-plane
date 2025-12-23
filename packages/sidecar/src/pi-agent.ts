@@ -1,4 +1,4 @@
-import type { OobOutcome, OobRequest } from '@rex/shared';
+import type { OobOutcome, OobRequest } from '@lherron/shared';
 
 export interface PiAgentAdapter {
 	runTask(

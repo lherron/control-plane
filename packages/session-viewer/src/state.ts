@@ -11,7 +11,7 @@ import type {
 	RexSessionEvent,
 	RunId,
 	SessionEventsSnapshot,
-} from '@rex/shared';
+} from '@lherron/shared';
 
 // ============================================================================
 // State Types

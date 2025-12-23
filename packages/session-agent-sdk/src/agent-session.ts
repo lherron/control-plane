@@ -1,5 +1,5 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import type { ProjectConfig, ProjectId } from '@rex/shared';
+import type { ProjectConfig, ProjectId } from '@lherron/shared';
 import type { HookEventBusAdapter } from './hooks-bridge.js';
 import { HooksBridge, processSDKMessage } from './hooks-bridge.js';
 import { PromptQueue } from './prompt-queue.js';
