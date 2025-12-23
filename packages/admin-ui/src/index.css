@@ -1,0 +1,312 @@
+@import 'tailwindcss';
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Mission Control Theme - NASA/DevOps Operations Center Aesthetic */
+
+@theme inline {
+  /* Radius scale */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 12px);
+  --radius-4xl: calc(var(--radius) + 16px);
+
+  /* Core semantic colors */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Status colors */
+  --color-status-healthy: var(--status-healthy);
+  --color-status-warning: var(--status-warning);
+  --color-status-error: var(--status-error);
+  --color-status-active: var(--status-active);
+  --color-status-idle: var(--status-idle);
+
+  /* Chart colors */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  /* Sidebar colors */
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Typography */
+  --font-sans: 'Outfit', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+:root {
+  --radius: 0.375rem;
+}
+
+/* Light Mode - Clean Professional */
+.light, :root:not(.dark) {
+  /* Clean light background */
+  --background: oklch(0.985 0.002 250);
+  --foreground: oklch(0.18 0.015 260);
+
+  /* Cards */
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.015 260);
+
+  /* Popovers */
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.015 260);
+
+  /* Teal primary - matches dark theme */
+  --primary: oklch(0.50 0.14 195);
+  --primary-foreground: oklch(0.98 0 0);
+
+  /* Secondary */
+  --secondary: oklch(0.96 0.005 250);
+  --secondary-foreground: oklch(0.25 0.015 260);
+
+  /* Muted */
+  --muted: oklch(0.96 0.005 250);
+  --muted-foreground: oklch(0.45 0.02 260);
+
+  /* Accent */
+  --accent: oklch(0.94 0.025 195);
+  --accent-foreground: oklch(0.25 0.015 260);
+
+  /* Destructive */
+  --destructive: oklch(0.55 0.22 25);
+
+  /* Borders */
+  --border: oklch(0.90 0.005 260);
+  --input: oklch(0.96 0.005 250);
+  --ring: oklch(0.50 0.14 195);
+
+  /* Status colors - slightly more saturated for light mode */
+  --status-healthy: oklch(0.55 0.2 145);
+  --status-warning: oklch(0.68 0.18 85);
+  --status-error: oklch(0.55 0.22 25);
+  --status-active: oklch(0.50 0.14 195);
+  --status-idle: oklch(0.55 0.02 260);
+
+  /* Charts */
+  --chart-1: oklch(0.50 0.14 195);
+  --chart-2: oklch(0.55 0.2 145);
+  --chart-3: oklch(0.68 0.18 85);
+  --chart-4: oklch(0.55 0.16 280);
+  --chart-5: oklch(0.55 0.22 25);
+
+  /* Sidebar - subtle gray */
+  --sidebar: oklch(0.975 0.003 250);
+  --sidebar-foreground: oklch(0.18 0.015 260);
+  --sidebar-primary: oklch(0.50 0.14 195);
+  --sidebar-primary-foreground: oklch(0.98 0 0);
+  --sidebar-accent: oklch(0.92 0.02 195);
+  --sidebar-accent-foreground: oklch(0.25 0.015 260);
+  --sidebar-border: oklch(0.90 0.005 260);
+  --sidebar-ring: oklch(0.50 0.14 195);
+}
+
+/* Dark Mode - Mission Control */
+.dark {
+  --radius: 0.375rem;
+
+  /* Deep slate background with subtle blue undertone */
+  --background: oklch(0.12 0.015 260);
+  --foreground: oklch(0.92 0.01 250);
+
+  /* Cards with slight elevation */
+  --card: oklch(0.16 0.015 260);
+  --card-foreground: oklch(0.92 0.01 250);
+
+  /* Popovers */
+  --popover: oklch(0.18 0.015 260);
+  --popover-foreground: oklch(0.92 0.01 250);
+
+  /* Cyan/Teal primary - the "active" color */
+  --primary: oklch(0.72 0.14 195);
+  --primary-foreground: oklch(0.12 0.015 260);
+
+  /* Secondary - muted surface */
+  --secondary: oklch(0.22 0.015 260);
+  --secondary-foreground: oklch(0.85 0.01 250);
+
+  /* Muted elements */
+  --muted: oklch(0.20 0.015 260);
+  --muted-foreground: oklch(0.55 0.02 250);
+
+  /* Accent with subtle cyan tint */
+  --accent: oklch(0.22 0.025 200);
+  --accent-foreground: oklch(0.9 0.01 250);
+
+  /* Destructive - Alert red */
+  --destructive: oklch(0.62 0.22 25);
+
+  /* Borders - subtle grid lines */
+  --border: oklch(0.28 0.015 260);
+  --input: oklch(0.22 0.015 260);
+  --ring: oklch(0.72 0.14 195);
+
+  /* Status colors - instrument panel indicators */
+  --status-healthy: oklch(0.72 0.18 155);   /* Green - operational */
+  --status-warning: oklch(0.78 0.16 85);    /* Amber - caution */
+  --status-error: oklch(0.65 0.22 25);      /* Red - alert */
+  --status-active: oklch(0.72 0.14 195);    /* Cyan - active/running */
+  --status-idle: oklch(0.45 0.02 250);      /* Dim - idle/offline */
+
+  /* Charts - mission control palette */
+  --chart-1: oklch(0.72 0.14 195);  /* Cyan */
+  --chart-2: oklch(0.72 0.18 155);  /* Green */
+  --chart-3: oklch(0.78 0.16 85);   /* Amber */
+  --chart-4: oklch(0.68 0.16 280);  /* Purple */
+  --chart-5: oklch(0.65 0.22 25);   /* Red */
+
+  /* Sidebar - slightly darker */
+  --sidebar: oklch(0.10 0.015 260);
+  --sidebar-foreground: oklch(0.85 0.01 250);
+  --sidebar-primary: oklch(0.72 0.14 195);
+  --sidebar-primary-foreground: oklch(0.12 0.015 260);
+  --sidebar-accent: oklch(0.18 0.02 200);
+  --sidebar-accent-foreground: oklch(0.9 0.01 250);
+  --sidebar-border: oklch(0.22 0.015 260);
+  --sidebar-ring: oklch(0.72 0.14 195);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-sans);
+  }
+
+  /* Monospace for data and code */
+  code, pre, .font-mono,
+  [data-mono], .data-value {
+    font-family: var(--font-mono);
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    @apply bg-muted/50;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply bg-border rounded;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-muted-foreground/30;
+  }
+}
+
+/* Glow effects for status indicators */
+@layer utilities {
+  .glow-healthy {
+    box-shadow: 0 0 12px oklch(0.72 0.18 155 / 0.4);
+  }
+
+  .glow-warning {
+    box-shadow: 0 0 12px oklch(0.78 0.16 85 / 0.4);
+  }
+
+  .glow-error {
+    box-shadow: 0 0 12px oklch(0.65 0.22 25 / 0.4);
+  }
+
+  .glow-active {
+    box-shadow: 0 0 12px oklch(0.72 0.14 195 / 0.4);
+  }
+
+  /* Grid pattern background */
+  .grid-pattern {
+    background-image:
+      linear-gradient(oklch(0.25 0.015 260 / 0.5) 1px, transparent 1px),
+      linear-gradient(90deg, oklch(0.25 0.015 260 / 0.5) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+
+  /* Scanline effect for headers */
+  .scanlines::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      oklch(0 0 0 / 0.03) 2px,
+      oklch(0 0 0 / 0.03) 4px
+    );
+    pointer-events: none;
+  }
+
+  /* Subtle noise texture */
+  .noise {
+    position: relative;
+  }
+
+  .noise::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    opacity: 0.02;
+    pointer-events: none;
+  }
+
+  /* Status indicator pulse animation */
+  @keyframes pulse-glow {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  .pulse-glow {
+    animation: pulse-glow 2s ease-in-out infinite;
+  }
+
+  /* Data value styling */
+  .data-label {
+    @apply text-xs uppercase tracking-wider text-muted-foreground font-medium;
+    letter-spacing: 0.1em;
+  }
+
+  .data-value {
+    @apply text-lg font-semibold tabular-nums;
+  }
+
+  .data-value-lg {
+    @apply text-3xl font-bold tabular-nums tracking-tight;
+  }
+}

@@ -80,8 +80,20 @@ start-gateway: ensure-logs build
          npm run start:discord 2>&1 | tee -a {{log_dir}}/gateway.log"
     echo "Started rex-gateway (logging to {{log_dir}}/gateway.log)"
 
-# Start all infrastructure (CP + Gateway)
-up: start-cp start-gateway
+# Start Admin UI in tmux session (Vite dev server)
+start-admin: ensure-logs
+    #!/usr/bin/env bash
+    if tmux has-session -t rex-admin 2>/dev/null; then
+        echo "rex-admin already running"
+        exit 0
+    fi
+    mkdir -p {{log_dir}}
+    tmux new-session -d -s rex-admin \
+        "npm run dev --workspace=@rex/admin-ui 2>&1 | tee -a {{log_dir}}/admin.log"
+    echo "Started rex-admin on http://localhost:5173 (logging to {{log_dir}}/admin.log)"
+
+# Start all infrastructure (CP + Gateway + Admin UI)
+up: start-cp start-gateway start-admin
     @echo "Infrastructure up"
 
 # Stop Control Plane
@@ -104,8 +116,18 @@ stop-gateway:
         echo "rex-gateway not running"
     fi
 
+# Stop Admin UI
+stop-admin:
+    #!/usr/bin/env bash
+    if tmux has-session -t rex-admin 2>/dev/null; then
+        tmux kill-session -t rex-admin
+        echo "Stopped rex-admin"
+    else
+        echo "rex-admin not running"
+    fi
+
 # Stop all infrastructure
-down: stop-gateway stop-cp
+down: stop-admin stop-gateway stop-cp
     @echo "Infrastructure down"
 
 # Restart all infrastructure
@@ -123,6 +145,9 @@ status:
     echo ""
     echo "=== CP health ==="
     curl -s http://{{cp_host}}:{{cp_port}}/health 2>/dev/null || echo "CP not responding"
+    echo ""
+    echo "=== Admin UI ==="
+    curl -s http://localhost:5173 >/dev/null 2>&1 && echo "Admin UI: http://localhost:5173 ✓" || echo "Admin UI not responding"
     echo ""
     echo "=== Active runs ==="
     curl -s -H "X-Rex-Token: {{token}}" http://{{cp_host}}:{{cp_port}}/admin/status 2>/dev/null | jq . || echo "Could not fetch status"
@@ -179,6 +204,10 @@ watch-cp:
 # Tail Gateway log only
 watch-gateway:
     tail -F {{log_dir}}/gateway.log
+
+# Tail Admin UI log only
+watch-admin:
+    tail -F {{log_dir}}/admin.log
 
 # Tail hooks with minimal output (timestamp + hook + tool)
 watch-hooks:
@@ -285,10 +314,10 @@ terminal project:
         "REX_TOKEN={{token}} REX_CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --project {{project}}" \; \
         set-option status off
 
-# Run session-viewer for a project (usage: just viewer myproj)
+# Run text-viewer for a project (usage: just viewer myproj)
 # Multiple viewers can subscribe to the same session simultaneously
 viewer project:
-    REX_TOKEN={{token}} node packages/session-viewer/dist/index.js --project {{project}} --ws ws://{{cp_host}}:{{cp_port}}/ws --replay-last-run
+    REX_TOKEN={{token}} node packages/text-viewer/dist/index.js --project {{project}} --ws ws://{{cp_host}}:{{cp_port}}/ws --replay-last-run
 
 # Attach to CP tmux session
 attach-cp:
@@ -297,6 +326,10 @@ attach-cp:
 # Attach to Gateway tmux session
 attach-gateway:
     tmux attach -t rex-gateway
+
+# Attach to Admin UI tmux session
+attach-admin:
+    tmux attach -t rex-admin
 
 # ─────────────────────────────────────────────────────────────
 # Project & Binding Management (via CLI)
