@@ -31,6 +31,9 @@ export class HookEventBus {
 	 */
 	resolveProjectId(hook: Record<string, unknown>): ProjectId | undefined {
 		return (
+			(typeof hook.projectId === 'string' && this.deps.registry.getProject(hook.projectId)
+				? (hook.projectId as ProjectId)
+				: undefined) ||
 			(typeof hook.cwd === 'string' && this.deps.registry.resolveProjectIdForPath(hook.cwd)) ||
 			(typeof hook.transcript_path === 'string' &&
 				this.deps.registry.resolveProjectIdForPath(hook.transcript_path)) ||
@@ -63,6 +66,43 @@ export class HookEventBus {
 	}
 
 	/**
+	 * Resolve or create a CP session for an incoming hook.
+	 * If the hook has a session_id that isn't mapped, create a new CP session and bind it.
+	 */
+	resolveOrBindSessionId(projectId: ProjectId, hook: Record<string, unknown>): SessionId | undefined {
+		const resolved = this.resolveSessionId(hook);
+		if (resolved) return resolved;
+
+		if (!this.deps.sessionRepo) return undefined;
+		const hookSessionId = typeof hook.session_id === 'string' ? hook.session_id : undefined;
+		if (!hookSessionId) return undefined;
+
+		const project = this.deps.registry.getProject(projectId);
+		if (!project) return undefined;
+
+		const backendKind = project.sessionBackend?.kind ?? this.getDefaultBackendKind();
+		const session = this.deps.sessionRepo.createSession({
+			projectId,
+			backendKind,
+			name: `Claude Code ${hookSessionId.slice(-6)}`,
+			backend: { sessionId: hookSessionId },
+		});
+		return session.sessionId;
+	}
+
+	private getDefaultBackendKind(): 'mock' | 'agent-sdk' | 'playback' | 'pi' {
+		return process.env.REX_SESSION_BACKEND === 'mock'
+			? 'mock'
+			: process.env.REX_SESSION_BACKEND === 'agent-sdk'
+				? 'agent-sdk'
+				: process.env.REX_SESSION_BACKEND === 'playback'
+					? 'playback'
+					: process.env.REX_SESSION_BACKEND === 'pi'
+						? 'pi'
+						: 'agent-sdk';
+	}
+
+	/**
 	 * Emit a non-blocking hook event (progress, completion).
 	 * Used for PreToolUse, PostToolUse, Notification, Stop, etc.
 	 *
@@ -76,23 +116,15 @@ export class HookEventBus {
 		const hookSessionId = typeof hook.session_id === 'string' ? hook.session_id : undefined;
 
 		// Resolve sessionId from hook if not provided
-		let resolvedSessionId = sessionId ?? this.resolveSessionId(hook);
+		const resolvedSessionId = sessionId ?? this.resolveSessionId(hook);
+		const hasUnresolvedSession = Boolean(hookSessionId && !resolvedSessionId);
 
-		// If we have a hook session_id but couldn't resolve it, try to update the mapping
-		// This handles backends where the session_id arrives in hooks before mapping exists
-		if (!resolvedSessionId && hookSessionId && this.deps.sessionRepo) {
-			const run = this.deps.runs.getActiveRun(projectId);
-			if (run?.sessionId) {
-				// Update the session's backend reference to enable future mapping
-				this.deps.sessionRepo.updateBackendRef(run.sessionId, { sessionId: hookSessionId });
-				resolvedSessionId = run.sessionId;
-			}
-		}
-
-		const run = resolvedSessionId
-			? this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId)
-			: this.deps.runs.getActiveRun(projectId);
-		const runId = run?.runId;
+		const run = !hasUnresolvedSession
+			? resolvedSessionId
+				? this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId)
+				: this.deps.runs.getActiveRun(projectId)
+			: undefined;
+		const runId = hasUnresolvedSession ? undefined : run?.runId;
 
 		// Log to ledger
 		this.deps.ledger.append({
@@ -106,6 +138,9 @@ export class HookEventBus {
 
 		// Update session observer tracking
 		this.deps.sessions.observe(projectId, hook);
+
+		// If the hook has a session_id that we can't resolve, don't attach to any run.
+		if (hasUnresolvedSession) return;
 
 		// Notify run manager for UI updates (with session-scoped routing)
 		this.deps.runs.onHookEvent(projectId, hook, resolvedSessionId);
@@ -130,21 +165,15 @@ export class HookEventBus {
 		const hookSessionId = typeof hook.session_id === 'string' ? hook.session_id : undefined;
 
 		// Resolve sessionId from hook if not provided
-		let resolvedSessionId = sessionId ?? this.resolveSessionId(hook);
+		const resolvedSessionId = sessionId ?? this.resolveSessionId(hook);
+		const hasUnresolvedSession = Boolean(hookSessionId && !resolvedSessionId);
 
-		// If we have a hook session_id but couldn't resolve it, try to update the mapping
-		if (!resolvedSessionId && hookSessionId && this.deps.sessionRepo) {
-			const run = this.deps.runs.getActiveRun(projectId);
-			if (run?.sessionId) {
-				this.deps.sessionRepo.updateBackendRef(run.sessionId, { sessionId: hookSessionId });
-				resolvedSessionId = run.sessionId;
-			}
-		}
-
-		const run = resolvedSessionId
-			? this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId)
-			: this.deps.runs.getActiveRun(projectId);
-		const runId = run?.runId;
+		const run = !hasUnresolvedSession
+			? resolvedSessionId
+				? this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId)
+				: this.deps.runs.getActiveRun(projectId)
+			: undefined;
+		const runId = hasUnresolvedSession ? undefined : run?.runId;
 
 		// Log to ledger
 		this.deps.ledger.append({
@@ -158,6 +187,11 @@ export class HookEventBus {
 
 		// Update session observer tracking
 		this.deps.sessions.observe(projectId, hook);
+
+		// If the hook has a session_id that we can't resolve, allow pass-through.
+		if (hasUnresolvedSession) {
+			return { decision: 'allow' };
+		}
 
 		// Delegate to permission manager with session context
 		return this.deps.perms.requestDecision(projectId, hook, resolvedSessionId);

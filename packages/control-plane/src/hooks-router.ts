@@ -36,8 +36,8 @@ export function createHooksRouter(deps: {
 
 		deps.recordings.recordHookIngress(projectId, '/hooks/event', body.meta, hook);
 
-		// Resolve sessionId from hook payload for session-scoped routing
-		const sessionId = deps.hookEventBus.resolveSessionId(payload);
+		// Resolve or bind sessionId from hook payload for session-scoped routing
+		const sessionId = deps.hookEventBus.resolveOrBindSessionId(projectId, payload);
 
 		// Emit the hook event (non-blocking) with session context
 		deps.hookEventBus.emitHook(projectId, payload, sessionId);
@@ -73,8 +73,8 @@ export function createHooksRouter(deps: {
 			return res.status(200).json(allow);
 		}
 
-		// Resolve sessionId from hook payload for session-scoped routing
-		const sessionId = deps.hookEventBus.resolveSessionId(payload);
+		// Resolve or bind sessionId from hook payload for session-scoped routing
+		const sessionId = deps.hookEventBus.resolveOrBindSessionId(projectId, payload);
 		const runId = deps.hookEventBus.getActiveRunIdForSession(projectId, sessionId);
 
 		// Allow pass-through when no active run (log but don't block)
