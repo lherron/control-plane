@@ -60,6 +60,10 @@ export class GatewayServer {
 		return this.connections.has(gatewayId);
 	}
 
+	getConnectedGateways(): GatewayConnection[] {
+		return [...this.connections.values()];
+	}
+
 	sendToGateway(gatewayId: GatewayId, env: Envelope): void {
 		const conn = this.connections.get(gatewayId);
 		if (!conn) return;

@@ -43,6 +43,23 @@ async function main(): Promise<void> {
 	const app = express();
 	const __dirname = dirname(fileURLToPath(import.meta.url));
 	const adminUiPath = join(__dirname, '../../admin-ui');
+
+	// CORS middleware for development
+	app.use((req, res, next) => {
+		const origin = req.headers.origin;
+		// Allow localhost origins for development
+		if (origin && (origin.includes('localhost') || origin.includes('127.0.0.1'))) {
+			res.header('Access-Control-Allow-Origin', origin);
+			res.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+			res.header('Access-Control-Allow-Headers', 'Content-Type, x-rex-token');
+			res.header('Access-Control-Max-Age', '86400');
+		}
+		if (req.method === 'OPTIONS') {
+			return res.sendStatus(204);
+		}
+		next();
+	});
+
 	app.use('/admin/ui', express.static(adminUiPath));
 	app.use(express.json({ limit: '2mb' }));
 
@@ -405,6 +422,8 @@ async function main(): Promise<void> {
 			stateDir: cfg.stateDir,
 			gatewayServer,
 			sessionRepo,
+			eventHub,
+			getConnectedGateways: () => gatewayServer.getConnectedGateways(),
 		}),
 	);
 	app.use(
