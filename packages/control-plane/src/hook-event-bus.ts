@@ -115,16 +115,21 @@ export class HookEventBus {
 		const hookName = typeof hook.hook_event_name === 'string' ? hook.hook_event_name : 'unknown';
 		const toolUseId = typeof hook.tool_use_id === 'string' ? hook.tool_use_id : undefined;
 		const hookSessionId = typeof hook.session_id === 'string' ? hook.session_id : undefined;
+		const prompt = typeof hook.prompt === 'string' ? hook.prompt : undefined;
 
 		// Resolve sessionId from hook if not provided
 		const resolvedSessionId = sessionId ?? this.resolveSessionId(hook);
 		const hasUnresolvedSession = Boolean(hookSessionId && !resolvedSessionId);
 
-		const run = !hasUnresolvedSession
+		let run = !hasUnresolvedSession
 			? resolvedSessionId
 				? this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId)
 				: this.deps.runs.getActiveRun(projectId)
 			: undefined;
+
+		if (hookName === 'UserPromptSubmit' && resolvedSessionId && prompt) {
+			run = this.deps.runs.startHookRun(projectId, resolvedSessionId, prompt) ?? run;
+		}
 		const runId = hasUnresolvedSession ? undefined : run?.runId;
 
 		// Log to ledger
@@ -192,6 +197,13 @@ export class HookEventBus {
 		// If the hook has a session_id that we can't resolve, allow pass-through.
 		if (hasUnresolvedSession) {
 			return { decision: 'allow' };
+		}
+
+		if (resolvedSessionId && this.deps.sessionRepo) {
+			const session = this.deps.sessionRepo.getSession(resolvedSessionId);
+			if (session?.source?.kind === 'claude-code' && session.source.interactive) {
+				return { decision: 'allow' };
+			}
 		}
 
 		// Delegate to permission manager with session context

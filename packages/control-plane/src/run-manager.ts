@@ -552,6 +552,73 @@ export class RunManager {
 		return run;
 	}
 
+	/**
+	 * Create and start a synthetic run from hook-based input (e.g., Claude Code).
+	 * Does not invoke any session backend.
+	 */
+	startHookRun(projectId: ProjectId, sessionId: SessionId, prompt: string): Run | undefined {
+		const existing = this.getActiveRunForSession(projectId, sessionId);
+		if (existing) return existing;
+
+		const runId = randomUUID();
+		const now = Date.now();
+		const ui: Run['ui'] = { gatewayId: 'claude-code', kind: 'stream', id: 'main' };
+		const input: NormalizedInput = {
+			gatewayId: 'claude-code',
+			conversation: { kind: 'terminal' },
+			projectId,
+			ui,
+			content: prompt,
+			metadata: { sessionId },
+			receivedAt: now,
+			inputKind: 'message',
+		};
+
+		const run: Run = {
+			runId,
+			projectId,
+			sessionId,
+			createdAt: now,
+			input,
+			ui,
+			status: 'queued',
+		};
+
+		this.byRunId.set(runId, run);
+		this.persistRun(run);
+
+		this.deps.ledger.append({
+			t: now,
+			k: 'gateway.input',
+			projectId: run.projectId,
+			runId,
+			gatewayId: input.gatewayId,
+			ui: JSON.stringify(input.ui),
+		});
+
+		this.deps.emitEvent(
+			projectId,
+			{
+				type: 'run_queued',
+				runId,
+				projectId,
+				queuedAt: now,
+				input: {
+					content: prompt,
+				},
+				queuePosition: 0,
+			},
+			runId,
+			sessionId,
+		);
+
+		const key = sessionKey(projectId, sessionId);
+		this.activeBySession.set(key, run);
+		this.setStatus(projectId, runId, 'running');
+		this.emitRunStartEvents(run, sessionId, now);
+		return run;
+	}
+
 	setStatus(projectId: ProjectId, runId: RunId, to: Run['status']): void {
 		const run = this.byRunId.get(runId);
 		if (!run || run.projectId !== projectId) return;
@@ -1039,7 +1106,16 @@ export class RunManager {
 
 		const now = Date.now();
 		this.setStatus(run.projectId, run.runId, 'running');
+		this.emitRunStartEvents(run, sessionId, now);
 
+		await this.deps.session.sendUserPrompt(run.projectId, run.input.content, {
+			attachments: run.input.attachments,
+			runId: run.runId,
+			sessionId,
+		});
+	}
+
+	private emitRunStartEvents(run: Run, sessionId: SessionId | undefined, now: number): void {
 		// Emit run_started event
 		this.deps.emitEvent(
 			run.projectId,
@@ -1105,12 +1181,6 @@ export class RunManager {
 			run.runId,
 			sessionId,
 		);
-
-		await this.deps.session.sendUserPrompt(run.projectId, run.input.content, {
-			attachments: run.input.attachments,
-			runId: run.runId,
-			sessionId,
-		});
 	}
 
 	private completeRun(projectId: ProjectId, run: Run, hook: Record<string, unknown>): void {
