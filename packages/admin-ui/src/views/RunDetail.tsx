@@ -270,24 +270,21 @@ export function RunDetail() {
         </div>
       )}
 
-      {/* Tool Calls */}
-      <div className="rounded-lg border border-border bg-card p-4">
-        <div className="flex items-center gap-2 text-muted-foreground mb-4">
-          <Wrench className="w-4 h-4" />
-          <span className="text-xs uppercase tracking-wider">Tool Calls</span>
-          <span className="text-xs text-muted-foreground">({toolHistory.length})</span>
-        </div>
-
-        {toolHistory.length === 0 ? (
-          <div className="text-sm text-muted-foreground">No tool calls recorded for this run.</div>
-        ) : (
+      {/* Tool Calls - only show if there are tool calls */}
+      {toolHistory.length > 0 && (
+        <div className="rounded-lg border border-border bg-card p-4">
+          <div className="flex items-center gap-2 text-muted-foreground mb-4">
+            <Wrench className="w-4 h-4" />
+            <span className="text-xs uppercase tracking-wider">Tool Calls</span>
+            <span className="text-xs text-muted-foreground">({toolHistory.length})</span>
+          </div>
           <div className="space-y-3">
             {toolHistory.map((tool, idx) => (
               <ToolCallRow key={`${tool.toolUseId ?? tool.toolName}-${idx}`} tool={tool} />
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Response */}
       <div className="rounded-lg border border-border bg-card p-4">

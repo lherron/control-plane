@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Zap,
   Clock,
@@ -23,12 +23,16 @@ import { useApiData, useApiMutation } from '@/hooks';
 import { useToast } from '@/contexts/ToastContext';
 import { listRuns, cancelRun, listProjects } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
-import type { Run, RunStatus } from '@/types/api';
+import type { Run } from '@/types/api';
+import type { ListRunsOptions } from '@/lib/api-client';
 
 // Polling interval for runs data (5 seconds for active monitoring)
 const POLLING_INTERVAL = 5000;
 
-const statusFilters: { value: RunStatus | 'all'; label: string; icon: React.ElementType }[] = [
+// Filterable status values (subset of run statuses that the API supports for filtering)
+type FilterableStatus = NonNullable<ListRunsOptions['status']>;
+
+const statusFilters: { value: FilterableStatus | 'all'; label: string; icon: React.ElementType }[] = [
   { value: 'all', label: 'All', icon: Zap },
   { value: 'queued', label: 'Queued', icon: Clock },
   { value: 'running', label: 'Running', icon: Play },
@@ -38,8 +42,9 @@ const statusFilters: { value: RunStatus | 'all'; label: string; icon: React.Elem
 ];
 
 export function Runs() {
+  const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<RunStatus | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<FilterableStatus | 'all'>('all');
   const [projectFilter, setProjectFilter] = useState<string>('all');
   const toast = useToast();
 
@@ -221,12 +226,16 @@ export function Runs() {
     <div className="space-y-6">
       {/* Summary Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className={cn(
-          'rounded-lg border p-4',
-          queuedCount > 0
-            ? 'border-status-warning/30 bg-status-warning/5'
-            : 'border-border bg-card'
-        )}>
+        <button
+          onClick={() => setStatusFilter(statusFilter === 'queued' ? 'all' : 'queued')}
+          className={cn(
+            'rounded-lg border p-4 text-left transition-all hover:border-primary/30 hover:bg-accent/30',
+            statusFilter === 'queued' && 'ring-2 ring-primary/50',
+            queuedCount > 0
+              ? 'border-status-warning/30 bg-status-warning/5 hover:bg-status-warning/10'
+              : 'border-border bg-card'
+          )}
+        >
           <div className="flex items-center gap-2 text-muted-foreground mb-2">
             <Clock className="w-4 h-4" />
             <span className="text-xs uppercase tracking-wider">Queued</span>
@@ -237,14 +246,18 @@ export function Runs() {
           )}>
             {queuedCount}
           </span>
-        </div>
+        </button>
 
-        <div className={cn(
-          'rounded-lg border p-4',
-          runningCount > 0
-            ? 'border-status-healthy/30 bg-status-healthy/5'
-            : 'border-border bg-card'
-        )}>
+        <button
+          onClick={() => setStatusFilter(statusFilter === 'running' ? 'all' : 'running')}
+          className={cn(
+            'rounded-lg border p-4 text-left transition-all hover:border-primary/30 hover:bg-accent/30',
+            statusFilter === 'running' && 'ring-2 ring-primary/50',
+            runningCount > 0
+              ? 'border-status-healthy/30 bg-status-healthy/5 hover:bg-status-healthy/10'
+              : 'border-border bg-card'
+          )}
+        >
           <div className="flex items-center gap-2 text-muted-foreground mb-2">
             <Play className="w-4 h-4" />
             <span className="text-xs uppercase tracking-wider">Running</span>
@@ -260,9 +273,15 @@ export function Runs() {
               <Loader2 className="w-4 h-4 animate-spin text-status-healthy" />
             )}
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-lg border border-border bg-card p-4">
+        <button
+          onClick={() => setStatusFilter(statusFilter === 'completed' ? 'all' : 'completed')}
+          className={cn(
+            'rounded-lg border border-border bg-card p-4 text-left transition-all hover:border-primary/30 hover:bg-accent/30',
+            statusFilter === 'completed' && 'ring-2 ring-primary/50'
+          )}
+        >
           <div className="flex items-center gap-2 text-muted-foreground mb-2">
             <CheckCircle className="w-4 h-4" />
             <span className="text-xs uppercase tracking-wider">Completed</span>
@@ -270,9 +289,15 @@ export function Runs() {
           <span className="text-2xl font-bold font-mono">
             {(runs || []).filter((r) => r.status === 'completed').length}
           </span>
-        </div>
+        </button>
 
-        <div className="rounded-lg border border-border bg-card p-4">
+        <button
+          onClick={() => setStatusFilter(statusFilter === 'failed' ? 'all' : 'failed')}
+          className={cn(
+            'rounded-lg border border-border bg-card p-4 text-left transition-all hover:border-primary/30 hover:bg-accent/30',
+            statusFilter === 'failed' && 'ring-2 ring-primary/50'
+          )}
+        >
           <div className="flex items-center gap-2 text-muted-foreground mb-2">
             <XCircle className="w-4 h-4" />
             <span className="text-xs uppercase tracking-wider">Failed</span>
@@ -280,7 +305,7 @@ export function Runs() {
           <span className="text-2xl font-bold font-mono text-status-error">
             {(runs || []).filter((r) => r.status === 'failed').length}
           </span>
-        </div>
+        </button>
       </div>
 
       {/* Filters */}
@@ -362,6 +387,7 @@ export function Runs() {
           columns={columns}
           data={filteredRuns}
           keyExtractor={(r) => r.runId}
+          onRowClick={(run) => navigate(`/runs/${run.runId}`)}
         />
       )}
     </div>

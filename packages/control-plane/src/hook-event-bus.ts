@@ -86,6 +86,7 @@ export class HookEventBus {
 			backendKind,
 			name: `Claude Code ${hookSessionId.slice(-6)}`,
 			backend: { sessionId: hookSessionId },
+			source: { kind: 'claude-code', interactive: true },
 		});
 		return session.sessionId;
 	}

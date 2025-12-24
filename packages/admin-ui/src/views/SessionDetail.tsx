@@ -423,7 +423,7 @@ function EventRow({ event }: { event: SessionEvent }) {
     }
   };
 
-  const formatEventTime = (timestamp: string) => {
+  const formatEventTime = (timestamp: string | number) => {
     const date = new Date(timestamp);
     return date.toLocaleTimeString('en-US', {
       hour: '2-digit',

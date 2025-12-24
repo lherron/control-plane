@@ -58,7 +58,7 @@ export function DataTable<T>({
               onClick={() => onRowClick?.(item)}
               className={cn(
                 'transition-colors',
-                onRowClick && 'cursor-pointer hover:bg-muted/20'
+                onRowClick && 'cursor-pointer hover:bg-accent/40'
               )}
             >
               {columns.map((col) => (

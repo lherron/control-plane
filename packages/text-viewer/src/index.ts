@@ -27,6 +27,7 @@ const VERSION = '0.1.0';
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30000;
 const BACKOFF_MULTIPLIER = 2;
+const BACKOFF_JITTER = 0.2;
 
 // ============================================================================
 // CLI
@@ -58,6 +59,9 @@ program
 		(v) => Number.parseInt(v, 10),
 		20,
 	)
+	.option('--final-only', 'Only print output when a run ends')
+	.option('--stream <id>', 'Stream ID to subscribe to (default: main)', 'main')
+	.option('--all-sessions', 'Subscribe to all sessions (main stream)')
 	.option('--prompt <text>', 'Start a new run with a prompt after connecting')
 	.option('--interactive', 'Enable interactive prompt input')
 	.option('--stream-assistant', 'Stream assistant message updates in real-time')
@@ -83,6 +87,9 @@ interface Options {
 	verbose: boolean;
 	toolOutput: boolean;
 	maxToolOutputLines: number;
+	finalOnly: boolean;
+	stream: string;
+	allSessions: boolean;
 	prompt?: string;
 	interactive: boolean;
 	streamAssistant: boolean;
@@ -114,6 +121,7 @@ async function main(opts: Options): Promise<void> {
 		verbose: opts.verbose,
 		maxToolOutputLines: opts.maxToolOutputLines,
 		coalesceMs: opts.coalesce,
+		finalOnly: opts.finalOnly,
 	};
 	// Only override defaults if explicitly set
 	if (opts.toolOutput !== undefined) printerOpts.toolOutput = opts.toolOutput;
@@ -124,6 +132,10 @@ async function main(opts: Options): Promise<void> {
 	const mode = opts.attach ? 'attach' : 'watch';
 	const attachedRunId = opts.attach;
 	const gatewayId = opts.gatewayId ?? `text-viewer-${randomUUID().slice(0, 8)}`;
+	const streamId = opts.allSessions ? 'main' : opts.stream;
+	const promptSessionId =
+		opts.allSessions || streamId === 'main' ? undefined : streamId;
+	const promptLabel = buildPromptLabel(opts.project, promptSessionId);
 
 	let state = createInitialState(mode, attachedRunId);
 	let backoff = INITIAL_BACKOFF_MS;
@@ -145,7 +157,7 @@ async function main(opts: Options): Promise<void> {
 	}
 
 	if (opts.interactive) {
-		promptController = createPromptController((line) => {
+		promptController = createPromptController(promptLabel, (line) => {
 			if (!client) {
 				promptController?.suspend();
 				logWarn('Not connected yet; dropping input', noAnsi);
@@ -155,6 +167,7 @@ async function main(opts: Options): Promise<void> {
 			client.send('gateway.session.input', {
 				projectId: opts.project,
 				content: line,
+				...(promptSessionId ? { sessionId: promptSessionId } : {}),
 			});
 		});
 
@@ -201,6 +214,10 @@ async function main(opts: Options): Promise<void> {
 				},
 				authToken: opts.token,
 			},
+			retry: {
+				// Disable internal retries; text-viewer owns reconnect backoff.
+				maxRetries: 0,
+			},
 		});
 
 		client.on('open', () => {
@@ -216,7 +233,7 @@ async function main(opts: Options): Promise<void> {
 				projectId: opts.project,
 				mode,
 				runId: attachedRunId,
-				streamId: 'main',
+				streamId,
 				wantSnapshot: true,
 			};
 
@@ -249,6 +266,7 @@ async function main(opts: Options): Promise<void> {
 				client?.send('gateway.session.input', {
 					projectId: opts.project,
 					content: opts.prompt,
+					...(promptSessionId ? { sessionId: promptSessionId } : {}),
 				});
 			}
 		});
@@ -312,12 +330,14 @@ async function main(opts: Options): Promise<void> {
 		printer.reset();
 		state = createInitialState(mode, attachedRunId);
 
-		logInfoWithPrompt(`Reconnecting in ${backoff}ms...`);
+		const jitter = backoff * BACKOFF_JITTER * (Math.random() * 2 - 1);
+		const delayMs = Math.max(0, Math.round(backoff + jitter));
+		logInfoWithPrompt(`Reconnecting in ${delayMs}ms...`);
 
 		reconnectTimer = setTimeout(() => {
 			reconnectTimer = null;
 			connect();
-		}, backoff);
+		}, delayMs);
 
 		backoff = Math.min(backoff * BACKOFF_MULTIPLIER, MAX_BACKOFF_MS);
 	};
@@ -377,6 +397,11 @@ function logError(msg: string, noAnsi: boolean): void {
 	}
 }
 
+function buildPromptLabel(projectId: string, sessionId?: string): string {
+	const sessionLabel = sessionId ? sessionId.slice(0, 8) : 'auto';
+	return `[project:${projectId} session:${sessionLabel}] > `;
+}
+
 // ============================================================================
 // Interactive Prompt
 // ============================================================================
@@ -387,7 +412,10 @@ interface PromptController {
 	close: () => void;
 }
 
-function createPromptController(send: (line: string) => void): PromptController | null {
+function createPromptController(
+	label: string,
+	send: (line: string) => void,
+): PromptController | null {
 	if (!process.stdin.isTTY || !process.stderr.isTTY) return null;
 
 	const rl = readline.createInterface({
@@ -397,7 +425,7 @@ function createPromptController(send: (line: string) => void): PromptController 
 	});
 
 	let closed = false;
-	rl.setPrompt('> ');
+	rl.setPrompt(label);
 	rl.prompt();
 
 	rl.on('line', (line) => {

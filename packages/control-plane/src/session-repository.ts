@@ -29,6 +29,7 @@ export interface CreateSessionOptions {
 	name?: string;
 	description?: string;
 	backend?: SessionBackendRef;
+	source?: SessionRecord['source'];
 	gatewayMeta?: SessionGatewayMeta;
 }
 
@@ -37,6 +38,7 @@ export interface UpdateSessionOptions {
 	name?: string;
 	description?: string;
 	backend?: SessionBackendRef;
+	source?: SessionRecord['source'];
 	gatewayMeta?: SessionGatewayMeta;
 	lastActivityAt?: number;
 }
@@ -106,6 +108,7 @@ export class SessionRepository {
 			...(opts.name ? { name: opts.name } : {}),
 			...(opts.description ? { description: opts.description } : {}),
 			...(opts.backend ? { backend: opts.backend } : {}),
+			...(opts.source ? { source: opts.source } : {}),
 			...(opts.gatewayMeta ? { gatewayMeta: opts.gatewayMeta } : {}),
 		};
 
@@ -129,6 +132,7 @@ export class SessionRepository {
 			...(opts.name !== undefined ? { name: opts.name } : {}),
 			...(opts.description !== undefined ? { description: opts.description } : {}),
 			...(opts.backend ? { backend: { ...existing.backend, ...opts.backend } } : {}),
+			...(opts.source ? { source: opts.source } : {}),
 			...(opts.gatewayMeta
 				? { gatewayMeta: { ...existing.gatewayMeta, ...opts.gatewayMeta } }
 				: {}),

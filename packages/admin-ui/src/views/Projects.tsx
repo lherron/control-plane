@@ -188,49 +188,61 @@ function ProjectCard({ project, stats, onDelete }: ProjectCardProps) {
   const status = stats.hasErrors ? 'error' : stats.activeSessions > 0 ? 'active' : 'idle';
 
   return (
-    <div className="group relative rounded-lg border border-border bg-card overflow-hidden hover:border-primary/30 transition-all">
+    <Link
+      to={`/projects/${project.projectId}`}
+      className="group relative rounded-lg border border-border bg-card overflow-hidden hover:border-primary/30 hover:bg-accent/30 transition-all block cursor-pointer"
+    >
       {/* Header */}
       <div className="p-4 border-b border-border">
         <div className="flex items-start justify-between">
           <div className="space-y-1 min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <Link
-                to={`/projects/${project.projectId}`}
-                className="font-mono text-sm font-semibold hover:text-primary transition-colors truncate"
-              >
+              <span className="font-mono text-sm font-semibold group-hover:text-primary transition-colors truncate">
                 {project.projectId}
-              </Link>
+              </span>
               <StatusBadge status={status} showDot />
             </div>
             <p className="text-xs text-muted-foreground truncate">{project.rootDir}</p>
           </div>
 
-          <div className="relative">
+          <div className="relative" onClick={(e) => e.preventDefault()}>
             <Button
               variant="ghost"
               size="icon"
               className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
-              onClick={() => setShowMenu(!showMenu)}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setShowMenu(!showMenu);
+              }}
             >
               <MoreVertical className="w-4 h-4" />
             </Button>
 
             {showMenu && (
               <>
-                <div className="fixed inset-0 z-10" onClick={() => setShowMenu(false)} />
+                <div className="fixed inset-0 z-10" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setShowMenu(false); }} />
                 <div className="absolute right-0 top-full mt-1 w-40 rounded-md border border-border bg-popover shadow-lg z-20">
                   <div className="py-1">
-                    <button className="w-full px-3 py-2 text-sm text-left hover:bg-muted flex items-center gap-2">
+                    <button
+                      className="w-full px-3 py-2 text-sm text-left hover:bg-muted flex items-center gap-2"
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                    >
                       <Settings className="w-4 h-4" />
                       Edit Config
                     </button>
-                    <button className="w-full px-3 py-2 text-sm text-left hover:bg-muted flex items-center gap-2">
+                    <button
+                      className="w-full px-3 py-2 text-sm text-left hover:bg-muted flex items-center gap-2"
+                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                    >
                       <ExternalLink className="w-4 h-4" />
                       Open Directory
                     </button>
                     <button
                       className="w-full px-3 py-2 text-sm text-left hover:bg-muted text-destructive flex items-center gap-2"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
                         setShowMenu(false);
                         onDelete();
                       }}
@@ -286,7 +298,7 @@ function ProjectCard({ project, stats, onDelete }: ProjectCardProps) {
           </span>
         </div>
       </div>
-    </div>
+    </Link>
   );
 }
 

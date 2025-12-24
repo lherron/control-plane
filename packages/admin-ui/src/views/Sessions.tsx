@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Search,
   Radio,
@@ -26,6 +26,7 @@ const statusFilters: { value: SessionStatus | 'all'; label: string }[] = [
 ];
 
 export function Sessions() {
+  const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<SessionStatus | 'all'>('all');
   const [projectFilter, setProjectFilter] = useState<string>('all');
@@ -238,6 +239,7 @@ export function Sessions() {
           columns={columns}
           data={filteredSessions}
           keyExtractor={(s) => s.sessionId}
+          onRowClick={(session) => navigate(`/sessions/${session.sessionId}`)}
         />
       )}
     </div>

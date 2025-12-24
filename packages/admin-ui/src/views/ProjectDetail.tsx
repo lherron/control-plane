@@ -335,7 +335,13 @@ export function ProjectDetail() {
 
       {/* Stats Grid */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="rounded-lg border border-border bg-card p-4">
+        <button
+          onClick={() => setActiveTab('sessions')}
+          className={cn(
+            'rounded-lg border bg-card p-4 text-left transition-all hover:border-primary/30 hover:bg-accent/30',
+            activeTab === 'sessions' ? 'border-primary/50' : 'border-border'
+          )}
+        >
           <div className="flex items-center gap-2 text-muted-foreground mb-2">
             <Radio className="w-4 h-4" />
             <span className="text-xs uppercase tracking-wider">Sessions</span>
@@ -348,15 +354,21 @@ export function ProjectDetail() {
               </span>
             )}
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-lg border border-border bg-card p-4">
+        <button
+          onClick={() => setActiveTab('bindings')}
+          className={cn(
+            'rounded-lg border bg-card p-4 text-left transition-all hover:border-primary/30 hover:bg-accent/30',
+            activeTab === 'bindings' ? 'border-primary/50' : 'border-border'
+          )}
+        >
           <div className="flex items-center gap-2 text-muted-foreground mb-2">
             <Link2 className="w-4 h-4" />
             <span className="text-xs uppercase tracking-wider">Bindings</span>
           </div>
           <span className="text-2xl font-bold font-mono">{project.stats.totalBindings}</span>
-        </div>
+        </button>
 
         <div className="rounded-lg border border-border bg-card p-4">
           <div className="flex items-center gap-2 text-muted-foreground mb-2">

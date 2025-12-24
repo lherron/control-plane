@@ -238,6 +238,11 @@ export interface SessionBackendRef {
 	sessionPath?: string;
 }
 
+export interface SessionSource {
+	kind: 'claude-code';
+	interactive: boolean;
+}
+
 /** Gateway-specific metadata for a session */
 export interface SessionGatewayMeta {
 	discord?: {
@@ -266,6 +271,8 @@ export interface SessionRecord {
 	backendKind: SessionBackendKind;
 	/** Backend-specific reference info (session IDs, paths) */
 	backend?: SessionBackendRef;
+	/** Source metadata for the session */
+	source?: SessionSource;
 	/** Gateway-specific metadata */
 	gatewayMeta?: SessionGatewayMeta;
 }

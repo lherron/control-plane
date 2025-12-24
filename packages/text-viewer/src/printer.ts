@@ -29,6 +29,8 @@ export interface PrinterOptions {
 	coalesceMs: number;
 	/** Stream assistant message updates */
 	streamAssistant: boolean;
+	/** Only print output when a run ends */
+	finalOnly: boolean;
 	/** Optional hook before each write */
 	onBeforeWrite?: () => void;
 	/** Optional hook after each write */
@@ -44,6 +46,7 @@ const defaultOptions: PrinterOptions = {
 	maxToolOutputLines: 20,
 	coalesceMs: 100,
 	streamAssistant: false,
+	finalOnly: false,
 };
 
 interface PrinterState {
@@ -140,7 +143,14 @@ export class DeltaPrinter {
 	// ============================================================================
 
 	private printDelta(viewerState: ViewerState): void {
-		const run = viewerState.focusedRunId ? viewerState.runs.get(viewerState.focusedRunId) : null;
+		const run = viewerState.focusedRunId
+			? (viewerState.runs.get(viewerState.focusedRunId) ?? null)
+			: null;
+
+		if (this.opts.finalOnly) {
+			this.printFinalOnly(run);
+			return;
+		}
 
 		if (!run) {
 			// No focused run
@@ -216,6 +226,60 @@ export class DeltaPrinter {
 					this.write(delta);
 					this.state.lastAssistantLen = run.assistantMessage.length;
 				}
+			}
+		}
+	}
+
+	private printFinalOnly(run: RunState | null): void {
+		if (!run) {
+			if (this.state.lastRunId !== null) {
+				this.state.lastRunId = null;
+				this.state.lastStatus = null;
+			}
+			return;
+		}
+
+		const runChanged = run.runId !== this.state.lastRunId;
+		if (runChanged) {
+			this.state.lastRunId = run.runId;
+			this.state.lastStatus = null;
+			this.state.printedTools = new Set();
+			this.state.lastAssistantLen = 0;
+			this.state.printedAssistantHeader = false;
+			this.state.lastPermissionId = null;
+		}
+
+		const isTerminal =
+			run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled';
+
+		if (!isTerminal) {
+			this.state.lastStatus = run.status;
+			return;
+		}
+
+		if (runChanged || this.state.lastStatus !== run.status) {
+			this.printRunHeader(run);
+			this.printStatusChange(run);
+			this.state.lastStatus = run.status;
+		}
+
+		for (const tool of run.toolExecutions) {
+			if (tool.status === 'running') continue;
+			const endKey = `${tool.toolUseId}:end`;
+			if (!this.state.printedTools.has(endKey)) {
+				this.printToolEnd(tool);
+				this.state.printedTools.add(endKey);
+			}
+		}
+
+		if (run.assistantMessage) {
+			if (run.assistantMessage.length > this.state.lastAssistantLen) {
+				if (!this.state.printedAssistantHeader) {
+					this.println('');
+					this.state.printedAssistantHeader = true;
+				}
+				this.printAssistantMessage(run.assistantMessage.slice(this.state.lastAssistantLen));
+				this.state.lastAssistantLen = run.assistantMessage.length;
 			}
 		}
 	}

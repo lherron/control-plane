@@ -110,7 +110,7 @@ export function Gateways() {
             <div
               key={gateway.gatewayId}
               className={cn(
-                'rounded-lg border bg-card overflow-hidden transition-all hover:border-primary/30',
+                'rounded-lg border bg-card overflow-hidden transition-all hover:border-primary/30 hover:bg-accent/30',
                 gateway.status === 'online' && 'border-status-healthy/30',
                 gateway.status === 'offline' && 'border-status-idle/30',
                 gateway.status === 'degraded' && 'border-status-warning/30'
