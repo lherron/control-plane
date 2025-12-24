@@ -3,8 +3,8 @@
 Rex vNext is split into:
 - **Gateway Adapters** (Discord today) that translate inbound UI events into a normalized model and render UI-agnostic frames.
 - **Control Plane** (server) that owns projects/bindings, run queue/state, hook ingestion, permission workflow, rendering, and session lifecycle.
-- **Hooks Runtime + `rex-hook`** invoked by Claude Code hooks (stdin JSON → CP HTTP). PermissionRequest blocks until a decision.
-- **Session backend** (`tmux + claude` v1) behind `SessionBackend`.
+- **Hooks Runtime + `rex-hook`** invoked by external Claude Code hooks (stdin JSON → CP HTTP). PermissionRequest blocks until a decision.
+- **Session backends** (agent-sdk, pi, playback, mock) behind `SessionBackend`.
 - **Sidecar** (OOB worker) for restart/status/expand/summarize (pi-agent adapter is stubbed for now).
 
 ## Monorepo packages
@@ -15,7 +15,8 @@ Rex vNext is split into:
 - `packages/gateway-discord`: Discord gateway implementation
 - `packages/hooks-runtime`: hook stdin parsing + HTTP client helpers
 - `packages/hooks-bin`: `rex-hook` binary (Claude Code hooks entrypoint)
-- `packages/session-tmux-claude`: `TmuxClaudeBackend`
+- `packages/session-agent-sdk`: agent-sdk backend
+- `packages/session-pi`: pi backend
 - `packages/sidecar`: orchestrator + worker + pi-agent adapter boundary
 - `packages/cli`: `rex` CLI (projects/bindings/status/ledger)
 
@@ -24,11 +25,11 @@ Rex vNext is split into:
 2. Start CP:
    - `REX_TOKEN=dev REX_CP_PORT=7420 npm run start:cp`
 3. Register a project + bind a Discord channel:
-   - `REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js project add /path/to/project --id myproj`
+   - `REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js project add /path/to/project --id myproj --backend agent-sdk`
    - `REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId> myproj --gateway discord-main`
 4. Start Discord gateway:
    - `DISCORD_TOKEN=... REX_TOKEN=dev REX_GATEWAY_ID=discord-main REX_CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord`
-5. Configure Claude Code hooks to run `rex-hook`:
+5. (Optional) Configure external Claude Code hooks to run `rex-hook`:
    - See `.claude/settings.json` (it points at `packages/hooks-bin/dist/index.js`).
 
 ## Recording + playback (renderer iteration)

@@ -1,0 +1,231 @@
+import type {
+	AttachmentRef,
+	HookPermissionResponse,
+	ProjectConfig,
+	ProjectId,
+	SessionBackend,
+	SessionId,
+	SessionRecord,
+	SessionStatus,
+} from '@lherron/shared';
+import type { PiSession } from './pi-session.js';
+import { type PiSessionConfig, createPiSession } from './pi-session.js';
+
+/**
+ * Adapter interface for Rex's hook event bus.
+ * This allows the pi backend to emit hooks and request permissions from Rex.
+ */
+export interface PiHookEventBusAdapter {
+	emitHook(projectId: ProjectId, hook: Record<string, unknown>): void;
+	requestPermission(
+		projectId: ProjectId,
+		hook: Record<string, unknown>,
+	): Promise<HookPermissionResponse>;
+	isToolAutoAllowed(projectId: ProjectId, toolName: string): boolean;
+}
+
+/**
+ * Callback to emit Rex session events directly to the EventHub.
+ */
+export type EmitRexEvent = (
+	projectId: ProjectId,
+	event: import('@lherron/shared').RexSessionEvent,
+	runId?: string,
+) => void;
+
+/**
+ * Configuration options for PiSessionBackend.
+ */
+export interface PiSessionBackendOptions {
+	/** Default model to use if not specified in project config */
+	defaultModel?: string;
+	/** Default provider to use if not specified in project config */
+	defaultProvider?: string;
+	/** Default thinking level */
+	defaultThinkingLevel?: 'none' | 'low' | 'medium' | 'high';
+	/** State directory for pi sessions (default: REX_STATE_DIR/pi) */
+	stateDir?: string;
+}
+
+/**
+ * Generate a key for session storage.
+ * Uses sessionId if provided, otherwise falls back to projectId for backward compatibility.
+ */
+function sessionKey(projectId: ProjectId, sessionId?: SessionId): string {
+	return sessionId ? `${projectId}:${sessionId}` : projectId;
+}
+
+/**
+ * SessionBackend implementation using pi-coding-agent.
+ *
+ * This backend:
+ * - Runs pi-coding-agent as an in-process session
+ * - Forwards pi's AgentSessionEvent directly to Rex's EventHub
+ * - Integrates with Rex's permission system via tool wrapping
+ * - Supports multiple sessions per project (threaded sessions)
+ */
+export class PiSessionBackend implements SessionBackend {
+	private readonly sessions = new Map<string, PiSession>();
+
+	constructor(
+		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
+		private readonly hookEventBus: PiHookEventBusAdapter,
+		private readonly emitRexEvent: EmitRexEvent,
+		private readonly options: PiSessionBackendOptions = {},
+	) {}
+
+	/**
+	 * Ensure a pi session is started for the project.
+	 * When session is provided, creates/manages a session-specific instance.
+	 */
+	async ensureStarted(project: ProjectConfig, session?: SessionRecord): Promise<void> {
+		const key = sessionKey(project.projectId, session?.sessionId);
+		const existing = this.sessions.get(key);
+		if (existing?.isHealthy()) {
+			return;
+		}
+
+		// Clean up any existing unhealthy session
+		if (existing) {
+			await existing.stop('restarting');
+			this.sessions.delete(key);
+		}
+
+		// Resolve configuration from project config and session
+		const config = this.resolveSessionConfig(project, session);
+
+		// Create and start new session
+		const piSession = await createPiSession(config, this.hookEventBus, this.emitRexEvent);
+		await piSession.start();
+		this.sessions.set(key, piSession);
+	}
+
+	/**
+	 * Restart the session for a project.
+	 * When sessionId is provided, restarts only that session.
+	 */
+	async restart(projectId: ProjectId, reason?: string, sessionId?: SessionId): Promise<void> {
+		const key = sessionKey(projectId, sessionId);
+		const existing = this.sessions.get(key);
+		if (existing) {
+			await existing.stop(reason ?? 'restart requested');
+			this.sessions.delete(key);
+		}
+
+		const project = this.getProject(projectId);
+		if (project) {
+			// Note: For full session-aware restart, caller should provide SessionRecord
+			// This maintains backward compatibility for project-level restarts
+			await this.ensureStarted(project);
+		}
+	}
+
+	/**
+	 * Get the status of the pi session for a project.
+	 * When sessionId is provided, returns status for that specific session.
+	 */
+	async status(projectId: ProjectId, sessionId?: SessionId): Promise<SessionStatus> {
+		const key = sessionKey(projectId, sessionId);
+		const session = this.sessions.get(key);
+
+		if (!session) {
+			return {
+				projectId,
+				sessionId,
+				healthy: false,
+				backendKind: 'pi',
+			};
+		}
+
+		return {
+			projectId,
+			sessionId,
+			healthy: session.isHealthy(),
+			backendKind: 'pi',
+			pid: process.pid, // Pi runs in-process
+			sdkSessionId: session.getSessionId(),
+			lastSeenAt: session.getLastActivityAt(),
+		};
+	}
+
+	/**
+	 * Send a user prompt to the pi session.
+	 * When sessionId is provided in opts, routes to that specific session.
+	 */
+	async sendUserPrompt(
+		projectId: ProjectId,
+		text: string,
+		opts?: { attachments?: AttachmentRef[]; runId?: string; sessionId?: SessionId },
+	): Promise<void> {
+		const key = sessionKey(projectId, opts?.sessionId);
+		const session = this.sessions.get(key);
+		if (!session || !session.isHealthy()) {
+			const sessionDesc = opts?.sessionId ? `session ${opts.sessionId}` : `project ${projectId}`;
+			throw new Error(`No healthy pi session for ${sessionDesc}`);
+		}
+
+		// Build prompt with attachments if present
+		let content = text;
+		if (opts?.attachments?.length) {
+			const attachmentLines = opts.attachments.map((a) => {
+				if (a.kind === 'url') {
+					return `- ${a.url ?? '[url]'}${a.filename ? ` (${a.filename})` : ''}`;
+				}
+				return `- ${a.filename ?? '[file]'}${a.sha256 ? ` (${a.sha256})` : ''}`;
+			});
+			content += `\n\nAttachments:\n${attachmentLines.join('\n')}`;
+		}
+
+		// Pass the CP's runId for event correlation
+		await session.sendPrompt(content, opts?.runId);
+	}
+
+	/**
+	 * Resolve session configuration from project config and optional session record.
+	 */
+	private resolveSessionConfig(project: ProjectConfig, session?: SessionRecord): PiSessionConfig {
+		const backend = project.sessionBackend;
+		const piConfig = backend?.kind === 'pi' ? backend : undefined;
+
+		// Determine session-specific path for persistence
+		// Priority: stored path > generate from stateDir + sessionId > undefined (use cwd)
+		let customSessionPath: string | undefined = session?.backend?.sessionPath;
+		if (!customSessionPath && session?.sessionId && this.options.stateDir) {
+			// Generate path: <stateDir>/pi/<projectId>/<sessionId>
+			customSessionPath = `${this.options.stateDir}/pi/${project.projectId}/${session.sessionId}`;
+		}
+
+		return {
+			projectId: project.projectId,
+			cwd: project.rootDir,
+			model: piConfig?.model ?? this.options.defaultModel,
+			provider: piConfig?.provider ?? this.options.defaultProvider,
+			thinkingLevel: piConfig?.thinkingLevel ?? this.options.defaultThinkingLevel ?? 'none',
+			additionalTools: piConfig?.additionalTools,
+			persistSessions: piConfig?.persistSessions ?? true,
+			stateDir: this.options.stateDir,
+			// Session-specific overrides
+			customSessionPath,
+			customSessionId: session?.sessionId,
+		};
+	}
+
+	/**
+	 * Get all active sessions (for debugging).
+	 */
+	getActiveSessions(): Map<ProjectId, PiSession> {
+		return new Map(this.sessions);
+	}
+
+	/**
+	 * Stop all sessions (for shutdown).
+	 */
+	async stopAll(reason?: string): Promise<void> {
+		const stopPromises: Promise<void>[] = [];
+		for (const [projectId, session] of this.sessions) {
+			stopPromises.push(session.stop(reason ?? 'backend shutdown'));
+			this.sessions.delete(projectId);
+		}
+		await Promise.all(stopPromises);
+	}
+}

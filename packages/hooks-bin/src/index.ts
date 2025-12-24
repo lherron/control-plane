@@ -4,9 +4,9 @@ import {
 	readStdinJson,
 	requestPermissionDecision,
 	validateHookStdin,
-} from '@rex/hooks-runtime';
-import type { HookPermissionResponse } from '@rex/shared';
-import { FileSink, type Logger, NoopSink, createLogger } from '@rex/shared';
+} from '@lherron/hooks-runtime';
+import type { HookPermissionResponse } from '@lherron/shared';
+import { FileSink, type Logger, NoopSink, createLogger } from '@lherron/shared';
 
 function getCpUrl(): string {
 	return process.env.REX_CP_URL || 'http://127.0.0.1:7420';

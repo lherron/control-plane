@@ -1,7 +1,10 @@
 # Rex vNext Development Justfile
-# Run `just --list` to see available recipes
 
 set dotenv-load := true
+
+# List available recipes
+default:
+    @just --list
 
 # Directories
 log_dir := env_var_or_default("REX_LOG_DIR", "~/.rex/logs")
@@ -80,8 +83,20 @@ start-gateway: ensure-logs build
          npm run start:discord 2>&1 | tee -a {{log_dir}}/gateway.log"
     echo "Started rex-gateway (logging to {{log_dir}}/gateway.log)"
 
-# Start all infrastructure (CP + Gateway)
-up: start-cp start-gateway
+# Start Admin UI in tmux session (Vite dev server)
+start-admin: ensure-logs
+    #!/usr/bin/env bash
+    if tmux has-session -t rex-admin 2>/dev/null; then
+        echo "rex-admin already running"
+        exit 0
+    fi
+    mkdir -p {{log_dir}}
+    tmux new-session -d -s rex-admin \
+        "npm run dev --workspace=@rex/admin-ui 2>&1 | tee -a {{log_dir}}/admin.log"
+    echo "Started rex-admin on http://localhost:5173 (logging to {{log_dir}}/admin.log)"
+
+# Start all infrastructure (CP + Gateway + Admin UI)
+up: start-cp start-gateway start-admin
     @echo "Infrastructure up"
 
 # Stop Control Plane
@@ -104,8 +119,18 @@ stop-gateway:
         echo "rex-gateway not running"
     fi
 
+# Stop Admin UI
+stop-admin:
+    #!/usr/bin/env bash
+    if tmux has-session -t rex-admin 2>/dev/null; then
+        tmux kill-session -t rex-admin
+        echo "Stopped rex-admin"
+    else
+        echo "rex-admin not running"
+    fi
+
 # Stop all infrastructure
-down: stop-gateway stop-cp
+down: stop-admin stop-gateway stop-cp
     @echo "Infrastructure down"
 
 # Restart all infrastructure
@@ -123,6 +148,9 @@ status:
     echo ""
     echo "=== CP health ==="
     curl -s http://{{cp_host}}:{{cp_port}}/health 2>/dev/null || echo "CP not responding"
+    echo ""
+    echo "=== Admin UI ==="
+    curl -s http://localhost:5173 >/dev/null 2>&1 && echo "Admin UI: http://localhost:5173 ✓" || echo "Admin UI not responding"
     echo ""
     echo "=== Active runs ==="
     curl -s -H "X-Rex-Token: {{token}}" http://{{cp_host}}:{{cp_port}}/admin/status 2>/dev/null | jq . || echo "Could not fetch status"
@@ -142,7 +170,7 @@ watch-logs n="200" component="" project="" run="" event="" level="":
     files=()
     while IFS= read -r -d '' f; do
         files+=("$f")
-    done < <(find "$LOG_DIR" -type f \\( -name '*.log' -o -name '*.jsonl' \\) -print0 2>/dev/null)
+    done < <(find "$LOG_DIR" -type f \( -name '*.log' -o -name '*.jsonl' \) -print0 2>/dev/null)
 
     if [ "${#files[@]}" -eq 0 ]; then
         echo "No logs found under $LOG_DIR"
@@ -165,7 +193,7 @@ watch-logs-raw:
     files=()
     while IFS= read -r -d '' f; do
         files+=("$f")
-    done < <(find "$LOG_DIR" -type f \\( -name '*.log' -o -name '*.jsonl' \\) -print0 2>/dev/null)
+    done < <(find "$LOG_DIR" -type f \( -name '*.log' -o -name '*.jsonl' \) -print0 2>/dev/null)
     if [ "${#files[@]}" -eq 0 ]; then
         echo "No logs found under $LOG_DIR"
         exit 1
@@ -179,6 +207,10 @@ watch-cp:
 # Tail Gateway log only
 watch-gateway:
     tail -F {{log_dir}}/gateway.log
+
+# Tail Admin UI log only
+watch-admin:
+    tail -F {{log_dir}}/admin.log
 
 # Tail hooks with minimal output (timestamp + hook + tool)
 watch-hooks:
@@ -265,7 +297,6 @@ playback project recording speed="4" max_delay="1500" loop="0":
         '{
             projectId,
             rootDir,
-            tmuxSession,
             permissionPolicy,
             sessionBackend: {
                 kind: "playback",
@@ -286,6 +317,23 @@ terminal project:
         "REX_TOKEN={{token}} REX_CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --project {{project}}" \; \
         set-option status off
 
+# Run text-viewer for a project (usage: just viewer myproj)
+# With prompt: just viewer myproj "what is 2+2"
+# Multiple viewers can subscribe to the same session simultaneously
+viewer project prompt='':
+    #!/usr/bin/env bash
+    set -euo pipefail
+    args=(
+        --project "{{project}}"
+        --ws "ws://{{cp_host}}:{{cp_port}}/ws"
+        --replay-last-run
+        --interactive
+    )
+    if [[ -n "{{prompt}}" ]]; then
+        args+=(--prompt "{{prompt}}")
+    fi
+    REX_TOKEN={{token}} node packages/text-viewer/dist/index.js "${args[@]}"
+
 # Attach to CP tmux session
 attach-cp:
     tmux attach -t rex-cp
@@ -294,13 +342,26 @@ attach-cp:
 attach-gateway:
     tmux attach -t rex-gateway
 
+# Attach to Admin UI tmux session
+attach-admin:
+    tmux attach -t rex-admin
+
 # ─────────────────────────────────────────────────────────────
 # Project & Binding Management (via CLI)
 # ─────────────────────────────────────────────────────────────
 
-# List projects
+# List projects and sessions
 projects:
+    #!/usr/bin/env bash
+    echo "=== Projects ==="
     curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
+    echo ""
+    echo "=== Sessions ==="
+    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/sessions" | jq .
+
+# List sessions only
+sessions:
+    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/sessions" | jq .
 
 # List bindings
 bindings:
@@ -338,7 +399,8 @@ bind-discord guild channel project:
         -d "{\"binding\": {\"gatewayId\": \"{{gateway_id}}\", \"projectId\": \"{{project}}\", \"conversation\": {\"kind\": \"discord\", \"workspaceId\": \"{{guild}}\", \"channelId\": \"{{channel}}\"}}}" \
         "http://{{cp_host}}:{{cp_port}}/admin/bindings" | jq .
 
-# Send a message to a project's bound Discord channel (usage: just send projectId "message")
+# Send a message to a project's bound Discord channel via virtu bot (usage: just send projectId "message")
+# This sends through Discord properly, triggering the full message flow
 send project message:
     #!/usr/bin/env bash
     channel=$(curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | \
@@ -347,9 +409,8 @@ send project message:
         echo "No binding found for project: {{project}}"
         exit 1
     fi
-    printf '{"gatewayId":"%s","channelId":"%s","content":"%s"}' "{{gateway_id}}" "$channel" "{{message}}" | \
-        curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
-        -d @- "http://{{cp_host}}:{{cp_port}}/admin/send" | jq .
+    echo "Sending to channel $channel via virtu bot..."
+    ./scripts/virtu-send.sh --channel "$channel" "{{message}}"
 
 # ─────────────────────────────────────────────────────────────
 # Testing

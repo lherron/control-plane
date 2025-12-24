@@ -1,0 +1,21 @@
+{
+	"name": "@lherron/session-agent-sdk",
+	"version": "0.2.0",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"import": "./dist/index.js",
+			"types": "./dist/index.d.ts"
+		}
+	},
+	"scripts": {
+		"build": "tsc --build",
+		"dev": "tsc --build --watch"
+	},
+	"dependencies": {
+		"@anthropic-ai/claude-agent-sdk": "^0.1.72",
+		"@lherron/shared": "*"
+	}
+}

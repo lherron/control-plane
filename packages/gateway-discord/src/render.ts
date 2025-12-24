@@ -1,4 +1,9 @@
-import { padMarkdownTables, type RenderAction, type RenderBlock, type RenderFrame } from '@rex/shared';
+import {
+	type RenderAction,
+	type RenderBlock,
+	type RenderFrame,
+	padMarkdownTables,
+} from '@lherron/shared';
 
 /**
  * Options for controlling Discord rendering behavior.
@@ -11,12 +16,43 @@ export interface RenderOptions {
 	useBlockQuotes?: boolean;
 }
 
+/**
+ * Represents an image attachment to be sent with a Discord message.
+ */
+export interface ImageAttachment {
+	/** Base64 encoded image data */
+	data: string;
+	/** MIME type (e.g., 'image/png', 'image/jpeg') */
+	mimeType: string;
+	/** Optional filename */
+	filename?: string;
+}
+
+/**
+ * Represents a media reference to be fetched by the gateway.
+ */
+export interface MediaRefAttachment {
+	url: string;
+	mimeType?: string;
+	filename?: string;
+	alt?: string;
+}
+
 function renderBlock(block: RenderBlock): string {
 	switch (block.t) {
 		case 'markdown':
 			return block.md;
 		case 'code':
 			return `\`\`\`${block.lang ?? ''}\n${block.code}\n\`\`\``;
+		case 'image':
+			// Images are rendered as attachments, just add a placeholder in text
+			return '_[Image attached]_';
+		case 'media_ref': {
+			const label = block.filename ?? block.mimeType ?? 'media';
+			// Escape underscores to prevent Discord from interpreting them as italic markers
+			const escapedLabel = label.replace(/_/g, '\\_');
+			return `_[Media attached: ${escapedLabel}]_`;
+		}
 		case 'kv':
 			return block.items.map((i) => `**${i.k}:** ${i.v}`).join('\n');
 		case 'progress_list':
@@ -28,10 +64,21 @@ function renderBlock(block: RenderBlock): string {
 				.join('\n');
 		case 'tool': {
 			const icon = block.approved === false ? '❌' : block.approved === true ? '✅' : '⏳';
-			const truncatedSummary = block.summary.length > 60 ? `${block.summary.slice(0, 60)}...` : block.summary;
+			const truncatedSummary =
+				block.summary.length > 60 ? `${block.summary.slice(0, 60)}...` : block.summary;
 			let result = `${icon} **${block.toolName}**(${truncatedSummary})`;
 			if (block.output) {
-				result += `\n\`\`\`\n${block.output}\n\`\`\``;
+				const lines = block.output.split('\n');
+				const maxLines = 15;
+				const truncatedOutput =
+					lines.length > maxLines
+						? `${lines.slice(0, maxLines).join('\n')}\n... (${lines.length - maxLines} more lines)`
+						: block.output;
+				result += `\n\`\`\`\n${truncatedOutput}\n\`\`\``;
+			}
+			// Note: images are extracted separately via extractImagesFromFrame
+			if (block.images && block.images.length > 0) {
+				result += `\n_[${block.images.length} image${block.images.length > 1 ? 's' : ''} attached]_`;
 			}
 			if (block.approvalSource) {
 				result += `\n_Allowed by ${block.approvalSource}_`;
@@ -48,6 +95,71 @@ export function renderFrameToDiscordContent(frame: RenderFrame, _maxChars: numbe
 	for (const block of frame.blocks) parts.push(renderBlock(block));
 
 	return parts.filter(Boolean).join('\n\n');
+}
+
+/**
+ * Get file extension from MIME type.
+ */
+function getExtensionForMimeType(mimeType: string): string {
+	const mimeToExt: Record<string, string> = {
+		'image/png': 'png',
+		'image/jpeg': 'jpg',
+		'image/gif': 'gif',
+		'image/webp': 'webp',
+		'image/svg+xml': 'svg',
+	};
+	return mimeToExt[mimeType] || 'bin';
+}
+
+/**
+ * Extract all images from a RenderFrame for use as Discord attachments.
+ * Returns an array of ImageAttachment objects with base64 data and MIME types.
+ */
+export function extractImagesFromFrame(frame: RenderFrame): ImageAttachment[] {
+	const images: ImageAttachment[] = [];
+	let imageIndex = 0;
+
+	for (const block of frame.blocks) {
+		if (block.t === 'image') {
+			const ext = getExtensionForMimeType(block.mimeType);
+			images.push({
+				data: block.data,
+				mimeType: block.mimeType,
+				filename: `image_${imageIndex++}.${ext}`,
+			});
+		} else if (block.t === 'tool' && block.images) {
+			for (const img of block.images) {
+				const ext = getExtensionForMimeType(img.mimeType);
+				images.push({
+					data: img.data,
+					mimeType: img.mimeType,
+					filename: `${block.toolName}_${imageIndex++}.${ext}`,
+				});
+			}
+		}
+	}
+
+	return images;
+}
+
+/**
+ * Extract all media refs from a RenderFrame for gateway-side fetching.
+ */
+export function extractMediaRefsFromFrame(frame: RenderFrame): MediaRefAttachment[] {
+	const mediaRefs: MediaRefAttachment[] = [];
+
+	for (const block of frame.blocks) {
+		if (block.t === 'media_ref') {
+			mediaRefs.push({
+				url: block.url,
+				mimeType: block.mimeType,
+				filename: block.filename,
+				alt: block.alt,
+			});
+		}
+	}
+
+	return mediaRefs;
 }
 
 /**

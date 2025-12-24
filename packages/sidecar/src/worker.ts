@@ -1,4 +1,4 @@
-import type { OobOutcome, OobRequest } from '@rex/shared';
+import type { OobOutcome, OobRequest } from '@lherron/shared';
 import type { PiAgentAdapter } from './pi-agent.js';
 
 export class SidecarWorker {

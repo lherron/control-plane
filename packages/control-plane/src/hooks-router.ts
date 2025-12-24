@@ -1,6 +1,6 @@
-import { HookIngressBodySchema } from '@rex/protocol';
-import type { HookPermissionResponse } from '@rex/shared';
-import { createLogger } from '@rex/shared';
+import { HookIngressBodySchema } from '@lherron/protocol';
+import type { HookPermissionResponse } from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 import express from 'express';
 import type { HookEventBus } from './hook-event-bus.js';
 import type { RecordingsManager } from './recordings/manager.js';
@@ -13,7 +13,7 @@ function tokenOk(req: express.Request, expected: string): boolean {
 }
 
 /**
- * HTTP adapter for hook events from the tmux backend.
+ * HTTP adapter for external hook events.
  * This is a thin adapter that routes HTTP → HookEventBus.
  */
 export function createHooksRouter(deps: {
@@ -36,8 +36,11 @@ export function createHooksRouter(deps: {
 
 		deps.recordings.recordHookIngress(projectId, '/hooks/event', body.meta, hook);
 
-		// Emit the hook event (non-blocking)
-		deps.hookEventBus.emitHook(projectId, payload);
+		// Resolve or bind sessionId from hook payload for session-scoped routing
+		const sessionId = deps.hookEventBus.resolveOrBindSessionId(projectId, payload);
+
+		// Emit the hook event (non-blocking) with session context
+		deps.hookEventBus.emitHook(projectId, payload, sessionId);
 		return res.status(204).end();
 	});
 
@@ -70,26 +73,35 @@ export function createHooksRouter(deps: {
 			return res.status(200).json(allow);
 		}
 
-		const runId = deps.hookEventBus.getActiveRunId(projectId);
+		// Resolve or bind sessionId from hook payload for session-scoped routing
+		const sessionId = deps.hookEventBus.resolveOrBindSessionId(projectId, payload);
+		const runId = deps.hookEventBus.getActiveRunIdForSession(projectId, sessionId);
 
 		// Allow pass-through when no active run (log but don't block)
 		if (!runId) {
 			log.warn('hook.permission.passthrough', {
 				message: 'No active run, allowing pass-through',
-				trace: { projectId },
+				trace: { projectId, sessionId },
 				data: { toolName },
 			});
 			// Still emit the hook for observability, even without an active run
-			deps.hookEventBus.emitHook(projectId, payload);
+			deps.hookEventBus.emitHook(projectId, payload, sessionId);
 			const allow: HookPermissionResponse = { decision: 'allow' };
-			deps.recordings.recordPermissionResponse(projectId, '/hooks/permission', body.meta, hook, allow, {
-				capturedAt,
-			});
+			deps.recordings.recordPermissionResponse(
+				projectId,
+				'/hooks/permission',
+				body.meta,
+				hook,
+				allow,
+				{
+					capturedAt,
+				},
+			);
 			return res.status(200).json(allow);
 		}
 
-		// Request permission decision (blocking)
-		const decision = await deps.hookEventBus.requestPermission(projectId, payload);
+		// Request permission decision (blocking) with session context
+		const decision = await deps.hookEventBus.requestPermission(projectId, payload, sessionId);
 		deps.recordings.recordPermissionResponse(
 			projectId,
 			'/hooks/permission',

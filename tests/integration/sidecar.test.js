@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { SidecarOrchestrator, SidecarWorker } from '@rex/sidecar';
+import { SidecarOrchestrator, SidecarWorker } from '@lherron/sidecar';
 
 test('sidecar serializes work per project', async () => {
 	const starts = [];

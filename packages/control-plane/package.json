@@ -1,5 +1,5 @@
 {
-	"name": "@rex/control-plane",
+	"name": "@lherron/control-plane",
 	"version": "0.2.0",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -11,6 +11,18 @@
 		".": {
 			"import": "./dist/index.js",
 			"types": "./dist/index.d.ts"
+		},
+		"./backfill": {
+			"import": "./dist/backfill/index.js",
+			"types": "./dist/backfill/index.d.ts"
+		},
+		"./recordings/repository": {
+			"import": "./dist/recordings/repository.js",
+			"types": "./dist/recordings/repository.d.ts"
+		},
+		"./run-history-repository": {
+			"import": "./dist/run-history-repository.js",
+			"types": "./dist/run-history-repository.d.ts"
 		}
 	},
 	"scripts": {
@@ -19,11 +31,11 @@
 		"start": "node dist/index.js"
 	},
 	"dependencies": {
-		"@rex/protocol": "*",
-		"@rex/session-agents-sdk": "*",
-		"@rex/session-tmux-claude": "*",
-		"@rex/shared": "*",
-		"@rex/sidecar": "*",
+		"@lherron/protocol": "*",
+		"@lherron/session-agent-sdk": "*",
+		"@lherron/session-pi": "*",
+		"@lherron/shared": "*",
+		"@lherron/sidecar": "*",
 		"diff": "^8.0.2",
 		"express": "^4.21.0",
 		"ws": "^8.18.0"

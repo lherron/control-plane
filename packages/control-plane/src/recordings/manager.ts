@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
-import type { HookIngressMeta, HookPermissionResponse, ProjectId } from '@rex/shared';
-import { extractLastAssistantResponse } from '@rex/shared';
-import { ensureDir, atomicWriteJson } from '../fs.js';
-import { RecordingsRepository } from './repository.js';
+import type { HookIngressMeta, HookPermissionResponse, ProjectId } from '@lherron/shared';
+import { extractLastAssistantResponse } from '@lherron/shared';
+import { atomicWriteJson, ensureDir } from '../fs.js';
+import type { RecordingsRepository } from './repository.js';
 import type { RecordingMetaV1, RecordingSummary, TapeEventV1 } from './types.js';
 
 interface ActiveRecording {
@@ -174,7 +174,8 @@ export class RecordingsManager {
 		if (!hook || typeof hook !== 'object') return undefined;
 		const obj = hook as Record<string, unknown>;
 		if (obj.hook_event_name !== 'Stop') return undefined;
-		const transcriptPath = typeof obj.transcript_path === 'string' ? obj.transcript_path : undefined;
+		const transcriptPath =
+			typeof obj.transcript_path === 'string' ? obj.transcript_path : undefined;
 		if (!transcriptPath) return undefined;
 		return extractLastAssistantResponse(transcriptPath);
 	}

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Envelope } from '@rex/shared';
+import type { Envelope } from '@lherron/shared';
 
 export function makeEnvelope<T extends object>(
 	type: string,

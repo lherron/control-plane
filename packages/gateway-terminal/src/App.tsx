@@ -1,11 +1,11 @@
-import { Box, Text, useInput, useApp, useStdout } from 'ink';
+import { Box, Text, useApp, useInput, useStdout } from 'ink';
 import React, { useState, useCallback, useMemo } from 'react';
 import { ActionBar } from './components/ActionBar.js';
 import { Header } from './components/Header.js';
 import { InputArea } from './components/InputArea.js';
 import { OutputArea } from './components/OutputArea.js';
 import { StatusLine } from './components/StatusLine.js';
-import { useGatewayConnection } from './hooks/useGatewayConnection.js';
+import { useSessionEventsConnection } from './hooks/useSessionEventsConnection.js';
 
 // Thin separator line
 function Separator(): React.ReactElement {
@@ -41,8 +41,9 @@ export function App({
 	const { stdout } = useStdout();
 	const termHeight = stdout?.rows ?? 24;
 
+	// Use session events protocol for control plane communication
 	const { status, frame, error, subscribed, focusedRunId, sendAction, sendInput } =
-		useGatewayConnection({
+		useSessionEventsConnection({
 			wsUrl,
 			authToken,
 			gatewayId,
@@ -54,6 +55,7 @@ export function App({
 	const [focusArea, setFocusArea] = useState<FocusArea>('input');
 	const [scrollOffset, setScrollOffset] = useState(0);
 	const [expandToolOutputs, setExpandToolOutputs] = useState(false);
+	const prevRunIdRef = React.useRef<string | undefined>(undefined);
 
 	// Determine if we should show actions
 	const hasActions = frame?.actions && frame.actions.length > 0;
@@ -63,7 +65,9 @@ export function App({
 	const inputDisabled = status !== 'connected' || frame?.phase === 'permission';
 	const inputDisabledReason = useMemo(() => {
 		if (status !== 'connected') {
-			return status === 'connecting' ? 'Connecting to control-plane...' : 'Disconnected from control-plane';
+			return status === 'connecting'
+				? 'Connecting to control-plane...'
+				: 'Disconnected from control-plane';
 		}
 		if (frame?.phase === 'permission') {
 			return 'Respond to permission request first';
@@ -82,7 +86,11 @@ export function App({
 
 	// Reset scroll when frame changes
 	React.useEffect(() => {
-		setScrollOffset(0);
+		const nextRunId = frame?.runId;
+		if (prevRunIdRef.current !== nextRunId) {
+			prevRunIdRef.current = nextRunId;
+			setScrollOffset(0);
+		}
 	}, [frame?.runId]);
 
 	// Handle action selection
@@ -235,10 +243,7 @@ export function App({
 			)}
 
 			{/* Status Line - minimal hints */}
-			<StatusLine
-				hints={hints}
-				error={error ?? undefined}
-			/>
+			<StatusLine hints={hints} error={error ?? undefined} />
 		</Box>
 	);
 }

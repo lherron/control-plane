@@ -1,32 +1,29 @@
 import { randomUUID } from 'node:crypto';
 import type { Server as HttpServer } from 'node:http';
 import {
-	AckSchema,
 	BindingListSchema,
 	BindingUpsertSchema,
-	GatewayActionSchema,
 	GatewayHelloSchema,
-	GatewayInputSchema,
-	GatewaySubscribeSchema,
+	GatewaySessionActionSchema,
+	GatewaySessionInputSchema,
+	GatewaySessionSubscribeSchema,
 	parseEnvelope,
-} from '@rex/protocol';
+} from '@lherron/protocol';
 import type {
 	BindingUpsert,
 	ControlPlaneDelete,
 	ControlPlaneError,
 	ControlPlaneHello,
-	ControlPlaneRender,
 	ControlPlaneSend,
 	Envelope,
-	GatewayAction,
 	GatewayHello,
 	GatewayId,
-	GatewaySubscribe,
-	NormalizedInput,
-	RenderFrame,
+	GatewaySessionAction,
+	GatewaySessionInput,
+	GatewaySessionSubscribe,
 	UiHandle,
-} from '@rex/shared';
-import { createLogger } from '@rex/shared';
+} from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 import WebSocket, { WebSocketServer } from 'ws';
 import type { ProjectRegistry } from './registry.js';
 
@@ -48,10 +45,11 @@ export class GatewayServer {
 		private readonly deps: {
 			authToken: string;
 			registry: ProjectRegistry;
-			onGatewayInput: (input: NormalizedInput) => void;
-			onGatewayAction: (action: GatewayAction) => void;
-			onGatewaySubscribe: (gatewayId: GatewayId, subscribe: GatewaySubscribe) => void;
 			onGatewayDisconnect?: (gatewayId: GatewayId) => void;
+			// Session event handlers
+			onSessionSubscribe: (gatewayId: GatewayId, subscribe: GatewaySessionSubscribe) => void;
+			onSessionInput: (gatewayId: GatewayId, input: GatewaySessionInput) => void;
+			onSessionAction: (gatewayId: GatewayId, action: GatewaySessionAction) => void;
 		},
 	) {
 		this.wss = new WebSocketServer({ server, path: '/ws' });
@@ -62,33 +60,15 @@ export class GatewayServer {
 		return this.connections.has(gatewayId);
 	}
 
+	getConnectedGateways(): GatewayConnection[] {
+		return [...this.connections.values()];
+	}
+
 	sendToGateway(gatewayId: GatewayId, env: Envelope): void {
 		const conn = this.connections.get(gatewayId);
 		if (!conn) return;
 		if (conn.ws.readyState !== WebSocket.OPEN) return;
 		conn.ws.send(JSON.stringify(env));
-	}
-
-	sendRender(ui: UiHandle, frame: RenderFrame, opts?: { mustAck?: boolean }): void {
-		const envId = randomUUID();
-		const payload: ControlPlaneRender = { ui, frame, mustAck: opts?.mustAck };
-		this.sendToGateway(ui.gatewayId, {
-			v: 1,
-			id: envId,
-			ts: Date.now(),
-			type: 'cp.render',
-			trace: {
-				gatewayId: ui.gatewayId,
-				projectId: frame.projectId,
-				runId: frame.runId,
-			},
-			payload,
-		});
-		log.debug('cp.ws.tx.render', {
-			message: `Render sent: ${frame.phase}`,
-			trace: { gatewayId: ui.gatewayId, projectId: frame.projectId, runId: frame.runId },
-			data: { envId, phase: frame.phase, mustAck: opts?.mustAck },
-		});
 	}
 
 	sendMessage(
@@ -137,7 +117,7 @@ export class GatewayServer {
 	sendHello(gatewayId: GatewayId): void {
 		const payload: ControlPlaneHello = {
 			serverId: this.serverId,
-			protocolVersion: 1,
+			protocolVersion: 2,
 			features: { hooksHttp: true, sidecar: true },
 		};
 		this.sendToGateway(gatewayId, {
@@ -223,18 +203,6 @@ export class GatewayServer {
 					return;
 				}
 
-				if (env.type === 'gateway.input') {
-					const payload = GatewayInputSchema.parse(env.payload) as { input: NormalizedInput };
-					this.deps.onGatewayInput(payload.input);
-					return;
-				}
-
-				if (env.type === 'gateway.action') {
-					const action = GatewayActionSchema.parse(env.payload) as GatewayAction;
-					this.deps.onGatewayAction(action);
-					return;
-				}
-
 				if (env.type === 'gateway.bindings.upsert') {
 					const payload = BindingUpsertSchema.parse(env.payload) as BindingUpsert;
 					this.deps.registry.upsertBinding(payload.binding);
@@ -248,19 +216,24 @@ export class GatewayServer {
 					return;
 				}
 
-				if (env.type === 'gateway.subscribe') {
-					const subscribe = GatewaySubscribeSchema.parse(env.payload) as GatewaySubscribe;
-					this.deps.onGatewaySubscribe(authedGatewayId, subscribe);
+				// Session event protocol handlers
+				if (env.type === 'gateway.session.subscribe') {
+					const subscribe = GatewaySessionSubscribeSchema.parse(
+						env.payload,
+					) as GatewaySessionSubscribe;
+					this.deps.onSessionSubscribe(authedGatewayId, subscribe);
 					return;
 				}
 
-				if (env.type === 'cp.ack') {
-					const ack = AckSchema.parse(env.payload) as { ackOf: string };
-					log.debug('cp.ws.ack.rx', {
-						message: 'Ack received',
-						trace: { gatewayId: authedGatewayId },
-						data: { ackOf: ack.ackOf },
-					});
+				if (env.type === 'gateway.session.input') {
+					const input = GatewaySessionInputSchema.parse(env.payload) as GatewaySessionInput;
+					this.deps.onSessionInput(authedGatewayId, input);
+					return;
+				}
+
+				if (env.type === 'gateway.session.action') {
+					const action = GatewaySessionActionSchema.parse(env.payload) as GatewaySessionAction;
+					this.deps.onSessionAction(authedGatewayId, action);
 					return;
 				}
 			} catch (error) {

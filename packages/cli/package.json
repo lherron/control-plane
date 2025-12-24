@@ -1,5 +1,5 @@
 {
-	"name": "@rex/cli",
+	"name": "@lherron/cli",
 	"version": "0.2.0",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -18,7 +18,8 @@
 		"dev": "tsc --build --watch"
 	},
 	"dependencies": {
-		"@rex/shared": "*",
+		"@lherron/control-plane": "*",
+		"@lherron/shared": "*",
 		"commander": "^12.0.0"
 	}
 }

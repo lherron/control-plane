@@ -5,12 +5,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Rex vNext bridges interactive frontends (Discord today; Slack/terminal later) to Claude Code sessions running in tmux. The architecture separates concerns into:
+Rex vNext bridges interactive frontends (Discord today; Slack/terminal later) to in-process sessions (agent-sdk or pi). The architecture separates concerns into:
 
 - **Gateway Adapters** - Platform-specific UIs that translate inbound events into a normalized model and render UI-agnostic frames
 - **Control Plane** - Frontend-agnostic orchestration: routing, run queue/state, session lifecycle, hook ingestion, permission workflow, and rendering
-- **Hooks Runtime + `rex-hook`** - Binary invoked by Claude Code hooks; parses stdin JSON, posts events to CP over HTTP, blocks on PermissionRequest until decision
-- **Session Backend** - `tmux + claude` behind a `SessionBackend` interface
+- **Hooks Runtime + `rex-hook`** - Optional binary for external Claude Code hooks; parses stdin JSON, posts events to CP over HTTP, blocks on PermissionRequest until decision
+- **Session Backend** - agent-sdk, pi, playback, or mock behind a `SessionBackend` interface
 - **Sidecar** - Out-of-band worker for restart/status/expand/summarize (pi-agent adapter stubbed)
 
 ## Build and Development
@@ -82,19 +82,20 @@ Monorepo with npm workspaces. All packages use ES modules and TypeScript with pr
 
 ```
 packages/
-├── shared/              # @rex/shared - Core types (Envelope, Render IR, NormalizedInput)
-├── protocol/            # @rex/protocol - Zod schemas for WS/HTTP payloads
-├── control-plane/       # @rex/control-plane - WS + HTTP server + core services
-├── gateway-core/        # @rex/gateway-core - WS client + envelope helpers
-├── gateway-discord/     # @rex/gateway-discord - Discord gateway implementation
-├── hooks-runtime/       # @rex/hooks-runtime - Hook stdin parsing + HTTP client helpers
-├── hooks-bin/           # @rex/hooks-bin - rex-hook binary (Claude Code hooks entrypoint)
-├── session-tmux-claude/ # @rex/session-tmux-claude - TmuxClaudeBackend
-├── sidecar/             # @rex/sidecar - OOB orchestrator + worker + pi-agent adapter
-└── cli/                 # @rex/cli - rex CLI (projects/bindings/status/ledger)
+├── shared/              # @lherron/shared - Core types (Envelope, Render IR, NormalizedInput)
+├── protocol/            # @lherron/protocol - Zod schemas for WS/HTTP payloads
+├── control-plane/       # @lherron/control-plane - WS + HTTP server + core services
+├── gateway-core/        # @lherron/gateway-core - WS client + envelope helpers
+├── gateway-discord/     # @lherron/gateway-discord - Discord gateway implementation
+├── hooks-runtime/       # @lherron/hooks-runtime - Hook stdin parsing + HTTP client helpers
+├── hooks-bin/           # @lherron/hooks-bin - rex-hook binary (Claude Code hooks entrypoint)
+├── session-agent-sdk/   # @lherron/session-agent-sdk - agent-sdk backend
+├── session-pi/          # @lherron/session-pi - pi backend
+├── sidecar/             # @lherron/sidecar - OOB orchestrator + worker + pi-agent adapter
+└── cli/                 # @lherron/cli - rex CLI (projects/bindings/status/ledger)
 ```
 
-**Dependency flow:** `shared` ← `protocol` ← other packages; `control-plane` depends on `protocol`, `session-tmux-claude`, `sidecar`
+**Dependency flow:** `shared` ← `protocol` ← other packages; `control-plane` depends on `protocol`, session backends, `sidecar`
 
 ## Key Concepts
 
@@ -145,12 +146,20 @@ REX_CP_WS_URL=ws://127.0.0.1:7420/ws    # CP WebSocket URL
 - Line width: 100 characters
 - TypeScript strict mode with NodeNext module resolution
 
-## tmux Commands (Debugging)
+## Discord + Pi-Session Debugging
 
+For debugging the Discord gateway with pi-session backends, see [docs/DEBUG_DISCORD_PI.md](docs/DEBUG_DISCORD_PI.md).
+
+Quick reference:
 ```bash
-tmux attach -t rex-<project-name>           # Attach to session
-tmux send-keys -t rex-<project> "text" Enter # Send to Claude
-tmux capture-pane -pt rex-<project> -a       # Capture output
+# Send test message via virtu bot
+./scripts/virtu-send.sh --channel <channel-id> "Test prompt"
+
+# Check gateway render logs
+grep "gw.session.render" ~/.rex/logs/gateway.log | tail -10
+
+# Screenshot Discord window (get coords first via osascript)
+screencapture -x -R <x>,<y>,<w>,<h> /tmp/discord.png
 ```
 
 ## Project Metadata

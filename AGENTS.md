@@ -17,8 +17,8 @@
 - `npm install`: install dependencies (uses npm workspaces).
 - `npm run build`: TypeScript project build (`tsc --build`), emits `dist/`.
 - `npm run dev`: watch TypeScript + start control-plane (see root `package.json`).
-- `npm run start:cp`: run the control plane (`@rex/control-plane`).
-- `npm run start:discord`: run the Discord gateway (`@rex/gateway-discord`).
+- `npm run start:cp`: run the control plane (`@lherron/control-plane`).
+- `npm run start:discord`: run the Discord gateway (`@lherron/gateway-discord`).
 - `npm test`: build then run Node’s test runner over `tests/integration/*.test.js`.
 - `just up` / `just down` / `just status`: tmux-based local infra helpers (see `Justfile`).
 

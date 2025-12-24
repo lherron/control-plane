@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { NormalizedInput, UiHandle } from '@rex/shared';
+import type { NormalizedInput, UiHandle } from '@lherron/shared';
 import express from 'express';
 import type { GatewayServer } from './gateway-server.js';
 import type { Ledger } from './ledger.js';

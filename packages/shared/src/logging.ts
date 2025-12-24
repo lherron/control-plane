@@ -21,11 +21,11 @@ export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export type LogComponent =
 	| 'control-plane'
+	| 'gateway-core'
 	| 'gateway-discord'
 	| 'hooks-bin'
 	| 'hooks-runtime'
-	| 'session-tmux-claude'
-	| 'session-agents-sdk'
+	| 'session-agent-sdk'
 	| 'sidecar'
 	| 'cli';
 

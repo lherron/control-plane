@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath } from 'node:path';
-import type { Binding, ConversationRef, GatewayId, ProjectConfig, ProjectId } from '@rex/shared';
+import type { Binding, ConversationRef, GatewayId, ProjectConfig, ProjectId } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from './fs.js';
 
 function conversationKey(conversation: ConversationRef): string {
@@ -84,7 +84,6 @@ export class ProjectRegistry {
 			rootDir,
 			createdAt: Date.now(),
 			// Include optional fields if provided
-			...(input.tmuxSession ? { tmuxSession: input.tmuxSession } : {}),
 			...(input.sessionBackend ? { sessionBackend: input.sessionBackend } : {}),
 			...(input.permissionPolicy ? { permissionPolicy: input.permissionPolicy } : {}),
 		};

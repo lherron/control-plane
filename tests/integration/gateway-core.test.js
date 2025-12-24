@@ -9,7 +9,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { GatewayWsClient } from '@rex/gateway-core';
+import { GatewayWsClient } from '@lherron/gateway-core';
 
 async function getFreePort() {
 	return await new Promise((resolve, reject) => {
@@ -98,7 +98,7 @@ test('gateway-core WS client connects and receives cp.hello', async () => {
 		await client.connect();
 		const [helloEnv] = await helloP;
 		const [snapEnv] = await snapP;
-		assert.equal(helloEnv.payload.protocolVersion, 1);
+		assert.equal(helloEnv.payload.protocolVersion, 2);
 		assert.equal(Array.isArray(snapEnv.payload.bindings), true);
 	} finally {
 		client.close();

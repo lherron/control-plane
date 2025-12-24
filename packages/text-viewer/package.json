@@ -1,0 +1,28 @@
+{
+	"name": "@lherron/text-viewer",
+	"version": "0.1.0",
+	"type": "module",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"bin": {
+		"rex-text-viewer": "./dist/index.js"
+	},
+	"exports": {
+		".": {
+			"import": "./dist/index.js",
+			"types": "./dist/index.d.ts"
+		}
+	},
+	"scripts": {
+		"build": "tsc --build",
+		"dev": "tsc --build --watch",
+		"start": "node dist/index.js"
+	},
+	"dependencies": {
+		"@lherron/gateway-core": "*",
+		"@lherron/protocol": "*",
+		"@lherron/shared": "*",
+		"chalk": "^5.3.0",
+		"commander": "^12.0.0"
+	}
+}

@@ -1,0 +1,21 @@
+/**
+ * @lherron/session-pi - Pi-coding-agent session backend for Rex
+ *
+ * This package provides a SessionBackend implementation that runs
+ * pi-coding-agent in-process and forwards its AgentSessionEvent stream
+ * directly to Rex's EventHub.
+ */
+
+export {
+	PiSessionBackend,
+	type PiSessionBackendOptions,
+	type PiHookEventBusAdapter,
+	type EmitRexEvent,
+} from './pi-backend.js';
+export {
+	PiSession,
+	createPiSession,
+	type PiSessionConfig,
+	type PiSessionState,
+} from './pi-session.js';
+export { mapPiEventToRexEvent, type PiAgentSessionEvent } from './event-adapter.js';

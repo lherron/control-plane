@@ -2,6 +2,7 @@ export type EventId = string;
 export type GatewayId = string;
 export type ProjectId = string;
 export type RunId = string;
+export type SessionId = string;
 
 export interface Envelope<T extends object = object> {
 	v: 1;
@@ -59,6 +60,10 @@ export interface NormalizedInput {
 	command?: { name: string; args?: string };
 }
 
+/**
+ * RenderFrame is used for UI state representation in gateways.
+ * This is a gateway-side type derived from session events.
+ */
 export interface RenderFrame {
 	runId: RunId;
 	projectId: ProjectId;
@@ -70,9 +75,14 @@ export interface RenderFrame {
 	updatedAt: number;
 }
 
+/**
+ * RenderBlock represents a UI block in a RenderFrame.
+ */
 export type RenderBlock =
 	| { t: 'markdown'; md: string }
 	| { t: 'code'; lang?: string; code: string }
+	| { t: 'image'; data: string; mimeType: string; alt?: string }
+	| { t: 'media_ref'; url: string; mimeType?: string; filename?: string; alt?: string }
 	| { t: 'kv'; items: Array<{ k: string; v: string }> }
 	| {
 			t: 'progress_list';
@@ -83,10 +93,15 @@ export type RenderBlock =
 			toolName: string;
 			summary: string;
 			output?: string;
+			/** Image attachments from tool result (base64 encoded) */
+			images?: Array<{ data: string; mimeType: string }>;
 			approved?: boolean;
 			approvalSource?: string;
 	  };
 
+/**
+ * RenderAction represents an interactive action button in a RenderFrame.
+ */
 export type RenderAction = {
 	id: string;
 	kind: 'approve' | 'deny' | 'always_allow';
@@ -101,10 +116,6 @@ export interface GatewayHello {
 	authToken?: string;
 }
 
-export interface GatewayInput {
-	input: NormalizedInput;
-}
-
 export interface GatewayAction {
 	gatewayId: GatewayId;
 	projectId: ProjectId;
@@ -116,32 +127,10 @@ export interface GatewayAction {
 	payload?: unknown;
 }
 
-export interface GatewaySubscribe {
-	projectId: ProjectId;
-	mode: 'watch' | 'attach';
-	runId?: RunId;
-	streamId?: string;
-	wantSnapshot?: boolean;
-}
-
-export interface ControlPlaneSubscribeAck {
-	projectId: ProjectId;
-	mode: 'watch' | 'attach';
-	runId?: RunId;
-	streamId: string;
-	snapshot?: RenderFrame;
-}
-
 export interface ControlPlaneHello {
 	serverId: string;
-	protocolVersion: 1;
+	protocolVersion: 2;
 	features: { hooksHttp: boolean; sidecar: boolean };
-}
-
-export interface ControlPlaneRender {
-	ui: UiHandle;
-	frame: RenderFrame;
-	mustAck?: boolean;
 }
 
 export interface ControlPlaneSend {
@@ -162,10 +151,6 @@ export interface ControlPlaneToast {
 	message: string;
 }
 
-export interface Ack {
-	ackOf: EventId;
-}
-
 export interface ControlPlaneError {
 	code: string;
 	message: string;
@@ -177,12 +162,11 @@ export interface PermissionPolicy {
 }
 
 // Session backend configuration types
-export type SessionBackendKind = 'tmux-claude' | 'agents-sdk' | 'mock' | 'playback';
+export type SessionBackendKind = 'agent-sdk' | 'mock' | 'playback' | 'pi';
 
 export type SessionBackendConfig =
-	| { kind: 'tmux-claude'; tmuxSession: string; claudeCmd?: string[] }
 	| {
-			kind: 'agents-sdk';
+			kind: 'agent-sdk';
 			model?: 'haiku' | 'sonnet' | 'opus' | 'inherit';
 			allowedTools?: string[];
 			cwdMode?: 'project_root' | 'rex_state_dir';
@@ -196,6 +180,19 @@ export type SessionBackendConfig =
 			/** Max delay between events after scaling (compress long idle gaps). */
 			maxDelayMs?: number;
 			loop?: boolean;
+	  }
+	| {
+			kind: 'pi';
+			/** Model to use (e.g. 'claude-sonnet-4-20250514'). Uses pi's default if not specified. */
+			model?: string;
+			/** Provider to use (e.g. 'anthropic', 'openai'). Uses pi's default if not specified. */
+			provider?: string;
+			/** Thinking level for reasoning models ('none' | 'low' | 'medium' | 'high'). */
+			thinkingLevel?: 'none' | 'low' | 'medium' | 'high';
+			/** Additional tools to enable beyond the defaults. */
+			additionalTools?: string[];
+			/** Whether to persist pi sessions to disk. Default true. */
+			persistSessions?: boolean;
 	  };
 
 export interface ProjectConfig {
@@ -203,9 +200,9 @@ export interface ProjectConfig {
 	rootDir: string;
 	createdAt: number;
 	permissionPolicy?: PermissionPolicy;
-	/** @deprecated Use sessionBackend.tmuxSession instead */
-	tmuxSession?: string;
 	sessionBackend?: SessionBackendConfig;
+	/** Legacy: tmux session name for pi backend */
+	tmuxSession?: string;
 }
 
 export interface Binding {
@@ -213,6 +210,8 @@ export interface Binding {
 	gatewayId: GatewayId;
 	conversation: ConversationRef;
 	projectId: ProjectId;
+	/** Optional sessionId for threaded sessions. When present, binds conversation to specific session. */
+	sessionId?: SessionId;
 	createdAt: number;
 }
 
@@ -222,6 +221,66 @@ export interface BindingUpsert {
 
 export interface BindingsSnapshot {
 	bindings: Binding[];
+}
+
+// ============================================================================
+// Session Types (Threaded Sessions)
+// ============================================================================
+
+/** Session status values */
+export type SessionRecordStatus = 'active' | 'archived';
+
+/** Reference to backend-specific session information */
+export interface SessionBackendRef {
+	/** Backend's own session ID (e.g., Claude --resume ID, SDK session ID) */
+	sessionId?: string;
+	/** Path to session state file (e.g., pi JSONL path) */
+	sessionPath?: string;
+}
+
+export interface SessionSource {
+	kind: 'claude-code';
+	interactive: boolean;
+}
+
+/** Gateway-specific metadata for a session */
+export interface SessionGatewayMeta {
+	discord?: {
+		channelId?: string;
+		threadId?: string;
+	};
+}
+
+/** Canonical session record owned by Control Plane */
+export interface SessionRecord {
+	/** CP-canonical session UUID */
+	sessionId: SessionId;
+	/** Project this session belongs to */
+	projectId: ProjectId;
+	/** Session status */
+	status: SessionRecordStatus;
+	/** Creation timestamp */
+	createdAt: number;
+	/** Last activity timestamp */
+	lastActivityAt: number;
+	/** Optional human-readable name */
+	name?: string;
+	/** Optional description */
+	description?: string;
+	/** Backend kind for this session */
+	backendKind: SessionBackendKind;
+	/** Backend-specific reference info (session IDs, paths) */
+	backend?: SessionBackendRef;
+	/** Source metadata for the session */
+	source?: SessionSource;
+	/** Gateway-specific metadata */
+	gatewayMeta?: SessionGatewayMeta;
+}
+
+/** Sessions index schema for persistence */
+export interface SessionsIndex {
+	v: 1;
+	sessions: SessionRecord[];
 }
 
 export type RunStatus =
@@ -234,17 +293,29 @@ export type RunStatus =
 	| 'cancelled';
 
 export interface ToolHistoryEntry {
+	toolUseId?: string;
 	toolName: string;
 	summary: string;
+	input?: string;
 	output?: string;
+	status?: 'running' | 'completed' | 'failed';
+	startedAt?: number;
+	completedAt?: number;
 	approved?: boolean;
 	approvalSource?: string;
+	truncated?: {
+		input?: boolean;
+		output?: boolean;
+	};
 }
 
 export interface Run {
 	runId: RunId;
 	projectId: ProjectId;
+	/** Session this run belongs to (for threaded sessions) */
+	sessionId?: SessionId;
 	createdAt: number;
+	completedAt?: number;
 	input: NormalizedInput;
 	ui: UiHandle;
 	status: RunStatus;
@@ -254,13 +325,47 @@ export interface Run {
 		lastMessage?: string;
 	};
 	toolHistory?: ToolHistoryEntry[];
+	finalOutput?: string;
+	finalOutputTruncated?: boolean;
+	error?: {
+		code: string;
+		message: string;
+	};
+}
+
+export interface RunDetail {
+	runId: RunId;
+	projectId: ProjectId;
+	sessionId?: SessionId;
+	status: RunStatus;
+	createdAt: number;
+	completedAt?: number;
+	input: {
+		content: string;
+		truncated?: boolean;
+		attachments?: Array<{ kind: 'url' | 'file'; filename?: string }>;
+	};
+	progress?: {
+		toolUseId?: string;
+		lastMessage?: string;
+	};
+	toolHistory?: ToolHistoryEntry[];
+	response?: {
+		content: string;
+		truncated?: boolean;
+	};
+	error?: {
+		code: string;
+		message: string;
+	};
 }
 
 export interface SessionStatus {
 	projectId: ProjectId;
+	/** Session ID when operating in multi-session mode */
+	sessionId?: SessionId;
 	healthy: boolean;
 	backendKind: SessionBackendKind;
-	tmuxSession?: string;
 	pid?: number;
 	sdkSessionId?: string;
 	lastSeenAt?: number;
@@ -268,13 +373,27 @@ export interface SessionStatus {
 }
 
 export interface SessionBackend {
-	ensureStarted(project: ProjectConfig): Promise<void>;
-	restart(projectId: ProjectId, reason?: string): Promise<void>;
-	status(projectId: ProjectId): Promise<SessionStatus>;
+	/**
+	 * Ensure the backend is started for a project.
+	 * When session is provided, prepares backend for that specific session.
+	 */
+	ensureStarted(project: ProjectConfig, session?: SessionRecord): Promise<void>;
+	/**
+	 * Restart the backend. When sessionId is provided, restarts only that session.
+	 */
+	restart(projectId: ProjectId, reason?: string, sessionId?: SessionId): Promise<void>;
+	/**
+	 * Get session status. When sessionId is provided, returns status for that session.
+	 */
+	status(projectId: ProjectId, sessionId?: SessionId): Promise<SessionStatus>;
+	/**
+	 * Send user prompt to the backend.
+	 * When sessionId is provided, routes to that specific session.
+	 */
 	sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
-		opts?: { attachments?: AttachmentRef[] },
+		opts?: { attachments?: AttachmentRef[]; runId?: RunId; sessionId?: SessionId },
 	): Promise<void>;
 }
 
@@ -320,7 +439,6 @@ export interface OobOutcome {
 
 export type SideEffect =
 	| { t: 'session.restart'; projectId: ProjectId; reason?: string }
-	| { t: 'gateway.render'; ui: UiHandle; frame: RenderFrame }
 	| { t: 'run.cancel'; projectId: ProjectId; runId: RunId; reason?: string };
 
 export type LedgerEvent =

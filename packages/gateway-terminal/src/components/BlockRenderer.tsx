@@ -1,18 +1,25 @@
+import type { RenderBlock } from '@lherron/shared';
 import { Box, Text } from 'ink';
 import Spinner from 'ink-spinner';
 import React from 'react';
-import type { RenderBlock } from '@rex/shared';
 
 export interface BlockRendererProps {
 	block: RenderBlock;
 	expandToolOutputs?: boolean;
 }
 
+function stableKey(base: string, counts: Map<string, number>): string {
+	const seen = counts.get(base) ?? 0;
+	counts.set(base, seen + 1);
+	return seen === 0 ? base : `${base}#${seen}`;
+}
+
 // Simple syntax highlighting for code blocks
 function highlightCode(code: string, lang?: string): React.ReactElement[] {
 	const lines = code.split('\n');
+	const lineKeyCounts = new Map<string, number>();
 
-	return lines.map((line, lineIdx) => {
+	return lines.map((line) => {
 		const tokens: React.ReactElement[] = [];
 		let remaining = line;
 		let key = 0;
@@ -21,7 +28,11 @@ function highlightCode(code: string, lang?: string): React.ReactElement[] {
 			// Comments (# or //)
 			const commentMatch = remaining.match(/^(#.*|\/\/.*)$/);
 			if (commentMatch) {
-				tokens.push(<Text key={key++} color="gray">{commentMatch[0]}</Text>);
+				tokens.push(
+					<Text key={key++} color="gray">
+						{commentMatch[0]}
+					</Text>,
+				);
 				remaining = '';
 				continue;
 			}
@@ -29,15 +40,25 @@ function highlightCode(code: string, lang?: string): React.ReactElement[] {
 			// Strings
 			const stringMatch = remaining.match(/^("[^"]*"|'[^']*')/);
 			if (stringMatch) {
-				tokens.push(<Text key={key++} color="green">{stringMatch[0]}</Text>);
+				tokens.push(
+					<Text key={key++} color="green">
+						{stringMatch[0]}
+					</Text>,
+				);
 				remaining = remaining.slice(stringMatch[0].length);
 				continue;
 			}
 
 			// Keywords
-			const keywordMatch = remaining.match(/^(const|let|var|function|return|if|else|for|while|import|export|from|class|extends|new|this|async|await|try|catch|throw|typeof|instanceof|in|of|true|false|null|undefined|npm|node|npx|git|cd|mkdir|rm|cp|mv|echo|cat|grep|curl|sudo)\b/);
+			const keywordMatch = remaining.match(
+				/^(const|let|var|function|return|if|else|for|while|import|export|from|class|extends|new|this|async|await|try|catch|throw|typeof|instanceof|in|of|true|false|null|undefined|npm|node|npx|git|cd|mkdir|rm|cp|mv|echo|cat|grep|curl|sudo)\b/,
+			);
 			if (keywordMatch) {
-				tokens.push(<Text key={key++} color="magenta">{keywordMatch[0]}</Text>);
+				tokens.push(
+					<Text key={key++} color="magenta">
+						{keywordMatch[0]}
+					</Text>,
+				);
 				remaining = remaining.slice(keywordMatch[0].length);
 				continue;
 			}
@@ -45,7 +66,11 @@ function highlightCode(code: string, lang?: string): React.ReactElement[] {
 			// Numbers
 			const numMatch = remaining.match(/^(\d+\.?\d*)/);
 			if (numMatch) {
-				tokens.push(<Text key={key++} color="yellow">{numMatch[0]}</Text>);
+				tokens.push(
+					<Text key={key++} color="yellow">
+						{numMatch[0]}
+					</Text>,
+				);
 				remaining = remaining.slice(numMatch[0].length);
 				continue;
 			}
@@ -53,7 +78,11 @@ function highlightCode(code: string, lang?: string): React.ReactElement[] {
 			// Environment variables
 			const envMatch = remaining.match(/^(\$\w+|\w+(?==))/);
 			if (envMatch) {
-				tokens.push(<Text key={key++} color="cyan">{envMatch[0]}</Text>);
+				tokens.push(
+					<Text key={key++} color="cyan">
+						{envMatch[0]}
+					</Text>,
+				);
 				remaining = remaining.slice(envMatch[0].length);
 				continue;
 			}
@@ -61,7 +90,11 @@ function highlightCode(code: string, lang?: string): React.ReactElement[] {
 			// Flags
 			const flagMatch = remaining.match(/^(--?\w[\w-]*)/);
 			if (flagMatch) {
-				tokens.push(<Text key={key++} color="blue">{flagMatch[0]}</Text>);
+				tokens.push(
+					<Text key={key++} color="blue">
+						{flagMatch[0]}
+					</Text>,
+				);
 				remaining = remaining.slice(flagMatch[0].length);
 				continue;
 			}
@@ -71,11 +104,8 @@ function highlightCode(code: string, lang?: string): React.ReactElement[] {
 			remaining = remaining.slice(1);
 		}
 
-		return (
-			<Box key={lineIdx}>
-				{tokens.length > 0 ? tokens : <Text> </Text>}
-			</Box>
-		);
+		const lineKey = stableKey(`code-line:${line}`, lineKeyCounts);
+		return <Box key={lineKey}>{tokens.length > 0 ? tokens : <Text> </Text>}</Box>;
 	});
 }
 
@@ -94,14 +124,18 @@ function stripInlineMarkdown(text: string): string {
 }
 
 // Parse markdown content, extracting fenced code blocks
-function parseMarkdownWithCodeBlocks(md: string): Array<{ type: 'text' | 'code'; content: string; lang?: string }> {
+function parseMarkdownWithCodeBlocks(
+	md: string,
+): Array<{ type: 'text' | 'code'; content: string; lang?: string }> {
 	const parts: Array<{ type: 'text' | 'code'; content: string; lang?: string }> = [];
 	const codeBlockRegex = /```(\w*)\n([\s\S]*?)```/g;
 
 	let lastIndex = 0;
-	let match;
+	let match: RegExpExecArray | null;
 
-	while ((match = codeBlockRegex.exec(md)) !== null) {
+	while (true) {
+		match = codeBlockRegex.exec(md);
+		if (!match) break;
 		// Add text before this code block
 		if (match.index > lastIndex) {
 			const text = md.slice(lastIndex, match.index).trim();
@@ -136,21 +170,35 @@ function formatInlineMarkdown(text: string): React.ReactElement {
 	const elements: React.ReactNode[] = [];
 	const regex = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
 	let lastIndex = 0;
-	let match;
+	let match: RegExpExecArray | null;
 	let key = 0;
 
-	while ((match = regex.exec(text)) !== null) {
+	while (true) {
+		match = regex.exec(text);
+		if (!match) break;
 		if (match.index > lastIndex) {
 			elements.push(text.slice(lastIndex, match.index));
 		}
 
 		const token = match[0];
 		if (token.startsWith('**') && token.endsWith('**')) {
-			elements.push(<Text key={key++} bold>{token.slice(2, -2)}</Text>);
+			elements.push(
+				<Text key={key++} bold>
+					{token.slice(2, -2)}
+				</Text>,
+			);
 		} else if (token.startsWith('*') && token.endsWith('*')) {
-			elements.push(<Text key={key++} italic>{token.slice(1, -1)}</Text>);
+			elements.push(
+				<Text key={key++} italic>
+					{token.slice(1, -1)}
+				</Text>,
+			);
 		} else if (token.startsWith('`') && token.endsWith('`')) {
-			elements.push(<Text key={key++} color="yellow">{token.slice(1, -1)}</Text>);
+			elements.push(
+				<Text key={key++} color="yellow">
+					{token.slice(1, -1)}
+				</Text>,
+			);
 		}
 
 		lastIndex = match.index + token.length;
@@ -185,6 +233,8 @@ function renderTable(lines: string[], startKey: number): React.ReactElement[] {
 	// First pass: parse all rows and calculate max visual width per column
 	const parsedRows: Array<{ cells: string[]; isSeparator: boolean; originalLine: string }> = [];
 	const columnWidths: number[] = [];
+	const rowKeyCounts = new Map<string, number>();
+	const tablePrefix = `table:${startKey}`;
 
 	for (const line of lines) {
 		if (isTableSeparator(line)) {
@@ -194,38 +244,45 @@ function renderTable(lines: string[], startKey: number): React.ReactElement[] {
 			parsedRows.push({ cells, isSeparator: false, originalLine: line });
 
 			// Update column widths based on visual width (after stripping markdown)
-			cells.forEach((cell, colIdx) => {
+			for (const [colIdx, cell] of cells.entries()) {
 				const visualWidth = stripInlineMarkdown(cell.trim()).length;
 				if (!columnWidths[colIdx] || visualWidth > columnWidths[colIdx]) {
 					columnWidths[colIdx] = visualWidth;
 				}
-			});
+			}
 		}
 	}
 
 	// Second pass: render rows with proper padding
 	const elements: React.ReactElement[] = [];
 
-	parsedRows.forEach((row, rowIdx) => {
+	for (const row of parsedRows) {
+		const rowBase = `${tablePrefix}:${row.isSeparator ? 'sep' : 'row'}:${row.originalLine}`;
+		const rowKey = stableKey(rowBase, rowKeyCounts);
+
 		if (row.isSeparator) {
 			// Render separator with correct widths
 			const sepParts = columnWidths.map((w) => '-'.repeat(w + 2));
 			elements.push(
-				<Text key={startKey + rowIdx} dimColor>|{sepParts.join('|')}|</Text>
+				<Text key={rowKey} dimColor>
+					|{sepParts.join('|')}|
+				</Text>,
 			);
 		} else {
 			// Render data row with padded cells
+			const cellKeyCounts = new Map<string, number>();
 			elements.push(
-				<Box key={startKey + rowIdx}>
+				<Box key={rowKey}>
 					<Text>|</Text>
 					{row.cells.map((cell, colIdx) => {
 						const trimmedCell = cell.trim();
 						const visualWidth = stripInlineMarkdown(trimmedCell).length;
 						const targetWidth = columnWidths[colIdx] || visualWidth;
 						const paddingNeeded = Math.max(0, targetWidth - visualWidth);
+						const cellKey = stableKey(`${rowBase}:cell:${trimmedCell}`, cellKeyCounts);
 
 						return (
-							<React.Fragment key={colIdx}>
+							<React.Fragment key={cellKey}>
 								<Text> </Text>
 								{formatInlineMarkdown(trimmedCell)}
 								<Text>{' '.repeat(paddingNeeded + 1)}</Text>
@@ -233,10 +290,10 @@ function renderTable(lines: string[], startKey: number): React.ReactElement[] {
 							</React.Fragment>
 						);
 					})}
-				</Box>
+				</Box>,
 			);
 		}
-	});
+	}
 
 	return elements;
 }
@@ -252,20 +309,32 @@ function renderMarkdownLine(line: string, key: number): React.ReactElement {
 
 	// Headers
 	if (trimmed.startsWith('### ')) {
-		return <Text key={key} color="cyan">{trimmed.slice(4)}</Text>;
+		return (
+			<Text key={key} color="cyan">
+				{trimmed.slice(4)}
+			</Text>
+		);
 	}
 	if (trimmed.startsWith('## ')) {
-		return <Text key={key} bold>{trimmed.slice(3)}</Text>;
+		return (
+			<Text key={key} bold>
+				{trimmed.slice(3)}
+			</Text>
+		);
 	}
 	if (trimmed.startsWith('# ')) {
-		return <Text key={key} bold underline>{trimmed.slice(2)}</Text>;
+		return (
+			<Text key={key} bold underline>
+				{trimmed.slice(2)}
+			</Text>
+		);
 	}
 
 	// Bullet points
 	if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
 		return (
 			<Box key={key}>
-				<Text dimColor>  • </Text>
+				<Text dimColor> • </Text>
 				{formatInlineMarkdown(trimmed.slice(2))}
 			</Box>
 		);
@@ -276,7 +345,7 @@ function renderMarkdownLine(line: string, key: number): React.ReactElement {
 	if (numberedMatch) {
 		return (
 			<Box key={key}>
-				<Text dimColor>  {numberedMatch[1]}. </Text>
+				<Text dimColor> {numberedMatch[1]}. </Text>
 				{formatInlineMarkdown(numberedMatch[2])}
 			</Box>
 		);
@@ -286,8 +355,10 @@ function renderMarkdownLine(line: string, key: number): React.ReactElement {
 	if (trimmed.startsWith('> ')) {
 		return (
 			<Box key={key}>
-				<Text dimColor>  │ </Text>
-				<Text italic dimColor wrap="wrap">{trimmed.slice(2)}</Text>
+				<Text dimColor> │ </Text>
+				<Text italic dimColor wrap="wrap">
+					{trimmed.slice(2)}
+				</Text>
 			</Box>
 		);
 	}
@@ -323,16 +394,13 @@ function renderMarkdownText(text: string): React.ReactElement {
 		}
 	}
 
-	return (
-		<Box flexDirection="column">
-			{elements}
-		</Box>
-	);
+	return <Box flexDirection="column">{elements}</Box>;
 }
 
 // Markdown Block - parses fenced code blocks, renders markdown formatting
 function MarkdownBlock({ md }: { md: string }): React.ReactElement {
 	const parts = parseMarkdownWithCodeBlocks(md);
+	const partKeyCounts = new Map<string, number>();
 
 	// If no code blocks found, just render as text
 	if (parts.length === 0) {
@@ -341,15 +409,21 @@ function MarkdownBlock({ md }: { md: string }): React.ReactElement {
 
 	return (
 		<Box flexDirection="column">
-			{parts.map((part, i) => (
-				<Box key={i} marginBottom={1} flexDirection="column">
-					{part.type === 'code' ? (
-						<CodeBlock code={part.content} lang={part.lang} />
-					) : (
-						renderMarkdownText(part.content)
-					)}
-				</Box>
-			))}
+			{parts.map((part) => {
+				const partKey = stableKey(
+					`md-part:${part.type}:${part.lang ?? ''}:${part.content}`,
+					partKeyCounts,
+				);
+				return (
+					<Box key={partKey} marginBottom={1} flexDirection="column">
+						{part.type === 'code' ? (
+							<CodeBlock code={part.content} lang={part.lang} />
+						) : (
+							renderMarkdownText(part.content)
+						)}
+					</Box>
+				);
+			})}
 		</Box>
 	);
 }
@@ -358,10 +432,12 @@ function MarkdownBlock({ md }: { md: string }): React.ReactElement {
 function CodeBlock({ code, lang }: { code: string; lang?: string }): React.ReactElement {
 	return (
 		<Box flexDirection="column" marginLeft={2}>
-			{lang && <Text dimColor italic>{lang}</Text>}
-			<Box flexDirection="column">
-				{highlightCode(code, lang)}
-			</Box>
+			{lang && (
+				<Text dimColor italic>
+					{lang}
+				</Text>
+			)}
+			<Box flexDirection="column">{highlightCode(code, lang)}</Box>
 		</Box>
 	);
 }
@@ -369,16 +445,20 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }): React.React
 // KV Block
 function KvBlock({ items }: { items: Array<{ k: string; v: string }> }): React.ReactElement {
 	const maxKeyLen = Math.max(...items.map((item) => item.k.length), 8);
+	const itemKeyCounts = new Map<string, number>();
 
 	return (
 		<Box flexDirection="column">
-			{items.map((item, i) => (
-				<Box key={i}>
-					<Text color="cyan">{item.k.padEnd(maxKeyLen)}</Text>
-					<Text dimColor>  </Text>
-					<Text wrap="truncate-end">{item.v}</Text>
-				</Box>
-			))}
+			{items.map((item) => {
+				const itemKey = stableKey(`kv:${item.k}`, itemKeyCounts);
+				return (
+					<Box key={itemKey}>
+						<Text color="cyan">{item.k.padEnd(maxKeyLen)}</Text>
+						<Text dimColor> </Text>
+						<Text wrap="truncate-end">{item.v}</Text>
+					</Box>
+				);
+			})}
 		</Box>
 	);
 }
@@ -397,7 +477,11 @@ function ProgressListBlock({
 
 				switch (item.state) {
 					case 'running':
-						icon = <Text color="cyan"><Spinner type="dots" /></Text>;
+						icon = (
+							<Text color="cyan">
+								<Spinner type="dots" />
+							</Text>
+						);
 						textColor = 'white';
 						break;
 					case 'done':
@@ -441,13 +525,14 @@ function ToolBlock({
 	expanded?: boolean;
 }): React.ReactElement {
 	// Determine icon based on approval status
-	const icon = approved === false ? (
-		<Text color="red">✗</Text>
-	) : approved === true ? (
-		<Text color="green">✓</Text>
-	) : (
-		<Text color="yellow">●</Text>
-	);
+	const icon =
+		approved === false ? (
+			<Text color="red">✗</Text>
+		) : approved === true ? (
+			<Text color="green">✓</Text>
+		) : (
+			<Text color="yellow">●</Text>
+		);
 
 	// Display name: Edit -> Update
 	const displayName = toolName === 'Edit' ? 'Update' : toolName;
@@ -460,6 +545,7 @@ function ToolBlock({
 	const maxOutputLines = expanded ? outputLines.length : 15;
 	const hasMoreLines = !expanded && outputLines.length > maxOutputLines;
 	const displayLines = expanded ? outputLines : outputLines.slice(0, maxOutputLines);
+	const lineKeyCounts = new Map<string, number>();
 
 	// Check if this is a diff-style output (Edit tool)
 	const isDiff = toolName === 'Edit';
@@ -470,7 +556,9 @@ function ToolBlock({
 			<Box>
 				{icon}
 				<Text> </Text>
-				<Text bold color="cyan">{displayName}</Text>
+				<Text bold color="cyan">
+					{displayName}
+				</Text>
 				<Text dimColor>(</Text>
 				<Text>{truncatedSummary}</Text>
 				<Text dimColor>)</Text>
@@ -480,6 +568,7 @@ function ToolBlock({
 			{displayLines.map((line, i) => {
 				const isLast = i === displayLines.length - 1 && !hasMoreLines && !approvalSource;
 				const treeChar = isLast ? '└' : '├';
+				const lineKey = stableKey(`tool-line:${line}`, lineKeyCounts);
 
 				// For diff output, parse lineNum|type|content format
 				let lineContent: React.ReactElement;
@@ -500,7 +589,7 @@ function ToolBlock({
 									<Text dimColor>{paddedNum} </Text>
 									<Text backgroundColor="#2e5a3a">
 										<Text color="green">+</Text>
-										<Text>  {content}</Text>
+										<Text> {content}</Text>
 									</Text>
 								</Text>
 							);
@@ -511,7 +600,7 @@ function ToolBlock({
 									<Text dimColor>{paddedNum} </Text>
 									<Text backgroundColor="#5a2e2e">
 										<Text color="red">-</Text>
-										<Text>  {content}</Text>
+										<Text> {content}</Text>
 									</Text>
 								</Text>
 							);
@@ -519,7 +608,7 @@ function ToolBlock({
 							// Context line: dim, no +/- marker
 							lineContent = (
 								<Text dimColor>
-									{paddedNum}    {content}
+									{paddedNum} {content}
 								</Text>
 							);
 						} else {
@@ -533,8 +622,8 @@ function ToolBlock({
 				}
 
 				return (
-					<Box key={i}>
-						<Text dimColor>{treeChar}   </Text>
+					<Box key={lineKey}>
+						<Text dimColor>{treeChar} </Text>
 						{lineContent}
 					</Box>
 				);
@@ -543,16 +632,20 @@ function ToolBlock({
 			{/* Show truncation indicator or collapse hint */}
 			{hasMoreLines && (
 				<Box>
-					<Text dimColor>{approvalSource ? '├' : '└'}   </Text>
-					<Text dimColor italic>… +{outputLines.length - maxOutputLines} lines (ctrl+o to expand)</Text>
+					<Text dimColor>{approvalSource ? '├' : '└'} </Text>
+					<Text dimColor italic>
+						… +{outputLines.length - maxOutputLines} lines (ctrl+o to expand)
+					</Text>
 				</Box>
 			)}
 
 			{/* Approval source */}
 			{approvalSource && (
 				<Box>
-					<Text dimColor>└   </Text>
-					<Text dimColor italic>Allowed by </Text>
+					<Text dimColor>└ </Text>
+					<Text dimColor italic>
+						Allowed by{' '}
+					</Text>
 					<Text color="blue">{approvalSource}</Text>
 				</Box>
 			)}
@@ -560,12 +653,28 @@ function ToolBlock({
 	);
 }
 
-export function BlockRenderer({ block, expandToolOutputs }: BlockRendererProps): React.ReactElement {
+export function BlockRenderer({
+	block,
+	expandToolOutputs,
+}: BlockRendererProps): React.ReactElement {
 	switch (block.t) {
 		case 'markdown':
 			return <MarkdownBlock md={block.md} />;
 		case 'code':
 			return <CodeBlock code={block.code} lang={block.lang} />;
+		case 'image':
+			// Terminal can't display images inline, show a placeholder
+			return (
+				<Text color="gray" italic>
+					[Image: {block.mimeType}, {Math.round(block.data.length / 1024)}KB]
+				</Text>
+			);
+		case 'media_ref':
+			return (
+				<Text color="gray" italic>
+					[Media: {block.filename ?? block.mimeType ?? 'unknown'}]
+				</Text>
+			);
 		case 'kv':
 			return <KvBlock items={block.items} />;
 		case 'progress_list':

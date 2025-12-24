@@ -9,6 +9,8 @@ export interface ControlPlaneConfig {
 	ledgerSize: number;
 	permissionTimeoutMs: number;
 	debug: boolean;
+	runHistoryEnabled: boolean;
+	runHistoryMaxRuns: number;
 }
 
 export function loadConfig(): ControlPlaneConfig {
@@ -20,6 +22,18 @@ export function loadConfig(): ControlPlaneConfig {
 	const permissionTimeoutMs =
 		Number.parseInt(process.env.REX_PERMISSION_TIMEOUT_MS || '', 10) || 10 * 60 * 1000;
 	const debug = process.env.REX_DEBUG === '1';
+	const runHistoryEnabled = process.env.REX_RUN_HISTORY_ENABLED !== '0';
+	const runHistoryMaxRuns = Number.parseInt(process.env.REX_RUN_HISTORY_MAX_RUNS || '5000', 10);
 
-	return { host, port, stateDir, authToken, ledgerSize, permissionTimeoutMs, debug };
+	return {
+		host,
+		port,
+		stateDir,
+		authToken,
+		ledgerSize,
+		permissionTimeoutMs,
+		debug,
+		runHistoryEnabled,
+		runHistoryMaxRuns,
+	};
 }

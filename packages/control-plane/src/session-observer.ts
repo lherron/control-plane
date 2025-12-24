@@ -1,4 +1,4 @@
-import type { ProjectId } from '@rex/shared';
+import type { ProjectId } from '@lherron/shared';
 
 export class SessionObserver {
 	private readonly bySessionId = new Map<string, ProjectId>();

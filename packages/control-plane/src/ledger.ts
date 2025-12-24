@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { LedgerEvent } from '@rex/shared';
+import type { LedgerEvent } from '@lherron/shared';
 
 export class Ledger {
 	private readonly buf: Array<LedgerEvent | undefined>;

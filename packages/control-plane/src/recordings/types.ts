@@ -1,4 +1,4 @@
-import type { HookIngressMeta, HookPermissionResponse, ProjectId } from '@rex/shared';
+import type { HookIngressMeta, HookPermissionResponse, ProjectId } from '@lherron/shared';
 
 export type RecordingStatus = 'recording' | 'stopped';
 
@@ -26,10 +26,9 @@ export interface TapeEventV1 {
 	v: 1;
 	seq: number;
 	capturedAt: number;
-	source: '/hooks/event' | '/hooks/permission' | 'sdk';
+	source: '/hooks/event' | '/hooks/permission' | 'sdk' | 'pi';
 	meta: HookIngressMeta;
 	hook: unknown;
 	permissionResponse?: HookPermissionResponse;
 	derived?: { lastResponse?: string };
 }
-

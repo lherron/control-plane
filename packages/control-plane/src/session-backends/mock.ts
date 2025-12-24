@@ -4,7 +4,7 @@ import type {
 	ProjectId,
 	SessionBackend,
 	SessionStatus,
-} from '@rex/shared';
+} from '@lherron/shared';
 
 export class MockSessionBackend implements SessionBackend {
 	private readonly started = new Set<ProjectId>();
@@ -24,7 +24,6 @@ export class MockSessionBackend implements SessionBackend {
 			projectId,
 			healthy: this.started.has(projectId),
 			backendKind: 'mock',
-			tmuxSession: this.started.has(projectId) ? 'mock' : undefined,
 			lastSeenAt: Date.now(),
 		};
 	}
@@ -32,7 +31,7 @@ export class MockSessionBackend implements SessionBackend {
 	async sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
-		opts?: { attachments?: AttachmentRef[] },
+		opts?: { attachments?: AttachmentRef[]; runId?: string },
 	): Promise<void> {
 		const list = this.prompts.get(projectId) ?? [];
 		list.push(text);

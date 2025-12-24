@@ -1,10 +1,14 @@
 import { Box, Text, useInput } from 'ink';
 import TextInput from 'ink-text-input';
 import type React from 'react';
-import { useState, useCallback, useRef } from 'react';
+import { useCallback, useRef, useState } from 'react';
 
 export interface InputAreaProps {
-	onSubmit: (content: string, isCommand: boolean, command?: { name: string; args?: string }) => void;
+	onSubmit: (
+		content: string,
+		isCommand: boolean,
+		command?: { name: string; args?: string },
+	) => void;
 	onQuit?: () => void;
 	disabled?: boolean;
 	disabledReason?: string;
@@ -12,7 +16,10 @@ export interface InputAreaProps {
 	focused?: boolean;
 }
 
-function parseCommand(input: string): { isCommand: boolean; command?: { name: string; args?: string } } {
+function parseCommand(input: string): {
+	isCommand: boolean;
+	command?: { name: string; args?: string };
+} {
 	const trimmed = input.trim();
 	if (trimmed.startsWith('/rex ') || trimmed === '/rex') {
 		const rest = trimmed.slice(5).trim();
@@ -100,7 +107,7 @@ export function InputArea({
 	if (disabled) {
 		return (
 			<Box paddingX={1} paddingY={0}>
-				<Text dimColor>  {disabledReason ?? 'Waiting...'}</Text>
+				<Text dimColor> {disabledReason ?? 'Waiting...'}</Text>
 			</Box>
 		);
 	}
@@ -109,7 +116,9 @@ export function InputArea({
 	return (
 		<Box paddingX={1} paddingY={0}>
 			{/* Simple prompt */}
-			<Text color="cyan" bold>{'>'} </Text>
+			<Text color="cyan" bold>
+				{'>'}{' '}
+			</Text>
 
 			{/* Input field */}
 			<Box flexGrow={1}>

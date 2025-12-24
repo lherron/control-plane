@@ -1,5 +1,5 @@
 import { Box, Text } from 'ink';
-import React from 'react';
+import type React from 'react';
 
 export interface StatusLineProps {
 	hints: string[];
@@ -21,7 +21,7 @@ export function StatusLine({ hints, error }: StatusLineProps): React.ReactElemen
 	return (
 		<Box paddingX={1} justifyContent="flex-end">
 			<Text dimColor>
-				{hints.filter(h => h.includes('Ctrl') || h.includes('Tab')).join('  ')}
+				{hints.filter((h) => h.includes('Ctrl') || h.includes('Tab')).join('  ')}
 			</Text>
 		</Box>
 	);

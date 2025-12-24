@@ -1,7 +1,7 @@
 import { Box, Text } from 'ink';
 import Spinner from 'ink-spinner';
-import React from 'react';
-import type { ConnectionStatus } from '../hooks/useGatewayConnection.js';
+import type React from 'react';
+import type { ConnectionStatus } from '../hooks/useSessionEventsConnection.js';
 
 export interface HeaderProps {
 	projectId: string;
@@ -44,17 +44,12 @@ function ConnectionDot({ status }: { status: ConnectionStatus }): React.ReactEle
 					<Spinner type="dots" />
 				</Text>
 			);
-		case 'disconnected':
+		default:
 			return <Text color="red">○</Text>;
 	}
 }
 
-export function Header({
-	projectId,
-	runId,
-	phase,
-	status,
-}: HeaderProps): React.ReactElement {
+export function Header({ projectId, runId, phase, status }: HeaderProps): React.ReactElement {
 	return (
 		<Box paddingX={1} paddingY={0}>
 			<Box flexGrow={1}>
@@ -74,7 +69,7 @@ export function Header({
 				{/* Phase if present */}
 				{phase && (
 					<>
-						<Text dimColor>  </Text>
+						<Text dimColor> </Text>
 						<PhaseIndicator phase={phase} />
 					</>
 				)}
