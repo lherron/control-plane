@@ -549,7 +549,7 @@ export class SessionEventsManager {
 		projectId: string,
 		content: string,
 		conversation?: {
-			kind: 'discord' | 'slack' | 'terminal';
+			kind: 'discord' | 'slack' | 'terminal' | 'macos';
 			workspaceId?: string;
 			channelId?: string;
 			threadId?: string;

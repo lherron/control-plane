@@ -26,7 +26,7 @@ export interface GatewayCapabilities {
 }
 
 export interface ConversationRef {
-	kind: 'discord' | 'slack' | 'terminal';
+	kind: 'discord' | 'slack' | 'terminal' | 'macos';
 	workspaceId?: string;
 	channelId?: string;
 	threadId?: string;
@@ -111,7 +111,7 @@ export type RenderAction = {
 
 export interface GatewayHello {
 	gatewayId: GatewayId;
-	kind: 'discord' | 'slack' | 'terminal';
+	kind: 'discord' | 'slack' | 'terminal' | 'macos';
 	capabilities: GatewayCapabilities;
 	authToken?: string;
 }

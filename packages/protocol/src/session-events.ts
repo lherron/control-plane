@@ -361,7 +361,7 @@ export const GatewaySessionInputSchema = z.object({
 	projectId: z.string(),
 	conversation: z
 		.object({
-			kind: z.enum(['discord', 'slack', 'terminal']),
+			kind: z.enum(['discord', 'slack', 'terminal', 'macos']),
 			workspaceId: z.string().optional(),
 			channelId: z.string().optional(),
 			threadId: z.string().optional(),

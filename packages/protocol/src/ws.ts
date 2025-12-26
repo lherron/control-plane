@@ -9,7 +9,7 @@ export const GatewayCapabilitiesSchema = z.object({
 });
 
 export const ConversationRefSchema = z.object({
-	kind: z.enum(['discord', 'slack', 'terminal']),
+	kind: z.enum(['discord', 'slack', 'terminal', 'macos']),
 	workspaceId: z.string().optional(),
 	channelId: z.string().optional(),
 	threadId: z.string().optional(),
@@ -72,7 +72,7 @@ export const EnvelopeSchema = z.object({
 
 export const GatewayHelloSchema = z.object({
 	gatewayId: z.string(),
-	kind: z.enum(['discord', 'slack', 'terminal']),
+	kind: z.enum(['discord', 'slack', 'terminal', 'macos']),
 	capabilities: GatewayCapabilitiesSchema,
 	authToken: z.string().optional(),
 });

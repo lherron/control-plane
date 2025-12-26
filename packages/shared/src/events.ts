@@ -404,7 +404,7 @@ export interface GatewaySessionInput {
 	projectId: ProjectId;
 	/** Conversation reference for session resolution */
 	conversation?: {
-		kind: 'discord' | 'slack' | 'terminal';
+		kind: 'discord' | 'slack' | 'terminal' | 'macos';
 		workspaceId?: string;
 		channelId?: string;
 		threadId?: string;
