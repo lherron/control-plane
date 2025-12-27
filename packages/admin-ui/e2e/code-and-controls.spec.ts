@@ -15,7 +15,7 @@ test.describe('Space Code + Dev Loop', () => {
         body: JSON.stringify({
           spaces: [
             {
-              spaceId: 'test-space',
+              projectId: 'test-space',
               rootDir: '/test/space',
               createdAt: new Date().toISOString(),
               sessionBackend: { kind: 'pi' },
@@ -30,7 +30,7 @@ test.describe('Space Code + Dev Loop', () => {
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          spaceId: 'test-space',
+          projectId: 'test-space',
           rootDir: '/test/space',
           createdAt: new Date().toISOString(),
           sessionBackend: { kind: 'pi' },
@@ -81,7 +81,7 @@ test.describe('Space Code + Dev Loop', () => {
         body: JSON.stringify({
           manifest: {
             version: 1,
-            spaceId: 'test-space',
+            projectId: 'test-space',
             generatedAt: Date.now(),
             entries: [],
           },
@@ -93,7 +93,7 @@ test.describe('Space Code + Dev Loop', () => {
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          spaceId: 'test-space',
+          projectId: 'test-space',
           manifestPath: '/tmp/manifest.json',
           created: ['skill-1'],
           updated: [],
@@ -105,7 +105,7 @@ test.describe('Space Code + Dev Loop', () => {
     );
 
     await page.route('**/admin/spaces/*/integrity', (route) =>
-      route.fulfill({ status: 200, body: JSON.stringify({ spaceId: 'test-space', issues: [] }) })
+      route.fulfill({ status: 200, body: JSON.stringify({ projectId: 'test-space', issues: [] }) })
     );
 
     await page.route('**/admin/sessions*', (route) =>
@@ -153,7 +153,7 @@ test.describe('Session control panels', () => {
         body: JSON.stringify({
           spaces: [
             {
-              spaceId: 'test-space',
+              projectId: 'test-space',
               rootDir: '/test/space',
               createdAt: new Date().toISOString(),
               permissionPolicy: { alwaysAllowTools: ['*'] },
@@ -168,7 +168,7 @@ test.describe('Session control panels', () => {
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          spaceId: 'test-space',
+          projectId: 'test-space',
           rootDir: '/test/space',
           createdAt: new Date().toISOString(),
           permissionPolicy: { alwaysAllowTools: ['*'] },
@@ -184,7 +184,7 @@ test.describe('Session control panels', () => {
           sessions: [
             {
               sessionId: 'sess-abc123',
-              spaceId: 'test-space',
+              projectId: 'test-space',
               status: 'idle',
               backendKind: 'pi',
               createdAt: new Date().toISOString(),
@@ -200,7 +200,7 @@ test.describe('Session control panels', () => {
         status: 200,
         body: JSON.stringify({
           sessionId: 'sess-abc123',
-          spaceId: 'test-space',
+          projectId: 'test-space',
           status: 'idle',
           backendKind: 'pi',
           createdAt: new Date().toISOString(),
@@ -219,7 +219,7 @@ test.describe('Session control panels', () => {
         body: JSON.stringify({
           sessionId: 'sess-abc123',
           runId: 'run-1',
-          spaceId: 'test-space',
+          projectId: 'test-space',
           cwd: '/test/space',
           basePrompt: 'Base prompt',
           contextFiles: [],
@@ -297,7 +297,7 @@ test.describe('Run request inspector', () => {
         status: 200,
         body: JSON.stringify({
           runId: 'run-1',
-          spaceId: 'test-space',
+          projectId: 'test-space',
           sessionId: 'sess-abc123',
           status: 'completed',
           createdAt: new Date().toISOString(),
@@ -313,7 +313,7 @@ test.describe('Run request inspector', () => {
         body: JSON.stringify({
           sessionId: 'sess-abc123',
           runId: 'run-1',
-          spaceId: 'test-space',
+          projectId: 'test-space',
           cwd: '/test/space',
           basePrompt: 'Base prompt',
           contextFiles: [],

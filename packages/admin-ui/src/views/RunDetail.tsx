@@ -209,10 +209,10 @@ export function RunDetail() {
             <span className="text-xs uppercase tracking-wider">Space</span>
           </div>
           <Link
-            to={`/spaces/${run.spaceId}`}
+            to={`/projects/${run.projectId}`}
             className="font-mono text-sm text-primary hover:underline"
           >
-            {run.spaceId}
+            {run.projectId}
           </Link>
         </div>
         <div className="rounded-lg border border-border bg-card p-4">

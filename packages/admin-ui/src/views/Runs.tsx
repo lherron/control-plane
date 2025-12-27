@@ -21,7 +21,7 @@ import { TableSkeleton } from '@/components/ui/skeleton';
 import { InlineError } from '@/components/ErrorBoundary';
 import { useApiData, useApiMutation } from '@/hooks';
 import { useToast } from '@/contexts/ToastContext';
-import { listRuns, cancelRun, listSpaces } from '@/lib/api-client';
+import { listRuns, cancelRun, listProjects } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import type { Run } from '@/types/api';
 import type { ListRunsOptions } from '@/lib/api-client';
@@ -45,7 +45,7 @@ export function Runs() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<FilterableStatus | 'all'>('all');
-  const [spaceFilter, setSpaceFilter] = useState<string>('all');
+  const [projectFilter, setProjectFilter] = useState<string>('all');
   const toast = useToast();
 
   // Fetch runs with polling
@@ -54,8 +54,8 @@ export function Runs() {
     { pollingInterval: POLLING_INTERVAL }
   );
 
-  // Fetch spaces for filter dropdown
-  const { data: spaces } = useApiData(listSpaces);
+  // Fetch projects for filter dropdown
+  const { data: projects } = useApiData(listProjects);
 
   // Cancel mutation
   const { mutate: doCancelRun, isPending: isCancelling } = useApiMutation(cancelRun);
@@ -73,12 +73,12 @@ export function Runs() {
   const filteredRuns = (runs || []).filter((run) => {
     const matchesSearch =
       run.runId.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      run.spaceId.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      run.projectId.toLowerCase().includes(searchQuery.toLowerCase()) ||
       run.ui?.title?.toLowerCase().includes(searchQuery.toLowerCase());
 
-    const matchesSpace = spaceFilter === 'all' || run.spaceId === spaceFilter;
+    const matchesProject = projectFilter === 'all' || run.projectId === projectFilter;
 
-    return matchesSearch && matchesSpace;
+    return matchesSearch && matchesProject;
   });
 
   const formatTime = (timestamp: string | number) => {
@@ -114,7 +114,7 @@ export function Runs() {
       key: 'inputPreview',
       header: 'Prompt',
       render: (run) => (
-        <div className="space-y-1">
+        <div className="project-y-1">
           <Link
             to={`/runs/${run.runId}`}
             className="text-sm hover:text-primary transition-colors line-clamp-2"
@@ -131,14 +131,14 @@ export function Runs() {
       ),
     },
     {
-      key: 'spaceId',
-      header: 'Space',
+      key: 'projectId',
+      header: 'Project',
       render: (run) => (
         <Link
-          to={`/spaces/${run.spaceId}`}
+          to={`/projects/${run.projectId}`}
           className="font-mono text-xs text-primary hover:underline"
         >
-          {run.spaceId}
+          {run.projectId}
         </Link>
       ),
     },
@@ -201,7 +201,7 @@ export function Runs() {
 
   if (isLoading && !runs) {
     return (
-      <div className="space-y-6">
+      <div className="project-y-6">
         <div className="grid grid-cols-3 gap-4 max-w-md">
           {[...Array(3)].map((_, i) => (
             <div key={i} className="h-20 bg-muted/50 rounded-lg animate-pulse" />
@@ -223,7 +223,7 @@ export function Runs() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="project-y-6">
       {/* Summary Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <button
@@ -345,16 +345,16 @@ export function Runs() {
             })}
           </div>
 
-          {/* Space Filter */}
+          {/* Project Filter */}
           <select
-            value={spaceFilter}
-            onChange={(e) => setSpaceFilter(e.target.value)}
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
             className="px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
           >
-            <option value="all">All Spaces</option>
-            {(spaces || []).map((p) => (
-              <option key={p.spaceId} value={p.spaceId}>
-                {p.spaceId}
+            <option value="all">All Projects</option>
+            {(projects || []).map((p) => (
+              <option key={p.projectId} value={p.projectId}>
+                {p.projectId}
               </option>
             ))}
           </select>
@@ -377,7 +377,7 @@ export function Runs() {
           <Zap className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
           <h3 className="text-lg font-medium mb-2">No runs found</h3>
           <p className="text-sm text-muted-foreground">
-            {searchQuery || statusFilter !== 'all' || spaceFilter !== 'all'
+            {searchQuery || statusFilter !== 'all' || projectFilter !== 'all'
               ? 'Try adjusting your filters'
               : 'Agent runs will appear here when started'}
           </p>

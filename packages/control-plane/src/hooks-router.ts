@@ -30,17 +30,17 @@ export function createHooksRouter(deps: {
 		if (!hook || typeof hook !== 'object') return res.status(204).end();
 
 		const payload = hook as Record<string, unknown>;
-		const spaceId = deps.hookEventBus.resolveSpaceId(payload);
+		const projectId = deps.hookEventBus.resolveProjectId(payload);
 
-		if (!spaceId) return res.status(204).end();
+		if (!projectId) return res.status(204).end();
 
-		deps.recordings.recordHookIngress(spaceId, '/hooks/event', body.meta, hook);
+		deps.recordings.recordHookIngress(projectId, '/hooks/event', body.meta, hook);
 
 		// Resolve or bind sessionId from hook payload for session-scoped routing
-		const sessionId = deps.hookEventBus.resolveOrBindSessionId(spaceId, payload);
+		const sessionId = deps.hookEventBus.resolveOrBindSessionId(projectId, payload);
 
 		// Emit the hook event (non-blocking) with session context
-		deps.hookEventBus.emitHook(spaceId, payload, sessionId);
+		deps.hookEventBus.emitHook(projectId, payload, sessionId);
 		return res.status(204).end();
 	});
 
@@ -60,11 +60,11 @@ export function createHooksRouter(deps: {
 		}
 
 		const payload = hook as Record<string, unknown>;
-		const spaceId = deps.hookEventBus.resolveSpaceId(payload);
+		const projectId = deps.hookEventBus.resolveProjectId(payload);
 		const toolName = typeof payload.tool_name === 'string' ? payload.tool_name : undefined;
 
 		// Allow pass-through for unknown spaces (log but don't block)
-		if (!spaceId) {
+		if (!projectId) {
 			log.warn('hook.permission.passthrough', {
 				message: 'Unknown space, allowing pass-through',
 				data: { toolName },
@@ -74,21 +74,21 @@ export function createHooksRouter(deps: {
 		}
 
 		// Resolve or bind sessionId from hook payload for session-scoped routing
-		const sessionId = deps.hookEventBus.resolveOrBindSessionId(spaceId, payload);
-		const runId = deps.hookEventBus.getActiveRunIdForSession(spaceId, sessionId);
+		const sessionId = deps.hookEventBus.resolveOrBindSessionId(projectId, payload);
+		const runId = deps.hookEventBus.getActiveRunIdForSession(projectId, sessionId);
 
 		// Allow pass-through when no active run (log but don't block)
 		if (!runId) {
 			log.warn('hook.permission.passthrough', {
 				message: 'No active run, allowing pass-through',
-				trace: { spaceId, sessionId },
+				trace: { projectId, sessionId },
 				data: { toolName },
 			});
 			// Still emit the hook for observability, even without an active run
-			deps.hookEventBus.emitHook(spaceId, payload, sessionId);
+			deps.hookEventBus.emitHook(projectId, payload, sessionId);
 			const allow: HookPermissionResponse = { decision: 'allow' };
 			deps.recordings.recordPermissionResponse(
-				spaceId,
+				projectId,
 				'/hooks/permission',
 				body.meta,
 				hook,
@@ -101,9 +101,9 @@ export function createHooksRouter(deps: {
 		}
 
 		// Request permission decision (blocking) with session context
-		const decision = await deps.hookEventBus.requestPermission(spaceId, payload, sessionId);
+		const decision = await deps.hookEventBus.requestPermission(projectId, payload, sessionId);
 		deps.recordings.recordPermissionResponse(
-			spaceId,
+			projectId,
 			'/hooks/permission',
 			body.meta,
 			hook,

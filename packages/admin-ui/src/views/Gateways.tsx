@@ -206,7 +206,7 @@ export function Gateways() {
                           key={binding.bindingId}
                           className="flex items-center justify-between text-xs"
                         >
-                          <span className="font-mono text-primary">{binding.spaceId}</span>
+                          <span className="font-mono text-primary">{binding.projectId}</span>
                           <span className="text-muted-foreground">{binding.bindingId}</span>
                         </div>
                       ))}

@@ -40,19 +40,19 @@ export function createDebugRouter(deps: {
 
 	router.post('/recordings/start', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const { spaceId, name } = req.body as { spaceId?: string; name?: string };
-		if (!spaceId) return res.status(400).json({ error: 'spaceId required' });
+		const { projectId, name } = req.body as { projectId?: string; name?: string };
+		if (!projectId) return res.status(400).json({ error: 'projectId required' });
 		if (!name) return res.status(400).json({ error: 'name required' });
-		const started = deps.recordings.start(spaceId, name);
+		const started = deps.recordings.start(projectId, name);
 		return res.json(started);
 	});
 
 	router.post('/recordings/stop', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const { spaceId, recordingId } = req.body as { spaceId?: string; recordingId?: string };
-		if (!spaceId && !recordingId)
-			return res.status(400).json({ error: 'spaceId or recordingId required' });
-		const stopped = deps.recordings.stop({ spaceId, recordingId });
+		const { projectId, recordingId } = req.body as { projectId?: string; recordingId?: string };
+		if (!projectId && !recordingId)
+			return res.status(400).json({ error: 'projectId or recordingId required' });
+		const stopped = deps.recordings.stop({ projectId, recordingId });
 		return res.json(stopped);
 	});
 
@@ -63,14 +63,14 @@ export function createDebugRouter(deps: {
 			return res.status(500).json({ error: 'runs/gatewayServer not configured' });
 		}
 
-		const { spaceId, gatewayId, channelId, content } = req.body as {
-			spaceId?: string;
+		const { projectId, gatewayId, channelId, content } = req.body as {
+			projectId?: string;
 			gatewayId?: string;
 			channelId?: string;
 			content?: string;
 		};
 
-		if (!spaceId) return res.status(400).json({ error: 'spaceId required' });
+		if (!projectId) return res.status(400).json({ error: 'projectId required' });
 		if (!gatewayId) return res.status(400).json({ error: 'gatewayId required' });
 		if (!channelId) return res.status(400).json({ error: 'channelId required' });
 
@@ -89,7 +89,7 @@ export function createDebugRouter(deps: {
 				workspaceId: 'test-guild',
 				channelId,
 			},
-			spaceId,
+			projectId,
 			ui,
 			content: content || 'Test message',
 			inputKind: 'message',
@@ -100,7 +100,7 @@ export function createDebugRouter(deps: {
 		// This creates a run and immediately marks it as running (skipping session start)
 		const run = deps.runs.enqueue(input);
 
-		return res.json({ runId: run.runId, spaceId, ui });
+		return res.json({ runId: run.runId, projectId, ui });
 	});
 
 	return router;

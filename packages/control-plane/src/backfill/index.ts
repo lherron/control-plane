@@ -62,10 +62,10 @@ export function runBackfill(opts: {
 	try {
 		switch (source.backend) {
 			case 'pi':
-				events = normalizePiEvents(source.path, source.spaceId);
+				events = normalizePiEvents(source.path, source.projectId);
 				break;
 			case 'agent-sdk':
-				events = normalizeAgentSdkEvents(source.path, source.spaceId);
+				events = normalizeAgentSdkEvents(source.path, source.projectId);
 				break;
 			default:
 				result.warnings.push(`Unknown backend: ${source.backend}`);
@@ -118,7 +118,7 @@ export function runBackfill(opts: {
 				recordingId,
 				recordingName: name,
 				events: segment.events,
-				spaceId: source.spaceId,
+				projectId: source.projectId,
 				source: tapeSource,
 			});
 

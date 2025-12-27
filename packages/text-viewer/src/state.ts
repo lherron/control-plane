@@ -55,7 +55,7 @@ export type RunStatus =
 
 export interface RunState {
 	runId: string;
-	spaceId: string;
+	projectId: string;
 	status: RunStatus;
 	inputContent: string;
 	queuedAt?: number;
@@ -144,7 +144,7 @@ export function viewerReducer(state: ViewerState, action: ViewerAction): ViewerS
 				if (!newState.runs.has(summary.runId)) {
 					newState.runs.set(summary.runId, {
 						runId: summary.runId,
-						spaceId: '',
+						projectId: '',
 						status: summary.status,
 						inputContent: summary.inputPreview ?? '',
 						queuedAt: summary.createdAt,
@@ -186,7 +186,7 @@ function applyEvent(
 		if (existing) return { ...existing, toolExecutions: [...existing.toolExecutions] };
 		return {
 			runId: rid,
-			spaceId: '',
+			projectId: '',
 			status: 'queued',
 			inputContent: '',
 			toolExecutions: [],
@@ -203,7 +203,7 @@ function applyEvent(
 	switch (event.type) {
 		case 'run_queued': {
 			const run = getOrCreateRun(event.runId);
-			run.spaceId = event.spaceId;
+			run.projectId = event.projectId;
 			run.status = 'queued';
 			run.inputContent = event.input.content;
 			run.queuedAt = event.queuedAt;
@@ -217,7 +217,7 @@ function applyEvent(
 
 		case 'run_started': {
 			const run = getOrCreateRun(event.runId);
-			run.spaceId = event.spaceId;
+			run.projectId = event.projectId;
 			run.status = 'running';
 			run.startedAt = event.startedAt;
 			newState.runs.set(event.runId, run);

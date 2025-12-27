@@ -25,7 +25,7 @@ import type {
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 import WebSocket, { WebSocketServer } from 'ws';
-import type { SpaceRegistry } from './registry.js';
+import type { ProjectRegistry } from './registry.js';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -44,7 +44,7 @@ export class GatewayServer {
 		server: HttpServer,
 		private readonly deps: {
 			authToken: string;
-			registry: SpaceRegistry;
+			registry: ProjectRegistry;
 			onGatewayDisconnect?: (gatewayId: GatewayId) => void;
 			// Session event handlers
 			onSessionSubscribe: (gatewayId: GatewayId, subscribe: GatewaySessionSubscribe) => void;

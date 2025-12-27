@@ -21,7 +21,7 @@ test.describe('Space CRUD', () => {
           body: JSON.stringify({
             spaces: [
               {
-                spaceId: 'test-space',
+                projectId: 'test-space',
                 rootDir: '/test/space',
                 createdAt: new Date().toISOString(),
                 permissionPolicy: { alwaysAllowTools: ['*'] },
@@ -35,7 +35,7 @@ test.describe('Space CRUD', () => {
         return route.fulfill({
           status: 200,
           body: JSON.stringify({
-            spaceId: 'new-space',
+            projectId: 'new-space',
             rootDir: '/new/space',
             createdAt: new Date().toISOString(),
           }),
@@ -49,7 +49,7 @@ test.describe('Space CRUD', () => {
         return route.fulfill({
           status: 200,
           body: JSON.stringify({
-            spaceId: 'test-space',
+            projectId: 'test-space',
             rootDir: '/test/space',
             createdAt: new Date().toISOString(),
           }),
@@ -62,7 +62,7 @@ test.describe('Space CRUD', () => {
         return route.fulfill({
           status: 200,
           body: JSON.stringify({
-            spaceId: 'test-space',
+            projectId: 'test-space',
             rootDir: '/test/space',
             permissionPolicy: { alwaysAllowTools: ['*'] },
             createdAt: new Date().toISOString(),
@@ -75,7 +75,7 @@ test.describe('Space CRUD', () => {
     await page.route('**/admin/spaces/*/integrity', (route) =>
       route.fulfill({
         status: 200,
-        body: JSON.stringify({ spaceId: 'test-space', issues: [] }),
+        body: JSON.stringify({ projectId: 'test-space', issues: [] }),
       })
     );
 
@@ -86,7 +86,7 @@ test.describe('Space CRUD', () => {
           sessions: [
             {
               sessionId: 'sess-1',
-              spaceId: 'test-space',
+              projectId: 'test-space',
               status: 'active',
               backendKind: 'pi',
               createdAt: new Date().toISOString(),
@@ -161,7 +161,7 @@ test.describe('Binding CRUD', () => {
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          spaces: [{ spaceId: 'test-space', rootDir: '/test' }],
+          spaces: [{ projectId: 'test-space', rootDir: '/test' }],
         }),
       })
     );
@@ -175,7 +175,7 @@ test.describe('Binding CRUD', () => {
               {
                 bindingId: 'binding-1',
                 gatewayId: 'discord-main',
-                spaceId: 'test-space',
+                projectId: 'test-space',
                 conversation: { kind: 'discord', channelId: '123456' },
                 createdAt: Date.now(),
               },
@@ -189,7 +189,7 @@ test.describe('Binding CRUD', () => {
           body: JSON.stringify({
             bindingId: 'new-binding',
             gatewayId: 'discord-main',
-            spaceId: 'test-space',
+            projectId: 'test-space',
             conversation: { kind: 'discord', channelId: '789012' },
             createdAt: Date.now(),
           }),
@@ -262,7 +262,7 @@ test.describe('Session Management', () => {
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          spaces: [{ spaceId: 'test-space', rootDir: '/test' }],
+          spaces: [{ projectId: 'test-space', rootDir: '/test' }],
         }),
       })
     );
@@ -274,7 +274,7 @@ test.describe('Session Management', () => {
           sessions: [
             {
               sessionId: 'sess-abc123',
-              spaceId: 'test-space',
+              projectId: 'test-space',
               status: 'active',
               backendKind: 'pi',
               name: 'Test Session',
@@ -304,7 +304,7 @@ test.describe('Session Management', () => {
         status: 200,
         body: JSON.stringify({
           sessionId: 'sess-abc123',
-          spaceId: 'test-space',
+          projectId: 'test-space',
           status: 'active',
           backendKind: 'pi',
           name: 'Test Session',
@@ -377,7 +377,7 @@ test.describe('Run Management', () => {
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          spaces: [{ spaceId: 'test-space', rootDir: '/test' }],
+          spaces: [{ projectId: 'test-space', rootDir: '/test' }],
         }),
       })
     );
@@ -401,7 +401,7 @@ test.describe('Run Management', () => {
       const allRuns = [
         {
           runId: 'run-1',
-          spaceId: 'test-space',
+          projectId: 'test-space',
           status: 'running',
           createdAt: new Date().toISOString(),
           inputPreview: 'Running task...',
@@ -409,7 +409,7 @@ test.describe('Run Management', () => {
         },
         {
           runId: 'run-2',
-          spaceId: 'test-space',
+          projectId: 'test-space',
           status: 'completed',
           createdAt: new Date(Date.now() - 60000).toISOString(),
           inputPreview: 'Completed task',
@@ -417,7 +417,7 @@ test.describe('Run Management', () => {
         },
         {
           runId: 'run-3',
-          spaceId: 'test-space',
+          projectId: 'test-space',
           status: 'queued',
           createdAt: new Date(Date.now() + 1000).toISOString(),
           inputPreview: 'Waiting in queue',

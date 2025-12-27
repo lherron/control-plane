@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import type {
 	AttachmentRef,
-	SpaceConfig,
-	SpaceId,
+	ProjectConfig,
+	ProjectId,
 	SessionBackend,
 	SessionStatus,
 } from '@lherron/shared';
@@ -92,22 +92,22 @@ function eventTimeMs(ev: TapeEventV1): number {
 }
 
 export class PlaybackSessionBackend implements SessionBackend {
-	private readonly stateBySpace = new Map<SpaceId, PlaybackState>();
+	private readonly stateBySpace = new Map<ProjectId, PlaybackState>();
 
 	constructor(
-		private readonly getSpace: (spaceId: SpaceId) => SpaceConfig | undefined,
+		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
 		private readonly hookEventBus: HookEventBus,
 		private readonly recordings: RecordingsRepository,
 	) {}
 
-	async ensureStarted(space: SpaceConfig): Promise<void> {
+	async ensureStarted(space: ProjectConfig): Promise<void> {
 		const backend = space.sessionBackend;
 		if (!backend || backend.kind !== 'playback') {
-			throw new Error(`Space ${space.spaceId} is not configured for playback`);
+			throw new Error(`Space ${space.projectId} is not configured for playback`);
 		}
 
 		const recordingId = backend.recordingId;
-		const existing = this.stateBySpace.get(space.spaceId);
+		const existing = this.stateBySpace.get(space.projectId);
 		if (existing?.recordingId === recordingId) return;
 
 		const eventsPath = this.recordings.eventsPath(recordingId);
@@ -121,7 +121,7 @@ export class PlaybackSessionBackend implements SessionBackend {
 		const maxDelayMs = Math.max(0, safeNumber(backend.maxDelayMs, 1500));
 		const loop = Boolean(backend.loop);
 
-		this.stateBySpace.set(space.spaceId, {
+		this.stateBySpace.set(space.projectId, {
 			recordingId,
 			segments,
 			nextSegmentIdx: 0,
@@ -133,18 +133,18 @@ export class PlaybackSessionBackend implements SessionBackend {
 		});
 	}
 
-	async restart(spaceId: SpaceId, reason?: string): Promise<void> {
-		const space = this.requireSpace(spaceId);
+	async restart(projectId: ProjectId, reason?: string): Promise<void> {
+		const space = this.requireSpace(projectId);
 		await this.ensureStarted(space);
-		const st = this.stateBySpace.get(spaceId);
+		const st = this.stateBySpace.get(projectId);
 		if (st) st.nextSegmentIdx = 0;
 		void reason;
 	}
 
-	async status(spaceId: SpaceId): Promise<SessionStatus> {
-		const st = this.stateBySpace.get(spaceId);
+	async status(projectId: ProjectId): Promise<SessionStatus> {
+		const st = this.stateBySpace.get(projectId);
 		return {
-			spaceId,
+			projectId,
 			healthy: Boolean(st),
 			backendKind: 'playback',
 			lastSeenAt: st?.lastSeenAt ?? undefined,
@@ -152,16 +152,16 @@ export class PlaybackSessionBackend implements SessionBackend {
 	}
 
 	async sendUserPrompt(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		_text: string,
 		opts?: { attachments?: AttachmentRef[]; runId?: string },
 	): Promise<void> {
 		void opts;
-		const space = this.requireSpace(spaceId);
+		const space = this.requireSpace(projectId);
 		await this.ensureStarted(space);
-		const st = this.stateBySpace.get(spaceId);
-		if (!st) throw new Error(`Playback state not initialized for space ${spaceId}`);
-		if (st.running) throw new Error(`Playback already running for space ${spaceId}`);
+		const st = this.stateBySpace.get(projectId);
+		if (!st) throw new Error(`Playback state not initialized for space ${projectId}`);
+		if (st.running) throw new Error(`Playback already running for space ${projectId}`);
 
 		const idx = st.nextSegmentIdx;
 		let segment = st.segments[idx];
@@ -177,8 +177,8 @@ export class PlaybackSessionBackend implements SessionBackend {
 		st.running = true;
 		st.lastSeenAt = Date.now();
 
-		void this.replay(spaceId, st, segment).finally(() => {
-			const latest = this.stateBySpace.get(spaceId);
+		void this.replay(projectId, st, segment).finally(() => {
+			const latest = this.stateBySpace.get(projectId);
 			if (latest) {
 				latest.running = false;
 				latest.lastSeenAt = Date.now();
@@ -187,7 +187,7 @@ export class PlaybackSessionBackend implements SessionBackend {
 	}
 
 	private async replay(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		st: PlaybackState,
 		segment: TapeSegment,
 	): Promise<void> {
@@ -212,23 +212,23 @@ export class PlaybackSessionBackend implements SessionBackend {
 			if (hookEventName === 'Stop' && ev.derived?.lastResponse) {
 				const rewritten = { ...hookObj, last_response: ev.derived.lastResponse };
 				(rewritten as Record<string, unknown>).transcript_path = undefined;
-				this.hookEventBus.emitHook(spaceId, rewritten);
+				this.hookEventBus.emitHook(projectId, rewritten);
 				continue;
 			}
 
-			this.hookEventBus.emitHook(spaceId, hookObj);
+			this.hookEventBus.emitHook(projectId, hookObj);
 		}
 
 		log.info('playback.segment.done', {
 			message: 'Playback segment completed',
-			trace: { spaceId },
+			trace: { projectId },
 			data: { recordingId: st.recordingId },
 		});
 	}
 
-	private requireSpace(spaceId: SpaceId): SpaceConfig {
-		const space = this.getSpace(spaceId);
-		if (!space) throw new Error(`Unknown spaceId: ${spaceId}`);
+	private requireSpace(projectId: ProjectId): ProjectConfig {
+		const space = this.getProject(projectId);
+		if (!space) throw new Error(`Unknown projectId: ${projectId}`);
 		return space;
 	}
 }

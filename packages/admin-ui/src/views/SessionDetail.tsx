@@ -51,7 +51,7 @@ import type {
   SessionEventType,
   PromptContext,
   PromptPatch,
-  SpaceConfig,
+  ProjectConfig,
   PromptPatchResult,
 } from '@/types/api';
 import { ApiError } from '@/lib/api-client';
@@ -70,9 +70,9 @@ export function SessionDetail() {
     { pollingInterval: POLLING_INTERVAL, immediate: !!sessionId }
   );
 
-  const { data: spaceConfig, refetch: refetchSpace } = useApiData<SpaceConfig>(
-    () => getSpace(session?.spaceId || ''),
-    { immediate: !!session?.spaceId }
+  const { data: projectConfig, refetch: refetchProject } = useApiData<ProjectConfig>(
+    () => getSpace(session?.projectId || ''),
+    { immediate: !!session?.projectId }
   );
 
   // SSE connection for real-time events
@@ -245,10 +245,10 @@ export function SessionDetail() {
             <span className="text-xs uppercase tracking-wider">Space</span>
           </div>
           <Link
-            to={`/spaces/${session.spaceId}`}
+            to={`/projects/${session.projectId}`}
             className="font-mono text-sm text-primary hover:underline"
           >
-            {session.spaceId}
+            {session.projectId}
           </Link>
         </div>
 
@@ -432,8 +432,8 @@ export function SessionDetail() {
           <InjectionsPanel sessionId={session.sessionId} />
           <PromptPatchesPanel sessionId={session.sessionId} />
           <ToolPolicyPanel
-            space={spaceConfig}
-            onUpdated={() => refetchSpace()}
+            project={projectConfig}
+            onUpdated={() => refetchProject()}
           />
           <PromptHistoryPanel sessionId={session.sessionId} />
         </div>
@@ -1409,7 +1409,7 @@ function ToolPolicyPanel({
   space,
   onUpdated,
 }: {
-  space?: SpaceConfig | null;
+  project?: ProjectConfig | null;
   onUpdated: () => void;
 }) {
   const toast = useToast();
@@ -1417,8 +1417,8 @@ function ToolPolicyPanel({
   const [allowTools, setAllowTools] = useState('');
 
   const { mutate: doUpdate, isPending } = useApiMutation(
-    (payload: { spaceId: string; permissionPolicy: SpaceConfig['permissionPolicy'] }) =>
-      updateSpace(payload.spaceId, { permissionPolicy: payload.permissionPolicy })
+    (payload: { projectId: string; permissionPolicy: ProjectConfig['permissionPolicy'] }) =>
+      updateSpace(payload.projectId, { permissionPolicy: payload.permissionPolicy })
   );
 
   useEffect(() => {
@@ -1434,7 +1434,7 @@ function ToolPolicyPanel({
       setMode('custom');
       setAllowTools(tools.join(', '));
     }
-  }, [space?.permissionPolicy?.alwaysAllowTools, space]);
+  }, [project?.permissionPolicy?.alwaysAllowTools, space]);
 
   const handleSave = async () => {
     if (!space) return;
@@ -1449,7 +1449,7 @@ function ToolPolicyPanel({
           ? { alwaysAllowTools: [] }
           : { alwaysAllowTools: parsedTools };
     try {
-      await doUpdate({ spaceId: space.spaceId, permissionPolicy });
+      await doUpdate({ projectId: space.projectId, permissionPolicy });
       toast.success('Tool policy updated');
       onUpdated();
     } catch (err) {

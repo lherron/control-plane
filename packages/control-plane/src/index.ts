@@ -32,13 +32,13 @@ import { PermissionManager } from './permission-manager.js';
 import { HookCatalogStore } from './catalog/hook-catalog-store.js';
 import { SkillCatalogStore } from './catalog/skill-catalog-store.js';
 import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
-import { SpaceCodeStore } from './space-code-store.js';
-import { SpaceCodeMaterializer } from './space-code-materializer.js';
+import { ProjectCodeStore } from './project-code-store.js';
+import { ProjectCodeMaterializer } from './project-code-materializer.js';
 import { RuntimePatchStore } from './runtime-patch-store.js';
 import { InjectionRegistry } from './injection-registry.js';
 import { RecordingsManager } from './recordings/manager.js';
 import { RecordingsRepository } from './recordings/repository.js';
-import { SpaceRegistry } from './registry.js';
+import { ProjectRegistry } from './registry.js';
 import { RunManager } from './run-manager.js';
 import { RunHistoryRepository } from './run-history-repository.js';
 import { SessionRepository } from './session-repository.js';
@@ -72,15 +72,15 @@ async function main(): Promise<void> {
 	app.use('/admin/ui', express.static(adminUiPath));
 	app.use(express.json({ limit: '2mb' }));
 
-	const registry = new SpaceRegistry(cfg.stateDir);
+	const registry = new ProjectRegistry(cfg.stateDir);
 	await registry.load();
 	const catalogs = {
 		skills: new SkillCatalogStore(cfg.stateDir),
 		hooks: new HookCatalogStore(cfg.stateDir),
 		tools: new ToolCatalogStore(cfg.stateDir),
 	};
-	const spaceCodeStore = new SpaceCodeStore(registry, catalogs);
-	const spaceMaterializer = new SpaceCodeMaterializer(registry, spaceCodeStore, catalogs);
+	const projectCodeStore = new ProjectCodeStore(registry, catalogs);
+	const projectMaterializer = new ProjectCodeMaterializer(registry, projectCodeStore, catalogs);
 	const runtimePatches = new RuntimePatchStore();
 	const injectionRegistry = new InjectionRegistry();
 	const integrityChecker = new CatalogIntegrityChecker(registry, catalogs);
@@ -118,11 +118,11 @@ async function main(): Promise<void> {
 		'agent-sdk',
 		() =>
 			new AgentSDKBackend(
-				(spaceId) => registry.getSpace(spaceId),
+				(projectId) => registry.getProject(projectId),
 				{
-					emitHook: (spaceId, hook) => {
+					emitHook: (projectId, hook) => {
 						recordings.recordHookIngress(
-							spaceId,
+							projectId,
 							'sdk',
 							{
 								hookRunId: `sdk-${randomUUID()}`,
@@ -132,9 +132,9 @@ async function main(): Promise<void> {
 							},
 							hook,
 						);
-						getHookEventBus().emitHook(spaceId, hook);
+						getHookEventBus().emitHook(projectId, hook);
 					},
-					requestPermission: async (spaceId, hook) => {
+					requestPermission: async (projectId, hook) => {
 						const capturedAt = Date.now();
 						const meta = {
 							hookRunId: `sdk-${randomUUID()}`,
@@ -142,14 +142,14 @@ async function main(): Promise<void> {
 							ts: capturedAt,
 							host: os.hostname(),
 						};
-						const decision = await getHookEventBus().requestPermission(spaceId, hook);
-						recordings.recordPermissionResponse(spaceId, 'sdk', meta, hook, decision, {
+						const decision = await getHookEventBus().requestPermission(projectId, hook);
+						recordings.recordPermissionResponse(projectId, 'sdk', meta, hook, decision, {
 							capturedAt,
 						});
 						return decision;
 					},
-					isToolAutoAllowed: (spaceId, toolName) =>
-						getHookEventBus().isToolAutoAllowed(spaceId, toolName),
+					isToolAutoAllowed: (projectId, toolName) =>
+						getHookEventBus().isToolAutoAllowed(projectId, toolName),
 				},
 				{
 					defaultModel: (process.env.REX_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus') ?? 'opus',
@@ -161,7 +161,7 @@ async function main(): Promise<void> {
 		'playback',
 		() =>
 			new PlaybackSessionBackend(
-				(spaceId) => registry.getSpace(spaceId),
+				(projectId) => registry.getProject(projectId),
 				getHookEventBus(),
 				recordingsRepo,
 			),
@@ -179,11 +179,11 @@ async function main(): Promise<void> {
 		'pi',
 		() =>
 			new PiSessionBackend(
-				(spaceId) => registry.getSpace(spaceId),
+				(projectId) => registry.getProject(projectId),
 				{
-					emitHook: (spaceId, hook) => {
+					emitHook: (projectId, hook) => {
 						recordings.recordHookIngress(
-							spaceId,
+							projectId,
 							'pi',
 							{
 								hookRunId: `pi-${randomUUID()}`,
@@ -193,9 +193,9 @@ async function main(): Promise<void> {
 							},
 							hook,
 						);
-						getHookEventBus().emitHook(spaceId, hook);
+						getHookEventBus().emitHook(projectId, hook);
 					},
-					requestPermission: async (spaceId, hook) => {
+					requestPermission: async (projectId, hook) => {
 						const capturedAt = Date.now();
 						const meta = {
 							hookRunId: `pi-${randomUUID()}`,
@@ -203,17 +203,17 @@ async function main(): Promise<void> {
 							ts: capturedAt,
 							host: os.hostname(),
 						};
-						const decision = await getHookEventBus().requestPermission(spaceId, hook);
-						recordings.recordPermissionResponse(spaceId, 'pi', meta, hook, decision, {
+						const decision = await getHookEventBus().requestPermission(projectId, hook);
+						recordings.recordPermissionResponse(projectId, 'pi', meta, hook, decision, {
 							capturedAt,
 						});
 						return decision;
 					},
-					isToolAutoAllowed: (spaceId, toolName) =>
-						getHookEventBus().isToolAutoAllowed(spaceId, toolName),
+					isToolAutoAllowed: (projectId, toolName) =>
+						getHookEventBus().isToolAutoAllowed(projectId, toolName),
 				},
 				// Emit events directly to EventHub
-				(spaceId, event, runId) => getEventHub().emit(spaceId, event, runId),
+				(projectId, event, runId) => getEventHub().emit(projectId, event, runId),
 				{
 					defaultModel: process.env.REX_PI_MODEL,
 					defaultProvider: process.env.REX_PI_PROVIDER,
@@ -239,7 +239,7 @@ async function main(): Promise<void> {
 
 	// Create the session backend router
 	const sessionBackend = new SessionBackendRouter(
-		(spaceId) => registry.getSpace(spaceId),
+		(projectId) => registry.getProject(projectId),
 		backendFactories,
 		defaultBackend,
 	);
@@ -275,10 +275,10 @@ async function main(): Promise<void> {
 	// Create EventHub for session event protocol
 	const eventHub = new EventHub(
 		(gatewayId, env) => gatewayServer.sendToGateway(gatewayId, env),
-		(spaceId) => runsRef?.getRunSummaries(spaceId) ?? [],
-		(spaceId) => runsRef?.getLastCompletedRunId(spaceId),
-		(spaceId, event, runId, sessionId) =>
-			runsRef?.onSessionEvent(spaceId, event, runId, sessionId),
+		(projectId) => runsRef?.getRunSummaries(projectId) ?? [],
+		(projectId) => runsRef?.getLastCompletedRunId(projectId),
+		(projectId, event, runId, sessionId) =>
+			runsRef?.onSessionEvent(projectId, event, runId, sessionId),
 	);
 	// Set the lazy reference for pi backend
 	eventHubRef = eventHub;
@@ -290,10 +290,10 @@ async function main(): Promise<void> {
 		runtimePatches,
 		injections: injectionRegistry,
 		getGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
-		getSpace: (spaceId) => registry.getSpace(spaceId),
+		getProject: (projectId) => registry.getProject(projectId),
 		getSession: (sessionId) => sessionRepo.getSession(sessionId),
-		emitEvent: (spaceId, event, runId, sessionId) =>
-			eventHub.emit(spaceId, event, runId, sessionId),
+		emitEvent: (projectId, event, runId, sessionId) =>
+			eventHub.emit(projectId, event, runId, sessionId),
 	});
 	runsRef = runs;
 
@@ -302,15 +302,15 @@ async function main(): Promise<void> {
 		ledger,
 		sendDelete: (ui) => gatewayServer.sendDelete(ui),
 		permissionTimeoutMs: cfg.permissionTimeoutMs,
-		getActiveRun: (spaceId) => runs.getActiveRun(spaceId),
-		getActiveRunForSession: (spaceId, sessionId) =>
-			runs.getActiveRunForSession(spaceId, sessionId),
-		setRunStatus: (spaceId, runId, status) => runs.setStatus(spaceId, runId, status),
+		getActiveRun: (projectId) => runs.getActiveRun(projectId),
+		getActiveRunForSession: (projectId, sessionId) =>
+			runs.getActiveRunForSession(projectId, sessionId),
+		setRunStatus: (projectId, runId, status) => runs.setStatus(projectId, runId, status),
 		isGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		recordApproval: (toolUseId, approved, source) =>
 			runs.recordApproval(toolUseId, approved, source),
-		emitEvent: (spaceId, event, runId, sessionId) =>
-			eventHub.emit(spaceId, event, runId, sessionId),
+		emitEvent: (projectId, event, runId, sessionId) =>
+			eventHub.emit(projectId, event, runId, sessionId),
 	});
 
 	// Unified hook event bus for external HTTP hooks and in-process backends
@@ -339,7 +339,7 @@ async function main(): Promise<void> {
 		const conversation = input.conversation ?? { kind: 'terminal' as const };
 
 		// Get space to determine backend kind
-		const space = registry.getSpace(input.spaceId);
+		const space = registry.getProject(input.projectId);
 		const backendKind = space?.sessionBackend?.kind ?? defaultBackend;
 
 		// Handle commands before session resolution
@@ -351,7 +351,7 @@ async function main(): Promise<void> {
 				if (!space) {
 					log.warn('cp.command.no-space', {
 						message: 'Cannot clear session: space not found',
-						trace: { spaceId: input.spaceId, gatewayId },
+						trace: { projectId: input.projectId, gatewayId },
 					});
 					return;
 				}
@@ -360,22 +360,22 @@ async function main(): Promise<void> {
 				const channelId = conversation.kind === 'discord' ? conversation.channelId : undefined;
 
 				// Create new session
-				const newSession = sessionRepo.createAndRebind(input.spaceId, backendKind, channelId);
+				const newSession = sessionRepo.createAndRebind(input.projectId, backendKind, channelId);
 
 				log.info('cp.session.clear', {
 					message: 'Created new session via /rex session clear',
-					trace: { spaceId: input.spaceId, gatewayId },
+					trace: { projectId: input.projectId, gatewayId },
 					data: { newSessionId: newSession.sessionId, channelId },
 				});
 
 				// Emit notice event about the new session
 				eventHub.emit(
-					input.spaceId,
+					input.projectId,
 					{
 						type: 'notice',
 						level: 'info',
 						message: `New session created: ${newSession.name ?? newSession.sessionId.slice(0, 8)}`,
-						spaceId: input.spaceId,
+						projectId: input.projectId,
 					},
 					undefined,
 					newSession.sessionId,
@@ -387,7 +387,7 @@ async function main(): Promise<void> {
 			// Unknown command - log and ignore
 			log.warn('cp.command.unknown', {
 				message: `Unknown command: ${cmdName}`,
-				trace: { spaceId: input.spaceId, gatewayId },
+				trace: { projectId: input.projectId, gatewayId },
 			});
 			return;
 		}
@@ -397,7 +397,7 @@ async function main(): Promise<void> {
 		if (!sessionId && space) {
 			const bindings = registry.listBindingsForGateway(gatewayId);
 			const { session } = sessionRepo.resolveSession(
-				input.spaceId,
+				input.projectId,
 				conversation,
 				bindings,
 				backendKind,
@@ -411,7 +411,7 @@ async function main(): Promise<void> {
 		const normalizedInput: NormalizedInput = {
 			gatewayId,
 			conversation,
-			spaceId: input.spaceId,
+			projectId: input.projectId,
 			ui: input.ui ?? { gatewayId, kind: 'stream', id: 'main' },
 			content: input.content,
 			attachments: input.attachments,
@@ -431,7 +431,7 @@ async function main(): Promise<void> {
 		// Convert session action to GatewayAction and handle
 		const gatewayAction: GatewayAction = {
 			gatewayId,
-			spaceId: action.spaceId,
+			projectId: action.projectId,
 			runId: action.runId,
 			ui: action.ui ?? { gatewayId, kind: 'stream', id: 'main' },
 			actionId: action.actionId,
@@ -447,7 +447,7 @@ async function main(): Promise<void> {
 		'/admin',
 		createAdminRouter({
 			registry,
-			spaceCodeStore,
+			projectCodeStore,
 			runs,
 			runHistory: runHistory ?? undefined,
 			ledger,
@@ -460,7 +460,7 @@ async function main(): Promise<void> {
 			sessionBackends: sessionBackend,
 			runtimePatches,
 			injectionRegistry,
-			spaceMaterializer,
+			projectMaterializer,
 			integrityChecker,
 		}),
 	);

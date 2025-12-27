@@ -9,7 +9,7 @@ test.describe('Error Handling', () => {
     await page.route('**/admin/spaces/*/integrity', (route) =>
       route.fulfill({
         status: 200,
-        body: JSON.stringify({ spaceId: 'test-space', issues: [] }),
+        body: JSON.stringify({ projectId: 'test-space', issues: [] }),
       })
     );
   });
@@ -183,7 +183,7 @@ test.describe('Error Handling', () => {
       return route.fulfill({
         status: 200,
         body: JSON.stringify({
-          spaces: [{ spaceId: 'test-space', rootDir: '/test' }],
+          spaces: [{ projectId: 'test-space', rootDir: '/test' }],
         }),
       });
     });

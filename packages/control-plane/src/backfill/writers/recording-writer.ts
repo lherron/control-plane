@@ -14,10 +14,10 @@ export function writeRecording(opts: {
 	recordingId: string;
 	recordingName: string;
 	events: NormalizedEvent[];
-	spaceId: string;
+	projectId: string;
 	source: TapeEventV1['source'];
 }): number {
-	const { repo, recordingId, recordingName, events, spaceId, source } = opts;
+	const { repo, recordingId, recordingName, events, projectId, source } = opts;
 
 	// Ensure recording directory exists
 	ensureDir(repo.recordingDir(recordingId));
@@ -51,7 +51,7 @@ export function writeRecording(opts: {
 
 	const summary: RecordingSummary = {
 		recordingId,
-		spaceId,
+		projectId,
 		name: recordingName,
 		startedAt,
 		stoppedAt,

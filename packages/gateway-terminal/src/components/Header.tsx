@@ -4,7 +4,7 @@ import type React from 'react';
 import type { ConnectionStatus } from '../hooks/useSessionEventsConnection.js';
 
 export interface HeaderProps {
-	spaceId: string;
+	projectId: string;
 	mode: 'watch' | 'attach';
 	runId?: string;
 	phase?: string;
@@ -49,14 +49,14 @@ function ConnectionDot({ status }: { status: ConnectionStatus }): React.ReactEle
 	}
 }
 
-export function Header({ spaceId, runId, phase, status }: HeaderProps): React.ReactElement {
+export function Header({ projectId, runId, phase, status }: HeaderProps): React.ReactElement {
 	return (
 		<Box paddingX={1} paddingY={0}>
 			<Box flexGrow={1}>
-				{/* Connection + Space */}
+				{/* Connection + Project */}
 				<ConnectionDot status={status} />
 				<Text> </Text>
-				<Text bold>{spaceId}</Text>
+				<Text bold>{projectId}</Text>
 
 				{/* Run ID if present */}
 				{runId && (

@@ -69,7 +69,7 @@ test.describe('Navigation (with mocked auth)', () => {
         body: JSON.stringify({
           spaces: [
             {
-              spaceId: 'test-space',
+              projectId: 'test-space',
               rootDir: '/test',
               createdAt: new Date().toISOString(),
               permissionPolicy: { alwaysAllowTools: ['*'] },
@@ -83,7 +83,7 @@ test.describe('Navigation (with mocked auth)', () => {
     await page.route('**/admin/spaces/*/integrity', route =>
       route.fulfill({
         status: 200,
-        body: JSON.stringify({ spaceId: 'test-space', issues: [] }),
+        body: JSON.stringify({ projectId: 'test-space', issues: [] }),
       })
     );
 
@@ -94,7 +94,7 @@ test.describe('Navigation (with mocked auth)', () => {
           sessions: [
             {
               sessionId: 'sess-1',
-              spaceId: 'test-space',
+              projectId: 'test-space',
               status: 'active',
               backendKind: 'pi',
               createdAt: new Date().toISOString(),

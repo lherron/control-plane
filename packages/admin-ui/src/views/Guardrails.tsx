@@ -3,12 +3,12 @@ import { Shield, RefreshCw, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ErrorBoundary';
 import { useApiData, useApiMutation } from '@/hooks';
-import { listSpaces, getGuardrails, updateGuardrails, ApiError } from '@/lib/api-client';
-import type { GuardrailsConfig, SpaceConfig } from '@/types/api';
+import { listProjects, getGuardrails, updateGuardrails, ApiError } from '@/lib/api-client';
+import type { GuardrailsConfig, ProjectConfig } from '@/types/api';
 import { cn } from '@/lib/utils';
 
 export function Guardrails() {
-  const { data: spaces } = useApiData<SpaceConfig[]>(listSpaces);
+  const { data: spaces } = useApiData<ProjectConfig[]>(listProjects);
   const [selectedSpace, setSelectedSpace] = useState<string>('');
 
   const { data: guardrails, error, refetch, isRefetching } = useApiData<GuardrailsConfig>(
@@ -17,8 +17,8 @@ export function Guardrails() {
   );
 
   const { mutate: doUpdate, isPending } = useApiMutation(
-    (payload: { spaceId: string; guardrails: GuardrailsConfig }) =>
-      updateGuardrails(payload.spaceId, payload.guardrails)
+    (payload: { projectId: string; guardrails: GuardrailsConfig }) =>
+      updateGuardrails(payload.projectId, payload.guardrails)
   );
 
   const showUnavailable = error instanceof ApiError && error.isNotFound;
@@ -61,8 +61,8 @@ export function Guardrails() {
           >
             <option value="">Select a space</option>
             {(spaces || []).map((space) => (
-              <option key={space.spaceId} value={space.spaceId}>
-                {space.spaceId}
+              <option key={space.projectId} value={space.projectId}>
+                {space.projectId}
               </option>
             ))}
           </select>
@@ -138,7 +138,7 @@ export function Guardrails() {
             <div className="flex justify-end">
               <Button
                 onClick={async () => {
-                  await doUpdate({ spaceId: selectedSpace, guardrails: form });
+                  await doUpdate({ projectId: selectedSpace, guardrails: form });
                   refetch();
                 }}
                 disabled={isPending || !selectedSpace}

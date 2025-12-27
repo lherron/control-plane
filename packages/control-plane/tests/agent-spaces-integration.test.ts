@@ -5,7 +5,7 @@
  * - Loads spaces from the catalog
  * - Materializes single and composed spaces
  * - Caches materialized spaces with TTL
- * - Handles binding model (legacy spaceId and new spaces array)
+ * - Handles binding model (legacy projectId and new spaces array)
  */
 
 import { describe, it, before, after, beforeEach, afterEach } from 'node:test';
@@ -209,14 +209,14 @@ export default async function hook(input: any) {
 			await rm(result!.outputDir, { recursive: true, force: true });
 		});
 
-		it('should materialize for legacy spaceId binding', async () => {
+		it('should materialize for legacy projectId binding', async () => {
 			const service = new AgentSpacesService(config);
 
 			const binding: Binding = {
 				bindingId: 'test-binding',
 				gatewayId: 'test-gateway',
 				conversation: { kind: 'discord', workspaceId: 'guild', channelId: 'chan' },
-				spaceId: 'space-1', // Legacy model
+				projectId: 'space-1', // Legacy model
 				createdAt: Date.now(),
 			};
 
@@ -236,7 +236,7 @@ export default async function hook(input: any) {
 				bindingId: 'test-binding',
 				gatewayId: 'test-gateway',
 				conversation: { kind: 'discord', workspaceId: 'guild', channelId: 'chan' },
-				spaceId: 'nonexistent-space', // Not in spaces dir
+				projectId: 'nonexistent-space', // Not in spaces dir
 				createdAt: Date.now(),
 			};
 

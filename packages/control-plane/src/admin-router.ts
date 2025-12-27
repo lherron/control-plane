@@ -1,20 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { BindingSchema } from '@lherron/protocol';
-import type { Binding, SpaceConfig, RunStatus, SessionRecord } from '@lherron/shared';
+import type { Binding, ProjectConfig, RunStatus, SessionRecord } from '@lherron/shared';
 import express from 'express';
 import type { EventHub } from './event-hub.js';
 import type { GatewayServer, GatewayConnection } from './gateway-server.js';
 import type { Ledger } from './ledger.js';
-import type { SpaceCodeStore } from './space-code-store.js';
+import type { ProjectCodeStore } from './project-code-store.js';
 import type { RunHistoryRepository } from './run-history-repository.js';
-import type { SpaceRegistry } from './registry.js';
+import type { ProjectRegistry } from './registry.js';
 import type { RunManager } from './run-manager.js';
 import type { SessionRepository } from './session-repository.js';
 import type { SessionBackendRouter } from './session-backend-router.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
 import { applyPromptPatches } from './prompt-patches.js';
 import type { InjectionRegistry } from './injection-registry.js';
-import type { SpaceCodeMaterializer } from './space-code-materializer.js';
+import type { ProjectCodeMaterializer } from './project-code-materializer.js';
 import type { CatalogIntegrityChecker } from './catalog-integrity.js';
 
 function tokenOk(req: express.Request, expected: string): boolean {
@@ -23,7 +23,7 @@ function tokenOk(req: express.Request, expected: string): boolean {
 }
 
 export function createAdminRouter(deps: {
-	registry: SpaceRegistry;
+	registry: ProjectRegistry;
 	runs: RunManager;
 	runHistory?: RunHistoryRepository;
 	ledger: Ledger;
@@ -33,29 +33,29 @@ export function createAdminRouter(deps: {
 	sessionRepo: SessionRepository;
 	eventHub: EventHub;
 	getConnectedGateways: () => GatewayConnection[];
-	spaceCodeStore: SpaceCodeStore;
+	projectCodeStore: ProjectCodeStore;
 	sessionBackends: SessionBackendRouter;
 	runtimePatches: RuntimePatchStore;
 	injectionRegistry: InjectionRegistry;
-	spaceMaterializer: SpaceCodeMaterializer;
+	projectMaterializer: ProjectCodeMaterializer;
 	integrityChecker: CatalogIntegrityChecker;
 }): express.Router {
 	const router = express.Router();
 
 	router.get('/spaces', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		return res.json(deps.registry.listSpaces());
+		return res.json(deps.registry.listProjects());
 	});
 
 	router.post('/spaces', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const { spaceId, rootDir, sessionBackend, permissionPolicy } = (req.body ??
-			{}) as Partial<SpaceConfig> & {
+		const { projectId, rootDir, sessionBackend, permissionPolicy } = (req.body ??
+			{}) as Partial<ProjectConfig> & {
 			rootDir?: string;
 		};
 		if (!rootDir) return res.status(400).json({ error: 'rootDir required' });
-		const space = deps.registry.upsertSpace({
-			spaceId,
+		const space = deps.registry.upsertProject({
+			projectId,
 			rootDir,
 			sessionBackend,
 			permissionPolicy,
@@ -63,24 +63,24 @@ export function createAdminRouter(deps: {
 		return res.json(space);
 	});
 
-	router.delete('/spaces/:spaceId', (req, res) => {
+	router.delete('/spaces/:projectId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const ok = deps.registry.removeSpace(req.params.spaceId);
+		const ok = deps.registry.removeProject(req.params.projectId);
 		return res.status(ok ? 204 : 404).end();
 	});
 
-	// GET /spaces/:spaceId - Get single space
-	router.get('/spaces/:spaceId', (req, res) => {
+	// GET /spaces/:projectId - Get single space
+	router.get('/spaces/:projectId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const space = deps.registry.getSpace(req.params.spaceId);
+		const space = deps.registry.getProject(req.params.projectId);
 		if (!space) return res.status(404).json({ error: 'space not found' });
 		return res.json(space);
 	});
 
-	router.get('/spaces/:spaceId/integrity', async (req, res) => {
+	router.get('/spaces/:projectId/integrity', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
-			const result = await deps.integrityChecker.checkSpace(req.params.spaceId);
+			const result = await deps.integrityChecker.checkSpace(req.params.projectId);
 			return res.json(result);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : 'Failed to check integrity';
@@ -88,16 +88,16 @@ export function createAdminRouter(deps: {
 		}
 	});
 
-	// PATCH /spaces/:spaceId - Update space config
-	router.patch('/spaces/:spaceId', (req, res) => {
+	// PATCH /spaces/:projectId - Update space config
+	router.patch('/spaces/:projectId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const { spaceId } = req.params;
-		const existing = deps.registry.getSpace(spaceId);
+		const { projectId } = req.params;
+		const existing = deps.registry.getProject(projectId);
 		if (!existing) return res.status(404).json({ error: 'space not found' });
 
-		const { rootDir, sessionBackend, permissionPolicy } = req.body as Partial<SpaceConfig>;
+		const { rootDir, sessionBackend, permissionPolicy } = req.body as Partial<ProjectConfig>;
 		try {
-			const updated = deps.registry.updateSpace(spaceId, {
+			const updated = deps.registry.updateProject(projectId, {
 				...(rootDir ? { rootDir } : {}),
 				...(sessionBackend ? { sessionBackend } : {}),
 				...(permissionPolicy ? { permissionPolicy } : {}),
@@ -110,133 +110,133 @@ export function createAdminRouter(deps: {
 		}
 	});
 
-	const handleSpaceCodeError = (res: express.Response, error: unknown) => {
+	const handleProjectCodeError = (res: express.Response, error: unknown) => {
 		const message = error instanceof Error ? error.message : 'Failed to update space code';
 		const status = message.includes('not found') ? 404 : 400;
 		return res.status(status).json({ error: message });
 	};
 
-	router.post('/spaces/:spaceId/code', async (req, res) => {
+	router.post('/spaces/:projectId/code', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
-			const result = await deps.spaceCodeStore.create(req.params.spaceId, req.body);
+			const result = await deps.projectCodeStore.create(req.params.projectId, req.body);
 			deps.ledger.append({
 				t: Date.now(),
-				k: 'space.code',
-				spaceId: req.params.spaceId,
+				k: 'project.code',
+				projectId: req.params.projectId,
 				action: 'create',
 				codeId: result.codeId,
 			});
 			return res.json(result);
 		} catch (error) {
-			return handleSpaceCodeError(res, error);
+			return handleProjectCodeError(res, error);
 		}
 	});
 
-	router.get('/spaces/:spaceId/code', (req, res) => {
+	router.get('/spaces/:projectId/code', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
-			return res.json(deps.spaceCodeStore.list(req.params.spaceId));
+			return res.json(deps.projectCodeStore.list(req.params.projectId));
 		} catch (error) {
-			return handleSpaceCodeError(res, error);
+			return handleProjectCodeError(res, error);
 		}
 	});
 
-	router.get('/spaces/:spaceId/code/:codeId', (req, res) => {
+	router.get('/spaces/:projectId/code/:codeId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
-			const code = deps.spaceCodeStore.get(req.params.spaceId, req.params.codeId);
+			const code = deps.projectCodeStore.get(req.params.projectId, req.params.codeId);
 			if (!code) return res.status(404).json({ error: 'code not found' });
 			return res.json(code);
 		} catch (error) {
-			return handleSpaceCodeError(res, error);
+			return handleProjectCodeError(res, error);
 		}
 	});
 
-	router.put('/spaces/:spaceId/code/:codeId', async (req, res) => {
+	router.put('/spaces/:projectId/code/:codeId', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
-			const result = await deps.spaceCodeStore.update(
-				req.params.spaceId,
+			const result = await deps.projectCodeStore.update(
+				req.params.projectId,
 				req.params.codeId,
 				req.body,
 			);
 			deps.ledger.append({
 				t: Date.now(),
-				k: 'space.code',
-				spaceId: req.params.spaceId,
+				k: 'project.code',
+				projectId: req.params.projectId,
 				action: 'update',
 				codeId: result.codeId,
 			});
 			return res.json(result);
 		} catch (error) {
-			return handleSpaceCodeError(res, error);
+			return handleProjectCodeError(res, error);
 		}
 	});
 
-	router.delete('/spaces/:spaceId/code/:codeId', (req, res) => {
+	router.delete('/spaces/:projectId/code/:codeId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
-			const result = deps.spaceCodeStore.delete(req.params.spaceId, req.params.codeId);
+			const result = deps.projectCodeStore.delete(req.params.projectId, req.params.codeId);
 			deps.ledger.append({
 				t: Date.now(),
-				k: 'space.code',
-				spaceId: req.params.spaceId,
+				k: 'project.code',
+				projectId: req.params.projectId,
 				action: 'delete',
 				codeId: req.params.codeId,
 			});
 			return res.json(result);
 		} catch (error) {
-			return handleSpaceCodeError(res, error);
+			return handleProjectCodeError(res, error);
 		}
 	});
 
-	router.post('/spaces/:spaceId/code/:codeId/enable', (req, res) => {
+	router.post('/spaces/:projectId/code/:codeId/enable', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
-			const result = deps.spaceCodeStore.setEnabled(
-				req.params.spaceId,
+			const result = deps.projectCodeStore.setEnabled(
+				req.params.projectId,
 				req.params.codeId,
 				true,
 			);
 			deps.ledger.append({
 				t: Date.now(),
-				k: 'space.code',
-				spaceId: req.params.spaceId,
+				k: 'project.code',
+				projectId: req.params.projectId,
 				action: 'enable',
 				codeId: req.params.codeId,
 			});
 			return res.json(result);
 		} catch (error) {
-			return handleSpaceCodeError(res, error);
+			return handleProjectCodeError(res, error);
 		}
 	});
 
-	router.post('/spaces/:spaceId/code/:codeId/disable', (req, res) => {
+	router.post('/spaces/:projectId/code/:codeId/disable', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
-			const result = deps.spaceCodeStore.setEnabled(
-				req.params.spaceId,
+			const result = deps.projectCodeStore.setEnabled(
+				req.params.projectId,
 				req.params.codeId,
 				false,
 			);
 			deps.ledger.append({
 				t: Date.now(),
-				k: 'space.code',
-				spaceId: req.params.spaceId,
+				k: 'project.code',
+				projectId: req.params.projectId,
 				action: 'disable',
 				codeId: req.params.codeId,
 			});
 			return res.json(result);
 		} catch (error) {
-			return handleSpaceCodeError(res, error);
+			return handleProjectCodeError(res, error);
 		}
 	});
 
-	router.post('/spaces/:spaceId/materialize', async (req, res) => {
+	router.post('/spaces/:projectId/materialize', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
-			const manifest = await deps.spaceMaterializer.materialize(req.params.spaceId, {
+			const manifest = await deps.projectMaterializer.materialize(req.params.projectId, {
 				outputDir: req.body?.outputDir,
 			});
 			return res.json({ manifest });
@@ -247,10 +247,10 @@ export function createAdminRouter(deps: {
 		}
 	});
 
-	router.post('/spaces/:spaceId/dematerialize', async (req, res) => {
+	router.post('/spaces/:projectId/dematerialize', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
-			const result = await deps.spaceMaterializer.dematerialize(req.params.spaceId, {
+			const result = await deps.projectMaterializer.dematerialize(req.params.projectId, {
 				inputDir: req.body?.inputDir,
 				deleteMissing: req.body?.deleteMissing,
 				actor: req.body?.actor,
@@ -289,9 +289,9 @@ export function createAdminRouter(deps: {
 
 	router.get('/sessions', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const { spaceId } = req.query as { spaceId?: string };
-		const sessions = spaceId
-			? deps.sessionRepo.listSessionsForSpace(spaceId)
+		const { projectId } = req.query as { projectId?: string };
+		const sessions = projectId
+			? deps.sessionRepo.listSessionsForProject(projectId)
 			: deps.sessionRepo.listSessions();
 		return res.json(sessions);
 	});
@@ -309,18 +309,18 @@ export function createAdminRouter(deps: {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const session = deps.sessionRepo.getSession(req.params.sessionId);
 		if (!session) return res.status(404).json({ error: 'session not found' });
-		const space = deps.registry.getSpace(session.spaceId);
+		const space = deps.registry.getProject(session.projectId);
 		if (!space) return res.status(404).json({ error: 'space not found' });
 
 		try {
 			await deps.sessionBackends.ensureStarted(space, session);
-			const backend = deps.sessionBackends.getBackendForSpaceId(session.spaceId);
+			const backend = deps.sessionBackends.getBackendForProjectId(session.projectId);
 			if (!('previewPrompt' in backend)) {
 				return res.status(400).json({ error: 'prompt preview not supported for backend' });
 			}
 			const userPrompt = typeof req.body?.userPrompt === 'string' ? req.body.userPrompt : undefined;
 			const preview = await (backend as { previewPrompt: Function }).previewPrompt(
-				session.spaceId,
+				session.projectId,
 				session.sessionId,
 				userPrompt,
 			);
@@ -412,14 +412,14 @@ export function createAdminRouter(deps: {
 			let promptAfter = '';
 			let tokenDelta = 0;
 
-			const space = deps.registry.getSpace(session.spaceId);
+			const space = deps.registry.getProject(session.projectId);
 			if (space) {
 				await deps.sessionBackends.ensureStarted(space, session);
-				const backend = deps.sessionBackends.getBackendForSpaceId(session.spaceId);
+				const backend = deps.sessionBackends.getBackendForProjectId(session.projectId);
 				if ('previewPrompt' in backend) {
 					const userPrompt = typeof req.body?.userPrompt === 'string' ? req.body.userPrompt : undefined;
 					const preview = await (backend as { previewPrompt: Function }).previewPrompt(
-						session.spaceId,
+						session.projectId,
 						session.sessionId,
 						userPrompt,
 					);
@@ -548,7 +548,7 @@ export function createAdminRouter(deps: {
 		// Collect runs from live manager + persisted history
 		const runMap = new Map<string, {
 			runId: string;
-			spaceId: string;
+			projectId: string;
 			sessionId?: string;
 			status: string;
 			createdAt: number;
@@ -557,12 +557,12 @@ export function createAdminRouter(deps: {
 		}>();
 
 		// Get live runs
-		const runSummaries = deps.runs.getRunSummaries(session.spaceId);
+		const runSummaries = deps.runs.getRunSummaries(session.projectId);
 		for (const run of runSummaries) {
 			if (run.sessionId === sessionId) {
 				runMap.set(run.runId, {
 					runId: run.runId,
-					spaceId: session.spaceId,
+					projectId: session.projectId,
 					sessionId: run.sessionId,
 					status: run.status,
 					createdAt: run.createdAt,
@@ -579,7 +579,7 @@ export function createAdminRouter(deps: {
 				if (runMap.has(run.runId)) continue;
 				runMap.set(run.runId, {
 					runId: run.runId,
-					spaceId: run.spaceId,
+					projectId: run.projectId,
 					sessionId: run.sessionId,
 					status: run.status,
 					createdAt: run.createdAt,
@@ -604,7 +604,7 @@ export function createAdminRouter(deps: {
 		// Get events from ledger filtered by session
 		const allEvents = deps.ledger.tail(500);
 		const sessionEvents = allEvents.filter(
-			(e) => e.spaceId === session.spaceId && (e as { sessionId?: string }).sessionId === req.params.sessionId,
+			(e) => e.projectId === session.projectId && (e as { sessionId?: string }).sessionId === req.params.sessionId,
 		);
 
 		return res.json({ events: sessionEvents });
@@ -635,12 +635,12 @@ export function createAdminRouter(deps: {
 		const subscriptionId = `sse-${randomUUID()}`;
 
 		// Subscribe to EventHub for session-specific events
-		const spaceId = session.spaceId;
+		const projectId = session.projectId;
 		const streamId = req.params.sessionId;
 
 		// Use the EventHub to subscribe (creates a virtual gateway for SSE)
 		deps.eventHub.subscribe(subscriptionId, {
-			spaceId,
+			projectId,
 			mode: 'watch',
 			streamId,
 			wantSnapshot: true,
@@ -654,7 +654,7 @@ export function createAdminRouter(deps: {
 		// Clean up on client disconnect
 		req.on('close', () => {
 			clearInterval(keepaliveInterval);
-			deps.eventHub.unsubscribe(subscriptionId, spaceId);
+			deps.eventHub.unsubscribe(subscriptionId, projectId);
 		});
 	});
 
@@ -675,9 +675,9 @@ export function createAdminRouter(deps: {
 	router.get('/runs', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 
-		const { status, spaceId, sessionId, limit } = req.query as {
+		const { status, projectId, sessionId, limit } = req.query as {
 			status?: string;
-			spaceId?: string;
+			projectId?: string;
 			sessionId?: string;
 			limit?: string;
 		};
@@ -685,7 +685,7 @@ export function createAdminRouter(deps: {
 		// Collect runs from live manager + persisted history (if available)
 		const runMap = new Map<string, {
 			runId: string;
-			spaceId: string;
+			projectId: string;
 			sessionId?: string;
 			status: string;
 			createdAt: number;
@@ -693,14 +693,14 @@ export function createAdminRouter(deps: {
 			inputPreview?: string;
 		}>();
 
-		const spaces = deps.registry.listSpaces();
-		for (const space of spaces) {
-			if (spaceId && space.spaceId !== spaceId) continue;
-			const spaceRuns = deps.runs.getRunSummaries(space.spaceId);
-			for (const run of spaceRuns) {
+		const projects = deps.registry.listProjects();
+		for (const project of projects) {
+			if (projectId && project.projectId !== projectId) continue;
+			const projectRuns = deps.runs.getRunSummaries(project.projectId);
+			for (const run of projectRuns) {
 				runMap.set(run.runId, {
 					runId: run.runId,
-					spaceId: space.spaceId,
+					projectId: project.projectId,
 					sessionId: run.sessionId,
 					status: run.status,
 					createdAt: run.createdAt,
@@ -712,7 +712,7 @@ export function createAdminRouter(deps: {
 
 		if (deps.runHistory) {
 			const historyRuns = deps.runHistory.listIndexEntries({
-				spaceId: spaceId || undefined,
+				projectId: projectId || undefined,
 				sessionId: sessionId || undefined,
 				status: status as RunStatus | undefined,
 			});
@@ -720,7 +720,7 @@ export function createAdminRouter(deps: {
 				if (runMap.has(run.runId)) continue;
 				runMap.set(run.runId, {
 					runId: run.runId,
-					spaceId: run.spaceId,
+					projectId: run.projectId,
 					sessionId: run.sessionId,
 					status: run.status,
 					createdAt: run.createdAt,
@@ -777,19 +777,19 @@ export function createAdminRouter(deps: {
 		}
 
 		// Update run status to cancelled
-		deps.runs.setStatus(run.spaceId, run.runId, 'cancelled');
+		deps.runs.setStatus(run.projectId, run.runId, 'cancelled');
 
 		return res.json({ ok: true, runId: run.runId, status: 'cancelled' });
 	});
 
 	router.get('/status', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const spaces = deps.registry.listSpaces().map((space) => ({
-			spaceId: space.spaceId,
-			rootDir: space.rootDir,
-			activeRun: deps.runs.getActiveRun(space.spaceId) ?? null,
+		const projects = deps.registry.listProjects().map((project) => ({
+			projectId: project.projectId,
+			rootDir: project.rootDir,
+			activeRun: deps.runs.getActiveRun(project.projectId) ?? null,
 		}));
-		return res.json({ serverTime: Date.now(), spaces });
+		return res.json({ serverTime: Date.now(), projects });
 	});
 
 	router.post('/send', (req, res) => {

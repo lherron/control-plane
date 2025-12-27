@@ -1,7 +1,7 @@
 import type {
 	AttachmentRef,
-	SpaceConfig,
-	SpaceId,
+	ProjectConfig,
+	ProjectId,
 	RunId,
 	SessionBackend,
 	SessionBackendKind,
@@ -22,41 +22,41 @@ export class SessionBackendRouter implements SessionBackend {
 	private readonly backends = new Map<SessionBackendKind, SessionBackend>();
 
 	constructor(
-		private readonly getSpace: (spaceId: SpaceId) => SpaceConfig | undefined,
+		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
 		private readonly factories: Map<SessionBackendKind, SessionBackendFactory>,
 		private readonly defaultKind: SessionBackendKind = 'agent-sdk',
 	) {}
 
-	async ensureStarted(space: SpaceConfig, session?: SessionRecord): Promise<void> {
+	async ensureStarted(space: ProjectConfig, session?: SessionRecord): Promise<void> {
 		const backend = this.getBackendForSpace(space);
 		return backend.ensureStarted(space, session);
 	}
 
-	async restart(spaceId: SpaceId, reason?: string, sessionId?: SessionId): Promise<void> {
-		const space = this.getSpace(spaceId);
-		if (!space) throw new Error(`Unknown spaceId: ${spaceId}`);
+	async restart(projectId: ProjectId, reason?: string, sessionId?: SessionId): Promise<void> {
+		const space = this.getProject(projectId);
+		if (!space) throw new Error(`Unknown projectId: ${projectId}`);
 		const backend = this.getBackendForSpace(space);
-		return backend.restart(spaceId, reason, sessionId);
+		return backend.restart(projectId, reason, sessionId);
 	}
 
-	async status(spaceId: SpaceId, sessionId?: SessionId): Promise<SessionStatus> {
-		const space = this.getSpace(spaceId);
+	async status(projectId: ProjectId, sessionId?: SessionId): Promise<SessionStatus> {
+		const space = this.getProject(projectId);
 		if (!space) {
-			return { spaceId, healthy: false, backendKind: this.defaultKind };
+			return { projectId, healthy: false, backendKind: this.defaultKind };
 		}
 		const backend = this.getBackendForSpace(space);
-		return backend.status(spaceId, sessionId);
+		return backend.status(projectId, sessionId);
 	}
 
 	async sendUserPrompt(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		text: string,
 		opts?: { attachments?: AttachmentRef[]; runId?: RunId; sessionId?: SessionId },
 	): Promise<void> {
-		const space = this.getSpace(spaceId);
-		if (!space) throw new Error(`Unknown spaceId: ${spaceId}`);
+		const space = this.getProject(projectId);
+		if (!space) throw new Error(`Unknown projectId: ${projectId}`);
 		const backend = this.getBackendForSpace(space);
-		return backend.sendUserPrompt(spaceId, text, opts);
+		return backend.sendUserPrompt(projectId, text, opts);
 	}
 
 	/**
@@ -65,7 +65,7 @@ export class SessionBackendRouter implements SessionBackend {
 	 * 2. If tmuxSession is set (legacy config), use 'pi' backend
 	 * 3. Else use the default kind
 	 */
-	private resolveBackendKind(space: SpaceConfig): SessionBackendKind {
+	private resolveBackendKind(space: ProjectConfig): SessionBackendKind {
 		if (space.sessionBackend) {
 			return space.sessionBackend.kind;
 		}
@@ -79,7 +79,7 @@ export class SessionBackendRouter implements SessionBackend {
 	/**
 	 * Get or create the backend instance for a space.
 	 */
-	private getBackendForSpace(space: SpaceConfig): SessionBackend {
+	private getBackendForSpace(space: ProjectConfig): SessionBackend {
 		const kind = this.resolveBackendKind(space);
 		return this.getOrCreateBackend(kind);
 	}
@@ -118,9 +118,9 @@ export class SessionBackendRouter implements SessionBackend {
 	/**
 	 * Get the backend instance for a space.
 	 */
-	getBackendForSpaceId(spaceId: SpaceId): SessionBackend {
-		const space = this.getSpace(spaceId);
-		if (!space) throw new Error(`Unknown spaceId: ${spaceId}`);
+	getBackendForProjectId(projectId: ProjectId): SessionBackend {
+		const space = this.getProject(projectId);
+		if (!space) throw new Error(`Unknown projectId: ${projectId}`);
 		return this.getBackendForSpace(space);
 	}
 }

@@ -1,9 +1,9 @@
-import type { SpaceId } from '@lherron/shared';
+import type { ProjectId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 import type { HookCatalogStore } from './catalog/hook-catalog-store.js';
 import type { SkillCatalogStore } from './catalog/skill-catalog-store.js';
 import type { ToolCatalogStore } from './catalog/tool-catalog-store.js';
-import type { SpaceRegistry } from './registry.js';
+import type { ProjectRegistry } from './registry.js';
 
 export interface IntegrityIssue {
 	code: string;
@@ -11,7 +11,7 @@ export interface IntegrityIssue {
 }
 
 export interface CatalogIntegrityResult {
-	spaceId: SpaceId;
+	projectId: ProjectId;
 	issues: IntegrityIssue[];
 }
 
@@ -35,7 +35,7 @@ function findDuplicates(entries: { name: string; enabled: boolean }[]): string[]
 
 export class CatalogIntegrityChecker {
 	constructor(
-		private readonly registry: SpaceRegistry,
+		private readonly registry: ProjectRegistry,
 		private readonly catalogs: {
 			skills: SkillCatalogStore;
 			hooks: HookCatalogStore;
@@ -43,8 +43,8 @@ export class CatalogIntegrityChecker {
 		},
 	) {}
 
-	async checkSpace(spaceId: SpaceId): Promise<CatalogIntegrityResult> {
-		const space = this.registry.getSpace(spaceId);
+	async checkSpace(projectId: ProjectId): Promise<CatalogIntegrityResult> {
+		const space = this.registry.getProject(projectId);
 		if (!space) throw new Error('space not found');
 		const issues: IntegrityIssue[] = [];
 
@@ -105,13 +105,13 @@ export class CatalogIntegrityChecker {
 			}
 		}
 
-		return { spaceId, issues };
+		return { projectId, issues };
 	}
 
 	async checkAll(): Promise<CatalogIntegrityResult[]> {
 		const results: CatalogIntegrityResult[] = [];
-		for (const space of this.registry.listSpaces()) {
-			results.push(await this.checkSpace(space.spaceId));
+		for (const space of this.registry.listProjects()) {
+			results.push(await this.checkSpace(space.projectId));
 		}
 		return results;
 	}
@@ -120,7 +120,7 @@ export class CatalogIntegrityChecker {
 		const results = await this.checkAll();
 		for (const result of results) {
 			for (const issue of result.issues) {
-				log.warn(`[${result.spaceId}] ${issue.message}`);
+				log.warn(`[${result.projectId}] ${issue.message}`);
 			}
 		}
 	}

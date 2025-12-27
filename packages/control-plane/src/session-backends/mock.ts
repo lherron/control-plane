@@ -1,45 +1,45 @@
 import type {
 	AttachmentRef,
-	SpaceConfig,
-	SpaceId,
+	ProjectConfig,
+	ProjectId,
 	SessionBackend,
 	SessionStatus,
 } from '@lherron/shared';
 
 export class MockSessionBackend implements SessionBackend {
-	private readonly started = new Set<SpaceId>();
-	private readonly prompts = new Map<SpaceId, string[]>();
+	private readonly started = new Set<ProjectId>();
+	private readonly prompts = new Map<ProjectId, string[]>();
 
-	async ensureStarted(space: SpaceConfig): Promise<void> {
-		this.started.add(space.spaceId);
+	async ensureStarted(space: ProjectConfig): Promise<void> {
+		this.started.add(space.projectId);
 	}
 
-	async restart(spaceId: SpaceId): Promise<void> {
-		this.started.delete(spaceId);
-		this.prompts.delete(spaceId);
+	async restart(projectId: ProjectId): Promise<void> {
+		this.started.delete(projectId);
+		this.prompts.delete(projectId);
 	}
 
-	async status(spaceId: SpaceId): Promise<SessionStatus> {
+	async status(projectId: ProjectId): Promise<SessionStatus> {
 		return {
-			spaceId,
-			healthy: this.started.has(spaceId),
+			projectId,
+			healthy: this.started.has(projectId),
 			backendKind: 'mock',
 			lastSeenAt: Date.now(),
 		};
 	}
 
 	async sendUserPrompt(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		text: string,
 		opts?: { attachments?: AttachmentRef[]; runId?: string },
 	): Promise<void> {
-		const list = this.prompts.get(spaceId) ?? [];
+		const list = this.prompts.get(projectId) ?? [];
 		list.push(text);
-		this.prompts.set(spaceId, list);
+		this.prompts.set(projectId, list);
 		void opts;
 	}
 
-	getPrompts(spaceId: SpaceId): string[] {
-		return this.prompts.get(spaceId) ?? [];
+	getPrompts(projectId: ProjectId): string[] {
+		return this.prompts.get(projectId) ?? [];
 	}
 }

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Dirent } from 'node:fs';
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
-import type { SpaceSkillResource } from '@lherron/shared';
+import type { ProjectSkillResource } from '@lherron/shared';
 import { ensureDir } from '../fs.js';
 
 function hashBuffer(buffer: Buffer): string {
@@ -56,7 +56,7 @@ export class SkillCatalogStore {
 		skillId: string,
 		resourcePath: string,
 		content: Buffer,
-	): Promise<SpaceSkillResource> {
+	): Promise<ProjectSkillResource> {
 		const dir = this.skillDir(skillId);
 		const fullPath = join(dir, resourcePath);
 		await mkdir(dirname(fullPath), { recursive: true });
@@ -70,11 +70,11 @@ export class SkillCatalogStore {
 		};
 	}
 
-	async listResources(skillId: string): Promise<SpaceSkillResource[]> {
+	async listResources(skillId: string): Promise<ProjectSkillResource[]> {
 		const dir = this.skillDir(skillId);
 		ensureDir(dir);
 		const files = await listFiles(dir);
-		const resources: SpaceSkillResource[] = [];
+		const resources: ProjectSkillResource[] = [];
 		for (const file of files) {
 			const rel = relative(dir, file).replace(/\\/g, '/');
 			if (rel === 'SKILL.md') continue;
@@ -115,12 +115,12 @@ export class SkillCatalogStore {
 		skillId: string,
 		sourceDir: string,
 		options: { deleteMissing: boolean },
-	): Promise<SpaceSkillResource[]> {
+	): Promise<ProjectSkillResource[]> {
 		const destDir = this.skillDir(skillId);
 		ensureDir(destDir);
 		const sourceFiles = await listFiles(sourceDir);
 		const sourceRelSet = new Set<string>();
-		const resources: SpaceSkillResource[] = [];
+		const resources: ProjectSkillResource[] = [];
 		for (const file of sourceFiles) {
 			const rel = relative(sourceDir, file).replace(/\\/g, '/');
 			sourceRelSet.add(rel);

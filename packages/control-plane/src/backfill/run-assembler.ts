@@ -27,7 +27,7 @@ export function assembleRunDetail(segment: RunSegment): RunAssemblerResult {
 
 	const runDetail: RunDetail = {
 		runId,
-		spaceId: segment.spaceId,
+		projectId: segment.projectId,
 		sessionId: segment.sessionId,
 		status,
 		createdAt: segment.startedAt,

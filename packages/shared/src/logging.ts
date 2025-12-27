@@ -30,7 +30,7 @@ export type LogComponent =
 	| 'cli';
 
 export interface LogTrace {
-	spaceId?: string;
+	projectId?: string;
 	runId?: string;
 	gatewayId?: string;
 	uiId?: string;

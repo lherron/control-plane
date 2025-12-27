@@ -71,7 +71,7 @@ export const SessionBackendConfigSchema = z.discriminatedUnion('kind', [
 		systemPrompt: z.string().optional(),
 		codeSource: z.enum(['injected', 'materialized']).optional(),
 		materializedDir: z.string().optional(),
-		materializedCwd: z.enum(['space', 'materialized']).optional(),
+		materializedCwd: z.enum(['project', 'materialized']).optional(),
 	}),
 ]);
 
@@ -80,6 +80,8 @@ export const BindingSchema = z.object({
 	gatewayId: z.string(),
 	conversation: ConversationRefSchema,
 	/** @deprecated Use `spaces` array for composable spaces. */
+	projectId: z.string().optional(),
+	/** @deprecated Legacy field name. Use `projectId` instead. */
 	spaceId: z.string().optional(),
 	/** Composable space names. */
 	spaces: z.array(z.string()).optional(),
@@ -100,7 +102,7 @@ export const EnvelopeSchema = z.object({
 	trace: z
 		.object({
 			gatewayId: z.string().optional(),
-			spaceId: z.string().optional(),
+			projectId: z.string().optional(),
 			runId: z.string().optional(),
 			sessionId: z.string().optional(),
 		})
@@ -137,7 +139,7 @@ export const ControlPlaneDeleteSchema = z.object({
 
 export const ControlPlaneToastSchema = z.object({
 	ui: UiHandleSchema.optional(),
-	spaceId: z.string().optional(),
+	projectId: z.string().optional(),
 	level: z.enum(['info', 'warn', 'error']),
 	message: z.string(),
 });

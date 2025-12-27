@@ -394,7 +394,7 @@ export function splitIntoChunks(
 }
 
 export function renderActionsToCustomIds(
-	spaceId: string,
+	projectId: string,
 	runId: string,
 	actions?: RenderAction[],
 ) {
@@ -402,8 +402,8 @@ export function renderActionsToCustomIds(
 	const shortRunId = runId.slice(0, 8);
 	return (actions ?? []).map((a) => ({
 		action: a,
-		// Format: rex:{spaceId}:{shortRunId}:{actionId}
+		// Format: rex:{projectId}:{shortRunId}:{actionId}
 		// Keep under 100 chars total
-		customId: `rex:${spaceId}:${shortRunId}:${a.id}`.slice(0, 100),
+		customId: `rex:${projectId}:${shortRunId}:${a.id}`.slice(0, 100),
 	}));
 }

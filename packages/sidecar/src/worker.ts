@@ -6,7 +6,7 @@ export class SidecarWorker {
 
 	async run(
 		req: OobRequest,
-		context: { spaceRoot: string; transcriptPath?: string },
+		context: { projectRoot: string; transcriptPath?: string },
 	): Promise<OobOutcome> {
 		switch (req.kind) {
 			case 'restart_session':
@@ -14,7 +14,7 @@ export class SidecarWorker {
 					id: req.id,
 					ok: true,
 					message: 'Restart requested',
-					sideEffects: [{ t: 'session.restart', spaceId: req.spaceId, reason: 'sidecar' }],
+					sideEffects: [{ t: 'session.restart', projectId: req.projectId, reason: 'sidecar' }],
 				};
 			case 'status':
 				return {

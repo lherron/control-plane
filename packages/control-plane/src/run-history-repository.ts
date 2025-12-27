@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import type { SpaceId, RunDetail, RunId, RunStatus, RunSummary, SessionId } from '@lherron/shared';
+import type { ProjectId, RunDetail, RunId, RunStatus, RunSummary, SessionId } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from './fs.js';
 
 export interface RunHistoryOptions {
@@ -9,7 +9,7 @@ export interface RunHistoryOptions {
 
 interface RunHistoryIndexEntry {
 	runId: RunId;
-	spaceId: SpaceId;
+	projectId: ProjectId;
 	sessionId?: SessionId;
 	status: RunStatus;
 	createdAt: number;
@@ -70,7 +70,7 @@ export class RunHistoryRepository {
 	}
 
 	listRunSummaries(options: {
-		spaceId?: SpaceId;
+		projectId?: ProjectId;
 		sessionId?: SessionId;
 		status?: RunStatus;
 		limit?: number;
@@ -87,14 +87,14 @@ export class RunHistoryRepository {
 	}
 
 	listIndexEntries(options: {
-		spaceId?: SpaceId;
+		projectId?: ProjectId;
 		sessionId?: SessionId;
 		status?: RunStatus;
 		limit?: number;
 	} = {}): RunHistoryIndexEntry[] {
-		const { spaceId, sessionId, status, limit } = options;
+		const { projectId, sessionId, status, limit } = options;
 		let entries = this.index;
-		if (spaceId) entries = entries.filter((e) => e.spaceId === spaceId);
+		if (projectId) entries = entries.filter((e) => e.projectId === projectId);
 		if (sessionId) entries = entries.filter((e) => e.sessionId === sessionId);
 		if (status) entries = entries.filter((e) => e.status === status);
 
@@ -112,7 +112,7 @@ export class RunHistoryRepository {
 		const existingIndex = this.index.findIndex((entry) => entry.runId === detail.runId);
 		const nextEntry: RunHistoryIndexEntry = {
 			runId: detail.runId,
-			spaceId: detail.spaceId,
+			projectId: detail.projectId,
 			sessionId: detail.sessionId,
 			status: detail.status,
 			createdAt: detail.createdAt,

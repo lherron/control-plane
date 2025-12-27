@@ -35,19 +35,19 @@ import { InlineError } from '@/components/ErrorBoundary';
 import { useApiData, useApiMutation } from '@/hooks';
 import { useToast } from '@/contexts/ToastContext';
 import {
-  getSpaceDetail,
-  updateSpace,
-  deleteSpace,
+  getProjectDetail,
+  updateProject,
+  deleteProject,
   createBinding,
   deleteBinding,
-  getSpaceCode,
-  createSpaceCode,
-  updateSpaceCode,
-  deleteSpaceCode,
-  enableSpaceCode,
-  disableSpaceCode,
-  materializeSpace,
-  dematerializeSpace,
+  getProjectCode,
+  createProjectCode,
+  updateProjectCode,
+  deleteProjectCode,
+  enableProjectCode,
+  disableProjectCode,
+  materializeProject,
+  dematerializeProject,
 } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import type {
@@ -56,16 +56,16 @@ import type {
   PermissionPolicy,
   SessionBackendKind,
   SessionBackendConfig,
-  SpaceCode,
-  SpaceMaterializedManifest,
-  SpaceDematerializeResponse,
+  ProjectCode,
+  ProjectMaterializedManifest,
+  ProjectDematerializeResponse,
 } from '@/types/api';
 
 // Polling interval for space data (30 seconds)
 const POLLING_INTERVAL = 30000;
 
-export function SpaceDetail() {
-  const { spaceId } = useParams<{ spaceId: string }>();
+export function ProjectDetail() {
+  const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
   const toast = useToast();
 
@@ -77,17 +77,17 @@ export function SpaceDetail() {
 
   // Fetch space details
   const { data: space, isLoading, error, refetch, isRefetching } = useApiData(
-    () => getSpaceDetail(spaceId!),
-    { pollingInterval: POLLING_INTERVAL, immediate: !!spaceId }
+    () => getProjectDetail(projectId!),
+    { pollingInterval: POLLING_INTERVAL, immediate: !!projectId }
   );
 
   // Mutations
   const { mutate: doUpdateSpace, isPending: isUpdating } = useApiMutation(
-    (updates: Parameters<typeof updateSpace>[1]) => updateSpace(spaceId!, updates)
+    (updates: Parameters<typeof updateProject>[1]) => updateProject(projectId!, updates)
   );
 
   const { mutate: doDeleteSpace, isPending: isDeleting } = useApiMutation(
-    (_: void) => deleteSpace(spaceId!)
+    (_: void) => deleteProject(projectId!)
   );
 
   const { mutate: doCreateBinding, isPending: isCreatingBinding } = useApiMutation(createBinding);
@@ -239,7 +239,7 @@ export function SpaceDetail() {
         sessionBackend,
         permissionPolicy,
       });
-      toast.success('Space updated');
+      toast.success('Project updated');
       setIsEditing(false);
       refetch();
     } catch (err) {
@@ -250,7 +250,7 @@ export function SpaceDetail() {
   const handleDelete = async () => {
     try {
       await doDeleteSpace();
-      toast.success('Space deleted');
+      toast.success('Project deleted');
       navigate('/spaces');
     } catch (err) {
       toast.error('Failed to delete space', err instanceof Error ? err.message : undefined);
@@ -269,12 +269,12 @@ export function SpaceDetail() {
     }
   };
 
-  if (!spaceId) {
+  if (!projectId) {
     return (
       <div className="text-center py-12">
         <p className="text-muted-foreground">No space ID provided</p>
         <Button variant="outline" className="mt-4" onClick={() => navigate('/spaces')}>
-          Back to Spaces
+          Back to Projects
         </Button>
       </div>
     );
@@ -420,14 +420,14 @@ export function SpaceDetail() {
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" asChild>
-            <Link to="/spaces">
+            <Link to="/projects">
               <ArrowLeft className="w-4 h-4" />
             </Link>
           </Button>
           <div>
             <div className="flex items-center gap-3">
               <FolderKanban className="w-5 h-5 text-primary" />
-              <h1 className="text-xl font-semibold font-mono">{space.spaceId}</h1>
+              <h1 className="text-xl font-semibold font-mono">{space.projectId}</h1>
             </div>
             <p className="text-sm text-muted-foreground mt-1">{space.rootDir}</p>
           </div>
@@ -622,8 +622,8 @@ export function SpaceDetail() {
       )}
 
       {activeTab === 'code' && (
-        <SpaceCodeTab
-          spaceId={space.spaceId}
+        <ProjectCodeTab
+          projectId={space.projectId}
           sessionBackend={space.sessionBackend}
         />
       )}
@@ -878,15 +878,15 @@ export function SpaceDetail() {
         </div>
       )}
 
-      {/* Delete Space Modal */}
+      {/* Delete Project Modal */}
       {showDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={() => setShowDeleteModal(false)} />
           <div className="relative w-full max-w-md rounded-lg border border-status-error/30 bg-card shadow-xl">
             <div className="p-6">
-              <h2 className="text-lg font-semibold text-status-error">Delete Space</h2>
+              <h2 className="text-lg font-semibold text-status-error">Delete Project</h2>
               <p className="text-sm text-muted-foreground mt-2">
-                Are you sure you want to delete <span className="font-mono text-foreground">{space.spaceId}</span>?
+                Are you sure you want to delete <span className="font-mono text-foreground">{space.projectId}</span>?
                 This action cannot be undone.
               </p>
               {space.sessions.length > 0 && (
@@ -907,7 +907,7 @@ export function SpaceDetail() {
                 ) : (
                   <Trash2 className="w-4 h-4 mr-2" />
                 )}
-                Delete Space
+                Delete Project
               </Button>
             </div>
           </div>
@@ -948,7 +948,7 @@ export function SpaceDetail() {
       {/* Add Binding Modal - simplified for now */}
       {showAddBindingModal && (
         <AddBindingModal
-          spaceId={space.spaceId}
+          projectId={space.projectId}
           onClose={() => setShowAddBindingModal(false)}
           onCreate={async (binding) => {
             try {
@@ -967,35 +967,35 @@ export function SpaceDetail() {
   );
 }
 
-function SpaceCodeTab({
-  spaceId,
+function ProjectCodeTab({
+  projectId,
   sessionBackend,
 }: {
-  spaceId: string;
+  projectId: string;
   sessionBackend?: SessionBackendConfig;
 }) {
   const toast = useToast();
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterKind, setFilterKind] = useState<'all' | SpaceCode['kind']>('all');
+  const [filterKind, setFilterKind] = useState<'all' | ProjectCode['kind']>('all');
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [editorState, setEditorState] = useState<null | {
     mode: 'create' | 'edit';
-    kind: SpaceCode['kind'];
-    entry?: SpaceCode;
+    kind: ProjectCode['kind'];
+    entry?: ProjectCode;
   }>(null);
-  const [resourcesEntry, setResourcesEntry] = useState<SpaceCode | null>(null);
+  const [resourcesEntry, setResourcesEntry] = useState<ProjectCode | null>(null);
 
   const { data: code, isLoading, error, refetch, isRefetching } = useApiData(
-    () => getSpaceCode(spaceId),
-    { pollingInterval: POLLING_INTERVAL, immediate: !!spaceId }
+    () => getProjectCode(projectId),
+    { pollingInterval: POLLING_INTERVAL, immediate: !!projectId }
   );
 
   const initialMaterializedDir =
     sessionBackend && sessionBackend.kind === 'pi' ? sessionBackend.materializedDir || '' : '';
   const [materializeDirOverride, setMaterializeDirOverride] = useState(initialMaterializedDir);
   const [deleteMissing, setDeleteMissing] = useState(true);
-  const [lastManifest, setLastManifest] = useState<SpaceMaterializedManifest | null>(null);
-  const [lastDematerialize, setLastDematerialize] = useState<SpaceDematerializeResponse | null>(null);
+  const [lastManifest, setLastManifest] = useState<ProjectMaterializedManifest | null>(null);
+  const [lastDematerialize, setLastDematerialize] = useState<ProjectDematerializeResponse | null>(null);
 
   useEffect(() => {
     if (sessionBackend && sessionBackend.kind === 'pi') {
@@ -1004,31 +1004,31 @@ function SpaceCodeTab({
   }, [sessionBackend]);
 
   const { mutate: doCreateCode, isPending: isCreating } = useApiMutation(
-    (payload: Parameters<typeof createSpaceCode>[1]) => createSpaceCode(spaceId, payload)
+    (payload: Parameters<typeof createProjectCode>[1]) => createProjectCode(projectId, payload)
   );
   const { mutate: doUpdateCode, isPending: isUpdating } = useApiMutation(
-    (args: { codeId: string; payload: Parameters<typeof updateSpaceCode>[2] }) =>
-      updateSpaceCode(spaceId, args.codeId, args.payload)
+    (args: { codeId: string; payload: Parameters<typeof updateProjectCode>[2] }) =>
+      updateProjectCode(projectId, args.codeId, args.payload)
   );
   const { mutate: doDeleteCode } = useApiMutation(
-    (codeId: string) => deleteSpaceCode(spaceId, codeId)
+    (codeId: string) => deleteProjectCode(projectId, codeId)
   );
   const { mutate: doEnableCode } = useApiMutation(
-    (codeId: string) => enableSpaceCode(spaceId, codeId)
+    (codeId: string) => enableProjectCode(projectId, codeId)
   );
   const { mutate: doDisableCode } = useApiMutation(
-    (codeId: string) => disableSpaceCode(spaceId, codeId)
+    (codeId: string) => disableProjectCode(projectId, codeId)
   );
   const { mutate: doMaterialize, isPending: isMaterializing } = useApiMutation(
-    (options: Parameters<typeof materializeSpace>[1]) => materializeSpace(spaceId, options)
+    (options: Parameters<typeof materializeProject>[1]) => materializeProject(projectId, options)
   );
   const { mutate: doDematerialize, isPending: isDematerializing } = useApiMutation(
-    (options: Parameters<typeof dematerializeSpace>[1]) => dematerializeSpace(spaceId, options)
+    (options: Parameters<typeof dematerializeProject>[1]) => dematerializeProject(projectId, options)
   );
 
   const filtered = useMemo(() => {
     if (!code) return { skills: [], hooks: [], tools: [] };
-    const matches = (entry: SpaceCode) => {
+    const matches = (entry: ProjectCode) => {
       if (!searchQuery) return true;
       const query = searchQuery.toLowerCase();
       return entry.name.toLowerCase().includes(query) ||
@@ -1045,7 +1045,7 @@ function SpaceCodeTab({
 
   const totalCount = (code?.skills.length ?? 0) + (code?.hooks.length ?? 0) + (code?.tools.length ?? 0);
 
-  const handleToggleEnabled = async (entry: SpaceCode) => {
+  const handleToggleEnabled = async (entry: ProjectCode) => {
     try {
       if (entry.enabled) {
         await doDisableCode(entry.codeId);
@@ -1059,7 +1059,7 @@ function SpaceCodeTab({
     }
   };
 
-  const handleDelete = async (entry: SpaceCode) => {
+  const handleDelete = async (entry: ProjectCode) => {
     try {
       await doDeleteCode(entry.codeId);
       toast.success('Code deleted');
@@ -1127,7 +1127,7 @@ function SpaceCodeTab({
             <div>
               <div className="flex items-center gap-2">
                 <Code2 className="w-4 h-4 text-primary" />
-                <h3 className="text-sm font-semibold">Space Code</h3>
+                <h3 className="text-sm font-semibold">Project Code</h3>
                 <span className="text-xs text-muted-foreground">({totalCount})</span>
               </div>
               <p className="text-xs text-muted-foreground mt-1">
@@ -1354,7 +1354,7 @@ function SpaceCodeTab({
 
       {editorState && (
         <CodeEditorModal
-          spaceId={spaceId}
+          projectId={projectId}
           state={editorState}
           onClose={() => setEditorState(null)}
           onCreate={async (payload) => {
@@ -1406,11 +1406,11 @@ function CodeSection({
 }: {
   title: string;
   icon: typeof FileText;
-  entries: SpaceCode[];
-  onEdit: (entry: SpaceCode) => void;
-  onToggle: (entry: SpaceCode) => void;
-  onDelete: (entry: SpaceCode) => void;
-  onViewResources?: (entry: SpaceCode) => void;
+  entries: ProjectCode[];
+  onEdit: (entry: ProjectCode) => void;
+  onToggle: (entry: ProjectCode) => void;
+  onDelete: (entry: ProjectCode) => void;
+  onViewResources?: (entry: ProjectCode) => void;
 }) {
   if (!entries || entries.length === 0) {
     return (
@@ -1421,7 +1421,7 @@ function CodeSection({
     );
   }
 
-  const columns: Column<SpaceCode>[] = [
+  const columns: Column<ProjectCode>[] = [
     {
       key: 'name',
       header: 'Name',
@@ -1532,7 +1532,7 @@ function CodeSection({
   );
 }
 
-function OriginBadge({ entry }: { entry: SpaceCode }) {
+function OriginBadge({ entry }: { entry: ProjectCode }) {
   const catalogId =
     entry.kind === 'skill'
       ? entry.skillId
@@ -1554,18 +1554,18 @@ function OriginBadge({ entry }: { entry: SpaceCode }) {
 }
 
 function CodeEditorModal({
-  spaceId,
+  projectId,
   state,
   onClose,
   onCreate,
   onUpdate,
   isSubmitting,
 }: {
-  spaceId: string;
-  state: { mode: 'create' | 'edit'; kind: SpaceCode['kind']; entry?: SpaceCode };
+  projectId: string;
+  state: { mode: 'create' | 'edit'; kind: ProjectCode['kind']; entry?: ProjectCode };
   onClose: () => void;
-  onCreate: (payload: Parameters<typeof createSpaceCode>[1]) => void;
-  onUpdate: (codeId: string, payload: Parameters<typeof updateSpaceCode>[2]) => void;
+  onCreate: (payload: Parameters<typeof createProjectCode>[1]) => void;
+  onUpdate: (codeId: string, payload: Parameters<typeof updateProjectCode>[2]) => void;
   isSubmitting: boolean;
 }) {
   const initial = state.entry;
@@ -1661,7 +1661,7 @@ function CodeEditorModal({
           <div>
             <h2 className="text-lg font-semibold">{label} {state.kind}</h2>
             <p className="text-xs text-muted-foreground mt-1">
-              {spaceId} · {state.kind === 'skill' ? 'SKILL.md' : 'TypeScript module'}
+              {projectId} · {state.kind === 'skill' ? 'SKILL.md' : 'TypeScript module'}
             </p>
           </div>
           <Button variant="ghost" size="icon" onClick={onClose}>
@@ -1785,7 +1785,7 @@ function SkillResourcesModal({
   entry,
   onClose,
 }: {
-  entry: SpaceCode;
+  entry: ProjectCode;
   onClose: () => void;
 }) {
   if (entry.kind !== 'skill') return null;
@@ -1833,7 +1833,7 @@ function SkillResourcesModal({
 }
 
 function buildCreatePayload(input: {
-  kind: SpaceCode['kind'];
+  kind: ProjectCode['kind'];
   name: string;
   description: string;
   events: string;
@@ -1879,7 +1879,7 @@ function buildCreatePayload(input: {
 }
 
 function buildUpdatePayload(input: {
-  kind: SpaceCode['kind'];
+  kind: ProjectCode['kind'];
   name: string;
   description: string;
   events: string;
@@ -1934,12 +1934,12 @@ function formatShortDate(value: string | number) {
 
 // Add Binding Modal Component
 function AddBindingModal({
-  spaceId,
+  projectId,
   onClose,
   onCreate,
   isCreating,
 }: {
-  spaceId: string;
+  projectId: string;
   onClose: () => void;
   onCreate: (binding: Omit<Binding, 'bindingId' | 'createdAt'>) => void;
   isCreating: boolean;
@@ -1950,7 +1950,7 @@ function AddBindingModal({
 
   const handleSubmit = () => {
     onCreate({
-      spaceId,
+      projectId,
       gatewayId,
       conversation: {
         kind,
@@ -1966,7 +1966,7 @@ function AddBindingModal({
         <div className="p-6 border-b border-border">
           <h2 className="text-lg font-semibold">Add Binding</h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Bind <span className="font-mono text-primary">{spaceId}</span> to a gateway channel
+            Bind <span className="font-mono text-primary">{projectId}</span> to a gateway channel
           </p>
         </div>
 

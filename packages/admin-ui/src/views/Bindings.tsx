@@ -16,12 +16,12 @@ import { useApiData, useApiMutation } from '@/hooks';
 import { useToast } from '@/contexts';
 import {
   listBindings,
-  listSpaces,
+  listProjects,
   createBinding,
   deleteBinding,
 } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
-import type { Binding, SpaceConfig } from '@/types/api';
+import type { Binding, ProjectConfig } from '@/types/api';
 
 export function Bindings() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -31,7 +31,7 @@ export function Bindings() {
   const toast = useToast();
 
   const { data: bindings, isLoading, error, refetch } = useApiData(listBindings);
-  const { data: spaces } = useApiData(listSpaces);
+  const { data: spaces } = useApiData(listProjects);
 
   // Handle URL action param
   useEffect(() => {
@@ -46,7 +46,7 @@ export function Bindings() {
     return (
       binding.bindingId.toLowerCase().includes(searchLower) ||
       binding.gatewayId.toLowerCase().includes(searchLower) ||
-      binding.spaceId.toLowerCase().includes(searchLower) ||
+      binding.projectId.toLowerCase().includes(searchLower) ||
       binding.conversation.channelId?.toLowerCase().includes(searchLower) ||
       binding.conversation.threadId?.toLowerCase().includes(searchLower)
     );
@@ -57,7 +57,7 @@ export function Bindings() {
     if (binding.conversation.channelId) parts.push(`channel:${binding.conversation.channelId}`);
     if (binding.conversation.threadId) parts.push(`thread:${binding.conversation.threadId}`);
     if (binding.conversation.userId) parts.push(`user:${binding.conversation.userId}`);
-    if (binding.conversation.workspaceId) parts.push(`workspace:${binding.conversation.workspaceId}`);
+    if (binding.conversation.workprojectId) parts.push(`workspace:${binding.conversation.workprojectId}`);
     return parts.join(' · ');
   };
 
@@ -116,14 +116,14 @@ export function Bindings() {
       ),
     },
     {
-      key: 'spaceId',
+      key: 'projectId',
       header: 'Space',
       render: (binding) => (
         <Link
-          to={`/spaces/${binding.spaceId}`}
+          to={`/projects/${binding.projectId}`}
           className="font-mono text-xs text-primary hover:underline"
         >
-          {binding.spaceId}
+          {binding.projectId}
         </Link>
       ),
     },
@@ -257,14 +257,14 @@ export function Bindings() {
 }
 
 interface CreateBindingModalProps {
-  spaces: SpaceConfig[];
+  spaces: ProjectConfig[];
   onClose: () => void;
   onSuccess: () => void;
 }
 
 function CreateBindingModal({ spaces, onClose, onSuccess }: CreateBindingModalProps) {
   const [gatewayId, setGatewayId] = useState('');
-  const [spaceId, setSpaceId] = useState('');
+  const [projectId, setSpaceId] = useState('');
   const [conversationKind, setConversationKind] = useState<'discord' | 'terminal'>('discord');
   const [channelId, setChannelId] = useState('');
   const [threadId, setThreadId] = useState('');
@@ -274,12 +274,12 @@ function CreateBindingModal({ spaces, onClose, onSuccess }: CreateBindingModalPr
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!gatewayId || !spaceId) return;
+    if (!gatewayId || !projectId) return;
 
     try {
       await mutate({
         gatewayId,
-        spaceId,
+        projectId,
         conversation: {
           kind: conversationKind,
           ...(conversationKind === 'discord' && {
@@ -323,13 +323,13 @@ function CreateBindingModal({ spaces, onClose, onSuccess }: CreateBindingModalPr
             <div>
               <label className="block text-sm font-medium mb-2">Space</label>
               <select
-                value={spaceId}
+                value={projectId}
                 onChange={(e) => setSpaceId(e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <option value="">Select a space...</option>
                 {spaces.map((p) => (
-                  <option key={p.spaceId} value={p.spaceId}>{p.spaceId}</option>
+                  <option key={p.projectId} value={p.projectId}>{p.projectId}</option>
                 ))}
               </select>
             </div>
@@ -406,7 +406,7 @@ function CreateBindingModal({ spaces, onClose, onSuccess }: CreateBindingModalPr
             <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!gatewayId || !spaceId || isLoading}>
+            <Button type="submit" disabled={!gatewayId || !projectId || isLoading}>
               {isLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               Create Binding
             </Button>
@@ -463,7 +463,7 @@ function DeleteBindingModal({ binding, onClose, onSuccess }: DeleteBindingModalP
               </div>
               <div>
                 <span className="text-muted-foreground">Space:</span>
-                <span className="font-mono ml-2">{binding.spaceId}</span>
+                <span className="font-mono ml-2">{binding.projectId}</span>
               </div>
             </div>
           </div>
