@@ -5,6 +5,13 @@ test.describe('Error Handling', () => {
     await page.addInitScript(() => {
       sessionStorage.setItem('rex-admin-token', 'test-token');
     });
+
+    await page.route('**/admin/projects/*/integrity', (route) =>
+      route.fulfill({
+        status: 200,
+        body: JSON.stringify({ projectId: 'test-project', issues: [] }),
+      })
+    );
   });
 
   test('shows error state when API fails', async ({ page }) => {

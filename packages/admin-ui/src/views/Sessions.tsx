@@ -45,7 +45,7 @@ export function Sessions() {
     return matchesSearch && matchesStatus && matchesProject;
   });
 
-  const formatTime = (timestamp: string) => {
+  const formatTime = (timestamp: string | number) => {
     const date = new Date(timestamp);
     return date.toLocaleString('en-US', {
       month: 'short',

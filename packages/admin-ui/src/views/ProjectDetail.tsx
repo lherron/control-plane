@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -15,6 +15,17 @@ import {
   Loader2,
   Terminal,
   ArrowUpRight,
+  Code2,
+  FileText,
+  Wrench,
+  Plug,
+  ToggleRight,
+  ToggleLeft,
+  UploadCloud,
+  DownloadCloud,
+  FolderSync,
+  AlertTriangle,
+  Sparkles,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -29,9 +40,26 @@ import {
   deleteProject,
   createBinding,
   deleteBinding,
+  getProjectCode,
+  createProjectCode,
+  updateProjectCode,
+  deleteProjectCode,
+  enableProjectCode,
+  disableProjectCode,
+  materializeProject,
+  dematerializeProject,
 } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
-import type { SessionRecord, Binding, PermissionPolicy } from '@/types/api';
+import type {
+  SessionRecord,
+  Binding,
+  PermissionPolicy,
+  SessionBackendKind,
+  SessionBackendConfig,
+  ProjectCode,
+  ProjectMaterializedManifest,
+  ProjectDematerializeResponse,
+} from '@/types/api';
 
 // Polling interval for project data (30 seconds)
 const POLLING_INTERVAL = 30000;
@@ -41,7 +69,7 @@ export function ProjectDetail() {
   const navigate = useNavigate();
   const toast = useToast();
 
-  const [activeTab, setActiveTab] = useState<'sessions' | 'bindings' | 'settings'>('sessions');
+  const [activeTab, setActiveTab] = useState<'sessions' | 'bindings' | 'settings' | 'code'>('sessions');
   const [isEditing, setIsEditing] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showAddBindingModal, setShowAddBindingModal] = useState(false);
@@ -70,13 +98,22 @@ export function ProjectDetail() {
   // Edit form state
   const [editForm, setEditForm] = useState({
     rootDir: '',
-    backendKind: 'pi-session' as 'pi-session' | 'agents-sdk-session',
+    backendKind: 'pi' as SessionBackendKind,
     model: '',
+    provider: '',
     systemPrompt: '',
-    permissionPolicy: 'ask' as PermissionPolicy,
+    codeSource: 'injected' as 'injected' | 'materialized',
+    materializedDir: '',
+    materializedCwd: 'project' as 'project' | 'materialized',
+    playbackRecordingId: '',
+    playbackSpeed: '',
+    playbackMaxDelayMs: '',
+    playbackLoop: false,
+    policyMode: 'allow-all' as 'allow-all' | 'ask' | 'custom',
+    allowTools: '',
   });
 
-  const formatTime = (timestamp: string) => {
+  const formatTime = (timestamp: string | number) => {
     const date = new Date(timestamp);
     return date.toLocaleString('en-US', {
       month: 'short',
@@ -86,7 +123,7 @@ export function ProjectDetail() {
     });
   };
 
-  const formatRelativeTime = (timestamp: string) => {
+  const formatRelativeTime = (timestamp: string | number) => {
     const date = new Date(timestamp);
     const now = new Date();
     const diffMs = now.getTime() - date.getTime();
@@ -101,26 +138,106 @@ export function ProjectDetail() {
 
   const startEditing = () => {
     if (!project) return;
+    const allowTools = project.permissionPolicy?.alwaysAllowTools ?? ['*'];
+    const policyMode = allowTools.includes('*')
+      ? 'allow-all'
+      : allowTools.length === 0
+        ? 'ask'
+        : 'custom';
     setEditForm({
       rootDir: project.rootDir,
-      backendKind: project.sessionBackend?.kind || 'pi-session',
-      model: project.sessionBackend?.model || '',
-      systemPrompt: project.sessionBackend?.systemPrompt || '',
-      permissionPolicy: typeof project.permissionPolicy === 'string' ? project.permissionPolicy : 'ask',
+      backendKind: project.sessionBackend?.kind || 'pi',
+      model: project.sessionBackend?.kind === 'pi' || project.sessionBackend?.kind === 'agent-sdk'
+        ? project.sessionBackend.model || ''
+        : '',
+      provider: project.sessionBackend?.kind === 'pi' ? project.sessionBackend.provider || '' : '',
+      systemPrompt: project.sessionBackend?.kind === 'pi' ? project.sessionBackend.systemPrompt || '' : '',
+      codeSource: project.sessionBackend?.kind === 'pi'
+        ? project.sessionBackend.codeSource || 'injected'
+        : 'injected',
+      materializedDir: project.sessionBackend?.kind === 'pi'
+        ? project.sessionBackend.materializedDir || ''
+        : '',
+      materializedCwd: project.sessionBackend?.kind === 'pi'
+        ? project.sessionBackend.materializedCwd || 'project'
+        : 'project',
+      playbackRecordingId: project.sessionBackend?.kind === 'playback'
+        ? project.sessionBackend.recordingId
+        : '',
+      playbackSpeed: project.sessionBackend?.kind === 'playback' && project.sessionBackend.speed !== undefined
+        ? String(project.sessionBackend.speed)
+        : '',
+      playbackMaxDelayMs: project.sessionBackend?.kind === 'playback' && project.sessionBackend.maxDelayMs !== undefined
+        ? String(project.sessionBackend.maxDelayMs)
+        : '',
+      playbackLoop: project.sessionBackend?.kind === 'playback'
+        ? !!project.sessionBackend.loop
+        : false,
+      policyMode,
+      allowTools: allowTools.filter((tool) => tool !== '*').join(', '),
     });
     setIsEditing(true);
   };
 
   const handleSave = async () => {
     try {
+      if (editForm.backendKind === 'playback' && !editForm.playbackRecordingId) {
+        toast.error('Recording ID is required for playback sessions');
+        return;
+      }
+
+      const parsedTools = editForm.allowTools
+        .split(/[\n,]/)
+        .map((tool) => tool.trim())
+        .filter(Boolean);
+
+      const permissionPolicy: PermissionPolicy = {
+        alwaysAllowTools:
+          editForm.policyMode === 'allow-all'
+            ? ['*']
+            : editForm.policyMode === 'ask'
+              ? []
+              : parsedTools,
+      };
+
+      let sessionBackend: SessionBackendConfig;
+      switch (editForm.backendKind) {
+        case 'pi':
+          sessionBackend = {
+            kind: 'pi',
+            ...(editForm.model ? { model: editForm.model } : {}),
+            ...(editForm.provider ? { provider: editForm.provider } : {}),
+            ...(editForm.systemPrompt ? { systemPrompt: editForm.systemPrompt } : {}),
+            ...(editForm.codeSource ? { codeSource: editForm.codeSource } : {}),
+            ...(editForm.materializedDir ? { materializedDir: editForm.materializedDir } : {}),
+            ...(editForm.materializedCwd ? { materializedCwd: editForm.materializedCwd } : {}),
+          };
+          break;
+        case 'agent-sdk':
+          sessionBackend = {
+            kind: 'agent-sdk',
+            ...(editForm.model ? { model: editForm.model as 'haiku' | 'sonnet' | 'opus' | 'inherit' } : {}),
+          };
+          break;
+        case 'playback':
+          sessionBackend = {
+            kind: 'playback',
+            recordingId: editForm.playbackRecordingId,
+            ...(editForm.playbackSpeed ? { speed: Number(editForm.playbackSpeed) } : {}),
+            ...(editForm.playbackMaxDelayMs ? { maxDelayMs: Number(editForm.playbackMaxDelayMs) } : {}),
+            ...(editForm.playbackLoop ? { loop: true } : {}),
+          };
+          break;
+        case 'mock':
+        default:
+          sessionBackend = { kind: 'mock' };
+          break;
+      }
+
       await doUpdateProject({
         rootDir: editForm.rootDir,
-        sessionBackend: {
-          kind: editForm.backendKind,
-          model: editForm.model || undefined,
-          systemPrompt: editForm.systemPrompt || undefined,
-        },
-        permissionPolicy: editForm.permissionPolicy,
+        sessionBackend,
+        permissionPolicy,
       });
       toast.success('Project updated');
       setIsEditing(false);
@@ -421,6 +538,23 @@ export function ProjectDetail() {
             </span>
           </button>
           <button
+            onClick={() => setActiveTab('code')}
+            className={cn(
+              'px-4 py-2 text-sm font-medium border-b-2 transition-colors',
+              activeTab === 'code'
+                ? 'border-primary text-foreground'
+                : 'border-transparent text-muted-foreground hover:text-foreground'
+            )}
+          >
+            <Code2 className="w-4 h-4 inline mr-1" />
+            Code
+            <span className="ml-2 px-1.5 py-0.5 text-xs rounded-full bg-muted text-muted-foreground">
+              {(project.code?.skills?.length ?? 0) +
+                (project.code?.hooks?.length ?? 0) +
+                (project.code?.tools?.length ?? 0)}
+            </span>
+          </button>
+          <button
             onClick={() => { setActiveTab('settings'); if (!isEditing) startEditing(); }}
             className={cn(
               'px-4 py-2 text-sm font-medium border-b-2 transition-colors',
@@ -487,6 +621,13 @@ export function ProjectDetail() {
         </div>
       )}
 
+      {activeTab === 'code' && (
+        <ProjectCodeTab
+          projectId={project.projectId}
+          sessionBackend={project.sessionBackend}
+        />
+      )}
+
       {activeTab === 'settings' && (
         <div className="max-w-2xl space-y-6">
           {/* Root Directory */}
@@ -506,54 +647,208 @@ export function ProjectDetail() {
             <label className="block text-sm font-medium mb-2">Session Backend</label>
             <select
               value={editForm.backendKind}
-              onChange={(e) => setEditForm({ ...editForm, backendKind: e.target.value as 'pi-session' | 'agents-sdk-session' })}
+              onChange={(e) => setEditForm({ ...editForm, backendKind: e.target.value as SessionBackendKind })}
               className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
               disabled={!isEditing}
             >
-              <option value="pi-session">pi-session</option>
-              <option value="agents-sdk-session">agents-sdk-session</option>
+              <option value="pi">pi</option>
+              <option value="agent-sdk">agent-sdk</option>
+              <option value="mock">mock</option>
+              <option value="playback">playback</option>
             </select>
           </div>
 
-          {/* Model */}
-          <div>
-            <label className="block text-sm font-medium mb-2">Model</label>
-            <input
-              type="text"
-              value={editForm.model}
-              onChange={(e) => setEditForm({ ...editForm, model: e.target.value })}
-              placeholder="claude-sonnet-4-20250514"
-              className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
-              disabled={!isEditing}
-            />
-          </div>
+          {editForm.backendKind === 'pi' && (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-2">Model</label>
+                  <input
+                    type="text"
+                    value={editForm.model}
+                    onChange={(e) => setEditForm({ ...editForm, model: e.target.value })}
+                    placeholder="claude-sonnet-4-20250514"
+                    className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+                    disabled={!isEditing}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">Provider</label>
+                  <input
+                    type="text"
+                    value={editForm.provider}
+                    onChange={(e) => setEditForm({ ...editForm, provider: e.target.value })}
+                    placeholder="anthropic"
+                    className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+                    disabled={!isEditing}
+                  />
+                </div>
+              </div>
 
-          {/* Permission Policy */}
-          <div>
-            <label className="block text-sm font-medium mb-2">Permission Policy</label>
-            <select
-              value={editForm.permissionPolicy}
-              onChange={(e) => setEditForm({ ...editForm, permissionPolicy: e.target.value as PermissionPolicy })}
-              className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-              disabled={!isEditing}
-            >
-              <option value="ask">Ask (prompt for permissions)</option>
-              <option value="allow-all">Allow All (auto-approve)</option>
-              <option value="deny-all">Deny All (auto-reject)</option>
-            </select>
-          </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-2">Code Source</label>
+                  <select
+                    value={editForm.codeSource}
+                    onChange={(e) => setEditForm({ ...editForm, codeSource: e.target.value as 'injected' | 'materialized' })}
+                    className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
+                    disabled={!isEditing}
+                  >
+                    <option value="injected">injected</option>
+                    <option value="materialized">materialized</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">Materialized CWD</label>
+                  <select
+                    value={editForm.materializedCwd}
+                    onChange={(e) => setEditForm({ ...editForm, materializedCwd: e.target.value as 'project' | 'materialized' })}
+                    className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
+                    disabled={!isEditing}
+                  >
+                    <option value="project">project</option>
+                    <option value="materialized">materialized</option>
+                  </select>
+                </div>
+              </div>
 
-          {/* System Prompt */}
+              <div>
+                <label className="block text-sm font-medium mb-2">Materialized Directory</label>
+                <input
+                  type="text"
+                  value={editForm.materializedDir}
+                  onChange={(e) => setEditForm({ ...editForm, materializedDir: e.target.value })}
+                  placeholder="/path/to/materialized"
+                  className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+                  disabled={!isEditing}
+                />
+                <p className="text-xs text-muted-foreground mt-1">
+                  Leave empty to use the default materialized path in the state dir.
+                </p>
+              </div>
+
+              {/* System Prompt */}
+              <div>
+                <label className="block text-sm font-medium mb-2">System Prompt</label>
+                <textarea
+                  value={editForm.systemPrompt}
+                  onChange={(e) => setEditForm({ ...editForm, systemPrompt: e.target.value })}
+                  placeholder="Optional system prompt for sessions..."
+                  rows={4}
+                  className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+                  disabled={!isEditing}
+                />
+              </div>
+            </>
+          )}
+
+          {editForm.backendKind === 'agent-sdk' && (
+            <div>
+              <label className="block text-sm font-medium mb-2">Model</label>
+              <select
+                value={editForm.model}
+                onChange={(e) => setEditForm({ ...editForm, model: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
+                disabled={!isEditing}
+              >
+                <option value="">inherit</option>
+                <option value="haiku">haiku</option>
+                <option value="sonnet">sonnet</option>
+                <option value="opus">opus</option>
+              </select>
+            </div>
+          )}
+
+          {editForm.backendKind === 'playback' && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium mb-2">Recording ID</label>
+                <input
+                  type="text"
+                  value={editForm.playbackRecordingId}
+                  onChange={(e) => setEditForm({ ...editForm, playbackRecordingId: e.target.value })}
+                  placeholder="recording-123"
+                  className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+                  disabled={!isEditing}
+                />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-2">Speed</label>
+                  <input
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    value={editForm.playbackSpeed}
+                    onChange={(e) => setEditForm({ ...editForm, playbackSpeed: e.target.value })}
+                    placeholder="1"
+                    className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+                    disabled={!isEditing}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">Max Delay (ms)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="100"
+                    value={editForm.playbackMaxDelayMs}
+                    onChange={(e) => setEditForm({ ...editForm, playbackMaxDelayMs: e.target.value })}
+                    placeholder="0"
+                    className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+                    disabled={!isEditing}
+                  />
+                </div>
+              </div>
+              <label className="inline-flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={editForm.playbackLoop}
+                  onChange={(e) => setEditForm({ ...editForm, playbackLoop: e.target.checked })}
+                  disabled={!isEditing}
+                />
+                Loop playback
+              </label>
+            </div>
+          )}
+
+          {/* Tool Policy */}
           <div>
-            <label className="block text-sm font-medium mb-2">System Prompt</label>
-            <textarea
-              value={editForm.systemPrompt}
-              onChange={(e) => setEditForm({ ...editForm, systemPrompt: e.target.value })}
-              placeholder="Optional system prompt for sessions..."
-              rows={4}
-              className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring resize-none"
-              disabled={!isEditing}
-            />
+            <label className="block text-sm font-medium mb-2">Tool Policy</label>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              {(['allow-all', 'ask', 'custom'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setEditForm({ ...editForm, policyMode: mode })}
+                  disabled={!isEditing}
+                  className={cn(
+                    'px-3 py-2 rounded-md border text-xs uppercase tracking-wider transition-colors',
+                    editForm.policyMode === mode
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border text-muted-foreground hover:bg-muted/30'
+                  )}
+                >
+                  {mode === 'allow-all' ? 'Allow All' : mode === 'ask' ? 'Ask' : 'Custom'}
+                </button>
+              ))}
+            </div>
+
+            {editForm.policyMode === 'custom' && (
+              <div className="mt-3 space-y-2">
+                <textarea
+                  value={editForm.allowTools}
+                  onChange={(e) => setEditForm({ ...editForm, allowTools: e.target.value })}
+                  placeholder="tool-a, tool-b"
+                  rows={3}
+                  className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono resize-none"
+                  disabled={!isEditing}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Comma or newline separated allowlist. Leave empty to require approval for all tools.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Actions */}
@@ -670,6 +965,971 @@ export function ProjectDetail() {
       )}
     </div>
   );
+}
+
+function ProjectCodeTab({
+  projectId,
+  sessionBackend,
+}: {
+  projectId: string;
+  sessionBackend?: SessionBackendConfig;
+}) {
+  const toast = useToast();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filterKind, setFilterKind] = useState<'all' | ProjectCode['kind']>('all');
+  const [showAddMenu, setShowAddMenu] = useState(false);
+  const [editorState, setEditorState] = useState<null | {
+    mode: 'create' | 'edit';
+    kind: ProjectCode['kind'];
+    entry?: ProjectCode;
+  }>(null);
+  const [resourcesEntry, setResourcesEntry] = useState<ProjectCode | null>(null);
+
+  const { data: code, isLoading, error, refetch, isRefetching } = useApiData(
+    () => getProjectCode(projectId),
+    { pollingInterval: POLLING_INTERVAL, immediate: !!projectId }
+  );
+
+  const initialMaterializedDir =
+    sessionBackend && sessionBackend.kind === 'pi' ? sessionBackend.materializedDir || '' : '';
+  const [materializeDirOverride, setMaterializeDirOverride] = useState(initialMaterializedDir);
+  const [deleteMissing, setDeleteMissing] = useState(true);
+  const [lastManifest, setLastManifest] = useState<ProjectMaterializedManifest | null>(null);
+  const [lastDematerialize, setLastDematerialize] = useState<ProjectDematerializeResponse | null>(null);
+
+  useEffect(() => {
+    if (sessionBackend && sessionBackend.kind === 'pi') {
+      setMaterializeDirOverride(sessionBackend.materializedDir || '');
+    }
+  }, [sessionBackend]);
+
+  const { mutate: doCreateCode, isPending: isCreating } = useApiMutation(
+    (payload: Parameters<typeof createProjectCode>[1]) => createProjectCode(projectId, payload)
+  );
+  const { mutate: doUpdateCode, isPending: isUpdating } = useApiMutation(
+    (args: { codeId: string; payload: Parameters<typeof updateProjectCode>[2] }) =>
+      updateProjectCode(projectId, args.codeId, args.payload)
+  );
+  const { mutate: doDeleteCode } = useApiMutation(
+    (codeId: string) => deleteProjectCode(projectId, codeId)
+  );
+  const { mutate: doEnableCode } = useApiMutation(
+    (codeId: string) => enableProjectCode(projectId, codeId)
+  );
+  const { mutate: doDisableCode } = useApiMutation(
+    (codeId: string) => disableProjectCode(projectId, codeId)
+  );
+  const { mutate: doMaterialize, isPending: isMaterializing } = useApiMutation(
+    (options: Parameters<typeof materializeProject>[1]) => materializeProject(projectId, options)
+  );
+  const { mutate: doDematerialize, isPending: isDematerializing } = useApiMutation(
+    (options: Parameters<typeof dematerializeProject>[1]) => dematerializeProject(projectId, options)
+  );
+
+  const filtered = useMemo(() => {
+    if (!code) return { skills: [], hooks: [], tools: [] };
+    const matches = (entry: ProjectCode) => {
+      if (!searchQuery) return true;
+      const query = searchQuery.toLowerCase();
+      return entry.name.toLowerCase().includes(query) ||
+        (entry.kind === 'skill' && entry.description.toLowerCase().includes(query)) ||
+        (entry.kind === 'tool' && entry.description.toLowerCase().includes(query)) ||
+        (entry.kind === 'hook' && entry.events.join(',').toLowerCase().includes(query));
+    };
+    return {
+      skills: code.skills.filter(matches),
+      hooks: code.hooks.filter(matches),
+      tools: code.tools.filter(matches),
+    };
+  }, [code, searchQuery]);
+
+  const totalCount = (code?.skills.length ?? 0) + (code?.hooks.length ?? 0) + (code?.tools.length ?? 0);
+
+  const handleToggleEnabled = async (entry: ProjectCode) => {
+    try {
+      if (entry.enabled) {
+        await doDisableCode(entry.codeId);
+      } else {
+        await doEnableCode(entry.codeId);
+      }
+      toast.success(`Code ${entry.enabled ? 'disabled' : 'enabled'}`);
+      refetch();
+    } catch (err) {
+      toast.error('Failed to update code', err instanceof Error ? err.message : undefined);
+    }
+  };
+
+  const handleDelete = async (entry: ProjectCode) => {
+    try {
+      await doDeleteCode(entry.codeId);
+      toast.success('Code deleted');
+      refetch();
+    } catch (err) {
+      toast.error('Failed to delete code', err instanceof Error ? err.message : undefined);
+    }
+  };
+
+  const handleMaterialize = async () => {
+    try {
+      const result = await doMaterialize({
+        outputDir: materializeDirOverride || undefined,
+      });
+      if (result) {
+        setLastManifest(result.manifest);
+        toast.success('Unpacked to materialized directory');
+      }
+    } catch (err) {
+      toast.error('Failed to unpack', err instanceof Error ? err.message : undefined);
+    }
+  };
+
+  const handleDematerialize = async () => {
+    try {
+      const result = await doDematerialize({
+        inputDir: materializeDirOverride || undefined,
+        deleteMissing,
+        actor: 'admin-ui',
+      });
+      if (result) {
+        setLastDematerialize(result);
+        toast.success('Packed back to control plane');
+        refetch();
+      }
+    } catch (err) {
+      toast.error('Failed to pack', err instanceof Error ? err.message : undefined);
+    }
+  };
+
+  if (isLoading && !code) {
+    return (
+      <div className="space-y-4">
+        <CardSkeleton />
+        <CardSkeleton />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <InlineError
+        title="Failed to load project code"
+        message={error.message}
+        onRetry={refetch}
+      />
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-[2fr_1fr] gap-6">
+      <div className="space-y-4">
+        <div className="rounded-lg border border-border bg-card p-4 space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Code2 className="w-4 h-4 text-primary" />
+                <h3 className="text-sm font-semibold">Project Code</h3>
+                <span className="text-xs text-muted-foreground">({totalCount})</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">
+                Skills, hooks, and tools persisted for this project.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isRefetching}>
+                <RefreshCw className={cn('w-4 h-4 mr-2', isRefetching && 'animate-spin')} />
+                Refresh
+              </Button>
+              <div className="relative">
+                <Button size="sm" onClick={() => setShowAddMenu(!showAddMenu)}>
+                  <Plus className="w-4 h-4 mr-2" />
+                  Add Code
+                </Button>
+                {showAddMenu && (
+                  <>
+                    <div className="fixed inset-0 z-10" onClick={() => setShowAddMenu(false)} />
+                    <div className="absolute right-0 mt-2 w-44 rounded-md border border-border bg-popover shadow-lg z-20">
+                      <button
+                        className="w-full px-3 py-2 text-sm flex items-center gap-2 hover:bg-muted"
+                        onClick={() => {
+                          setShowAddMenu(false);
+                          setEditorState({ mode: 'create', kind: 'skill' });
+                        }}
+                      >
+                        <FileText className="w-4 h-4" />
+                        Skill
+                      </button>
+                      <button
+                        className="w-full px-3 py-2 text-sm flex items-center gap-2 hover:bg-muted"
+                        onClick={() => {
+                          setShowAddMenu(false);
+                          setEditorState({ mode: 'create', kind: 'hook' });
+                        }}
+                      >
+                        <Plug className="w-4 h-4" />
+                        Hook
+                      </button>
+                      <button
+                        className="w-full px-3 py-2 text-sm flex items-center gap-2 hover:bg-muted"
+                        onClick={() => {
+                          setShowAddMenu(false);
+                          setEditorState({ mode: 'create', kind: 'tool' });
+                        }}
+                      >
+                        <Wrench className="w-4 h-4" />
+                        Tool
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col md:flex-row md:items-center gap-3">
+            <div className="flex-1">
+              <input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search code by name, description, or events..."
+                className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              {(['all', 'skill', 'hook', 'tool'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  onClick={() => setFilterKind(kind)}
+                  className={cn(
+                    'px-3 py-1.5 rounded-md text-xs uppercase tracking-wider border transition-colors',
+                    filterKind === kind
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : 'border-border text-muted-foreground hover:bg-muted/40'
+                  )}
+                >
+                  {kind === 'all' ? 'All' : kind}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {(filterKind === 'all' || filterKind === 'skill') && (
+          <CodeSection
+            title="Skills"
+            icon={FileText}
+            entries={filtered.skills}
+            onEdit={(entry) => setEditorState({ mode: 'edit', kind: 'skill', entry })}
+            onToggle={handleToggleEnabled}
+            onDelete={handleDelete}
+            onViewResources={(entry) => setResourcesEntry(entry)}
+          />
+        )}
+        {(filterKind === 'all' || filterKind === 'hook') && (
+          <CodeSection
+            title="Hooks"
+            icon={Plug}
+            entries={filtered.hooks}
+            onEdit={(entry) => setEditorState({ mode: 'edit', kind: 'hook', entry })}
+            onToggle={handleToggleEnabled}
+            onDelete={handleDelete}
+          />
+        )}
+        {(filterKind === 'all' || filterKind === 'tool') && (
+          <CodeSection
+            title="Tools"
+            icon={Wrench}
+            entries={filtered.tools}
+            onEdit={(entry) => setEditorState({ mode: 'edit', kind: 'tool', entry })}
+            onToggle={handleToggleEnabled}
+            onDelete={handleDelete}
+          />
+        )}
+      </div>
+
+      <div className="space-y-4">
+        <div className="rounded-lg border border-border bg-card p-4 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <FolderSync className="w-4 h-4 text-primary" />
+              <span className="text-xs uppercase tracking-wider">Dev Loop</span>
+            </div>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Sparkles className="w-3 h-3" />
+              Materialize / Pack
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs uppercase tracking-wider text-muted-foreground mb-2">Materialized Dir</label>
+            <input
+              type="text"
+              value={materializeDirOverride}
+              onChange={(e) => setMaterializeDirOverride(e.target.value)}
+              placeholder="Optional override"
+              className="w-full px-3 py-2 text-xs bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+            />
+          </div>
+
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={deleteMissing}
+              onChange={(e) => setDeleteMissing(e.target.checked)}
+            />
+            Delete missing entries on pack
+          </label>
+
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" size="sm" onClick={handleMaterialize} disabled={isMaterializing}>
+              {isMaterializing ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <DownloadCloud className="w-4 h-4" />
+              )}
+              Unpack
+            </Button>
+            <Button size="sm" onClick={handleDematerialize} disabled={isDematerializing}>
+              {isDematerializing ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <UploadCloud className="w-4 h-4" />
+              )}
+              Pack
+            </Button>
+          </div>
+
+          {lastManifest && (
+            <div className="rounded-md border border-border bg-muted/30 p-3 text-xs space-y-2">
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span>Last unpack</span>
+                <span className="font-mono">{formatShortDate(lastManifest.generatedAt)}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Entries</span>
+                <span className="font-mono">{lastManifest.entries.length}</span>
+              </div>
+              {lastManifest.systemPromptHash && (
+                <div className="flex items-center justify-between">
+                  <span>System Prompt</span>
+                  <span className="font-mono">{shortHash(lastManifest.systemPromptHash)}</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {lastDematerialize && (
+            <div className="rounded-md border border-border bg-muted/30 p-3 text-xs space-y-2">
+              <div className="flex items-center justify-between text-muted-foreground">
+                <span>Last pack</span>
+                <span className="font-mono">manifest.json</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <span className="text-muted-foreground">Created</span>
+                  <div className="font-mono">{lastDematerialize.created.length}</div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Updated</span>
+                  <div className="font-mono">{lastDematerialize.updated.length}</div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Deleted</span>
+                  <div className="font-mono">{lastDematerialize.deleted.length}</div>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Unchanged</span>
+                  <div className="font-mono">{lastDematerialize.unchanged.length}</div>
+                </div>
+              </div>
+              {lastDematerialize.systemPromptUpdated && (
+                <div className="flex items-center gap-2 text-status-warning">
+                  <AlertTriangle className="w-3 h-3" />
+                  System prompt updated
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {editorState && (
+        <CodeEditorModal
+          projectId={projectId}
+          state={editorState}
+          onClose={() => setEditorState(null)}
+          onCreate={async (payload) => {
+            try {
+              const result = await doCreateCode(payload);
+              if (result?.success) {
+                toast.success('Code created');
+                setEditorState(null);
+                refetch();
+              }
+            } catch (err) {
+              toast.error('Failed to create code', err instanceof Error ? err.message : undefined);
+            }
+          }}
+          onUpdate={async (codeId, payload) => {
+            try {
+              const result = await doUpdateCode({ codeId, payload });
+              if (result?.success) {
+                toast.success('Code updated');
+                setEditorState(null);
+                refetch();
+              }
+            } catch (err) {
+              toast.error('Failed to update code', err instanceof Error ? err.message : undefined);
+            }
+          }}
+          isSubmitting={isCreating || isUpdating}
+        />
+      )}
+
+      {resourcesEntry && resourcesEntry.kind === 'skill' && (
+        <SkillResourcesModal
+          entry={resourcesEntry}
+          onClose={() => setResourcesEntry(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function CodeSection({
+  title,
+  icon: Icon,
+  entries,
+  onEdit,
+  onToggle,
+  onDelete,
+  onViewResources,
+}: {
+  title: string;
+  icon: typeof FileText;
+  entries: ProjectCode[];
+  onEdit: (entry: ProjectCode) => void;
+  onToggle: (entry: ProjectCode) => void;
+  onDelete: (entry: ProjectCode) => void;
+  onViewResources?: (entry: ProjectCode) => void;
+}) {
+  if (!entries || entries.length === 0) {
+    return (
+      <div className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">
+        <Icon className="w-5 h-5 mx-auto mb-2" />
+        No {title.toLowerCase()} configured
+      </div>
+    );
+  }
+
+  const columns: Column<ProjectCode>[] = [
+    {
+      key: 'name',
+      header: 'Name',
+      render: (entry) => (
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="font-medium">{entry.name}</span>
+            <OriginBadge entry={entry} />
+          </div>
+          <div className="text-xs text-muted-foreground">
+            {entry.kind === 'hook'
+              ? entry.events.join(', ')
+              : entry.description}
+          </div>
+          <div className="text-[10px] text-muted-foreground font-mono">
+            {entry.codeId} · {shortHash(entry.contentHash)}
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'priority',
+      header: 'Priority',
+      className: 'w-20',
+      render: (entry) => <span className="font-mono text-xs">{entry.priority}</span>,
+    },
+    {
+      key: 'updatedAt',
+      header: 'Updated',
+      className: 'w-28',
+      render: (entry) => (
+        <span className="text-xs text-muted-foreground">
+          {formatShortDate(entry.updatedAt)}
+        </span>
+      ),
+    },
+    {
+      key: 'actions',
+      header: '',
+      className: 'w-40',
+      render: (entry) => (
+        <div className="flex items-center justify-end gap-2">
+          {entry.kind === 'skill' && entry.resources && entry.resources.length > 0 && onViewResources && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                onViewResources(entry);
+              }}
+            >
+              Resources
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggle(entry);
+            }}
+          >
+            {entry.enabled ? (
+              <ToggleRight className="w-4 h-4 text-status-healthy" />
+            ) : (
+              <ToggleLeft className="w-4 h-4 text-muted-foreground" />
+            )}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit(entry);
+            }}
+          >
+            <Wrench className="w-4 h-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-status-error"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(entry);
+            }}
+          >
+            <Trash2 className="w-4 h-4" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="rounded-lg border border-border bg-card">
+      <div className="px-4 py-3 border-b border-border flex items-center gap-2 text-xs uppercase tracking-wider text-muted-foreground">
+        <Icon className="w-4 h-4 text-primary" />
+        {title}
+        <span className="ml-auto text-[10px] text-muted-foreground">{entries.length}</span>
+      </div>
+      <DataTable
+        columns={columns}
+        data={entries}
+        keyExtractor={(entry) => entry.codeId}
+      />
+    </div>
+  );
+}
+
+function OriginBadge({ entry }: { entry: ProjectCode }) {
+  const catalogId =
+    entry.kind === 'skill'
+      ? entry.skillId
+      : entry.kind === 'hook'
+        ? entry.hookId
+        : entry.toolId;
+  const label = catalogId ? 'catalog' : 'inline';
+  return (
+    <span
+      className={cn(
+        'px-2 py-0.5 rounded text-[10px] uppercase tracking-wider',
+        catalogId ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'
+      )}
+      title={catalogId || 'inline'}
+    >
+      {label}
+    </span>
+  );
+}
+
+function CodeEditorModal({
+  projectId,
+  state,
+  onClose,
+  onCreate,
+  onUpdate,
+  isSubmitting,
+}: {
+  projectId: string;
+  state: { mode: 'create' | 'edit'; kind: ProjectCode['kind']; entry?: ProjectCode };
+  onClose: () => void;
+  onCreate: (payload: Parameters<typeof createProjectCode>[1]) => void;
+  onUpdate: (codeId: string, payload: Parameters<typeof updateProjectCode>[2]) => void;
+  isSubmitting: boolean;
+}) {
+  const initial = state.entry;
+  const [name, setName] = useState(initial?.name ?? '');
+  const [description, setDescription] = useState(
+    initial && (initial.kind === 'skill' || initial.kind === 'tool') ? initial.description : ''
+  );
+  const [events, setEvents] = useState(
+    initial?.kind === 'hook' ? initial.events.join(', ') : ''
+  );
+  const [schemaText, setSchemaText] = useState(
+    initial?.kind === 'tool' ? JSON.stringify(initial.schema, null, 2) : '{\n  "type": "object"\n}'
+  );
+  const [content, setContent] = useState(
+    initial
+      ? initial.kind === 'skill'
+        ? initial.markdown
+        : initial.typescript
+      : state.kind === 'skill'
+        ? `---\nname: ${name || 'new-skill'}\ndescription: ${description || 'Skill description'}\n---\n\n# ${name || 'New Skill'}\n`
+        : 'export default function() {\n\t// TODO\n}\n'
+  );
+  const [priority, setPriority] = useState(initial?.priority ?? 0);
+  const [enabled, setEnabled] = useState(initial?.enabled ?? true);
+  const [catalogId, setCatalogId] = useState(
+    initial?.kind === 'skill'
+      ? initial.skillId ?? ''
+      : initial?.kind === 'hook'
+        ? initial.hookId ?? ''
+        : initial?.kind === 'tool'
+          ? initial.toolId ?? ''
+          : ''
+  );
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = () => {
+    setError(null);
+    const actor = 'admin-ui';
+    if (!name.trim()) {
+      setError('Name is required.');
+      return;
+    }
+
+    if (state.kind === 'tool') {
+      try {
+        JSON.parse(schemaText);
+      } catch (err) {
+        setError('Tool schema must be valid JSON.');
+        return;
+      }
+    }
+
+    if (state.mode === 'create') {
+      const payload = buildCreatePayload({
+        kind: state.kind,
+        name,
+        description,
+        events,
+        schemaText,
+        content,
+        priority,
+        enabled,
+        catalogId,
+        actor,
+      });
+      onCreate(payload);
+      return;
+    }
+
+    if (!initial) return;
+    const payload = buildUpdatePayload({
+      kind: state.kind,
+      name,
+      description,
+      events,
+      schemaText,
+      content,
+      priority,
+      enabled,
+      catalogId,
+      actor,
+    });
+    onUpdate(initial.codeId, payload);
+  };
+
+  const label = state.mode === 'create' ? 'Create' : 'Edit';
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative w-full max-w-3xl rounded-lg border border-border bg-card shadow-xl max-h-[90vh] overflow-hidden">
+        <div className="p-6 border-b border-border flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold">{label} {state.kind}</h2>
+            <p className="text-xs text-muted-foreground mt-1">
+              {projectId} · {state.kind === 'skill' ? 'SKILL.md' : 'TypeScript module'}
+            </p>
+          </div>
+          <Button variant="ghost" size="icon" onClick={onClose}>
+            <X className="w-4 h-4" />
+          </Button>
+        </div>
+
+        <div className="p-6 space-y-4 overflow-y-auto max-h-[70vh]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium mb-2">Name</label>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Priority</label>
+              <input
+                type="number"
+                value={priority}
+                onChange={(e) => setPriority(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+              />
+            </div>
+          </div>
+
+          {(state.kind === 'skill' || state.kind === 'tool') && (
+            <div>
+              <label className="block text-sm font-medium mb-2">Description</label>
+              <input
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+          )}
+
+          {state.kind === 'hook' && (
+            <div>
+              <label className="block text-sm font-medium mb-2">Events</label>
+              <input
+                value={events}
+                onChange={(e) => setEvents(e.target.value)}
+                placeholder="tool_call, tool_result"
+                className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+              />
+            </div>
+          )}
+
+          {state.kind === 'tool' && (
+            <div>
+              <label className="block text-sm font-medium mb-2">Schema (JSON)</label>
+              <textarea
+                value={schemaText}
+                onChange={(e) => setSchemaText(e.target.value)}
+                rows={6}
+                className="w-full px-3 py-2 text-xs bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="block text-sm font-medium mb-2">
+              {state.kind === 'skill' ? 'SKILL.md' : 'TypeScript'}
+            </label>
+            <textarea
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              rows={10}
+              className="w-full px-3 py-2 text-xs bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium mb-2">Catalog ID (optional)</label>
+              <input
+                value={catalogId}
+                onChange={(e) => setCatalogId(e.target.value)}
+                placeholder="catalog-id"
+                className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Set to promote an inline entry into the catalog.
+              </p>
+            </div>
+            <div className="flex items-center gap-3 pt-7">
+              <label className="inline-flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={enabled}
+                  onChange={(e) => setEnabled(e.target.checked)}
+                />
+                Enabled
+              </label>
+            </div>
+          </div>
+
+          {error && (
+            <div className="p-3 rounded-md border border-status-error/30 bg-status-error/10 text-status-error text-sm">
+              {error}
+            </div>
+          )}
+        </div>
+
+        <div className="p-6 border-t border-border flex justify-end gap-3">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleSubmit} disabled={isSubmitting}>
+            {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            {state.mode === 'create' ? 'Create' : 'Save'}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SkillResourcesModal({
+  entry,
+  onClose,
+}: {
+  entry: ProjectCode;
+  onClose: () => void;
+}) {
+  if (entry.kind !== 'skill') return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative w-full max-w-lg rounded-lg border border-border bg-card shadow-xl">
+        <div className="p-6 border-b border-border flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold">Skill Resources</h2>
+            <p className="text-xs text-muted-foreground mt-1">{entry.name}</p>
+          </div>
+          <Button variant="ghost" size="icon" onClick={onClose}>
+            <X className="w-4 h-4" />
+          </Button>
+        </div>
+        <div className="p-6 space-y-3">
+          {entry.resources && entry.resources.length > 0 ? (
+            <div className="space-y-2">
+              {entry.resources.map((resource) => (
+                <div key={resource.path} className="rounded-md border border-border bg-muted/30 p-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono">{resource.path}</span>
+                    <span className="text-muted-foreground">{resource.sizeBytes}b</span>
+                  </div>
+                  <div className="text-[10px] text-muted-foreground mt-1">
+                    {shortHash(resource.contentHash)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No resources tracked for this skill.</p>
+          )}
+          <p className="text-xs text-muted-foreground">
+            Edit resources by unpacking the project and updating files in the materialized directory.
+          </p>
+        </div>
+        <div className="p-6 border-t border-border flex justify-end">
+          <Button variant="outline" onClick={onClose}>Close</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function buildCreatePayload(input: {
+  kind: ProjectCode['kind'];
+  name: string;
+  description: string;
+  events: string;
+  schemaText: string;
+  content: string;
+  priority: number;
+  enabled: boolean;
+  catalogId: string;
+  actor: string;
+}) {
+  const base = {
+    name: input.name.trim(),
+    enabled: input.enabled,
+    priority: input.priority,
+    actor: input.actor,
+  };
+  if (input.kind === 'skill') {
+    return {
+      kind: 'skill' as const,
+      ...base,
+      description: input.description.trim() || 'Skill',
+      markdown: input.content,
+      ...(input.catalogId ? { skillId: input.catalogId } : {}),
+    };
+  }
+  if (input.kind === 'hook') {
+    return {
+      kind: 'hook' as const,
+      ...base,
+      events: input.events.split(/[,\\n]/).map((v) => v.trim()).filter(Boolean),
+      typescript: input.content,
+      ...(input.catalogId ? { hookId: input.catalogId } : {}),
+    };
+  }
+  return {
+    kind: 'tool' as const,
+    ...base,
+    description: input.description.trim() || 'Tool',
+    schema: JSON.parse(input.schemaText || '{}'),
+    typescript: input.content,
+    ...(input.catalogId ? { toolId: input.catalogId } : {}),
+  };
+}
+
+function buildUpdatePayload(input: {
+  kind: ProjectCode['kind'];
+  name: string;
+  description: string;
+  events: string;
+  schemaText: string;
+  content: string;
+  priority: number;
+  enabled: boolean;
+  catalogId: string;
+  actor: string;
+}) {
+  const base = {
+    name: input.name.trim(),
+    enabled: input.enabled,
+    priority: input.priority,
+    actor: input.actor,
+  };
+  if (input.kind === 'skill') {
+    return {
+      ...base,
+      description: input.description.trim() || 'Skill',
+      markdown: input.content,
+      ...(input.catalogId ? { skillId: input.catalogId } : {}),
+    };
+  }
+  if (input.kind === 'hook') {
+    return {
+      ...base,
+      events: input.events.split(/[,\\n]/).map((v) => v.trim()).filter(Boolean),
+      typescript: input.content,
+      ...(input.catalogId ? { hookId: input.catalogId } : {}),
+    };
+  }
+  return {
+    ...base,
+    description: input.description.trim() || 'Tool',
+    schema: JSON.parse(input.schemaText || '{}'),
+    typescript: input.content,
+    ...(input.catalogId ? { toolId: input.catalogId } : {}),
+  };
+}
+
+function shortHash(hash: string) {
+  if (!hash) return '';
+  return hash.length > 12 ? `${hash.slice(0, 8)}…${hash.slice(-4)}` : hash;
+}
+
+function formatShortDate(value: string | number) {
+  const date = typeof value === 'number' ? new Date(value) : new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 // Add Binding Modal Component

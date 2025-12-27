@@ -15,29 +15,29 @@ export const mockProjects: ProjectConfig[] = [
     projectId: 'rex-core',
     rootDir: '/projects/rex-core',
     createdAt: '2024-12-20T10:00:00Z',
-    sessionBackend: { kind: 'pi-session', model: 'claude-3-5-sonnet' },
-    permissionPolicy: 'ask',
+    sessionBackend: { kind: 'pi', model: 'claude-3-5-sonnet' },
+    permissionPolicy: { alwaysAllowTools: [] },
   },
   {
     projectId: 'analytics-service',
     rootDir: '/projects/analytics',
     createdAt: '2024-12-19T15:30:00Z',
-    sessionBackend: { kind: 'agents-sdk-session' },
-    permissionPolicy: 'allow-all',
+    sessionBackend: { kind: 'agent-sdk' },
+    permissionPolicy: { alwaysAllowTools: ['*'] },
   },
   {
     projectId: 'frontend-app',
     rootDir: '/projects/frontend',
     createdAt: '2024-12-18T09:15:00Z',
-    sessionBackend: { kind: 'pi-session', model: 'claude-3-5-haiku' },
-    permissionPolicy: 'deny-all',
+    sessionBackend: { kind: 'pi', model: 'claude-3-5-haiku' },
+    permissionPolicy: { alwaysAllowTools: [] },
   },
   {
     projectId: 'data-pipeline',
     rootDir: '/projects/data-pipeline',
     createdAt: '2024-12-17T14:00:00Z',
-    sessionBackend: { kind: 'pi-session' },
-    permissionPolicy: 'ask',
+    sessionBackend: { kind: 'pi' },
+    permissionPolicy: { alwaysAllowTools: [] },
   },
 ];
 
@@ -50,7 +50,7 @@ export const mockSessions: SessionRecord[] = [
     createdAt: '2024-12-22T08:00:00Z',
     lastActivityAt: '2024-12-22T11:45:00Z',
     name: 'Feature Development',
-    backendKind: 'pi-session',
+    backendKind: 'pi',
     gatewayMeta: {
       gatewayId: 'discord-main',
       gatewayKind: 'discord',
@@ -65,7 +65,7 @@ export const mockSessions: SessionRecord[] = [
     createdAt: '2024-12-22T09:30:00Z',
     lastActivityAt: '2024-12-22T11:30:00Z',
     name: 'Bug Investigation',
-    backendKind: 'agents-sdk-session',
+    backendKind: 'agent-sdk',
     gatewayMeta: {
       gatewayId: 'terminal-dev',
       gatewayKind: 'terminal',
@@ -78,7 +78,7 @@ export const mockSessions: SessionRecord[] = [
     createdAt: '2024-12-21T16:00:00Z',
     lastActivityAt: '2024-12-21T18:30:00Z',
     name: 'Component Refactor',
-    backendKind: 'pi-session',
+    backendKind: 'pi',
   },
   {
     sessionId: 'sess-004',
@@ -88,7 +88,7 @@ export const mockSessions: SessionRecord[] = [
     lastActivityAt: '2024-12-21T10:45:00Z',
     name: 'Failed Migration',
     description: 'Session crashed during database migration',
-    backendKind: 'pi-session',
+    backendKind: 'pi',
   },
   {
     sessionId: 'sess-005',
@@ -97,7 +97,7 @@ export const mockSessions: SessionRecord[] = [
     createdAt: '2024-12-20T08:00:00Z',
     lastActivityAt: '2024-12-20T12:00:00Z',
     name: 'ETL Script Review',
-    backendKind: 'pi-session',
+    backendKind: 'pi',
   },
 ];
 

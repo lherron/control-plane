@@ -9,3 +9,6 @@ export { Bindings } from './Bindings';
 export { Gateways } from './Gateways';
 export { System } from './System';
 export { Settings } from './Settings';
+export { Catalog } from './Catalog';
+export { Audit } from './Audit';
+export { Guardrails } from './Guardrails';

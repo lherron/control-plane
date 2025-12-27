@@ -10,6 +10,8 @@ import {
   Settings,
   ExternalLink,
   Loader2,
+  AlertTriangle,
+  Shield,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -23,15 +25,21 @@ import {
   listBindings,
   createProject,
   deleteProject,
+  getProjectIntegrity,
 } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
-import type { ProjectConfig } from '@/types/api';
+import type { ProjectConfig, CatalogIntegrityResult, SessionBackendKind } from '@/types/api';
 
 export function Projects() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(searchParams.get('action') === 'create');
   const [deleteTarget, setDeleteTarget] = useState<ProjectConfig | null>(null);
+  const [integrityByProject, setIntegrityByProject] = useState<Record<string, {
+    status: 'idle' | 'loading' | 'ok' | 'issues' | 'error';
+    issues?: CatalogIntegrityResult['issues'];
+  }>>({});
+  const [isCheckingIntegrity, setIsCheckingIntegrity] = useState(false);
   const toast = useToast();
 
   // Fetch data
@@ -46,6 +54,44 @@ export function Projects() {
       setSearchParams({});
     }
   }, [searchParams, setSearchParams]);
+
+  const refreshIntegrity = async (projectList: ProjectConfig[] = projects || []) => {
+    if (!projectList.length) return;
+    setIsCheckingIntegrity(true);
+    setIntegrityByProject((prev) => {
+      const next = { ...prev };
+      for (const project of projectList) {
+        next[project.projectId] = { status: 'loading' };
+      }
+      return next;
+    });
+
+    const results = await Promise.allSettled(
+      projectList.map((project) => getProjectIntegrity(project.projectId))
+    );
+
+    setIntegrityByProject((prev) => {
+      const next = { ...prev };
+      results.forEach((result, index) => {
+        const project = projectList[index];
+        if (!project) return;
+        if (result.status === 'fulfilled') {
+          next[project.projectId] = result.value.issues.length > 0
+            ? { status: 'issues', issues: result.value.issues }
+            : { status: 'ok', issues: [] };
+        } else {
+          next[project.projectId] = { status: 'error', issues: [] };
+        }
+      });
+      return next;
+    });
+    setIsCheckingIntegrity(false);
+  };
+
+  useEffect(() => {
+    if (!projects || projects.length === 0) return;
+    void refreshIntegrity(projects);
+  }, [projects]);
 
   const filteredProjects = (projects || []).filter((p) =>
     p.projectId.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -123,10 +169,25 @@ export function Projects() {
           </Button>
         </div>
 
-        <Button size="sm" onClick={() => setShowCreateModal(true)}>
-          <Plus className="w-4 h-4 mr-2" />
-          Add Project
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refreshIntegrity()}
+            disabled={isCheckingIntegrity}
+          >
+            {isCheckingIntegrity ? (
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+            ) : (
+              <Shield className="w-4 h-4 mr-2" />
+            )}
+            Integrity
+          </Button>
+          <Button size="sm" onClick={() => setShowCreateModal(true)}>
+            <Plus className="w-4 h-4 mr-2" />
+            Add Project
+          </Button>
+        </div>
       </div>
 
       {/* Projects Grid */}
@@ -136,6 +197,7 @@ export function Projects() {
             key={project.projectId}
             project={project}
             stats={getProjectStats(project.projectId)}
+            integrity={integrityByProject[project.projectId]}
             onDelete={() => setDeleteTarget(project)}
           />
         ))}
@@ -180,12 +242,23 @@ export function Projects() {
 interface ProjectCardProps {
   project: ProjectConfig;
   stats: { sessions: number; activeSessions: number; bindings: number; hasErrors: boolean };
+  integrity?: { status: 'idle' | 'loading' | 'ok' | 'issues' | 'error'; issues?: CatalogIntegrityResult['issues'] };
   onDelete: () => void;
 }
 
-function ProjectCard({ project, stats, onDelete }: ProjectCardProps) {
+function ProjectCard({ project, stats, integrity, onDelete }: ProjectCardProps) {
   const [showMenu, setShowMenu] = useState(false);
   const status = stats.hasErrors ? 'error' : stats.activeSessions > 0 ? 'active' : 'idle';
+  const integrityLabel =
+    integrity?.status === 'issues'
+      ? `${integrity.issues?.length ?? 0} issues`
+      : integrity?.status === 'ok'
+        ? 'clean'
+        : integrity?.status === 'loading'
+          ? 'checking'
+          : integrity?.status === 'error'
+            ? 'error'
+            : 'unknown';
 
   return (
     <Link
@@ -201,6 +274,12 @@ function ProjectCard({ project, stats, onDelete }: ProjectCardProps) {
                 {project.projectId}
               </span>
               <StatusBadge status={status} showDot />
+              {integrity && integrity.status === 'issues' && (
+                <span className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-status-warning bg-status-warning/10 px-2 py-0.5 rounded">
+                  <AlertTriangle className="w-3 h-3" />
+                  {integrityLabel}
+                </span>
+              )}
             </div>
             <p className="text-xs text-muted-foreground truncate">{project.rootDir}</p>
           </div>
@@ -286,13 +365,12 @@ function ProjectCard({ project, stats, onDelete }: ProjectCardProps) {
           <span className="text-muted-foreground">Policy:</span>
           <span className={cn(
             'font-mono',
-            project.permissionPolicy === 'allow-all' && 'text-status-healthy',
-            project.permissionPolicy === 'deny-all' && 'text-status-error',
-            (project.permissionPolicy === 'ask' || !project.permissionPolicy) && 'text-status-warning'
+            project.permissionPolicy?.alwaysAllowTools?.includes('*') && 'text-status-healthy',
+            project.permissionPolicy?.alwaysAllowTools && project.permissionPolicy.alwaysAllowTools.length === 0 && 'text-status-warning'
           )}>
-            {typeof project.permissionPolicy === 'string'
-              ? project.permissionPolicy
-              : project.permissionPolicy
+            {project.permissionPolicy?.alwaysAllowTools?.includes('*')
+              ? 'allow-all'
+              : project.permissionPolicy?.alwaysAllowTools && project.permissionPolicy.alwaysAllowTools.length > 0
                 ? 'custom'
                 : 'ask'}
           </span>
@@ -310,8 +388,10 @@ interface CreateProjectModalProps {
 function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
   const [rootDir, setRootDir] = useState('');
   const [projectId, setProjectId] = useState('');
-  const [backend, setBackend] = useState<'pi-session' | 'agents-sdk-session'>('pi-session');
-  const [policy, setPolicy] = useState<'allow-all' | 'deny-all' | 'ask'>('ask');
+  const [backend, setBackend] = useState<SessionBackendKind>('pi');
+  const [policyMode, setPolicyMode] = useState<'allow-all' | 'ask' | 'custom'>('allow-all');
+  const [allowTools, setAllowTools] = useState('');
+  const [playbackRecordingId, setPlaybackRecordingId] = useState('');
   const toast = useToast();
 
   const { mutate, isLoading, error } = useApiMutation(createProject);
@@ -324,11 +404,35 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
     if (!rootDir || !effectiveProjectId) return;
 
     try {
+      if (backend === 'playback' && !playbackRecordingId) {
+        toast.error('Recording ID is required for playback sessions');
+        return;
+      }
+      const parsedTools = allowTools
+        .split(/[\n,]/)
+        .map((tool) => tool.trim())
+        .filter(Boolean);
+      const permissionPolicy =
+        policyMode === 'allow-all'
+          ? { alwaysAllowTools: ['*'] }
+          : policyMode === 'ask'
+            ? { alwaysAllowTools: [] }
+            : { alwaysAllowTools: parsedTools };
+
+      const sessionBackend =
+        backend === 'pi'
+          ? { kind: 'pi' as const }
+          : backend === 'agent-sdk'
+            ? { kind: 'agent-sdk' as const }
+            : backend === 'mock'
+              ? { kind: 'mock' as const }
+              : { kind: 'playback' as const, recordingId: playbackRecordingId };
+
       await mutate({
         projectId: effectiveProjectId,
         rootDir,
-        sessionBackend: { kind: backend },
-        permissionPolicy: policy,
+        sessionBackend,
+        permissionPolicy,
       });
       onSuccess();
     } catch (err) {
@@ -375,52 +479,84 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
             {/* Session Backend */}
             <div>
               <label className="block text-sm font-medium mb-2">Session Backend</label>
-              <div className="flex gap-3">
-                <label className={cn(
-                  'flex-1 px-4 py-3 rounded-md border cursor-pointer transition-colors',
-                  backend === 'pi-session' ? 'border-primary bg-primary/5' : 'border-border hover:border-muted-foreground'
-                )}>
-                  <input
-                    type="radio"
-                    name="backend"
-                    value="pi-session"
-                    checked={backend === 'pi-session'}
-                    onChange={() => setBackend('pi-session')}
-                    className="sr-only"
-                  />
-                  <span className="block font-mono text-sm">pi-session</span>
-                  <span className="block text-xs text-muted-foreground mt-1">Prompt interface sessions</span>
-                </label>
-                <label className={cn(
-                  'flex-1 px-4 py-3 rounded-md border cursor-pointer transition-colors',
-                  backend === 'agents-sdk-session' ? 'border-primary bg-primary/5' : 'border-border hover:border-muted-foreground'
-                )}>
-                  <input
-                    type="radio"
-                    name="backend"
-                    value="agents-sdk-session"
-                    checked={backend === 'agents-sdk-session'}
-                    onChange={() => setBackend('agents-sdk-session')}
-                    className="sr-only"
-                  />
-                  <span className="block font-mono text-sm">agents-sdk</span>
-                  <span className="block text-xs text-muted-foreground mt-1">Agents SDK sessions</span>
-                </label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {[
+                  { value: 'pi', label: 'pi', description: 'Prompt interface sessions' },
+                  { value: 'agent-sdk', label: 'agent-sdk', description: 'Agents SDK sessions' },
+                  { value: 'mock', label: 'mock', description: 'Synthetic sessions' },
+                  { value: 'playback', label: 'playback', description: 'Replay recordings' },
+                ].map((option) => (
+                  <label
+                    key={option.value}
+                    className={cn(
+                      'px-4 py-3 rounded-md border cursor-pointer transition-colors',
+                      backend === option.value
+                        ? 'border-primary bg-primary/5'
+                        : 'border-border hover:border-muted-foreground'
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="backend"
+                      value={option.value}
+                      checked={backend === option.value}
+                      onChange={() => setBackend(option.value as SessionBackendKind)}
+                      className="sr-only"
+                    />
+                    <span className="block font-mono text-sm">{option.label}</span>
+                    <span className="block text-xs text-muted-foreground mt-1">{option.description}</span>
+                  </label>
+                ))}
               </div>
             </div>
 
+            {backend === 'playback' && (
+              <div>
+                <label className="block text-sm font-medium mb-2">Playback Recording ID</label>
+                <input
+                  type="text"
+                  value={playbackRecordingId}
+                  onChange={(e) => setPlaybackRecordingId(e.target.value)}
+                  placeholder="recording-123"
+                  className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+                />
+              </div>
+            )}
+
             {/* Permission Policy */}
             <div>
-              <label className="block text-sm font-medium mb-2">Permission Policy</label>
-              <select
-                value={policy}
-                onChange={(e) => setPolicy(e.target.value as typeof policy)}
-                className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-              >
-                <option value="ask">Ask - Prompt for permissions</option>
-                <option value="allow-all">Allow All - Auto-approve</option>
-                <option value="deny-all">Deny All - Block by default</option>
-              </select>
+              <label className="block text-sm font-medium mb-2">Tool Policy</label>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                {(['allow-all', 'ask', 'custom'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setPolicyMode(mode)}
+                    className={cn(
+                      'px-3 py-2 rounded-md border text-xs uppercase tracking-wider transition-colors',
+                      policyMode === mode
+                        ? 'border-primary bg-primary/10 text-primary'
+                        : 'border-border text-muted-foreground hover:bg-muted/30'
+                    )}
+                  >
+                    {mode === 'allow-all' ? 'Allow All' : mode === 'ask' ? 'Ask' : 'Custom'}
+                  </button>
+                ))}
+              </div>
+              {policyMode === 'custom' && (
+                <div className="mt-3 space-y-2">
+                  <textarea
+                    value={allowTools}
+                    onChange={(e) => setAllowTools(e.target.value)}
+                    rows={3}
+                    placeholder="tool-a, tool-b"
+                    className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono resize-none"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Comma or newline separated allowlist.
+                  </p>
+                </div>
+              )}
             </div>
 
             {error && (

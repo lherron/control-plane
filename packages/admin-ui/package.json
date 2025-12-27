@@ -11,6 +11,7 @@
 		"dev": "vite",
 		"build": "tsc -b && vite build",
 		"preview": "vite preview",
+		"test:unit": "vitest run",
 		"test:e2e": "playwright test",
 		"test:e2e:ui": "playwright test --ui",
 		"test:e2e:debug": "playwright test --debug"
@@ -38,6 +39,7 @@
 		"@vitejs/plugin-react": "^5.1.1",
 		"tw-animate-css": "^1.4.0",
 		"typescript": "~5.8.3",
+		"vitest": "^3.2.4",
 		"vite": "^7.2.4"
 	}
 }

@@ -61,7 +61,7 @@ export function Bindings() {
     return parts.join(' · ');
   };
 
-  const formatDate = (timestamp: string) => {
+  const formatDate = (timestamp: string | number) => {
     return new Date(timestamp).toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',

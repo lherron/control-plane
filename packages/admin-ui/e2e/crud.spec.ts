@@ -24,6 +24,8 @@ test.describe('Project CRUD', () => {
                 projectId: 'test-project',
                 rootDir: '/test/project',
                 createdAt: new Date().toISOString(),
+                permissionPolicy: { alwaysAllowTools: ['*'] },
+                sessionBackend: { kind: 'pi' },
               },
             ],
           }),
@@ -62,13 +64,20 @@ test.describe('Project CRUD', () => {
           body: JSON.stringify({
             projectId: 'test-project',
             rootDir: '/test/project',
-            permissionPolicy: 'allow-all',
+            permissionPolicy: { alwaysAllowTools: ['*'] },
             createdAt: new Date().toISOString(),
           }),
         });
       }
       return route.continue();
     });
+
+    await page.route('**/admin/projects/*/integrity', (route) =>
+      route.fulfill({
+        status: 200,
+        body: JSON.stringify({ projectId: 'test-project', issues: [] }),
+      })
+    );
 
     await page.route('**/admin/sessions*', (route) =>
       route.fulfill({

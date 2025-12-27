@@ -10,6 +10,9 @@ const routeTitles: Record<string, { title: string; subtitle?: string }> = {
 	'/runs': { title: 'Runs', subtitle: 'Execution Queue' },
 	'/bindings': { title: 'Bindings', subtitle: 'Gateway Bindings' },
 	'/gateways': { title: 'Gateways', subtitle: 'Connected Gateways' },
+	'/catalog': { title: 'Catalog', subtitle: 'Shared Skills, Hooks & Tools' },
+	'/audit': { title: 'Audit Log', subtitle: 'System Events' },
+	'/guardrails': { title: 'Guardrails', subtitle: 'Runtime Limits' },
 	'/system': { title: 'System', subtitle: 'Diagnostics & Health' },
 	'/settings': { title: 'Settings', subtitle: 'Configuration' },
 };

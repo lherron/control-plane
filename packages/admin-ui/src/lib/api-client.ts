@@ -1,5 +1,8 @@
 import type {
   ProjectConfig,
+  ProjectCodeRegistry,
+  ProjectCodeResult,
+  ProjectCode,
   Binding,
   SessionRecord,
   SessionDetail,
@@ -10,6 +13,19 @@ import type {
   ServerStatus,
   DashboardMetrics,
   Gateway,
+  ProjectMaterializeResponse,
+  ProjectDematerializeResponse,
+  CatalogIntegrityResult,
+  PromptContext,
+  PromptPatch,
+  PromptPatchResult,
+  PromptPatchRecord,
+  CodeInjection,
+  InjectionResult,
+  CatalogEntry,
+  AuditLogEntry,
+  PromptHistoryEntry,
+  GuardrailsConfig,
 } from '@/types/api';
 
 // API base URL - defaults to same origin in production, configurable for dev
@@ -158,6 +174,9 @@ export async function getProjectDetail(projectId: string): Promise<ProjectDetail
         sessions[0].lastActivityAt
       )
     : undefined;
+  const lastActivityNormalized = lastActivity !== undefined
+    ? new Date(lastActivity).toISOString()
+    : undefined;
 
   return {
     ...project,
@@ -167,9 +186,123 @@ export async function getProjectDetail(projectId: string): Promise<ProjectDetail
       totalSessions: sessions.length,
       activeSessions,
       totalBindings: bindings.length,
-      lastActivity,
+      lastActivity: lastActivityNormalized,
     },
   };
+}
+
+// =============================================================================
+// Project Code API
+// =============================================================================
+
+export async function getProjectCode(projectId: string): Promise<ProjectCodeRegistry> {
+  return fetchWithAuth<ProjectCodeRegistry>(`/admin/projects/${encodeURIComponent(projectId)}/code`);
+}
+
+export async function getProjectCodeItem(projectId: string, codeId: string): Promise<ProjectCode> {
+  return fetchWithAuth<ProjectCode>(
+    `/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}`
+  );
+}
+
+export type ProjectCodeCreatePayload = Omit<ProjectCode, 'codeId' | 'contentHash' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy'> & {
+  actor?: string;
+};
+
+export type ProjectCodeUpdatePayload = {
+  name?: string;
+  description?: string;
+  markdown?: string;
+  events?: string[];
+  typescript?: string;
+  schema?: Record<string, unknown>;
+  enabled?: boolean;
+  priority?: number;
+  skillId?: string;
+  hookId?: string;
+  toolId?: string;
+  actor?: string;
+};
+
+export async function createProjectCode(
+  projectId: string,
+  payload: ProjectCodeCreatePayload
+): Promise<ProjectCodeResult> {
+  return fetchWithAuth<ProjectCodeResult>(`/admin/projects/${encodeURIComponent(projectId)}/code`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateProjectCode(
+  projectId: string,
+  codeId: string,
+  payload: ProjectCodeUpdatePayload
+): Promise<ProjectCodeResult> {
+  return fetchWithAuth<ProjectCodeResult>(
+    `/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function deleteProjectCode(projectId: string, codeId: string): Promise<ProjectCodeResult> {
+  return fetchWithAuth<ProjectCodeResult>(
+    `/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}`,
+    { method: 'DELETE' }
+  );
+}
+
+export async function enableProjectCode(projectId: string, codeId: string): Promise<ProjectCodeResult> {
+  return fetchWithAuth<ProjectCodeResult>(
+    `/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}/enable`,
+    { method: 'POST' }
+  );
+}
+
+export async function disableProjectCode(projectId: string, codeId: string): Promise<ProjectCodeResult> {
+  return fetchWithAuth<ProjectCodeResult>(
+    `/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}/disable`,
+    { method: 'POST' }
+  );
+}
+
+// =============================================================================
+// Project Materialize + Integrity
+// =============================================================================
+
+export async function materializeProject(
+  projectId: string,
+  options: { outputDir?: string } = {}
+): Promise<ProjectMaterializeResponse> {
+  return fetchWithAuth<ProjectMaterializeResponse>(
+    `/admin/projects/${encodeURIComponent(projectId)}/materialize`,
+    {
+      method: 'POST',
+      body: JSON.stringify(options),
+    }
+  );
+}
+
+export async function dematerializeProject(
+  projectId: string,
+  options: { inputDir?: string; deleteMissing?: boolean; actor?: string } = {}
+): Promise<ProjectDematerializeResponse> {
+  return fetchWithAuth<ProjectDematerializeResponse>(
+    `/admin/projects/${encodeURIComponent(projectId)}/dematerialize`,
+    {
+      method: 'POST',
+      body: JSON.stringify(options),
+    }
+  );
+}
+
+export async function getProjectIntegrity(projectId: string): Promise<CatalogIntegrityResult> {
+  return fetchWithAuth<CatalogIntegrityResult>(
+    `/admin/projects/${encodeURIComponent(projectId)}/integrity`
+  );
 }
 
 // =============================================================================
@@ -242,6 +375,117 @@ export async function getSessionEvents(
   const endpoint = `/admin/sessions/${encodeURIComponent(sessionId)}/events${query ? `?${query}` : ''}`;
   const result = await fetchWithAuth<{ events: SessionEvent[] }>(endpoint);
   return result.events || [];
+}
+
+// Prompt preview (session-pi)
+export async function previewSessionPrompt(
+  sessionId: string,
+  options: { userPrompt?: string } = {}
+): Promise<PromptContext> {
+  return fetchWithAuth<PromptContext>(
+    `/admin/sessions/${encodeURIComponent(sessionId)}/prompt/preview`,
+    {
+      method: 'POST',
+      body: JSON.stringify(options),
+    }
+  );
+}
+
+// Prompt patches
+export async function listPromptPatches(sessionId: string): Promise<PromptPatchRecord[]> {
+  return fetchWithAuth<PromptPatchRecord[]>(
+    `/admin/sessions/${encodeURIComponent(sessionId)}/prompt/patches`
+  );
+}
+
+export async function applyPromptPatch(
+  sessionId: string,
+  patch: PromptPatch
+): Promise<PromptPatchResult> {
+  return fetchWithAuth<PromptPatchResult>(
+    `/admin/sessions/${encodeURIComponent(sessionId)}/prompt/patch`,
+    {
+      method: 'POST',
+      body: JSON.stringify(patch),
+    }
+  );
+}
+
+export async function deletePromptPatch(sessionId: string, patchId: string): Promise<void> {
+  await fetchWithAuth<void>(
+    `/admin/sessions/${encodeURIComponent(sessionId)}/prompt/patches/${encodeURIComponent(patchId)}`,
+    { method: 'DELETE' }
+  );
+}
+
+// Injections
+export type InjectionCreatePayload =
+  | {
+      kind: 'skill';
+      name: string;
+      description: string;
+      markdown: string;
+      scope: 'run' | 'session';
+      ttl?: number;
+      reason: string;
+      actor: string;
+    }
+  | {
+      kind: 'hook';
+      name: string;
+      events: string[];
+      typescript: string;
+      scope: 'run' | 'session';
+      ttl?: number;
+      reason: string;
+      actor: string;
+    }
+  | {
+      kind: 'tool';
+      name: string;
+      description: string;
+      schema: Record<string, unknown>;
+      typescript: string;
+      scope: 'run' | 'session';
+      ttl?: number;
+      reason: string;
+      actor: string;
+    };
+
+export async function listInjections(sessionId: string): Promise<CodeInjection[]> {
+  return fetchWithAuth<CodeInjection[]>(`/admin/sessions/${encodeURIComponent(sessionId)}/injections`);
+}
+
+export async function getInjection(sessionId: string, injectionId: string): Promise<CodeInjection> {
+  return fetchWithAuth<CodeInjection>(
+    `/admin/sessions/${encodeURIComponent(sessionId)}/injections/${encodeURIComponent(injectionId)}`
+  );
+}
+
+export async function deleteInjection(sessionId: string, injectionId: string): Promise<void> {
+  await fetchWithAuth<void>(
+    `/admin/sessions/${encodeURIComponent(sessionId)}/injections/${encodeURIComponent(injectionId)}`,
+    { method: 'DELETE' }
+  );
+}
+
+export async function createInjection(
+  sessionId: string,
+  payload: InjectionCreatePayload
+): Promise<InjectionResult> {
+  const endpoint =
+    payload.kind === 'skill'
+      ? 'skill'
+      : payload.kind === 'hook'
+        ? 'hook'
+        : 'tool';
+  return fetchWithAuth<InjectionResult>(
+    `/admin/sessions/${encodeURIComponent(sessionId)}/inject/${endpoint}`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 // Get aggregated session detail (session + runs)
@@ -358,6 +602,75 @@ export async function sendMessage(request: SendMessageRequest): Promise<void> {
     method: 'POST',
     body: JSON.stringify(request),
   });
+}
+
+// =============================================================================
+// Catalog + Audit (future endpoints)
+// =============================================================================
+
+export async function listCatalog(kind: 'skills' | 'hooks' | 'tools'): Promise<CatalogEntry[]> {
+  return fetchWithAuth<CatalogEntry[]>(`/admin/catalog/${kind}`);
+}
+
+export async function getCatalogEntry(
+  kind: 'skills' | 'hooks' | 'tools',
+  id: string
+): Promise<CatalogEntry> {
+  return fetchWithAuth<CatalogEntry>(`/admin/catalog/${kind}/${encodeURIComponent(id)}`);
+}
+
+export async function createCatalogEntry(
+  kind: 'skills' | 'hooks' | 'tools',
+  payload: Partial<CatalogEntry>
+): Promise<CatalogEntry> {
+  return fetchWithAuth<CatalogEntry>(`/admin/catalog/${kind}`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateCatalogEntry(
+  kind: 'skills' | 'hooks' | 'tools',
+  id: string,
+  payload: Partial<CatalogEntry>
+): Promise<CatalogEntry> {
+  return fetchWithAuth<CatalogEntry>(`/admin/catalog/${kind}/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteCatalogEntry(kind: 'skills' | 'hooks' | 'tools', id: string): Promise<void> {
+  await fetchWithAuth<void>(`/admin/catalog/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export async function listAuditLog(options: { projectId?: string } = {}): Promise<AuditLogEntry[]> {
+  const params = new URLSearchParams();
+  if (options.projectId) params.set('projectId', options.projectId);
+  const query = params.toString();
+  return fetchWithAuth<AuditLogEntry[]>(`/admin/audit${query ? `?${query}` : ''}`);
+}
+
+export async function getPromptHistory(sessionId: string): Promise<PromptHistoryEntry[]> {
+  return fetchWithAuth<PromptHistoryEntry[]>(
+    `/admin/sessions/${encodeURIComponent(sessionId)}/prompt/history`
+  );
+}
+
+export async function getGuardrails(projectId: string): Promise<GuardrailsConfig> {
+  return fetchWithAuth<GuardrailsConfig>(
+    `/admin/projects/${encodeURIComponent(projectId)}/guardrails`
+  );
+}
+
+export async function updateGuardrails(projectId: string, payload: GuardrailsConfig): Promise<GuardrailsConfig> {
+  return fetchWithAuth<GuardrailsConfig>(
+    `/admin/projects/${encodeURIComponent(projectId)}/guardrails`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }
+  );
 }
 
 // =============================================================================
