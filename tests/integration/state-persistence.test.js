@@ -86,23 +86,23 @@ after(async () => {
 });
 
 test(
-	'projects and bindings persist across control-plane restarts',
+	'spaces and bindings persist across control-plane restarts',
 	{ timeout: 20_000 },
 	async () => {
 		stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-vnext-state-itest-'));
-		rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-vnext-state-proj-'));
+		rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-vnext-state-space-'));
 		const token = `itest-${randomUUID()}`;
 
-		const projectId = `persist-${randomUUID().slice(0, 8)}`;
+		const spaceId = `persist-${randomUUID().slice(0, 8)}`;
 		const gatewayId = `discord-${randomUUID().slice(0, 6)}`;
 		const bindingId = randomUUID();
 
 		const port1 = await getFreePort();
 		const { proc: cp1, baseUrl: url1 } = await startCp({ token, port: port1, stateDir });
 		try {
-			await cpFetchJson(url1, token, '/admin/projects', {
+			await cpFetchJson(url1, token, '/admin/spaces', {
 				method: 'POST',
-				body: { projectId, rootDir },
+				body: { spaceId, rootDir },
 			});
 			await cpFetchJson(url1, token, '/admin/bindings', {
 				method: 'POST',
@@ -111,7 +111,7 @@ test(
 						bindingId,
 						gatewayId,
 						conversation: { kind: 'discord', workspaceId: 'g1', channelId: 'c1' },
-						projectId,
+						spaceId,
 						createdAt: Date.now(),
 					},
 				},
@@ -123,16 +123,16 @@ test(
 		const port2 = await getFreePort();
 		const { proc: cp2, baseUrl: url2 } = await startCp({ token, port: port2, stateDir });
 		try {
-			const projects = await cpFetchJson(url2, token, '/admin/projects');
+			const spaces = await cpFetchJson(url2, token, '/admin/spaces');
 			assert.equal(
-				projects.some((p) => p.projectId === projectId),
+				spaces.some((p) => p.spaceId === spaceId),
 				true,
 			);
 
 			const bindings = await cpFetchJson(url2, token, '/admin/bindings');
 			const binding = bindings.find((b) => b.bindingId === bindingId);
 			assert.ok(binding);
-			assert.equal(binding.projectId, projectId);
+			assert.equal(binding.spaceId, spaceId);
 			assert.equal(binding.gatewayId, gatewayId);
 		} finally {
 			await stopCp(cp2);

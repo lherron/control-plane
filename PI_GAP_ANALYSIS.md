@@ -55,7 +55,7 @@ const ctx = await session.getPromptContext();
 // Returns:
 {
   basePrompt: '...',
-  contextFiles: [...], // includes source tags global/ancestor/project
+  contextFiles: [...], // includes source tags global/ancestor/space
   skills: [...],
   tools: [...],
   hooks: [...],

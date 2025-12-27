@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Project CRUD', () => {
+test.describe('Space CRUD', () => {
   test.beforeEach(async ({ page }) => {
     // Mock all admin API endpoints
     await page.route('**/admin/status', (route) =>
@@ -14,16 +14,18 @@ test.describe('Project CRUD', () => {
       })
     );
 
-    await page.route('**/admin/projects', (route) => {
+    await page.route('**/admin/spaces', (route) => {
       if (route.request().method() === 'GET') {
         return route.fulfill({
           status: 200,
           body: JSON.stringify({
-            projects: [
+            spaces: [
               {
-                projectId: 'test-project',
-                rootDir: '/test/project',
+                spaceId: 'test-space',
+                rootDir: '/test/space',
                 createdAt: new Date().toISOString(),
+                permissionPolicy: { alwaysAllowTools: ['*'] },
+                sessionBackend: { kind: 'pi' },
               },
             ],
           }),
@@ -33,8 +35,8 @@ test.describe('Project CRUD', () => {
         return route.fulfill({
           status: 200,
           body: JSON.stringify({
-            projectId: 'new-project',
-            rootDir: '/new/project',
+            spaceId: 'new-space',
+            rootDir: '/new/space',
             createdAt: new Date().toISOString(),
           }),
         });
@@ -42,13 +44,13 @@ test.describe('Project CRUD', () => {
       return route.continue();
     });
 
-    await page.route('**/admin/projects/*', (route) => {
+    await page.route('**/admin/spaces/*', (route) => {
       if (route.request().method() === 'GET') {
         return route.fulfill({
           status: 200,
           body: JSON.stringify({
-            projectId: 'test-project',
-            rootDir: '/test/project',
+            spaceId: 'test-space',
+            rootDir: '/test/space',
             createdAt: new Date().toISOString(),
           }),
         });
@@ -60,15 +62,22 @@ test.describe('Project CRUD', () => {
         return route.fulfill({
           status: 200,
           body: JSON.stringify({
-            projectId: 'test-project',
-            rootDir: '/test/project',
-            permissionPolicy: 'allow-all',
+            spaceId: 'test-space',
+            rootDir: '/test/space',
+            permissionPolicy: { alwaysAllowTools: ['*'] },
             createdAt: new Date().toISOString(),
           }),
         });
       }
       return route.continue();
     });
+
+    await page.route('**/admin/spaces/*/integrity', (route) =>
+      route.fulfill({
+        status: 200,
+        body: JSON.stringify({ spaceId: 'test-space', issues: [] }),
+      })
+    );
 
     await page.route('**/admin/sessions*', (route) =>
       route.fulfill({
@@ -77,7 +86,7 @@ test.describe('Project CRUD', () => {
           sessions: [
             {
               sessionId: 'sess-1',
-              projectId: 'test-project',
+              spaceId: 'test-space',
               status: 'active',
               backendKind: 'pi',
               createdAt: new Date().toISOString(),
@@ -105,36 +114,36 @@ test.describe('Project CRUD', () => {
     });
   });
 
-  test('displays projects list', async ({ page }) => {
-    await page.goto('/projects');
+  test('displays spaces list', async ({ page }) => {
+    await page.goto('/spaces');
     await page.waitForLoadState('networkidle');
 
-    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
-    await expect(page.getByText('test-project')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Spaces' })).toBeVisible();
+    await expect(page.getByText('test-space')).toBeVisible();
   });
 
-  test('opens create project modal', async ({ page }) => {
-    await page.goto('/projects');
+  test('opens create space modal', async ({ page }) => {
+    await page.goto('/spaces');
     await page.waitForLoadState('networkidle');
 
-    const addButton = page.getByRole('button', { name: /add project/i });
+    const addButton = page.getByRole('button', { name: /add space/i });
     if ((await addButton.count()) > 0) {
       await addButton.click();
       await expect(
-        page.getByRole('heading', { name: /add|create|new.*project/i })
+        page.getByRole('heading', { name: /add|create|new.*space/i })
       ).toBeVisible();
     }
   });
 
-  test('navigates to project detail view', async ({ page }) => {
-    await page.goto('/projects');
+  test('navigates to space detail view', async ({ page }) => {
+    await page.goto('/spaces');
     await page.waitForLoadState('networkidle');
 
-    // Click on project card or link
-    const projectLink = page.getByText('test-project').first();
-    if ((await projectLink.count()) > 0) {
-      await projectLink.click();
-      await expect(page).toHaveURL(/\/projects\/test-project/);
+    // Click on space card or link
+    const spaceLink = page.getByText('test-space').first();
+    if ((await spaceLink.count()) > 0) {
+      await spaceLink.click();
+      await expect(page).toHaveURL(/\/spaces\/test-space/);
     }
   });
 });
@@ -148,11 +157,11 @@ test.describe('Binding CRUD', () => {
       })
     );
 
-    await page.route('**/admin/projects', (route) =>
+    await page.route('**/admin/spaces', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          projects: [{ projectId: 'test-project', rootDir: '/test' }],
+          spaces: [{ spaceId: 'test-space', rootDir: '/test' }],
         }),
       })
     );
@@ -166,7 +175,7 @@ test.describe('Binding CRUD', () => {
               {
                 bindingId: 'binding-1',
                 gatewayId: 'discord-main',
-                projectId: 'test-project',
+                spaceId: 'test-space',
                 conversation: { kind: 'discord', channelId: '123456' },
                 createdAt: Date.now(),
               },
@@ -180,7 +189,7 @@ test.describe('Binding CRUD', () => {
           body: JSON.stringify({
             bindingId: 'new-binding',
             gatewayId: 'discord-main',
-            projectId: 'test-project',
+            spaceId: 'test-space',
             conversation: { kind: 'discord', channelId: '789012' },
             createdAt: Date.now(),
           }),
@@ -223,7 +232,7 @@ test.describe('Binding CRUD', () => {
     await page.waitForLoadState('networkidle');
 
     await expect(page.getByText('discord-main')).toBeVisible();
-    await expect(page.getByText('test-project')).toBeVisible();
+    await expect(page.getByText('test-space')).toBeVisible();
   });
 
   test('opens create binding modal', async ({ page }) => {
@@ -249,11 +258,11 @@ test.describe('Session Management', () => {
       })
     );
 
-    await page.route('**/admin/projects', (route) =>
+    await page.route('**/admin/spaces', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          projects: [{ projectId: 'test-project', rootDir: '/test' }],
+          spaces: [{ spaceId: 'test-space', rootDir: '/test' }],
         }),
       })
     );
@@ -265,7 +274,7 @@ test.describe('Session Management', () => {
           sessions: [
             {
               sessionId: 'sess-abc123',
-              projectId: 'test-project',
+              spaceId: 'test-space',
               status: 'active',
               backendKind: 'pi',
               name: 'Test Session',
@@ -295,7 +304,7 @@ test.describe('Session Management', () => {
         status: 200,
         body: JSON.stringify({
           sessionId: 'sess-abc123',
-          projectId: 'test-project',
+          spaceId: 'test-space',
           status: 'active',
           backendKind: 'pi',
           name: 'Test Session',
@@ -364,11 +373,11 @@ test.describe('Run Management', () => {
       })
     );
 
-    await page.route('**/admin/projects', (route) =>
+    await page.route('**/admin/spaces', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          projects: [{ projectId: 'test-project', rootDir: '/test' }],
+          spaces: [{ spaceId: 'test-space', rootDir: '/test' }],
         }),
       })
     );
@@ -392,7 +401,7 @@ test.describe('Run Management', () => {
       const allRuns = [
         {
           runId: 'run-1',
-          projectId: 'test-project',
+          spaceId: 'test-space',
           status: 'running',
           createdAt: new Date().toISOString(),
           inputPreview: 'Running task...',
@@ -400,7 +409,7 @@ test.describe('Run Management', () => {
         },
         {
           runId: 'run-2',
-          projectId: 'test-project',
+          spaceId: 'test-space',
           status: 'completed',
           createdAt: new Date(Date.now() - 60000).toISOString(),
           inputPreview: 'Completed task',
@@ -408,7 +417,7 @@ test.describe('Run Management', () => {
         },
         {
           runId: 'run-3',
-          projectId: 'test-project',
+          spaceId: 'test-space',
           status: 'queued',
           createdAt: new Date(Date.now() + 1000).toISOString(),
           inputPreview: 'Waiting in queue',

@@ -1,7 +1,7 @@
-import type { HookPermissionResponse, ProjectId, RunId, SessionId } from '@lherron/shared';
+import type { HookPermissionResponse, SpaceId, RunId, SessionId } from '@lherron/shared';
 import type { Ledger } from './ledger.js';
 import type { PermissionManager } from './permission-manager.js';
-import type { ProjectRegistry } from './registry.js';
+import type { SpaceRegistry } from './registry.js';
 import type { RunManager } from './run-manager.js';
 import type { SessionObserver } from './session-observer.js';
 import type { SessionRepository } from './session-repository.js';
@@ -16,7 +16,7 @@ import type { SessionRepository } from './session-repository.js';
 export class HookEventBus {
 	constructor(
 		private readonly deps: {
-			registry: ProjectRegistry;
+			registry: SpaceRegistry;
 			runs: RunManager;
 			perms: PermissionManager;
 			sessions: SessionObserver;
@@ -26,17 +26,17 @@ export class HookEventBus {
 	) {}
 
 	/**
-	 * Resolve projectId from hook payload using various identifiers.
-	 * Returns undefined if project cannot be determined.
+	 * Resolve spaceId from hook payload using various identifiers.
+	 * Returns undefined if space cannot be determined.
 	 */
-	resolveProjectId(hook: Record<string, unknown>): ProjectId | undefined {
+	resolveSpaceId(hook: Record<string, unknown>): SpaceId | undefined {
 		return (
-			(typeof hook.projectId === 'string' && this.deps.registry.getProject(hook.projectId)
-				? (hook.projectId as ProjectId)
+			(typeof hook.spaceId === 'string' && this.deps.registry.getSpace(hook.spaceId)
+				? (hook.spaceId as SpaceId)
 				: undefined) ||
-			(typeof hook.cwd === 'string' && this.deps.registry.resolveProjectIdForPath(hook.cwd)) ||
+			(typeof hook.cwd === 'string' && this.deps.registry.resolveSpaceIdForPath(hook.cwd)) ||
 			(typeof hook.transcript_path === 'string' &&
-				this.deps.registry.resolveProjectIdForPath(hook.transcript_path)) ||
+				this.deps.registry.resolveSpaceIdForPath(hook.transcript_path)) ||
 			(typeof hook.session_id === 'string' &&
 				this.deps.sessions.resolveBySessionId(hook.session_id)) ||
 			undefined
@@ -69,7 +69,7 @@ export class HookEventBus {
 	 * Resolve or create a CP session for an incoming hook.
 	 * If the hook has a session_id that isn't mapped, create a new CP session and bind it.
 	 */
-	resolveOrBindSessionId(projectId: ProjectId, hook: Record<string, unknown>): SessionId | undefined {
+	resolveOrBindSessionId(spaceId: SpaceId, hook: Record<string, unknown>): SessionId | undefined {
 		const resolved = this.resolveSessionId(hook);
 		if (resolved) return resolved;
 
@@ -77,12 +77,12 @@ export class HookEventBus {
 		const hookSessionId = typeof hook.session_id === 'string' ? hook.session_id : undefined;
 		if (!hookSessionId) return undefined;
 
-		const project = this.deps.registry.getProject(projectId);
-		if (!project) return undefined;
+		const space = this.deps.registry.getSpace(spaceId);
+		if (!space) return undefined;
 
-		const backendKind = project.sessionBackend?.kind ?? this.getDefaultBackendKind();
+		const backendKind = space.sessionBackend?.kind ?? this.getDefaultBackendKind();
 		const session = this.deps.sessionRepo.createSession({
-			projectId,
+			spaceId,
 			backendKind,
 			name: `Claude Code ${hookSessionId.slice(-6)}`,
 			backend: { sessionId: hookSessionId },
@@ -107,11 +107,11 @@ export class HookEventBus {
 	 * Emit a non-blocking hook event (progress, completion).
 	 * Used for PreToolUse, PostToolUse, Notification, Stop, etc.
 	 *
-	 * @param projectId - The project this hook belongs to
+	 * @param spaceId - The space this hook belongs to
 	 * @param hook - The hook payload from Claude Code
 	 * @param sessionId - Optional CP sessionId for session-scoped routing
 	 */
-	emitHook(projectId: ProjectId, hook: Record<string, unknown>, sessionId?: SessionId): void {
+	emitHook(spaceId: SpaceId, hook: Record<string, unknown>, sessionId?: SessionId): void {
 		const hookName = typeof hook.hook_event_name === 'string' ? hook.hook_event_name : 'unknown';
 		const toolUseId = typeof hook.tool_use_id === 'string' ? hook.tool_use_id : undefined;
 		const hookSessionId = typeof hook.session_id === 'string' ? hook.session_id : undefined;
@@ -123,12 +123,12 @@ export class HookEventBus {
 
 		let run = !hasUnresolvedSession
 			? resolvedSessionId
-				? this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId)
-				: this.deps.runs.getActiveRun(projectId)
+				? this.deps.runs.getActiveRunForSession(spaceId, resolvedSessionId)
+				: this.deps.runs.getActiveRun(spaceId)
 			: undefined;
 
 		if (hookName === 'UserPromptSubmit' && resolvedSessionId && prompt) {
-			run = this.deps.runs.startHookRun(projectId, resolvedSessionId, prompt) ?? run;
+			run = this.deps.runs.startHookRun(spaceId, resolvedSessionId, prompt) ?? run;
 		}
 		const runId = hasUnresolvedSession ? undefined : run?.runId;
 
@@ -136,33 +136,33 @@ export class HookEventBus {
 		this.deps.ledger.append({
 			t: Date.now(),
 			k: 'hook.event',
-			projectId,
+			spaceId,
 			runId,
 			hook: hookName,
 			toolUseId,
 		});
 
 		// Update session observer tracking
-		this.deps.sessions.observe(projectId, hook);
+		this.deps.sessions.observe(spaceId, hook);
 
 		// If the hook has a session_id that we can't resolve, don't attach to any run.
 		if (hasUnresolvedSession) return;
 
 		// Notify run manager for UI updates (with session-scoped routing)
-		this.deps.runs.onHookEvent(projectId, hook, resolvedSessionId);
+		this.deps.runs.onHookEvent(spaceId, hook, resolvedSessionId);
 	}
 
 	/**
 	 * Request a permission decision (blocking).
 	 * Used for PreToolUse permission checks.
 	 *
-	 * @param projectId - The project requesting permission
+	 * @param spaceId - The space requesting permission
 	 * @param hook - The hook payload with tool details
 	 * @param sessionId - Optional CP sessionId for session-scoped routing
 	 * @returns Permission decision (allow/deny)
 	 */
 	async requestPermission(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		hook: Record<string, unknown>,
 		sessionId?: SessionId,
 	): Promise<HookPermissionResponse> {
@@ -176,8 +176,8 @@ export class HookEventBus {
 
 		const run = !hasUnresolvedSession
 			? resolvedSessionId
-				? this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId)
-				: this.deps.runs.getActiveRun(projectId)
+				? this.deps.runs.getActiveRunForSession(spaceId, resolvedSessionId)
+				: this.deps.runs.getActiveRun(spaceId)
 			: undefined;
 		const runId = hasUnresolvedSession ? undefined : run?.runId;
 
@@ -185,14 +185,14 @@ export class HookEventBus {
 		this.deps.ledger.append({
 			t: Date.now(),
 			k: 'hook.event',
-			projectId,
+			spaceId,
 			runId,
 			hook: hookName,
 			toolUseId,
 		});
 
 		// Update session observer tracking
-		this.deps.sessions.observe(projectId, hook);
+		this.deps.sessions.observe(spaceId, hook);
 
 		// If the hook has a session_id that we can't resolve, allow pass-through.
 		if (hasUnresolvedSession) {
@@ -207,36 +207,36 @@ export class HookEventBus {
 		}
 
 		// Delegate to permission manager with session context
-		return this.deps.perms.requestDecision(projectId, hook, resolvedSessionId);
+		return this.deps.perms.requestDecision(spaceId, hook, resolvedSessionId);
 	}
 
 	/**
-	 * Check if a tool is auto-allowed by the project's permission policy.
+	 * Check if a tool is auto-allowed by the space's permission policy.
 	 * Useful for agent-sdk to skip full permission flow for allowed tools.
 	 */
-	isToolAutoAllowed(projectId: ProjectId, toolName: string): boolean {
-		const policy = this.deps.registry.getProject(projectId)?.permissionPolicy;
+	isToolAutoAllowed(spaceId: SpaceId, toolName: string): boolean {
+		const policy = this.deps.registry.getSpace(spaceId)?.permissionPolicy;
 		const allowList = policy?.alwaysAllowTools;
 		if (!allowList) return true;
 		return allowList.includes('*') || allowList.includes(toolName);
 	}
 
 	/**
-	 * Get the active run for a project (for correlation).
+	 * Get the active run for a space (for correlation).
 	 * @deprecated Use getActiveRunIdForSession for session-scoped lookup
 	 */
-	getActiveRunId(projectId: ProjectId): RunId | undefined {
-		return this.deps.runs.getActiveRun(projectId)?.runId;
+	getActiveRunId(spaceId: SpaceId): RunId | undefined {
+		return this.deps.runs.getActiveRun(spaceId)?.runId;
 	}
 
 	/**
 	 * Get the active run for a specific session (for correlation).
-	 * Falls back to project-level lookup if sessionId is not provided.
+	 * Falls back to space-level lookup if sessionId is not provided.
 	 */
-	getActiveRunIdForSession(projectId: ProjectId, sessionId?: SessionId): RunId | undefined {
+	getActiveRunIdForSession(spaceId: SpaceId, sessionId?: SessionId): RunId | undefined {
 		const run = sessionId
-			? this.deps.runs.getActiveRunForSession(projectId, sessionId)
-			: this.deps.runs.getActiveRun(projectId);
+			? this.deps.runs.getActiveRunForSession(spaceId, sessionId)
+			: this.deps.runs.getActiveRun(spaceId);
 		return run?.runId;
 	}
 }

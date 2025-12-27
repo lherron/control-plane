@@ -1,6 +1,6 @@
 export { Dashboard } from './Dashboard';
-export { Projects } from './Projects';
-export { ProjectDetail } from './ProjectDetail';
+export { Spaces } from './Spaces';
+export { SpaceDetail } from './SpaceDetail';
 export { Sessions } from './Sessions';
 export { SessionDetail } from './SessionDetail';
 export { Runs } from './Runs';
@@ -9,3 +9,6 @@ export { Bindings } from './Bindings';
 export { Gateways } from './Gateways';
 export { System } from './System';
 export { Settings } from './Settings';
+export { Catalog } from './Catalog';
+export { Audit } from './Audit';
+export { Guardrails } from './Guardrails';

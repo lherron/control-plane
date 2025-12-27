@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath } from 'node:path';
-import type { Binding, ConversationRef, GatewayId, ProjectConfig, ProjectId } from '@lherron/shared';
+import type { Binding, ConversationRef, GatewayId, SpaceConfig, SpaceId } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from './fs.js';
 
 function conversationKey(conversation: ConversationRef): string {
@@ -13,9 +13,9 @@ function conversationKey(conversation: ConversationRef): string {
 	].join(':');
 }
 
-function projectIdFromRoot(rootDir: string): string {
+function spaceIdFromRoot(rootDir: string): string {
 	const parts = rootDir.replace(/\/+$/, '').split('/');
-	const last = parts[parts.length - 1] || 'project';
+	const last = parts[parts.length - 1] || 'space';
 	return last.toLowerCase().replace(/[^a-z0-9-]/g, '-');
 }
 
@@ -33,12 +33,12 @@ function canonicalPath(input: string): string {
 	}
 }
 
-type ProjectsFile = { projects: Record<string, ProjectConfig> };
+type SpacesFile = { spaces: Record<string, SpaceConfig> };
 type BindingsFile = { bindings: Binding[] };
 
-function normalizeProjectCode(
-	code?: ProjectConfig['code'],
-): ProjectConfig['code'] {
+function normalizeSpaceCode(
+	code?: SpaceConfig['code'],
+): SpaceConfig['code'] {
 	return {
 		skills: code?.skills ?? [],
 		hooks: code?.hooks ?? [],
@@ -47,13 +47,13 @@ function normalizeProjectCode(
 }
 
 const DEFAULT_ALWAYS_ALLOW_TOOLS = ['*'] as const;
-const DEFAULT_PERMISSION_POLICY: ProjectConfig['permissionPolicy'] = {
+const DEFAULT_PERMISSION_POLICY: SpaceConfig['permissionPolicy'] = {
 	alwaysAllowTools: [...DEFAULT_ALWAYS_ALLOW_TOOLS],
 };
 
 function normalizePermissionPolicy(
-	policy?: ProjectConfig['permissionPolicy'],
-): ProjectConfig['permissionPolicy'] {
+	policy?: SpaceConfig['permissionPolicy'],
+): SpaceConfig['permissionPolicy'] {
 	if (!policy) return { ...DEFAULT_PERMISSION_POLICY };
 	if (!Array.isArray(policy.alwaysAllowTools)) {
 		return { ...policy, alwaysAllowTools: [...DEFAULT_ALWAYS_ALLOW_TOOLS] };
@@ -61,14 +61,14 @@ function normalizePermissionPolicy(
 	return policy;
 }
 
-export class ProjectRegistry {
-	private projects = new Map<ProjectId, ProjectConfig>();
+export class SpaceRegistry {
+	private spaces = new Map<SpaceId, SpaceConfig>();
 	private bindings = new Map<string, Binding>();
 
 	constructor(private readonly stateDir: string) {}
 
-	private projectsPath(): string {
-		return join(this.stateDir, 'projects.json');
+	private spacesPath(): string {
+		return join(this.stateDir, 'spaces.json');
 	}
 
 	private bindingsPath(): string {
@@ -78,14 +78,14 @@ export class ProjectRegistry {
 	async load(): Promise<void> {
 		ensureDir(this.stateDir);
 
-		if (existsSync(this.projectsPath())) {
-			const raw = JSON.parse(readFileSync(this.projectsPath(), 'utf-8')) as ProjectsFile;
-			for (const [id, project] of Object.entries(raw.projects ?? {})) {
-				this.projects.set(id, {
-					...project,
-					rootDir: canonicalPath(project.rootDir),
-					permissionPolicy: normalizePermissionPolicy(project.permissionPolicy),
-					code: normalizeProjectCode(project.code),
+		if (existsSync(this.spacesPath())) {
+			const raw = JSON.parse(readFileSync(this.spacesPath(), 'utf-8')) as SpacesFile;
+			for (const [id, space] of Object.entries(raw.spaces ?? {})) {
+				this.spaces.set(id, {
+					...space,
+					rootDir: canonicalPath(space.rootDir),
+					permissionPolicy: normalizePermissionPolicy(space.permissionPolicy),
+					code: normalizeSpaceCode(space.code),
 				});
 			}
 		}
@@ -98,35 +98,35 @@ export class ProjectRegistry {
 		}
 	}
 
-	listProjects(): ProjectConfig[] {
-		return [...this.projects.values()].sort((a, b) => a.projectId.localeCompare(b.projectId));
+	listSpaces(): SpaceConfig[] {
+		return [...this.spaces.values()].sort((a, b) => a.spaceId.localeCompare(b.spaceId));
 	}
 
-	getProject(projectId: ProjectId): ProjectConfig | undefined {
-		return this.projects.get(projectId);
+	getSpace(spaceId: SpaceId): SpaceConfig | undefined {
+		return this.spaces.get(spaceId);
 	}
 
-	upsertProject(input: Partial<ProjectConfig> & { rootDir: string }): ProjectConfig {
+	upsertSpace(input: Partial<SpaceConfig> & { rootDir: string }): SpaceConfig {
 		const rootDir = canonicalPath(input.rootDir);
-		const projectId = input.projectId || projectIdFromRoot(rootDir);
-		const project: ProjectConfig = {
-			projectId,
+		const spaceId = input.spaceId || spaceIdFromRoot(rootDir);
+		const space: SpaceConfig = {
+			spaceId,
 			rootDir,
 			createdAt: Date.now(),
 			// Include optional fields if provided
 			...(input.sessionBackend ? { sessionBackend: input.sessionBackend } : {}),
 			permissionPolicy: normalizePermissionPolicy(input.permissionPolicy),
-			code: normalizeProjectCode(input.code),
+			code: normalizeSpaceCode(input.code),
 		};
 
-		this.projects.set(projectId, project);
-		this.persistProjects();
-		return project;
+		this.spaces.set(spaceId, space);
+		this.persistSpaces();
+		return space;
 	}
 
-	updateProject(projectId: ProjectId, patch: Partial<ProjectConfig>): ProjectConfig {
-		const existing = this.projects.get(projectId);
-		if (!existing) throw new Error(`Unknown projectId: ${projectId}`);
+	updateSpace(spaceId: SpaceId, patch: Partial<SpaceConfig>): SpaceConfig {
+		const existing = this.spaces.get(spaceId);
+		if (!existing) throw new Error(`Unknown spaceId: ${spaceId}`);
 		const nextCode = patch.code
 			? {
 					skills: patch.code.skills ?? existing.code.skills,
@@ -134,7 +134,7 @@ export class ProjectRegistry {
 					tools: patch.code.tools ?? existing.code.tools,
 				}
 			: existing.code;
-		const normalizedPatch: Partial<ProjectConfig> = {
+		const normalizedPatch: Partial<SpaceConfig> = {
 			...patch,
 			...(patch.rootDir ? { rootDir: canonicalPath(patch.rootDir) } : {}),
 			...(patch.permissionPolicy
@@ -142,19 +142,19 @@ export class ProjectRegistry {
 				: {}),
 			code: nextCode,
 		};
-		const updated: ProjectConfig = { ...existing, ...normalizedPatch };
-		this.projects.set(projectId, updated);
-		this.persistProjects();
+		const updated: SpaceConfig = { ...existing, ...normalizedPatch };
+		this.spaces.set(spaceId, updated);
+		this.persistSpaces();
 		return updated;
 	}
 
-	removeProject(projectId: ProjectId): boolean {
-		const existed = this.projects.delete(projectId);
+	removeSpace(spaceId: SpaceId): boolean {
+		const existed = this.spaces.delete(spaceId);
 		if (existed) {
 			for (const [id, binding] of this.bindings) {
-				if (binding.projectId === projectId) this.bindings.delete(id);
+				if (binding.spaceId === spaceId) this.bindings.delete(id);
 			}
-			this.persistProjects();
+			this.persistSpaces();
 			this.persistBindings();
 		}
 		return existed;
@@ -196,21 +196,21 @@ export class ProjectRegistry {
 		return existed;
 	}
 
-	resolveProjectIdForPath(path: string): ProjectId | undefined {
+	resolveSpaceIdForPath(path: string): SpaceId | undefined {
 		const input = canonicalPath(path);
-		let best: { id: ProjectId; len: number } | undefined;
-		for (const project of this.projects.values()) {
-			const root = canonicalPath(project.rootDir);
+		let best: { id: SpaceId; len: number } | undefined;
+		for (const space of this.spaces.values()) {
+			const root = canonicalPath(space.rootDir);
 			if (!input.startsWith(root)) continue;
-			if (!best || root.length > best.len) best = { id: project.projectId, len: root.length };
+			if (!best || root.length > best.len) best = { id: space.spaceId, len: root.length };
 		}
 		return best?.id;
 	}
 
-	private persistProjects(): void {
-		const projects: Record<string, ProjectConfig> = {};
-		for (const [id, project] of this.projects) projects[id] = project;
-		atomicWriteJson(this.projectsPath(), { projects } satisfies ProjectsFile);
+	private persistSpaces(): void {
+		const spaces: Record<string, SpaceConfig> = {};
+		for (const [id, space] of this.spaces) spaces[id] = space;
+		atomicWriteJson(this.spacesPath(), { spaces } satisfies SpacesFile);
 	}
 
 	private persistBindings(): void {

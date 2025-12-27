@@ -11,7 +11,7 @@ prompt observation, mutation, tool gating, config patching, policy engine, and c
 **Prerequisites (from PI_PARITY_PREPROCESS.md):**
 - PromptContext and prompt pipeline (Stages 1–10)
 - Tool pre-gating wrapper
-- RuntimePatchStore, PolicyStore, ProjectCodeStore, InjectionRegistry
+- RuntimePatchStore, PolicyStore, SpaceCodeStore, InjectionRegistry
 - Policy engine runtime
 
 **This spec adds:**
@@ -169,7 +169,7 @@ These tools extend the preprocess tools with session lifecycle and observability
 - `session.switch(sessionId, targetSessionPath) -> { success, previousPath }`
 - `session.branch(sessionId, entryIndex) -> { success, newSessionPath }`
 - `session.export(sessionId, format, outputPath?) -> { success, path?, content? }`
-- `session.list(projectId, limit?) -> SessionSummary[]`
+- `session.list(spaceId, limit?) -> SessionSummary[]`
 
 ### 3.2 Observability tools
 - `runs.list(sessionId, limit?, status?) -> RunSummary[]`
@@ -214,7 +214,7 @@ export type RunStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancell
 export interface RunSummary {
 	runId: string;
 	sessionId: string;
-	projectId: string;
+	spaceId: string;
 	status: RunStatus;
 	startedAt: number;
 	endedAt?: number;
@@ -269,7 +269,7 @@ Every event, audit entry, and tool decision must include `runId` for correlation
 
 ```ts
 interface RunCorrelation {
-	projectId: string;
+	spaceId: string;
 	sessionId: string;
 	runId: string;
 }
@@ -284,7 +284,7 @@ interface RunCorrelation {
 ```ts
 export interface SessionMetrics {
 	sessionId: string;
-	projectId: string;
+	spaceId: string;
 	createdAt: number;
 	lastActivityAt: number;
 
@@ -327,7 +327,7 @@ Real-time event stream for operators. Extends existing EventHub with admin filte
 ```ts
 export interface AdminEventFilter {
 	sessionId?: string;
-	projectId?: string;
+	spaceId?: string;
 	eventTypes?: string[];          // Filter by event type
 	includeToolEvents?: boolean;    // Include tool_execution_* events
 	includeMessageEvents?: boolean; // Include message_* events
@@ -371,12 +371,12 @@ export type AuditEntryType =
 	| 'injection.expire'       // Injection expired (TTL)
 	| 'injection.execute'      // Injected code executed
 
-	// Project code
-	| 'project.code.create'    // Project code created
-	| 'project.code.update'    // Project code updated
-	| 'project.code.delete'    // Project code deleted
-	| 'project.code.enable'    // Project code enabled
-	| 'project.code.disable'   // Project code disabled
+	// Space code
+	| 'space.code.create'    // Space code created
+	| 'space.code.update'    // Space code updated
+	| 'space.code.delete'    // Space code deleted
+	| 'space.code.enable'    // Space code enabled
+	| 'space.code.disable'   // Space code disabled
 
 	// Session ops
 	| 'session.pause'          // Session paused
@@ -394,7 +394,7 @@ export interface AuditEntry {
 	timestamp: number;
 
 	// Correlation
-	projectId: string;
+	spaceId: string;
 	sessionId: string;
 	runId?: string;
 	toolUseId?: string;
@@ -454,7 +454,7 @@ export interface AuditQueryFilters {
 
 ### 7.3 Storage location
 
-- Append-only log per session: `REX_STATE_DIR/audit/<projectId>/<sessionId>.jsonl`
+- Append-only log per session: `REX_STATE_DIR/audit/<spaceId>/<sessionId>.jsonl`
 - Index for cross-session queries (optional): `REX_STATE_DIR/audit/index.db` (SQLite)
 
 ---
@@ -493,7 +493,7 @@ The CP agent's MCP tool surface mirrors the admin APIs:
 | `rex.metrics.get` | `GET /admin/sessions/:id/metrics` |
 | `rex.audit.query` | `GET /admin/sessions/:id/audit` |
 
-Plus all preprocess tools (`rex.prompt.*`, `rex.config.*`, `rex.tool.*`, `rex.inject.*`, `rex.project.code.*`).
+Plus all preprocess tools (`rex.prompt.*`, `rex.config.*`, `rex.tool.*`, `rex.inject.*`, `rex.space.code.*`).
 
 ### 8.3 Rate limits
 
@@ -506,7 +506,7 @@ export interface AgentRateLimits {
 	maxInjectionsPerMinute: number;   // Default: 5
 	maxAbortsPer5Minutes: number;     // Default: 3
 
-	// Per project
+	// Per space
 	maxSessionsPer5Minutes: number;   // Default: 10
 
 	// Global

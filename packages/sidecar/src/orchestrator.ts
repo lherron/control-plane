@@ -1,12 +1,12 @@
-import type { OobOutcome, OobRequest, ProjectId } from '@lherron/shared';
+import type { OobOutcome, OobRequest, SpaceId } from '@lherron/shared';
 import type { SidecarWorker } from './worker.js';
 
 export type SidecarContextResolver = (
-	projectId: ProjectId,
-) => { projectRoot: string; transcriptPath?: string } | undefined;
+	spaceId: SpaceId,
+) => { spaceRoot: string; transcriptPath?: string } | undefined;
 
 export class SidecarOrchestrator {
-	private readonly lanes = new Map<ProjectId, Promise<void>>();
+	private readonly lanes = new Map<SpaceId, Promise<void>>();
 
 	constructor(
 		private readonly worker: SidecarWorker,
@@ -14,16 +14,16 @@ export class SidecarOrchestrator {
 	) {}
 
 	submit(req: OobRequest): Promise<OobOutcome> {
-		const context = this.resolveContext(req.projectId);
+		const context = this.resolveContext(req.spaceId);
 		if (!context) {
 			return Promise.resolve({
 				id: req.id,
 				ok: false,
-				message: `Unknown projectId: ${req.projectId}`,
+				message: `Unknown spaceId: ${req.spaceId}`,
 			});
 		}
 
-		const prior = this.lanes.get(req.projectId) ?? Promise.resolve();
+		const prior = this.lanes.get(req.spaceId) ?? Promise.resolve();
 
 		let settle: (outcome: OobOutcome) => void;
 		const outcomePromise = new Promise<OobOutcome>((resolve) => {
@@ -42,7 +42,7 @@ export class SidecarOrchestrator {
 				// keep lane alive
 			});
 
-		this.lanes.set(req.projectId, next);
+		this.lanes.set(req.spaceId, next);
 		return outcomePromise;
 	}
 }

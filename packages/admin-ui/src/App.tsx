@@ -5,8 +5,8 @@ import { LoginScreen } from '@/components/auth';
 import { AppShell } from '@/components/layout';
 import {
   Dashboard,
-  Projects,
-  ProjectDetail,
+  Spaces,
+  SpaceDetail,
   Sessions,
   SessionDetail,
   Runs,
@@ -15,6 +15,9 @@ import {
   Gateways,
   System,
   Settings,
+  Catalog,
+  Audit,
+  Guardrails,
 } from '@/views';
 import { Loader2 } from 'lucide-react';
 
@@ -44,14 +47,17 @@ function AppContent() {
       <Routes>
         <Route element={<AppShell />}>
           <Route path="/" element={<Dashboard />} />
-          <Route path="/projects" element={<Projects />} />
-          <Route path="/projects/:projectId" element={<ProjectDetail />} />
+          <Route path="/spaces" element={<Spaces />} />
+          <Route path="/spaces/:spaceId" element={<SpaceDetail />} />
           <Route path="/sessions" element={<Sessions />} />
           <Route path="/sessions/:sessionId" element={<SessionDetail />} />
           <Route path="/runs" element={<Runs />} />
           <Route path="/runs/:runId" element={<RunDetail />} />
           <Route path="/bindings" element={<Bindings />} />
           <Route path="/gateways" element={<Gateways />} />
+          <Route path="/catalog" element={<Catalog />} />
+          <Route path="/audit" element={<Audit />} />
+          <Route path="/guardrails" element={<Guardrails />} />
           <Route path="/system" element={<System />} />
           <Route path="/settings" element={<Settings />} />
         </Route>

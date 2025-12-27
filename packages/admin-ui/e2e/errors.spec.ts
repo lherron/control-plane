@@ -5,6 +5,13 @@ test.describe('Error Handling', () => {
     await page.addInitScript(() => {
       sessionStorage.setItem('rex-admin-token', 'test-token');
     });
+
+    await page.route('**/admin/spaces/*/integrity', (route) =>
+      route.fulfill({
+        status: 200,
+        body: JSON.stringify({ spaceId: 'test-space', issues: [] }),
+      })
+    );
   });
 
   test('shows error state when API fails', async ({ page }) => {
@@ -15,7 +22,7 @@ test.describe('Error Handling', () => {
       })
     );
 
-    await page.route('**/admin/projects', (route) =>
+    await page.route('**/admin/spaces', (route) =>
       route.fulfill({ status: 500, body: JSON.stringify({ error: 'Server error' }) })
     );
 
@@ -35,7 +42,7 @@ test.describe('Error Handling', () => {
       route.fulfill({ status: 200, body: JSON.stringify({ runs: [] }) })
     );
 
-    await page.goto('/projects');
+    await page.goto('/spaces');
     await page.waitForLoadState('networkidle');
 
     // Should show some error indication
@@ -44,7 +51,7 @@ test.describe('Error Handling', () => {
 
     // At least one error indicator should be visible
     const hasError = (await errorMessage.count()) > 0 || (await retryButton.count()) > 0;
-    expect(hasError || (await page.getByText(/no projects/i).count()) > 0).toBeTruthy();
+    expect(hasError || (await page.getByText(/no spaces/i).count()) > 0).toBeTruthy();
   });
 
   test('handles 404 for unknown resources gracefully', async ({ page }) => {
@@ -55,14 +62,14 @@ test.describe('Error Handling', () => {
       })
     );
 
-    await page.route('**/admin/projects/unknown-project', (route) =>
-      route.fulfill({ status: 404, body: JSON.stringify({ error: 'project not found' }) })
+    await page.route('**/admin/spaces/unknown-space', (route) =>
+      route.fulfill({ status: 404, body: JSON.stringify({ error: 'space not found' }) })
     );
 
-    await page.route('**/admin/projects', (route) =>
+    await page.route('**/admin/spaces', (route) =>
       route.fulfill({
         status: 200,
-        body: JSON.stringify({ projects: [] }),
+        body: JSON.stringify({ spaces: [] }),
       })
     );
 
@@ -82,7 +89,7 @@ test.describe('Error Handling', () => {
       route.fulfill({ status: 200, body: JSON.stringify({ runs: [] }) })
     );
 
-    await page.goto('/projects/unknown-project');
+    await page.goto('/spaces/unknown-space');
     await page.waitForLoadState('networkidle');
 
     // Should show error or redirect
@@ -100,16 +107,16 @@ test.describe('Error Handling', () => {
       })
     );
 
-    await page.route('**/admin/projects', (route) => {
+    await page.route('**/admin/spaces', (route) => {
       if (route.request().method() === 'POST') {
         return route.fulfill({
           status: 400,
-          body: JSON.stringify({ error: 'Invalid project configuration' }),
+          body: JSON.stringify({ error: 'Invalid space configuration' }),
         });
       }
       return route.fulfill({
         status: 200,
-        body: JSON.stringify({ projects: [] }),
+        body: JSON.stringify({ spaces: [] }),
       });
     });
 
@@ -129,11 +136,11 @@ test.describe('Error Handling', () => {
       route.fulfill({ status: 200, body: JSON.stringify({ runs: [] }) })
     );
 
-    await page.goto('/projects');
+    await page.goto('/spaces');
     await page.waitForLoadState('networkidle');
 
-    // Try to create a project and check for error handling
-    const addButton = page.getByRole('button', { name: /add project/i });
+    // Try to create a space and check for error handling
+    const addButton = page.getByRole('button', { name: /add space/i });
     if ((await addButton.count()) > 0) {
       await addButton.click();
 
@@ -168,7 +175,7 @@ test.describe('Error Handling', () => {
       })
     );
 
-    await page.route('**/admin/projects', (route) => {
+    await page.route('**/admin/spaces', (route) => {
       callCount++;
       if (callCount === 1) {
         return route.fulfill({ status: 500, body: JSON.stringify({ error: 'Server error' }) });
@@ -176,7 +183,7 @@ test.describe('Error Handling', () => {
       return route.fulfill({
         status: 200,
         body: JSON.stringify({
-          projects: [{ projectId: 'test-project', rootDir: '/test' }],
+          spaces: [{ spaceId: 'test-space', rootDir: '/test' }],
         }),
       });
     });
@@ -197,7 +204,7 @@ test.describe('Error Handling', () => {
       route.fulfill({ status: 200, body: JSON.stringify({ runs: [] }) })
     );
 
-    await page.goto('/projects');
+    await page.goto('/spaces');
     await page.waitForLoadState('networkidle');
 
     // Look for retry button
@@ -206,8 +213,8 @@ test.describe('Error Handling', () => {
       await retryButton.click();
       await page.waitForLoadState('networkidle');
 
-      // After retry, should show the project
-      await expect(page.getByText('test-project')).toBeVisible({ timeout: 5000 });
+      // After retry, should show the space
+      await expect(page.getByText('test-space')).toBeVisible({ timeout: 5000 });
     }
   });
 
@@ -219,12 +226,12 @@ test.describe('Error Handling', () => {
       })
     );
 
-    await page.route('**/admin/projects', async (route) => {
+    await page.route('**/admin/spaces', async (route) => {
       // Simulate slow response
       await new Promise((resolve) => setTimeout(resolve, 3000));
       route.fulfill({
         status: 200,
-        body: JSON.stringify({ projects: [] }),
+        body: JSON.stringify({ spaces: [] }),
       });
     });
 
@@ -244,15 +251,15 @@ test.describe('Error Handling', () => {
       route.fulfill({ status: 200, body: JSON.stringify({ runs: [] }) })
     );
 
-    await page.goto('/projects');
+    await page.goto('/spaces');
 
     // During loading, should show loading state or eventually the page
     await page.waitForLoadState('networkidle');
 
-    // The page should eventually load (either with projects heading or empty state)
+    // The page should eventually load (either with spaces heading or empty state)
     const hasContent =
-      (await page.getByRole('heading', { name: /Projects/i }).count()) > 0 ||
-      (await page.getByText(/no projects/i).count()) > 0;
+      (await page.getByRole('heading', { name: /Spaces/i }).count()) > 0 ||
+      (await page.getByText(/no spaces/i).count()) > 0;
     expect(hasContent).toBeTruthy();
   });
 
@@ -280,10 +287,10 @@ test.describe('Form Validation', () => {
       })
     );
 
-    await page.route('**/admin/projects', (route) =>
+    await page.route('**/admin/spaces', (route) =>
       route.fulfill({
         status: 200,
-        body: JSON.stringify({ projects: [] }),
+        body: JSON.stringify({ spaces: [] }),
       })
     );
 
@@ -308,11 +315,11 @@ test.describe('Form Validation', () => {
     });
   });
 
-  test('prevents submitting project form with empty required fields', async ({ page }) => {
-    await page.goto('/projects');
+  test('prevents submitting space form with empty required fields', async ({ page }) => {
+    await page.goto('/spaces');
     await page.waitForLoadState('networkidle');
 
-    const addButton = page.getByRole('button', { name: /add project/i });
+    const addButton = page.getByRole('button', { name: /add space/i });
     if ((await addButton.count()) > 0) {
       await addButton.click();
 

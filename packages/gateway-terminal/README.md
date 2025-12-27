@@ -4,7 +4,7 @@ Terminal-based gateway for Rex control-plane. Provides an interactive TUI (Text 
 
 ## Features
 
-- **Watch mode**: Follow project activity and focus on the highest-priority run
+- **Watch mode**: Follow space activity and focus on the highest-priority run
 - **Attach mode**: Pin the UI to a specific run
 - **Cross-gateway observability**: See runs started from other gateways (e.g., Discord) in real time
 - **Permission handling**: Approve/deny permission requests directly from the terminal
@@ -22,20 +22,20 @@ npm install @lherron/gateway-terminal
 ### Basic Usage (Watch Mode)
 
 ```bash
-rex-gateway-terminal --project my-project
+rex-gateway-terminal --space my-space
 ```
 
 ### Attach to a Specific Run
 
 ```bash
-rex-gateway-terminal --project my-project --attach <runId>
+rex-gateway-terminal --space my-space --attach <runId>
 ```
 
 ## CLI Options
 
 | Option | Description |
 |--------|-------------|
-| `--project <projectId>` | **Required.** Project ID to watch/attach |
+| `--space <spaceId>` | **Required.** Space ID to watch/attach |
 | `--attach <runId>` | Attach to a specific run |
 | `--watch` | Watch mode (default when `--attach` is omitted) |
 | `--ws <url>` | WebSocket URL for control-plane (overrides `REX_CP_WS_URL`) |
@@ -82,7 +82,7 @@ The terminal automatically reconnects with exponential backoff (1s → 2s → 4s
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│ ● Connected │ my-project (watch)     run:abc123 phase:progress │
+│ ● Connected │ my-space (watch)     run:abc123 phase:progress │
 ├─────────────────────────────────────────────────────────────┤
 │                                                             │
 │  Output Area (scrollable)                                   │
@@ -103,9 +103,9 @@ The terminal automatically reconnects with exponential backoff (1s → 2s → 4s
 export REX_CP_WS_URL="ws://localhost:8080/ws"
 export REX_TOKEN="your-auth-token"
 
-# Start watching a project
-rex-gateway-terminal --project my-ai-project
+# Start watching a space
+rex-gateway-terminal --space my-ai-space
 
 # Or attach to a specific run
-rex-gateway-terminal --project my-ai-project --attach run-abc12345
+rex-gateway-terminal --space my-ai-space --attach run-abc12345
 ```

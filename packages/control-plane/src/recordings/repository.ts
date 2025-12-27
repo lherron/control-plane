@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ProjectId } from '@lherron/shared';
+import type { SpaceId } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from '../fs.js';
 import type { RecordingIndexFileV1, RecordingSummary } from './types.js';
 
@@ -46,8 +46,8 @@ export class RecordingsRepository {
 		return this.index.recordings.find((r) => r.recordingId === recordingId);
 	}
 
-	getActiveForProject(projectId: ProjectId): RecordingSummary | undefined {
-		return this.index.recordings.find((r) => r.projectId === projectId && r.status === 'recording');
+	getActiveForSpace(spaceId: SpaceId): RecordingSummary | undefined {
+		return this.index.recordings.find((r) => r.spaceId === spaceId && r.status === 'recording');
 	}
 
 	upsert(summary: RecordingSummary): RecordingSummary {

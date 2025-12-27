@@ -8,7 +8,7 @@
 				"workspaceId": "test-guild",
 				"channelId": "123456789"
 			},
-			"projectId": "e2e-test-project",
+			"spaceId": "e2e-test-space",
 			"createdAt": 1765998003817
 		},
 		{
@@ -19,7 +19,7 @@
 				"workspaceId": "test-guild",
 				"channelId": "123456789"
 			},
-			"projectId": "e2e-test-project",
+			"spaceId": "e2e-test-space",
 			"createdAt": 1765998029855
 		},
 		{
@@ -30,7 +30,7 @@
 				"workspaceId": "test-guild",
 				"channelId": "123456789"
 			},
-			"projectId": "e2e-test-project",
+			"spaceId": "e2e-test-space",
 			"createdAt": 1765998066661
 		},
 		{
@@ -41,7 +41,7 @@
 				"workspaceId": "test-guild",
 				"channelId": "123456789"
 			},
-			"projectId": "e2e-test-project",
+			"spaceId": "e2e-test-space",
 			"createdAt": 1765998105125
 		}
 	]

@@ -6,7 +6,7 @@
  * This test:
  * 1. Starts a control plane (or uses existing)
  * 2. Connects a mock gateway via WebSocket
- * 3. Registers a test project & binding
+ * 3. Registers a test space & binding
  * 4. Simulates a user message to create a run
  * 5. Sends a Stop hook with a test transcript
  * 6. Captures and validates the rendered output
@@ -26,7 +26,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..');
 // Test configuration
 const TEST_TOKEN = process.env.REX_TOKEN || 'test-token-e2e';
-const TEST_PROJECT_ID = 'e2e-test-project';
+const TEST_SPACE_ID = 'e2e-test-space';
 const TEST_GATEWAY_ID = `e2e-gateway-${randomUUID().slice(0, 8)}`;
 const TEST_CHANNEL_ID = '123456789';
 class MockGateway {
@@ -102,7 +102,7 @@ class MockGateway {
             payload,
         }));
     }
-    async sendUserMessage(projectId, content) {
+    async sendUserMessage(spaceId, content) {
         const messageId = randomUUID().slice(0, 8);
         this.send('gateway.input', {
             input: {
@@ -112,7 +112,7 @@ class MockGateway {
                     workspaceId: 'test-guild',
                     channelId: TEST_CHANNEL_ID,
                 },
-                projectId,
+                spaceId,
                 ui: {
                     gatewayId: this.gatewayId,
                     kind: 'message',
@@ -139,26 +139,26 @@ class MockGateway {
         this.ws?.close();
     }
 }
-async function registerProject(cpUrl, token) {
-    const projectDir = join(REPO_ROOT, 'tests', 'fixtures', 'e2e-project');
-    if (!existsSync(projectDir)) {
-        mkdirSync(projectDir, { recursive: true });
+async function registerSpace(cpUrl, token) {
+    const spaceDir = join(REPO_ROOT, 'tests', 'fixtures', 'e2e-space');
+    if (!existsSync(spaceDir)) {
+        mkdirSync(spaceDir, { recursive: true });
     }
-    const res = await fetch(`${cpUrl}/admin/projects`, {
+    const res = await fetch(`${cpUrl}/admin/spaces`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
             'x-rex-token': token,
         },
         body: JSON.stringify({
-            projectId: TEST_PROJECT_ID,
-            rootDir: projectDir,
+            spaceId: TEST_SPACE_ID,
+            rootDir: spaceDir,
         }),
     });
     if (!res.ok && res.status !== 409) {
-        throw new Error(`Failed to register project: ${res.status} ${await res.text()}`);
+        throw new Error(`Failed to register space: ${res.status} ${await res.text()}`);
     }
-    console.log(`[test] Registered project: ${TEST_PROJECT_ID}`);
+    console.log(`[test] Registered space: ${TEST_SPACE_ID}`);
 }
 async function registerBinding(cpUrl, token, gatewayId) {
     const res = await fetch(`${cpUrl}/admin/bindings`, {
@@ -169,7 +169,7 @@ async function registerBinding(cpUrl, token, gatewayId) {
         },
         body: JSON.stringify({
             binding: {
-                projectId: TEST_PROJECT_ID,
+                spaceId: TEST_SPACE_ID,
                 gatewayId,
                 conversation: {
                     kind: 'discord',
@@ -188,7 +188,7 @@ async function sendStopHook(cpUrl, token, transcriptPath) {
     const hookPayload = {
         hook_event_name: 'Stop',
         session_id: `test-session-${Date.now()}`,
-        cwd: join(REPO_ROOT, 'tests', 'fixtures', 'e2e-project'),
+        cwd: join(REPO_ROOT, 'tests', 'fixtures', 'e2e-space'),
         transcript_path: transcriptPath,
         stop_hook_active: true,
     };
@@ -301,8 +301,8 @@ async function main() {
         }
         // Give it a moment to be ready
         await new Promise((r) => setTimeout(r, 500));
-        // Register project and binding
-        await registerProject(cpUrl, TEST_TOKEN);
+        // Register space and binding
+        await registerSpace(cpUrl, TEST_TOKEN);
         // Connect mock gateway
         gateway = new MockGateway(cpUrl, TEST_TOKEN, TEST_GATEWAY_ID);
         await gateway.connect();
@@ -310,7 +310,7 @@ async function main() {
         // Register binding
         await registerBinding(cpUrl, TEST_TOKEN, TEST_GATEWAY_ID);
         // Send a user message to create a run
-        await gateway.sendUserMessage(TEST_PROJECT_ID, 'Test message for e2e');
+        await gateway.sendUserMessage(TEST_SPACE_ID, 'Test message for e2e');
         console.log('[test] Sent user message');
         // Wait for queued render
         await waitForRender(gateway, 'queued', 2000).catch(() => {

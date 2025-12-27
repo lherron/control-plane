@@ -12,7 +12,7 @@ These capabilities are implemented first and form the foundation for in-process 
 
 | Capability | Status | Notes |
 |------------|--------|-------|
-| **Project Management** | ✅ | CRUD for projects, bindings, sessions |
+| **Space Management** | ✅ | CRUD for spaces, bindings, sessions |
 | **Run Queue** | ✅ | Queued → running → completed state machine |
 | **Event Streaming** | ✅ | Real-time events via WebSocket + SSE |
 | **Hook Ingestion** | ✅ | Receive hook events from Claude Code processes |
@@ -27,7 +27,7 @@ These capabilities are implemented first and form the foundation for in-process 
 |------------|----------|-------------|
 | **Prompt Observability** | P0 | Preview full prompt composition: base + context + skills + tools + code |
 | **Tool Pre-Gating** | P0 | Block/approve/transform tool calls **before** execution (no side effects) |
-| **Project-Persistent Code** | P0 | Store TypeScript skills/hooks/tools per-project; loaded every session |
+| **Space-Persistent Code** | P0 | Store TypeScript skills/hooks/tools per-space; loaded every session |
 | **Prompt Mutation** | P1 | Intercept and patch prompts at runtime with scope + TTL |
 | **JIT Code Injection** | P1 | Session-scoped TypeScript skills/hooks/tools with TTL |
 | **Runtime Config Patching** | P2 | Hot-patch thinking level, tool policies; controlled restart for model changes |
@@ -42,23 +42,23 @@ Session-pi: "black box prompt runner"   Session-pi: full prompt pipeline control
   └─ No prompt visibility                 └─ PromptContext with all components
   └─ Post-execution hooks only            └─ Pre-execution tool gating
   └─ Static config at start               └─ Runtime patches + hot reload
-  └─ No project-level code storage        └─ ProjectConfig.code (skills/hooks/tools)
+  └─ No space-level code storage        └─ SpaceConfig.code (skills/hooks/tools)
   └─ No policy enforcement                └─ Policy engine with guardrails
 ```
 
-### Critical Gap: Project-Persistent Code
+### Critical Gap: Space-Persistent Code
 
-**Current limitation:** Rex has no way to attach reusable skills, hooks, or tools to a project. Every session
+**Current limitation:** Rex has no way to attach reusable skills, hooks, or tools to a space. Every session
 starts with only the PI SDK's built-in capabilities plus whatever the user has in their `.pi/` directory.
 
 **Why this matters:**
 - CP agents cannot deploy workflow-specific tooling (e.g., deployment tools, approval workflows)
-- No way to enforce project-specific hooks (e.g., security scanning, audit logging)
-- Skills must be manually installed per-project; no central management
+- No way to enforce space-specific hooks (e.g., security scanning, audit logging)
+- Skills must be manually installed per-space; no central management
 - Cannot disable/enable capabilities without modifying source files
 
-**After implementation:** `ProjectConfig.code` stores TypeScript source for skills/hooks/tools. These are:
-- Loaded automatically for every session in that project
+**After implementation:** `SpaceConfig.code` stores TypeScript source for skills/hooks/tools. These are:
+- Loaded automatically for every session in that space
 - Managed via API (create/update/delete/enable/disable)
 - Compiled once and cached by content hash
 - Audited for all changes
@@ -75,7 +75,7 @@ Core capabilities:
 - **Tool pre-gating** — block/approve/transform tool calls BEFORE execution
 - **Runtime config patching** — hot patch or controlled restart
 - **Policy engine** — reusable rules + guardrails
-- **Code injection** — project-persistent and session-scoped TypeScript skills/hooks/tools
+- **Code injection** — space-persistent and session-scoped TypeScript skills/hooks/tools
 
 ---
 
@@ -102,11 +102,11 @@ Core capabilities:
                                    │
                                    ▼
 ┌─────────────────────────────────────────────────────────────────────┐
-│  Layer A: Static Configuration (persisted project defaults)         │
+│  Layer A: Static Configuration (persisted space defaults)         │
 │  ─────────────────────────────────────────────────────────────────  │
-│  • ProjectConfig.sessionBackend (kind: 'pi')                        │
+│  • SpaceConfig.sessionBackend (kind: 'pi')                        │
 │  • Model/provider/thinking/tools defaults                           │
-│  • Persistent code: project-level skills, hooks, tools (TypeScript) │
+│  • Persistent code: space-level skills, hooks, tools (TypeScript) │
 │  • Stored in CP config store                                        │
 └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -128,7 +128,7 @@ interception.
 │  2. CONTEXT FILES INJECTION                                           │
 │     ├─ Global context (agentDir/AGENTS.md)                            │
 │     ├─ Ancestor chain (walk up from cwd)                              │
-│     └─ Project context (cwd/AGENTS.md, CLAUDE.md)                     │
+│     └─ Space context (cwd/AGENTS.md, CLAUDE.md)                     │
 │                                                                       │
 │  3. SKILLS INJECTION                                                  │
 │     ├─ Discovered skills from multiple sources                        │
@@ -139,11 +139,11 @@ interception.
 │     └─ Active hook list (events + paths)                              │
 │                                                                       │
 │  4.5 PROJECT PERSISTENT CODE (Layer A)                                │
-│     ├─ Load ProjectConfig.code.skills (TypeScript → prompt text)      │
-│     ├─ Load ProjectConfig.code.hooks (TypeScript → event handlers)    │
-│     ├─ Load ProjectConfig.code.tools (TypeScript → callable tools)    │
+│     ├─ Load SpaceConfig.code.skills (TypeScript → prompt text)      │
+│     ├─ Load SpaceConfig.code.hooks (TypeScript → event handlers)    │
+│     ├─ Load SpaceConfig.code.tools (TypeScript → callable tools)    │
 │     ├─ Compile once per content hash, cache in process                │
-│     └─ ➤ Hook: onProjectCodeLoaded(code[], ctx)                      │
+│     └─ ➤ Hook: onSpaceCodeLoaded(code[], ctx)                      │
 │                                                                       │
 │  5. STATIC OVERRIDES (Layer A)                                        │
 │     ├─ Configured prompt templates or static additions                │
@@ -210,7 +210,7 @@ interface BuildSystemPromptOptions {
 }
 
 // Context file discovery (AGENTS.md/CLAUDE.md chain)
-loadProjectContextFiles(options): Array<{path, content, source}>
+loadSpaceContextFiles(options): Array<{path, content, source}>
 ```
 
 **CP integration:** Session-pi can call these functions to build `PromptContext.basePrompt`, `.contextFiles`,
@@ -263,7 +263,7 @@ interface CreateAgentSessionOptions {
   customTools?: Array<{path?, tool}>;      // Override discovery
   additionalCustomToolPaths?: string[];    // Merge with discovered
 
-  // Hooks (CP injects permission hook + project hooks)
+  // Hooks (CP injects permission hook + space hooks)
   hooks?: Array<{path?, factory: HookFactory}>;  // Override discovery
   additionalHookPaths?: string[];                // Merge with discovered
 
@@ -275,9 +275,9 @@ interface CreateAgentSessionOptions {
 
 **CP integration:** Session-pi passes CP-controlled options:
 - `systemPrompt`: Function that applies Layer A + Layer B patches
-- `hooks`: Include CP permission hook + project-persistent hooks
-- `tools`: Built-in + project-persistent tools (filtered by policy)
-- `skills`: Discovered + project-persistent skills
+- `hooks`: Include CP permission hook + space-persistent hooks
+- `tools`: Built-in + space-persistent tools (filtered by policy)
+- `skills`: Discovered + space-persistent skills
 - `contextFiles`: Discovered + any CP-injected context
 
 #### Event Subscription
@@ -313,7 +313,7 @@ export interface PromptContext {
 	// Identifiers
 	sessionId: string;
 	runId: string;
-	projectId: string;
+	spaceId: string;
 	cwd: string;
 
 	// Prompt components (observable before merge)
@@ -321,7 +321,7 @@ export interface PromptContext {
 	contextFiles: Array<{
 		path: string;
 		content: string;
-		source: 'global' | 'ancestor' | 'project';
+		source: 'global' | 'ancestor' | 'space';
 	}>;
 	skills: Array<{
 		name: string;
@@ -342,8 +342,8 @@ export interface PromptContext {
 		events: string[];
 	}>;
 
-	// Project-persistent code (Layer A, from ProjectConfig.code)
-	projectCode: {
+	// Space-persistent code (Layer A, from SpaceConfig.code)
+	spaceCode: {
 		skills: Array<{
 			codeId: string;
 			name: string;
@@ -467,7 +467,7 @@ export interface PromptPatch {
 	content?: string; // append/prepend/replace
 	pattern?: string; // regex
 	replacement?: string; // regex
-	section?: string; // section-replace (e.g. '# Project Context')
+	section?: string; // section-replace (e.g. '# Space Context')
 
 	scope: 'run' | 'session';
 	ttl?: number;
@@ -517,14 +517,14 @@ they do not require the PI session itself to "cooperate" via prompt instructions
 - `tool.clearPolicy(sessionId)`
 - `tool.preAuthorize(sessionId, toolName, inputPattern?, ttl, maxUses?)`
 
-### 3.4 Project persistent code tools
-- `project.code.create(projectId, code: ProjectCode) -> ProjectCodeResult`
-- `project.code.update(projectId, codeId, updates) -> ProjectCodeResult`
-- `project.code.delete(projectId, codeId) -> { success }`
-- `project.code.list(projectId, kind?) -> ProjectCode[]`
-- `project.code.get(projectId, codeId) -> ProjectCode`
-- `project.code.enable(projectId, codeId) -> { success }`
-- `project.code.disable(projectId, codeId) -> { success }`
+### 3.4 Space persistent code tools
+- `space.code.create(spaceId, code: SpaceCode) -> SpaceCodeResult`
+- `space.code.update(spaceId, codeId, updates) -> SpaceCodeResult`
+- `space.code.delete(spaceId, codeId) -> { success }`
+- `space.code.list(spaceId, kind?) -> SpaceCode[]`
+- `space.code.get(spaceId, codeId) -> SpaceCode`
+- `space.code.enable(spaceId, codeId) -> { success }`
+- `space.code.disable(spaceId, codeId) -> { success }`
 
 ### 3.5 JIT code injection tools (session-scoped)
 - `inject.skill(sessionId, injection: SkillInjection) -> InjectionResult`
@@ -548,7 +548,7 @@ export interface Policy {
 	version: number;
 
 	activation: {
-		projects?: string[];
+		spaces?: string[];
 		models?: string[];
 		always?: boolean;
 	};
@@ -622,14 +622,14 @@ All endpoints live under the existing `/admin` router and are authenticated by `
 - `DELETE /admin/sessions/:id/policy`
 - `POST /admin/sessions/:id/tools/pre-authorize`
 
-### 5.4 Project persistent code
-- `POST /admin/projects/:id/code` → create skill/hook/tool
-- `GET /admin/projects/:id/code` → list all project code
-- `GET /admin/projects/:id/code/:codeId` → get code details
-- `PUT /admin/projects/:id/code/:codeId` → update code
-- `DELETE /admin/projects/:id/code/:codeId` → delete code
-- `POST /admin/projects/:id/code/:codeId/enable` → enable code
-- `POST /admin/projects/:id/code/:codeId/disable` → disable code
+### 5.4 Space persistent code
+- `POST /admin/spaces/:id/code` → create skill/hook/tool
+- `GET /admin/spaces/:id/code` → list all space code
+- `GET /admin/spaces/:id/code/:codeId` → get code details
+- `PUT /admin/spaces/:id/code/:codeId` → update code
+- `DELETE /admin/spaces/:id/code/:codeId` → delete code
+- `POST /admin/spaces/:id/code/:codeId/enable` → enable code
+- `POST /admin/spaces/:id/code/:codeId/disable` → disable code
 
 ### 5.5 JIT code injection (session-scoped)
 - `POST /admin/sessions/:id/inject/skill` → inject a skill
@@ -691,11 +691,11 @@ const { session } = await createAgentSession({
   // Inject CP-controlled prompt
   systemPrompt: (defaultPrompt) => this.buildControlledPrompt(defaultPrompt),
 
-  // Include project-persistent tools + built-ins
-  tools: this.getProjectTools(),
-  customTools: this.getProjectCustomTools(),
+  // Include space-persistent tools + built-ins
+  tools: this.getSpaceTools(),
+  customTools: this.getSpaceCustomTools(),
 
-  // Include CP permission hook + project hooks
+  // Include CP permission hook + space hooks
   hooks: [{
     factory: (pi) => {
       // PRE-EXECUTION: block until CP approves
@@ -706,10 +706,10 @@ const { session } = await createAgentSession({
         }
       });
     }
-  }, ...this.getProjectHooks()],
+  }, ...this.getSpaceHooks()],
 
-  // Include project-persistent skills
-  skills: this.getProjectSkills(),
+  // Include space-persistent skills
+  skills: this.getSpaceSkills(),
 
   sessionManager,
 });
@@ -719,7 +719,7 @@ const { session } = await createAgentSession({
 `packages/session-pi` must build `PromptContext` by reusing PI SDK internals where possible (or mirroring
 its builder logic):
 - `buildSystemPrompt()` (PI default base prompt)
-- `loadProjectContextFiles()` (AGENTS/CLAUDE chain)
+- `loadSpaceContextFiles()` (AGENTS/CLAUDE chain)
 - `loadSkills()` (skills discovery)
 - tool list from `createAgentSession()` config
 - user prompt / run input (when available, or passed in for preview) + final `requestMessages`
@@ -750,11 +750,11 @@ Add a runtime patch application mechanism that can:
 - Supports scope: run (apply-once) vs session.
 
 ### 7.2 PolicyStore
-- Stores policies (CRUD), supports activation and retrieving effective policies per session/project/model.
+- Stores policies (CRUD), supports activation and retrieving effective policies per session/space/model.
 
-### 7.3 ProjectCodeStore
-- Stores project-persistent code (skills, hooks, tools) in ProjectConfig.
-- Persisted to `REX_STATE_DIR/projects/<projectId>/config.json`.
+### 7.3 SpaceCodeStore
+- Stores space-persistent code (skills, hooks, tools) in SpaceConfig.
+- Persisted to `REX_STATE_DIR/spaces/<spaceId>/config.json`.
 - **Skills**: Stored as markdown; materialized to disk at session start for Read tool access.
 - **Hooks/Tools**: Stored as TypeScript; transpiled in-memory and passed directly to PI SDK.
 - Compiled modules cached by content hash (shared with InjectionRegistry).
@@ -766,37 +766,37 @@ Add a runtime patch application mechanism that can:
 
 ---
 
-## 8. Project Persistent Code (Critical Capability)
+## 8. Space Persistent Code (Critical Capability)
 
-> **This is the most significant new capability.** Without project-persistent code, Rex cannot deploy
-> reusable automation, enforce project-specific policies, or provide custom tooling to sessions.
+> **This is the most significant new capability.** Without space-persistent code, Rex cannot deploy
+> reusable automation, enforce space-specific policies, or provide custom tooling to sessions.
 
-Project-level skills, hooks, and tools that persist across all sessions for a project. These are stored in
-`ProjectConfig.code` and loaded at pipeline Stage 4.5 for every prompt execution.
+Space-level skills, hooks, and tools that persist across all sessions for a space. These are stored in
+`SpaceConfig.code` and loaded at pipeline Stage 4.5 for every prompt execution.
 
-### 8.0 Why Project-Persistent Code is Critical
+### 8.0 Why Space-Persistent Code is Critical
 
 **The problem today:**
-- PI SDK discovers skills/hooks/tools from `.pi/` directories in the project filesystem
+- PI SDK discovers skills/hooks/tools from `.pi/` directories in the space filesystem
 - Rex has no visibility into or control over what's discovered
 - CP agents cannot deploy capabilities without modifying the user's filesystem
 - No central management, no enable/disable, no audit trail
 
 **What this enables:**
 
-| Use Case | Without Project Code | With Project Code |
+| Use Case | Without Space Code | With Space Code |
 |----------|---------------------|-------------------|
 | **Deployment workflow** | User must manually install skill | CP creates `deploy` skill with approval gates |
-| **Security scanning** | No enforcement | Project hook scans all bash commands pre-execution |
+| **Security scanning** | No enforcement | Space hook scans all bash commands pre-execution |
 | **Audit logging** | Post-hoc event analysis | Hook captures every tool call to external system |
-| **Custom tools** | User installs per-project | CP deploys `jira-create`, `slack-notify` tools |
+| **Custom tools** | User installs per-space | CP deploys `jira-create`, `slack-notify` tools |
 | **Team standards** | README instructions | Skill enforces code review, testing patterns |
 | **Temporary restrictions** | Restart session | Disable tool via API, re-enable when done |
 
 **Example: Production deployment workflow**
 
 ```markdown
-# Project skill (stored as markdown, materialized to disk)
+# Space skill (stored as markdown, materialized to disk)
 # File: deploy-workflow/SKILL.md
 
 ---
@@ -814,7 +814,7 @@ Before any production deployment:
 ```
 
 ```ts
-// Project hook (stored as TypeScript, transpiled in-memory)
+// Space hook (stored as TypeScript, transpiled in-memory)
 // Blocks production deploys outside window
 export default function(pi: HookAPI): void {
   pi.on('tool_call', async (event) => {
@@ -830,7 +830,7 @@ export default function(pi: HookAPI): void {
 ```
 
 ```ts
-// Project tool (stored as TypeScript, transpiled in-memory)
+// Space tool (stored as TypeScript, transpiled in-memory)
 // /preflight command
 export const description = 'Run pre-deployment verification checks';
 export const schema = Type.Object({ environment: Type.String() });
@@ -840,7 +840,7 @@ export async function execute(params) {
 }
 ```
 
-All three are stored in `ProjectConfig.code`, loaded every session, and managed via API. Skills are
+All three are stored in `SpaceConfig.code`, loaded every session, and managed via API. Skills are
 materialized to disk so the agent can read them; hooks and tools are passed directly to the PI SDK.
 
 ### 8.1 Data model
@@ -849,8 +849,8 @@ Skills are stored as **markdown** (materialized to disk for Read tool access).
 Hooks and tools are stored as **TypeScript** (transpiled in-memory, passed directly to PI SDK).
 
 ```ts
-// Common fields for all project-persistent code
-interface ProjectCodeCommon {
+// Common fields for all space-persistent code
+interface SpaceCodeCommon {
 	codeId: string;             // Generated UUID
 	name: string;               // Human-readable identifier (e.g., "deploy-workflow")
 	contentHash: string;        // SHA-256 of content field
@@ -863,31 +863,31 @@ interface ProjectCodeCommon {
 }
 
 // Skills: stored as markdown, materialized to disk
-export interface ProjectSkillCode extends ProjectCodeCommon {
+export interface SpaceSkillCode extends SpaceCodeCommon {
 	kind: 'skill';
 	description: string;        // Short description (shown in system prompt)
 	markdown: string;           // Full SKILL.md content (with frontmatter)
-	// Materialized to: REX_STATE_DIR/projects/<projectId>/skills/<name>/SKILL.md
+	// Materialized to: REX_STATE_DIR/spaces/<spaceId>/skills/<name>/SKILL.md
 }
 
 // Hooks: stored as TypeScript, transpiled in-memory
-export interface ProjectHookCode extends ProjectCodeCommon {
+export interface SpaceHookCode extends SpaceCodeCommon {
 	kind: 'hook';
 	events: string[];           // Which events to handle
 	typescript: string;         // TypeScript source (exports HookFactory)
 }
 
 // Tools: stored as TypeScript, transpiled in-memory
-export interface ProjectToolCode extends ProjectCodeCommon {
+export interface SpaceToolCode extends SpaceCodeCommon {
 	kind: 'tool';
 	description: string;        // Tool description for LLM
 	schema: Record<string, unknown>;  // TypeBox schema for parameters
 	typescript: string;         // TypeScript source (exports CustomToolFactory)
 }
 
-export type ProjectCode = ProjectSkillCode | ProjectHookCode | ProjectToolCode;
+export type SpaceCode = SpaceSkillCode | SpaceHookCode | SpaceToolCode;
 
-export interface ProjectCodeResult {
+export interface SpaceCodeResult {
 	success: boolean;
 	codeId: string;
 	contentHash: string;
@@ -897,17 +897,17 @@ export interface ProjectCodeResult {
 }
 ```
 
-### 8.2 ProjectConfig extension
+### 8.2 SpaceConfig extension
 
 ```ts
-export interface ProjectConfig {
+export interface SpaceConfig {
 	// ... existing fields ...
 
 	// Persistent code (Layer A)
 	code: {
-		skills: ProjectSkillCode[];
-		hooks: ProjectHookCode[];
-		tools: ProjectToolCode[];
+		skills: SpaceSkillCode[];
+		hooks: SpaceHookCode[];
+		tools: SpaceToolCode[];
 	};
 }
 ```
@@ -968,14 +968,14 @@ export default function(pi: ToolAPI) {
 │     ├─ Validate content (markdown syntax for skills, TS syntax for others)   │
 │     ├─ Compute content hash (SHA-256)                                        │
 │     ├─ For hooks/tools: transpile TypeScript, validate exports               │
-│     ├─ Store in ProjectConfig.code                                           │
-│     └─ Persist ProjectConfig to disk                                         │
+│     ├─ Store in SpaceConfig.code                                           │
+│     └─ Persist SpaceConfig to disk                                         │
 │                                                                              │
 │  2. ACTIVATION (at session start, pipeline Stage 4.5)                        │
-│     ├─ Load all enabled code from ProjectConfig.code                         │
+│     ├─ Load all enabled code from SpaceConfig.code                         │
 │     │                                                                        │
 │     ├─ SKILLS (markdown → disk → PI SDK Skill):                              │
-│     │   ├─ Materialize to: STATE_DIR/projects/<id>/skills/<name>/SKILL.md   │
+│     │   ├─ Materialize to: STATE_DIR/spaces/<id>/skills/<name>/SKILL.md   │
 │     │   └─ Pass to PI: { name, description, filePath, baseDir, source }     │
 │     │                                                                        │
 │     ├─ HOOKS (TypeScript → in-memory → PI SDK HookFactory):                  │
@@ -986,7 +986,7 @@ export default function(pi: ToolAPI) {
 │     │   ├─ Retrieve compiled module from cache (by hash)                     │
 │     │   └─ Pass to PI: { tool: compiledToolInstance }                       │
 │     │                                                                        │
-│     └─ Emit: onProjectCodeLoaded(code[], ctx)                               │
+│     └─ Emit: onSpaceCodeLoaded(code[], ctx)                               │
 │                                                                              │
 │  3. EXECUTION                                                                │
 │     ├─ Skills: agent reads via Read tool when task matches description       │
@@ -997,7 +997,7 @@ export default function(pi: ToolAPI) {
 │  4. MANAGEMENT                                                               │
 │     ├─ Enable/disable without deletion                                       │
 │     ├─ Update in place (new contentHash, re-materialize/re-transpile)        │
-│     ├─ Delete removes from ProjectConfig + cleans up materialized files      │
+│     ├─ Delete removes from SpaceConfig + cleans up materialized files      │
 │     └─ All changes audited                                                   │
 │                                                                              │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -1005,71 +1005,71 @@ export default function(pi: ToolAPI) {
 
 ### 8.5 Differences from JIT injection
 
-| Aspect | Project Persistent | JIT Injection |
+| Aspect | Space Persistent | JIT Injection |
 |--------|-------------------|---------------|
-| **Scope** | Project (all sessions) | Session or run |
+| **Scope** | Space (all sessions) | Session or run |
 | **Lifetime** | Until deleted | TTL or session end |
-| **Storage** | ProjectConfig (Layer A) | InjectionRegistry (Layer B) |
+| **Storage** | SpaceConfig (Layer A) | InjectionRegistry (Layer B) |
 | **Use case** | Standard workflows, policies | Ad-hoc, workflow-specific |
 | **Enable/disable** | Yes | No (remove only) |
 
 ### 8.6 PI SDK Integration
 
-This section documents exactly what session-pi passes to `createAgentSession()` for project-persistent code.
+This section documents exactly what session-pi passes to `createAgentSession()` for space-persistent code.
 
 ```ts
-// session-pi integration with project-persistent code
-const projectConfig = await loadProjectConfig(projectId);
+// session-pi integration with space-persistent code
+const spaceConfig = await loadSpaceConfig(spaceId);
 const stateDir = process.env.REX_STATE_DIR || '~/.rex/state';
 
 // 1. SKILLS: Materialize markdown to disk, pass Skill objects
-const projectSkills: Skill[] = [];
-for (const skill of projectConfig.code.skills.filter(s => s.enabled)) {
-  const skillDir = `${stateDir}/projects/${projectId}/skills/${skill.name}`;
+const spaceSkills: Skill[] = [];
+for (const skill of spaceConfig.code.skills.filter(s => s.enabled)) {
+  const skillDir = `${stateDir}/spaces/${spaceId}/skills/${skill.name}`;
   const skillPath = `${skillDir}/SKILL.md`;
   mkdirSync(skillDir, { recursive: true });
   writeFileSync(skillPath, skill.markdown);
 
-  projectSkills.push({
+  spaceSkills.push({
     name: skill.name,
     description: skill.description,
     filePath: skillPath,           // Agent reads this via Read tool
     baseDir: skillDir,
-    source: 'rex-project',
+    source: 'rex-space',
   });
 }
 
 // 2. HOOKS: Transpile TypeScript in-memory, pass HookFactory objects
-const projectHooks: Array<{ factory: HookFactory }> = [];
-for (const hook of projectConfig.code.hooks.filter(h => h.enabled)) {
+const spaceHooks: Array<{ factory: HookFactory }> = [];
+for (const hook of spaceConfig.code.hooks.filter(h => h.enabled)) {
   const factory = await transpileHook(hook.typescript, hook.contentHash);
-  projectHooks.push({ factory });
+  spaceHooks.push({ factory });
 }
 
 // 3. TOOLS: Transpile TypeScript in-memory, pass CustomAgentTool objects
-const projectTools: Array<{ tool: CustomAgentTool }> = [];
-for (const tool of projectConfig.code.tools.filter(t => t.enabled)) {
+const spaceTools: Array<{ tool: CustomAgentTool }> = [];
+for (const tool of spaceConfig.code.tools.filter(t => t.enabled)) {
   const toolInstance = await transpileTool(tool.typescript, tool.contentHash);
-  projectTools.push({ tool: toolInstance });
+  spaceTools.push({ tool: toolInstance });
 }
 
 // 4. Pass to createAgentSession
 const { session } = await createAgentSession({
-  cwd: projectConfig.rootDir,
+  cwd: spaceConfig.rootDir,
   model,
   thinkingLevel,
 
-  // Merge discovered skills with project-persistent skills
-  skills: [...discoveredSkills, ...projectSkills],
+  // Merge discovered skills with space-persistent skills
+  skills: [...discoveredSkills, ...spaceSkills],
 
-  // Include CP permission hook + project-persistent hooks
+  // Include CP permission hook + space-persistent hooks
   hooks: [
     { factory: createCPPermissionHook(permissionManager) },
-    ...projectHooks,
+    ...spaceHooks,
   ],
 
-  // Pass project-persistent tools (built-ins handled separately)
-  customTools: projectTools,
+  // Pass space-persistent tools (built-ins handled separately)
+  customTools: spaceTools,
 
   // ... other options
 });
@@ -1078,7 +1078,7 @@ const { session } = await createAgentSession({
 **Key points:**
 - Skills require disk materialization because the agent reads them via the Read tool
 - Hooks and tools are passed as in-memory objects (no disk needed)
-- The `path` field in hooks/customTools is optional; we omit it for project code
+- The `path` field in hooks/customTools is optional; we omit it for space code
 - Transpilation is cached by content hash (SHA-256) for performance
 
 ---
@@ -1090,7 +1090,7 @@ execution**. This enables dynamic workflow customization without pre-deploying c
 
 ### 9.1 Core data model
 
-Like project-persistent code, JIT injections use **markdown for skills** and **TypeScript for hooks/tools**.
+Like space-persistent code, JIT injections use **markdown for skills** and **TypeScript for hooks/tools**.
 
 ```ts
 // Common fields for all injections
@@ -1298,7 +1298,7 @@ CP agent injection is a privileged operation; abuse prevention is via:
 3. Prompt caching impact: preserve cache hits by patching at the end vs targeted section-replace?
 4. Code injection sandboxing: should v2 add VM isolation or capability restrictions?
 5. Code review workflow: should there be an approval process for new code content hashes?
-6. Project code versioning: should code updates create a version history for rollback?
+6. Space code versioning: should code updates create a version history for rollback?
 
 ---
 
@@ -1311,8 +1311,8 @@ CP agent injection is a privileged operation; abuse prevention is via:
 |-----------|--------------|
 | Tool pre-gating | `tool_call` hook blocks BEFORE execution; denied tools return error to LLM |
 | Prompt observability | `prompt.preview` returns `PromptContext` with all components |
-| Project-persistent code storage | `ProjectConfig.code` CRUD works; skills/hooks/tools stored + retrieved |
-| Project code loading | Project code loads at session start; appears in `PromptContext.projectCode` |
+| Space-persistent code storage | `SpaceConfig.code` CRUD works; skills/hooks/tools stored + retrieved |
+| Space code loading | Space code loads at session start; appears in `PromptContext.spaceCode` |
 
 **Phase 2: Runtime Control (P1)**
 | Milestone | Verification |
@@ -1332,9 +1332,9 @@ CP agent injection is a privileged operation; abuse prevention is via:
 
 Implementation is complete when:
 1. **Tool pre-gating**: tools requiring approval block *before* executing, and denials prevent side effects.
-2. **Prompt observability**: `prompt.preview` returns full breakdown (base + context + skills + project code +
+2. **Prompt observability**: `prompt.preview` returns full breakdown (base + context + skills + space code +
    injections) and the full request (system + user) when a run input is available/provided.
-3. **Project persistent code**: Skills/hooks/tools in `ProjectConfig.code` are loaded for every session,
+3. **Space persistent code**: Skills/hooks/tools in `SpaceConfig.code` are loaded for every session,
    can be enabled/disabled, and all changes are audited. This is the **critical new capability**.
 4. **Prompt mutation**: `prompt.patch` changes are visible in subsequent `prompt.preview` and applied to runs.
 5. **JIT code injection**: CP agent can inject session-scoped skills/hooks/tools via TypeScript, they execute

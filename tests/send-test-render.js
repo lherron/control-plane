@@ -46,7 +46,7 @@ console.log(`Content length: ${output.length} chars`);
 import { renderFrameToDiscordContent, splitIntoChunks, } from '../packages/gateway-discord/dist/render.js';
 const frame = {
     runId: randomUUID(),
-    projectId: 'test-project',
+    spaceId: 'test-space',
     phase: 'final',
     title: 'Test Render',
     blocks: [{ t: 'markdown', md: output }],

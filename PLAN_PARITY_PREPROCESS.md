@@ -11,8 +11,8 @@ Phase 0 (Foundation)     Phase 1 (Runtime)        Phase 2 (Policy)
 ━━━━━━━━━━━━━━━━━━━━    ━━━━━━━━━━━━━━━━━━━━    ━━━━━━━━━━━━━━━━━━━━
 • Tool pre-gating        • Prompt mutation        • Policy engine
 • Prompt observability   • JIT code injection     • Runtime config
-• Project code storage   • Injection lifecycle    • Guardrails
-• Project code loading
+• Space code storage   • Injection lifecycle    • Guardrails
+• Space code loading
 ```
 
 **Dependencies:** Phase 1 requires Phase 0 complete. Phase 2 can partially overlap with Phase 1.
@@ -128,15 +128,15 @@ export function createCPPermissionHook(
 ```ts
 export async function buildPromptContext(
   session: PISession,
-  projectConfig: ProjectConfig,
+  spaceConfig: SpaceConfig,
   userPrompt?: string
 ): Promise<PromptContext> {
   // 1. Load base prompt via PI SDK buildSystemPrompt()
-  // 2. Load context files via loadProjectContextFiles()
-  // 3. Load skills (discovered + project-persistent)
+  // 2. Load context files via loadSpaceContextFiles()
+  // 3. Load skills (discovered + space-persistent)
   // 4. Get tools list from session config
   // 5. Get hooks list
-  // 6. Apply static overrides from projectConfig
+  // 6. Apply static overrides from spaceConfig
   // 7. Compose final prompt
   // 8. Build requestMessages array
   // 9. Estimate tokens
@@ -172,41 +172,41 @@ export async function buildPromptContext(
 
 ---
 
-### Epic 0.3: Project Code Storage
+### Epic 0.3: Space Code Storage
 
-**Goal:** Store skills (markdown), hooks (TypeScript), tools (TypeScript) in ProjectConfig.
+**Goal:** Store skills (markdown), hooks (TypeScript), tools (TypeScript) in SpaceConfig.
 
-#### Task 0.3.1: Extend ProjectConfig Schema
+#### Task 0.3.1: Extend SpaceConfig Schema
 
 **Files:**
-- `packages/shared/src/project-config.ts` (modify or new)
-- `packages/control-plane/src/services/project-store.ts` (modify)
+- `packages/shared/src/space-config.ts` (modify or new)
+- `packages/control-plane/src/services/space-store.ts` (modify)
 
 **Implementation:**
 ```ts
-interface ProjectConfig {
+interface SpaceConfig {
   // ... existing fields ...
   code: {
-    skills: ProjectSkillCode[];
-    hooks: ProjectHookCode[];
-    tools: ProjectToolCode[];
+    skills: SpaceSkillCode[];
+    hooks: SpaceHookCode[];
+    tools: SpaceToolCode[];
   };
 }
 ```
 
 **Acceptance:**
-- [ ] ProjectConfig validates with code field
-- [ ] Existing projects migrate with empty code arrays
+- [ ] SpaceConfig validates with code field
+- [ ] Existing spaces migrate with empty code arrays
 - [ ] Config persists to disk correctly
 
 **Depends on:** None
 
 ---
 
-#### Task 0.3.2: Create Project Code Store
+#### Task 0.3.2: Create Space Code Store
 
 **Files:**
-- `packages/control-plane/src/services/project-code-store.ts` (new)
+- `packages/control-plane/src/services/space-code-store.ts` (new)
 
 **Implementation:**
 - CRUD operations for skills/hooks/tools
@@ -222,20 +222,20 @@ interface ProjectConfig {
 
 ---
 
-#### Task 0.3.3: Add Project Code Admin Endpoints
+#### Task 0.3.3: Add Space Code Admin Endpoints
 
 **Files:**
 - `packages/control-plane/src/admin-router.ts` (modify)
 - `packages/protocol/src/admin.ts` (modify)
 
 **Implementation:**
-- `POST /admin/projects/:id/code` - create
-- `GET /admin/projects/:id/code` - list
-- `GET /admin/projects/:id/code/:codeId` - get
-- `PUT /admin/projects/:id/code/:codeId` - update
-- `DELETE /admin/projects/:id/code/:codeId` - delete
-- `POST /admin/projects/:id/code/:codeId/enable` - enable
-- `POST /admin/projects/:id/code/:codeId/disable` - disable
+- `POST /admin/spaces/:id/code` - create
+- `GET /admin/spaces/:id/code` - list
+- `GET /admin/spaces/:id/code/:codeId` - get
+- `PUT /admin/spaces/:id/code/:codeId` - update
+- `DELETE /admin/spaces/:id/code/:codeId` - delete
+- `POST /admin/spaces/:id/code/:codeId/enable` - enable
+- `POST /admin/spaces/:id/code/:codeId/disable` - disable
 
 **Acceptance:**
 - [ ] All endpoints work per spec Section 5.4
@@ -246,9 +246,9 @@ interface ProjectConfig {
 
 ---
 
-### Epic 0.4: Project Code Loading
+### Epic 0.4: Space Code Loading
 
-**Goal:** Load project code at session start and pass to PI SDK.
+**Goal:** Load space code at session start and pass to PI SDK.
 
 #### Task 0.4.1: Create TypeScript Transpiler Service
 
@@ -278,13 +278,13 @@ interface ProjectConfig {
 **Implementation:**
 ```ts
 export async function materializeSkills(
-  projectId: string,
-  skills: ProjectSkillCode[],
+  spaceId: string,
+  skills: SpaceSkillCode[],
   stateDir: string
 ): Promise<Skill[]> {
   const result: Skill[] = [];
   for (const skill of skills.filter(s => s.enabled)) {
-    const skillDir = path.join(stateDir, 'projects', projectId, 'skills', skill.name);
+    const skillDir = path.join(stateDir, 'spaces', spaceId, 'skills', skill.name);
     const skillPath = path.join(skillDir, 'SKILL.md');
     await fs.mkdir(skillDir, { recursive: true });
     await fs.writeFile(skillPath, skill.markdown);
@@ -293,7 +293,7 @@ export async function materializeSkills(
       description: skill.description,
       filePath: skillPath,
       baseDir: skillDir,
-      source: 'rex-project',
+      source: 'rex-space',
     });
   }
   return result;
@@ -309,24 +309,24 @@ export async function materializeSkills(
 
 ---
 
-#### Task 0.4.3: Integrate Project Code into Session Creation
+#### Task 0.4.3: Integrate Space Code into Session Creation
 
 **Files:**
 - `packages/session-pi/src/pi-session.ts` (modify)
 
 **Implementation:**
-- Load project code from ProjectConfig
+- Load space code from SpaceConfig
 - Materialize skills to disk
 - Transpile hooks and tools
 - Pass all to `createAgentSession()`:
-  - `skills: [...discovered, ...projectSkills]`
-  - `hooks: [cpPermissionHook, ...projectHooks]`
-  - `customTools: [...projectTools]`
+  - `skills: [...discovered, ...spaceSkills]`
+  - `hooks: [cpPermissionHook, ...spaceHooks]`
+  - `customTools: [...spaceTools]`
 
 **Acceptance:**
-- [ ] Project skills appear in system prompt
-- [ ] Project hooks execute on events
-- [ ] Project tools callable by agent
+- [ ] Space skills appear in system prompt
+- [ ] Space hooks execute on events
+- [ ] Space tools callable by agent
 
 **Depends on:** 0.4.1, 0.4.2, 0.1.2
 
@@ -336,8 +336,8 @@ export async function materializeSkills(
 
 - [ ] Tool calls blocked until CP permission (no side effects on deny)
 - [ ] `prompt.preview` returns full PromptContext
-- [ ] Project code CRUD via admin API
-- [ ] Project skills/hooks/tools load at session start
+- [ ] Space code CRUD via admin API
+- [ ] Space skills/hooks/tools load at session start
 
 ---
 
@@ -532,7 +532,7 @@ export async function materializeSkills(
 
 **Implementation:**
 - CRUD for policies
-- Activation rules (projects, models, always)
+- Activation rules (spaces, models, always)
 - Retrieve effective policies for session
 
 **Acceptance:**
@@ -723,18 +723,18 @@ Week 1-2: Phase 0 Foundation
 ├── 0.1.1 CP Permission Hook Factory
 ├── 0.1.3 PermissionManager Update (parallel)
 ├── 0.2.1 PromptContext Types (parallel)
-├── 0.3.1 ProjectConfig Schema (parallel)
+├── 0.3.1 SpaceConfig Schema (parallel)
 │
 ├── 0.1.2 Integrate Permission Hook (after 0.1.1)
 ├── 0.2.2 Prompt Context Builder (after 0.2.1)
-├── 0.3.2 Project Code Store (after 0.3.1)
+├── 0.3.2 Space Code Store (after 0.3.1)
 ├── 0.4.1 TypeScript Transpiler (parallel)
 │
 ├── 0.2.3 Prompt Preview Endpoint (after 0.2.2)
-├── 0.3.3 Project Code Endpoints (after 0.3.2)
+├── 0.3.3 Space Code Endpoints (after 0.3.2)
 ├── 0.4.2 Skill Materializer (after 0.3.1)
 │
-└── 0.4.3 Integrate Project Code (after 0.4.1, 0.4.2, 0.1.2)
+└── 0.4.3 Integrate Space Code (after 0.4.1, 0.4.2, 0.1.2)
 
 Week 3-4: Phase 1 Runtime Control
 ├── 1.1.1 Runtime Patch Store
@@ -774,7 +774,7 @@ Week 5-6: Phase 2 Policy & Config
 
 ### Integration Tests
 - End-to-end permission flow (request → UI → response → tool execution)
-- Project code lifecycle (create → load → execute → update → reload)
+- Space code lifecycle (create → load → execute → update → reload)
 - Injection lifecycle (inject → execute → cleanup)
 
 ### Manual Testing
@@ -791,7 +791,7 @@ Week 5-6: Phase 2 Policy & Config
 | PI SDK API changes | Pin version, abstract behind adapters |
 | Permission latency | Configurable timeout, auto-allow patterns |
 | Transpilation errors | Validate on upload, clear error messages |
-| Skill file conflicts | Namespace by projectId, clean on update |
+| Skill file conflicts | Namespace by spaceId, clean on update |
 | Memory leaks from caching | LRU cache with size limit, weak refs where possible |
 
 ---
@@ -800,7 +800,7 @@ Week 5-6: Phase 2 Policy & Config
 
 1. **Tool pre-gating:** 100% of tool calls blocked before execution when permission denied
 2. **Prompt observability:** Preview matches actual prompt sent to model
-3. **Project code:** Skills/hooks/tools load and execute correctly
+3. **Space code:** Skills/hooks/tools load and execute correctly
 4. **Injection lifecycle:** No orphaned files or memory leaks after cleanup
 5. **Policy enforcement:** All policy rules correctly applied
 6. **Guardrails:** Runaway sessions abort within configured limits

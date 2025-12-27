@@ -29,7 +29,7 @@ interface ToolExecution {
 
 interface RunState {
 	runId: string;
-	projectId: string;
+	spaceId: string;
 	status: 'queued' | 'running' | 'awaiting_permission' | 'completed' | 'failed' | 'cancelled';
 	inputContent: string;
 	startedAt?: number;
@@ -49,8 +49,8 @@ interface RunState {
 	discordChannelId?: string;
 }
 
-interface ProjectState {
-	projectId: string;
+interface SpaceState {
+	spaceId: string;
 	subscribed: boolean;
 	lastSeq: number;
 	runs: Map<string, RunState>;
@@ -64,11 +64,11 @@ interface ProjectState {
 // ============================================================================
 
 function processEvent(
-	state: ProjectState,
+	state: SpaceState,
 	event: RexSessionEvent,
 	runId: string | undefined,
 	seq: number,
-): ProjectState {
+): SpaceState {
 	const newState = { ...state, lastSeq: seq, runs: new Map(state.runs) };
 
 	const getOrCreateRun = (rid: string): RunState => {
@@ -76,7 +76,7 @@ function processEvent(
 		if (existing) return { ...existing };
 		return {
 			runId: rid,
-			projectId: state.projectId,
+			spaceId: state.spaceId,
 			status: 'queued',
 			inputContent: '',
 			toolExecutions: [],
@@ -86,7 +86,7 @@ function processEvent(
 	switch (event.type) {
 		case 'run_queued': {
 			const run = getOrCreateRun(event.runId);
-			run.projectId = event.projectId;
+			run.spaceId = event.spaceId;
 			run.status = 'queued';
 			run.inputContent = event.input.content;
 			newState.runs.set(event.runId, run);
@@ -414,7 +414,7 @@ export function runStateToFrame(run: RunState): RenderFrame {
 
 	return {
 		runId: run.runId,
-		projectId: run.projectId,
+		spaceId: run.spaceId,
 		phase,
 		title: `${phase === 'permission' ? '🔐' : phase === 'final' ? '✅' : phase === 'error' ? '❌' : '⚙️'} ${truncate(run.inputContent, 100)}`,
 		blocks: blocks.length ? blocks : [{ t: 'markdown', md: '...' }],
@@ -429,12 +429,12 @@ export function runStateToFrame(run: RunState): RenderFrame {
 // ============================================================================
 
 export type OnRenderCallback = (
-	projectId: string,
+	spaceId: string,
 	runId: string,
 	frame: RenderFrame,
 	run: RunState,
 ) => void;
-export type OnRunQueuedCallback = (projectId: string, runId: string, inputContent: string) => void;
+export type OnRunQueuedCallback = (spaceId: string, runId: string, inputContent: string) => void;
 
 export interface SessionEventsManagerOptions {
 	/**
@@ -446,7 +446,7 @@ export interface SessionEventsManagerOptions {
 }
 
 export class SessionEventsManager {
-	private projects = new Map<string, ProjectState>();
+	private spaces = new Map<string, SpaceState>();
 	private ws: GatewayWsClient;
 	private gatewayId: string;
 	private onRender: OnRenderCallback;
@@ -477,24 +477,24 @@ export class SessionEventsManager {
 	}
 
 	/**
-	 * Subscribe to a project's session events.
-	 * If we already have state for this project (from a previous connection),
+	 * Subscribe to a space's session events.
+	 * If we already have state for this space (from a previous connection),
 	 * we'll request resync from our last seen seq.
 	 */
-	subscribe(projectId: string): void {
-		const existing = this.projects.get(projectId);
+	subscribe(spaceId: string): void {
+		const existing = this.spaces.get(spaceId);
 		const lastSeq = existing?.lastSeq ?? 0;
 		const hadInitialConnect = existing?.hadInitialConnect ?? false;
 
 		log.debug('session.subscribe', {
-			message: `Subscribing to project ${projectId}`,
-			trace: { gatewayId: this.gatewayId, projectId },
+			message: `Subscribing to space ${spaceId}`,
+			trace: { gatewayId: this.gatewayId, spaceId },
 			data: { lastSeq, hadInitialConnect },
 		});
 
 		if (!existing) {
-			this.projects.set(projectId, {
-				projectId,
+			this.spaces.set(spaceId, {
+				spaceId,
 				subscribed: false,
 				lastSeq: 0,
 				runs: new Map(),
@@ -506,13 +506,13 @@ export class SessionEventsManager {
 
 		// Build subscribe request
 		const subscribeReq: {
-			projectId: string;
+			spaceId: string;
 			mode: 'watch';
 			wantSnapshot: boolean;
 			since?: { seq: number };
 			replayOnConnect?: { scope: string };
 		} = {
-			projectId,
+			spaceId,
 			mode: 'watch',
 			wantSnapshot: true,
 		};
@@ -527,7 +527,7 @@ export class SessionEventsManager {
 		}
 
 		// Mark initial connect as done
-		const state = this.projects.get(projectId);
+		const state = this.spaces.get(spaceId);
 		if (state) {
 			state.hadInitialConnect = true;
 		}
@@ -536,17 +536,17 @@ export class SessionEventsManager {
 	}
 
 	/**
-	 * Unsubscribe from a project's session events.
+	 * Unsubscribe from a space's session events.
 	 */
-	unsubscribe(projectId: string): void {
-		this.projects.delete(projectId);
+	unsubscribe(spaceId: string): void {
+		this.spaces.delete(spaceId);
 	}
 
 	/**
-	 * Send user input for a project.
+	 * Send user input for a space.
 	 */
 	sendInput(
-		projectId: string,
+		spaceId: string,
 		content: string,
 		conversation?: {
 			kind: 'discord' | 'slack' | 'terminal' | 'macos';
@@ -557,7 +557,7 @@ export class SessionEventsManager {
 		},
 	): void {
 		this.ws.send('gateway.session.input', {
-			projectId,
+			spaceId,
 			content,
 			conversation,
 		});
@@ -566,9 +566,9 @@ export class SessionEventsManager {
 	/**
 	 * Send an action (e.g., permission decision).
 	 */
-	sendAction(projectId: string, runId: string, actionId: string): void {
+	sendAction(spaceId: string, runId: string, actionId: string): void {
 		this.ws.send('gateway.session.action', {
-			projectId,
+			spaceId,
 			runId,
 			actionId,
 			at: Date.now(),
@@ -576,20 +576,20 @@ export class SessionEventsManager {
 	}
 
 	/**
-	 * Get current run state for a project/run.
+	 * Get current run state for a space/run.
 	 */
-	getRunState(projectId: string, runId: string): RunState | undefined {
-		return this.projects.get(projectId)?.runs.get(runId);
+	getRunState(spaceId: string, runId: string): RunState | undefined {
+		return this.spaces.get(spaceId)?.runs.get(runId);
 	}
 
 	/**
 	 * Update Discord message tracking for a run.
 	 */
-	setDiscordMessage(projectId: string, runId: string, messageId: string, channelId: string): void {
-		const project = this.projects.get(projectId);
-		if (!project) return;
+	setDiscordMessage(spaceId: string, runId: string, messageId: string, channelId: string): void {
+		const space = this.spaces.get(spaceId);
+		if (!space) return;
 
-		const run = project.runs.get(runId);
+		const run = space.runs.get(runId);
 		if (run) {
 			run.discordMessageId = messageId;
 			run.discordChannelId = channelId;
@@ -598,9 +598,9 @@ export class SessionEventsManager {
 
 	private handleSubscribeAck(env: Envelope): void {
 		const payload = env.payload as ControlPlaneSessionSubscribeAck;
-		const { projectId, snapshot } = payload;
+		const { spaceId, snapshot } = payload;
 
-		const state = this.projects.get(projectId);
+		const state = this.spaces.get(spaceId);
 		if (!state) return;
 
 		state.subscribed = true;
@@ -608,8 +608,8 @@ export class SessionEventsManager {
 		state.focusedRunId = snapshot?.focusedRunId;
 
 		log.info('session.subscribed', {
-			message: `Subscribed to project ${projectId}`,
-			trace: { gatewayId: this.gatewayId, projectId },
+			message: `Subscribed to space ${spaceId}`,
+			trace: { gatewayId: this.gatewayId, spaceId },
 			data: { seq: state.lastSeq, focusedRunId: state.focusedRunId },
 		});
 
@@ -617,25 +617,25 @@ export class SessionEventsManager {
 		// Dedupe: only process entries with seq > our current lastSeq
 		if (snapshot?.replay) {
 			for (const entry of snapshot.replay) {
-				const currentState = this.projects.get(projectId);
+				const currentState = this.spaces.get(spaceId);
 				if (currentState && entry.seq <= currentState.lastSeq) {
 					continue; // Skip already-seen events
 				}
-				this.processAndEmit(projectId, entry.event, entry.runId, entry.seq);
+				this.processAndEmit(spaceId, entry.event, entry.runId, entry.seq);
 			}
 		}
 	}
 
 	private handleEvent(env: Envelope): void {
 		const payload = env.payload as ControlPlaneSessionEvent;
-		const { projectId, event, runId, seq } = payload;
+		const { spaceId, event, runId, seq } = payload;
 
 		// Dedupe: ignore events with seq <= lastSeq (may overlap with replay)
-		const state = this.projects.get(projectId);
+		const state = this.spaces.get(spaceId);
 		if (state && seq <= state.lastSeq) {
 			log.debug('session.event.dedupe', {
 				message: `Ignoring duplicate event: ${event.type}`,
-				trace: { gatewayId: this.gatewayId, projectId, runId },
+				trace: { gatewayId: this.gatewayId, spaceId, runId },
 				data: { eventType: event.type, seq, lastSeq: state.lastSeq },
 			});
 			return;
@@ -643,28 +643,28 @@ export class SessionEventsManager {
 
 		log.info('session.event.received', {
 			message: `Received event: ${event.type}`,
-			trace: { gatewayId: this.gatewayId, projectId, runId },
+			trace: { gatewayId: this.gatewayId, spaceId, runId },
 			data: { eventType: event.type, seq },
 		});
 
-		this.processAndEmit(projectId, event, runId, seq);
+		this.processAndEmit(spaceId, event, runId, seq);
 	}
 
 	private processAndEmit(
-		projectId: string,
+		spaceId: string,
 		event: RexSessionEvent,
 		runId: string | undefined,
 		seq: number,
 	): void {
-		const state = this.projects.get(projectId);
+		const state = this.spaces.get(spaceId);
 		if (!state) return;
 
 		const newState = processEvent(state, event, runId, seq);
-		this.projects.set(projectId, newState);
+		this.spaces.set(spaceId, newState);
 
 		// Notify about new runs being queued (so Discord can associate messages)
 		if (event.type === 'run_queued' && this.onRunQueued) {
-			this.onRunQueued(event.projectId, event.runId, event.input.content);
+			this.onRunQueued(event.spaceId, event.runId, event.input.content);
 		}
 
 		// Determine which run was affected
@@ -673,7 +673,7 @@ export class SessionEventsManager {
 			const run = newState.runs.get(affectedRunId);
 			if (run) {
 				const frame = runStateToFrame(run);
-				this.onRender(projectId, affectedRunId, frame, run);
+				this.onRender(spaceId, affectedRunId, frame, run);
 			}
 		}
 	}

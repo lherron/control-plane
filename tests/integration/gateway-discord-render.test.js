@@ -11,7 +11,7 @@ test('gateway-discord renderer maps RenderFrame → message content', () => {
 	const content = renderFrameToDiscordContent(
 		{
 			runId: 'run1',
-			projectId: 'proj1',
+			spaceId: 'proj1',
 			phase: 'permission',
 			title: 'Permission required',
 			statusLine: 'awaiting approval',

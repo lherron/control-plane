@@ -63,14 +63,27 @@ test.describe('Navigation (with mocked auth)', () => {
       })
     );
 
-    await page.route('**/admin/projects', route =>
+    await page.route('**/admin/spaces', route =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          projects: [
-            { projectId: 'test-project', rootDir: '/test', createdAt: new Date().toISOString() },
+          spaces: [
+            {
+              spaceId: 'test-space',
+              rootDir: '/test',
+              createdAt: new Date().toISOString(),
+              permissionPolicy: { alwaysAllowTools: ['*'] },
+              sessionBackend: { kind: 'pi' },
+            },
           ],
         }),
+      })
+    );
+
+    await page.route('**/admin/spaces/*/integrity', route =>
+      route.fulfill({
+        status: 200,
+        body: JSON.stringify({ spaceId: 'test-space', issues: [] }),
       })
     );
 
@@ -81,9 +94,9 @@ test.describe('Navigation (with mocked auth)', () => {
           sessions: [
             {
               sessionId: 'sess-1',
-              projectId: 'test-project',
+              spaceId: 'test-space',
               status: 'active',
-              backendKind: 'pi-session',
+              backendKind: 'pi',
               createdAt: new Date().toISOString(),
               lastActivityAt: new Date().toISOString(),
             },
@@ -104,6 +117,18 @@ test.describe('Navigation (with mocked auth)', () => {
       route.fulfill({ status: 200, body: JSON.stringify({ runs: [] }) })
     );
 
+    await page.route('**/admin/catalog/**', route =>
+      route.fulfill({ status: 200, body: JSON.stringify([]) })
+    );
+
+    await page.route('**/admin/audit**', route =>
+      route.fulfill({ status: 200, body: JSON.stringify([]) })
+    );
+
+    await page.route('**/admin/spaces/*/guardrails', route =>
+      route.fulfill({ status: 200, body: JSON.stringify({}) })
+    );
+
     // Set auth token in session storage
     await page.addInitScript(() => {
       sessionStorage.setItem('rex-admin-token', 'test-token');
@@ -119,14 +144,14 @@ test.describe('Navigation (with mocked auth)', () => {
     await page.screenshot({ path: 'e2e/screenshots/dashboard.png', fullPage: true });
   });
 
-  test('navigates to Projects page', async ({ page }) => {
+  test('navigates to Spaces page', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    await page.click('a:has-text("Projects")');
-    await expect(page).toHaveURL('/projects');
-    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
-    await page.screenshot({ path: 'e2e/screenshots/projects.png', fullPage: true });
+    await page.click('a:has-text("Spaces")');
+    await expect(page).toHaveURL('/spaces');
+    await expect(page.getByRole('heading', { name: 'Spaces' })).toBeVisible();
+    await page.screenshot({ path: 'e2e/screenshots/spaces.png', fullPage: true });
   });
 
   test('navigates to Sessions page', async ({ page }) => {
@@ -166,11 +191,38 @@ test.describe('Navigation (with mocked auth)', () => {
     await page.screenshot({ path: 'e2e/screenshots/gateways.png', fullPage: true });
   });
 
+  test('navigates to Catalog page', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    await page.click('a:has-text("Catalog")');
+    await expect(page).toHaveURL('/catalog');
+    await page.screenshot({ path: 'e2e/screenshots/catalog.png', fullPage: true });
+  });
+
+  test('navigates to Audit page', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    await page.click('a:has-text("Audit")');
+    await expect(page).toHaveURL('/audit');
+    await page.screenshot({ path: 'e2e/screenshots/audit.png', fullPage: true });
+  });
+
+  test('navigates to Guardrails page', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    await page.click('a:has-text("Guardrails")');
+    await expect(page).toHaveURL('/guardrails');
+    await page.screenshot({ path: 'e2e/screenshots/guardrails.png', fullPage: true });
+  });
+
   test('navigates to System page', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    await page.click('a:has-text("System")');
+    await page.click('a:has-text("Health")');
     await expect(page).toHaveURL('/system');
     await page.screenshot({ path: 'e2e/screenshots/system.png', fullPage: true });
   });

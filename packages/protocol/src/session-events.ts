@@ -161,7 +161,7 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
 export const RunQueuedEventSchema = z.object({
 	type: z.literal('run_queued'),
 	runId: z.string(),
-	projectId: z.string(),
+	spaceId: z.string(),
 	queuedAt: z.number(),
 	input: z.object({
 		content: z.string(),
@@ -180,14 +180,14 @@ export const RunQueuedEventSchema = z.object({
 export const RunStartedEventSchema = z.object({
 	type: z.literal('run_started'),
 	runId: z.string(),
-	projectId: z.string(),
+	spaceId: z.string(),
 	startedAt: z.number(),
 });
 
 export const RunCompletedEventSchema = z.object({
 	type: z.literal('run_completed'),
 	runId: z.string(),
-	projectId: z.string(),
+	spaceId: z.string(),
 	completedAt: z.number(),
 	finalOutput: z.string().optional(),
 });
@@ -195,7 +195,7 @@ export const RunCompletedEventSchema = z.object({
 export const RunFailedEventSchema = z.object({
 	type: z.literal('run_failed'),
 	runId: z.string(),
-	projectId: z.string(),
+	spaceId: z.string(),
 	failedAt: z.number(),
 	error: z.object({
 		code: z.string(),
@@ -206,7 +206,7 @@ export const RunFailedEventSchema = z.object({
 export const RunCancelledEventSchema = z.object({
 	type: z.literal('run_cancelled'),
 	runId: z.string(),
-	projectId: z.string(),
+	spaceId: z.string(),
 	cancelledAt: z.number(),
 	reason: z.string().optional(),
 });
@@ -234,7 +234,7 @@ export const PermissionRequestEventSchema = z.object({
 	type: z.literal('permission_request'),
 	requestId: z.string(),
 	runId: z.string(),
-	projectId: z.string(),
+	spaceId: z.string(),
 	toolUseId: z.string(),
 	toolName: z.string(),
 	toolInput: z.record(z.unknown()),
@@ -246,7 +246,7 @@ export const PermissionDecisionEventSchema = z.object({
 	type: z.literal('permission_decision'),
 	requestId: z.string(),
 	runId: z.string(),
-	projectId: z.string(),
+	spaceId: z.string(),
 	toolUseId: z.string(),
 	decision: z.enum(['allow', 'deny', 'always_allow']),
 	source: z.string(),
@@ -266,7 +266,7 @@ export const NoticeEventSchema = z.object({
 	type: z.literal('notice'),
 	level: z.enum(['info', 'warn', 'error']),
 	message: z.string(),
-	projectId: z.string().optional(),
+	spaceId: z.string().optional(),
 	runId: z.string().optional(),
 });
 
@@ -325,7 +325,7 @@ export const ReplayOnConnectOptionsSchema = z.object({
 
 /** Gateway -> CP: Subscribe to session events */
 export const GatewaySessionSubscribeSchema = z.object({
-	projectId: z.string(),
+	spaceId: z.string(),
 	mode: z.enum(['watch', 'attach']),
 	runId: z.string().optional(),
 	streamId: z.string().optional(),
@@ -340,7 +340,7 @@ export const GatewaySessionSubscribeSchema = z.object({
 
 /** CP -> Gateway: Subscribe acknowledgment */
 export const ControlPlaneSessionSubscribeAckSchema = z.object({
-	projectId: z.string(),
+	spaceId: z.string(),
 	mode: z.enum(['watch', 'attach']),
 	runId: z.string().optional(),
 	streamId: z.string(),
@@ -349,7 +349,7 @@ export const ControlPlaneSessionSubscribeAckSchema = z.object({
 
 /** CP -> Gateway: Session event delivery */
 export const ControlPlaneSessionEventSchema = z.object({
-	projectId: z.string(),
+	spaceId: z.string(),
 	runId: z.string().optional(),
 	streamId: z.string(),
 	seq: z.number(),
@@ -358,7 +358,7 @@ export const ControlPlaneSessionEventSchema = z.object({
 
 /** Gateway -> CP: User input for session */
 export const GatewaySessionInputSchema = z.object({
-	projectId: z.string(),
+	spaceId: z.string(),
 	conversation: z
 		.object({
 			kind: z.enum(['discord', 'slack', 'terminal', 'macos']),
@@ -414,7 +414,7 @@ export const GatewaySessionInputSchema = z.object({
 
 /** Gateway -> CP: Action (permission decision, etc.) */
 export const GatewaySessionActionSchema = z.object({
-	projectId: z.string(),
+	spaceId: z.string(),
 	runId: z.string(),
 	actionId: z.string(),
 	actor: z

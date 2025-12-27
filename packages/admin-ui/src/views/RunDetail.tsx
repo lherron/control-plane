@@ -11,15 +11,18 @@ import {
   MessageSquare,
   Loader2,
   Zap,
+  FileText,
+  Wand2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { InlineError } from '@/components/ErrorBoundary';
-import { useApiData } from '@/hooks';
+import { useApiData, useApiMutation } from '@/hooks';
 import { useToast } from '@/contexts/ToastContext';
-import { getRunDetail } from '@/lib/api-client';
+import { getRunDetail, previewSessionPrompt } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
-import type { RunDetail as RunDetailType, ToolCall } from '@/types/api';
+import type { RunDetail as RunDetailType, ToolCall, PromptContext } from '@/types/api';
+import { ApiError } from '@/lib/api-client';
 
 const ACTIVE_STATUSES = new Set(['queued', 'injecting', 'running', 'awaiting_permission']);
 
@@ -73,7 +76,27 @@ export function RunDetail() {
     }
   };
 
+  const handlePreviewRequest = async () => {
+    if (!run?.sessionId) return;
+    try {
+      setPreviewError(null);
+      const result = await doPreview({ userPrompt: run.input.content });
+      if (result) setRequestPreview(result);
+    } catch (err) {
+      if (err instanceof ApiError && err.isNotFound) {
+        setPreviewError('Prompt preview not available for this backend.');
+      } else {
+        setPreviewError(err instanceof Error ? err.message : 'Failed to preview request');
+      }
+    }
+  };
+
   const toolHistory = useMemo(() => run?.toolHistory ?? [], [run]);
+  const [requestPreview, setRequestPreview] = useState<PromptContext | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const { mutate: doPreview, isPending: isPreviewing } = useApiMutation(
+    (payload: { userPrompt?: string }) => previewSessionPrompt(run?.sessionId ?? '', payload)
+  );
 
   if (!runId) {
     return (
@@ -183,13 +206,13 @@ export function RunDetail() {
         <div className="rounded-lg border border-border bg-card p-4">
           <div className="flex items-center gap-2 text-muted-foreground mb-2">
             <Terminal className="w-4 h-4" />
-            <span className="text-xs uppercase tracking-wider">Project</span>
+            <span className="text-xs uppercase tracking-wider">Space</span>
           </div>
           <Link
-            to={`/projects/${run.projectId}`}
+            to={`/spaces/${run.spaceId}`}
             className="font-mono text-sm text-primary hover:underline"
           >
-            {run.projectId}
+            {run.spaceId}
           </Link>
         </div>
         <div className="rounded-lg border border-border bg-card p-4">
@@ -257,6 +280,65 @@ export function RunDetail() {
           </div>
         )}
       </div>
+
+      {/* Request Inspector */}
+      {run.sessionId && (
+        <div className="rounded-lg border border-border bg-card p-4 space-y-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <FileText className="w-4 h-4" />
+              <span className="text-xs uppercase tracking-wider">Request Inspector</span>
+            </div>
+            <Button size="sm" onClick={handlePreviewRequest} disabled={isPreviewing}>
+              {isPreviewing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
+              Preview
+            </Button>
+          </div>
+
+          {previewError && (
+            <div className="rounded-md border border-status-warning/30 bg-status-warning/10 p-3 text-xs text-status-warning">
+              {previewError}
+            </div>
+          )}
+
+          {requestPreview && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                <div className="rounded-md border border-border bg-muted/30 p-3">
+                  <div className="text-muted-foreground uppercase tracking-wider">Tokens</div>
+                  <div className="font-mono text-sm">{requestPreview.tokenEstimate}</div>
+                </div>
+                <div className="rounded-md border border-border bg-muted/30 p-3">
+                  <div className="text-muted-foreground uppercase tracking-wider">Model</div>
+                  <div className="font-mono text-sm">{requestPreview.model.id}</div>
+                </div>
+                <div className="rounded-md border border-border bg-muted/30 p-3">
+                  <div className="text-muted-foreground uppercase tracking-wider">Provider</div>
+                  <div className="font-mono text-sm">{requestPreview.model.provider}</div>
+                </div>
+                <div className="rounded-md border border-border bg-muted/30 p-3">
+                  <div className="text-muted-foreground uppercase tracking-wider">Thinking</div>
+                  <div className="font-mono text-sm">{requestPreview.model.thinkingLevel}</div>
+                </div>
+              </div>
+
+              <details className="rounded-md border border-border bg-muted/20 p-3">
+                <summary className="cursor-pointer text-xs uppercase tracking-wider text-muted-foreground">
+                  Request Messages
+                </summary>
+                <div className="mt-3 space-y-3">
+                  {requestPreview.requestMessages.map((message, idx) => (
+                    <div key={`${message.role}-${idx}`} className="rounded-md border border-border bg-background/50 p-3">
+                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{message.role}</div>
+                      <pre className="mt-2 text-xs whitespace-pre-wrap">{message.content}</pre>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Error */}
       {run.error && (

@@ -1,9 +1,9 @@
-import type { ProjectId } from '@lherron/shared';
+import type { SpaceId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 import type { HookCatalogStore } from './catalog/hook-catalog-store.js';
 import type { SkillCatalogStore } from './catalog/skill-catalog-store.js';
 import type { ToolCatalogStore } from './catalog/tool-catalog-store.js';
-import type { ProjectRegistry } from './registry.js';
+import type { SpaceRegistry } from './registry.js';
 
 export interface IntegrityIssue {
 	code: string;
@@ -11,7 +11,7 @@ export interface IntegrityIssue {
 }
 
 export interface CatalogIntegrityResult {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	issues: IntegrityIssue[];
 }
 
@@ -35,7 +35,7 @@ function findDuplicates(entries: { name: string; enabled: boolean }[]): string[]
 
 export class CatalogIntegrityChecker {
 	constructor(
-		private readonly registry: ProjectRegistry,
+		private readonly registry: SpaceRegistry,
 		private readonly catalogs: {
 			skills: SkillCatalogStore;
 			hooks: HookCatalogStore;
@@ -43,12 +43,12 @@ export class CatalogIntegrityChecker {
 		},
 	) {}
 
-	async checkProject(projectId: ProjectId): Promise<CatalogIntegrityResult> {
-		const project = this.registry.getProject(projectId);
-		if (!project) throw new Error('project not found');
+	async checkSpace(spaceId: SpaceId): Promise<CatalogIntegrityResult> {
+		const space = this.registry.getSpace(spaceId);
+		if (!space) throw new Error('space not found');
 		const issues: IntegrityIssue[] = [];
 
-		const skillDupes = findDuplicates(project.code.skills);
+		const skillDupes = findDuplicates(space.code.skills);
 		for (const name of skillDupes) {
 			issues.push({
 				code: 'duplicate-skill-name',
@@ -56,7 +56,7 @@ export class CatalogIntegrityChecker {
 			});
 		}
 
-		const hookDupes = findDuplicates(project.code.hooks);
+		const hookDupes = findDuplicates(space.code.hooks);
 		for (const name of hookDupes) {
 			issues.push({
 				code: 'duplicate-hook-name',
@@ -64,7 +64,7 @@ export class CatalogIntegrityChecker {
 			});
 		}
 
-		const toolDupes = findDuplicates(project.code.tools);
+		const toolDupes = findDuplicates(space.code.tools);
 		for (const name of toolDupes) {
 			issues.push({
 				code: 'duplicate-tool-name',
@@ -72,7 +72,7 @@ export class CatalogIntegrityChecker {
 			});
 		}
 
-		for (const skill of project.code.skills) {
+		for (const skill of space.code.skills) {
 			if (!skill.skillId) continue;
 			const exists = await this.catalogs.skills.hasSkill(skill.skillId);
 			if (!exists) {
@@ -83,7 +83,7 @@ export class CatalogIntegrityChecker {
 			}
 		}
 
-		for (const hook of project.code.hooks) {
+		for (const hook of space.code.hooks) {
 			if (!hook.hookId) continue;
 			const exists = await this.catalogs.hooks.hasHook(hook.hookId);
 			if (!exists) {
@@ -94,7 +94,7 @@ export class CatalogIntegrityChecker {
 			}
 		}
 
-		for (const tool of project.code.tools) {
+		for (const tool of space.code.tools) {
 			if (!tool.toolId) continue;
 			const exists = await this.catalogs.tools.hasTool(tool.toolId);
 			if (!exists) {
@@ -105,13 +105,13 @@ export class CatalogIntegrityChecker {
 			}
 		}
 
-		return { projectId, issues };
+		return { spaceId, issues };
 	}
 
 	async checkAll(): Promise<CatalogIntegrityResult[]> {
 		const results: CatalogIntegrityResult[] = [];
-		for (const project of this.registry.listProjects()) {
-			results.push(await this.checkProject(project.projectId));
+		for (const space of this.registry.listSpaces()) {
+			results.push(await this.checkSpace(space.spaceId));
 		}
 		return results;
 	}
@@ -120,7 +120,7 @@ export class CatalogIntegrityChecker {
 		const results = await this.checkAll();
 		for (const result of results) {
 			for (const issue of result.issues) {
-				log.warn(`[${result.projectId}] ${issue.message}`);
+				log.warn(`[${result.spaceId}] ${issue.message}`);
 			}
 		}
 	}

@@ -15,10 +15,10 @@ The debug loop uses four components:
 ### Prerequisites
 - Rex infrastructure running (`just up`)
 - Discord gateway connected
-- Project with session backend registered and bound to Discord channel
+- Space with session backend registered and bound to Discord channel
 
 ### Test Channels
-| Project | Channel ID | Backend |
+| Space | Channel ID | Backend |
 |---------|------------|---------|
 | dnd-friends | 1452036862813409310 | pi-session |
 | evaiskills | 1450525364370800670 | agent-sdk-session |
@@ -44,7 +44,7 @@ The virtu bot sends messages to Discord channels for testing without manual inte
 ### 2. Check Control Plane Logs
 View events being emitted by the pi-session:
 ```bash
-# All recent events for a project
+# All recent events for a space
 grep "dnd-friends" ~/.rex/logs/cp.log | tail -30
 
 # Specific event types

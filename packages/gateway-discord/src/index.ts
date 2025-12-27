@@ -204,13 +204,13 @@ class BindingIndex {
 		this.byKey = new Map(bindings.map((b) => [conversationKey(b.conversation), b]));
 	}
 
-	getProjectIdFor(conversation: {
+	getSpaceIdFor(conversation: {
 		kind: string;
 		workspaceId?: string;
 		channelId?: string;
 		threadId?: string;
 	}): string | undefined {
-		const exact = this.byKey.get(conversationKey(conversation))?.projectId;
+		const exact = this.byKey.get(conversationKey(conversation))?.spaceId;
 		if (exact) return exact;
 		if (!conversation.threadId) return undefined;
 		return (
@@ -219,7 +219,7 @@ class BindingIndex {
 					...conversation,
 					threadId: undefined,
 				}),
-			)?.projectId ?? undefined
+			)?.spaceId ?? undefined
 		);
 	}
 
@@ -233,9 +233,9 @@ class BindingIndex {
 		return channelIds;
 	}
 
-	getChannelForProject(projectId: string): string | undefined {
+	getChannelForSpace(spaceId: string): string | undefined {
 		for (const binding of this.byKey.values()) {
-			if (binding.projectId === projectId && binding.conversation.channelId) {
+			if (binding.spaceId === spaceId && binding.conversation.channelId) {
 				return binding.conversation.channelId;
 			}
 		}
@@ -297,8 +297,8 @@ async function main(): Promise<void> {
 		}
 	>();
 
-	// Track pending messages per project (waiting for run_queued to assign run ID)
-	// Map: projectId -> array of { messageId, channelId, inputContent }
+	// Track pending messages per space (waiting for run_queued to assign run ID)
+	// Map: spaceId -> array of { messageId, channelId, inputContent }
 	const pendingMessages = new Map<
 		string,
 		Array<{ messageId: string; channelId: string; inputContent: string }>
@@ -326,7 +326,7 @@ async function main(): Promise<void> {
 	const sessionEventsManager = new SessionEventsManager(
 		ws,
 		gatewayId,
-		(projectId, runId, frame, run) => {
+		(spaceId, runId, frame, run) => {
 			// Throttle renders unless it's a final/error/permission phase
 			const now = Date.now();
 			const lastTime = lastRenderTime.get(runId) ?? 0;
@@ -345,7 +345,7 @@ async function main(): Promise<void> {
 				// Render callback: update Discord with the new frame
 				log.info('gw.session.render', {
 					message: `Render: ${frame.phase}`,
-					trace: { gatewayId, projectId, runId },
+					trace: { gatewayId, spaceId, runId },
 					data: {
 						phase: frame.phase,
 						assistantMsgLen: run.assistantMessage?.length ?? 0,
@@ -360,11 +360,11 @@ async function main(): Promise<void> {
 				if (!existing) {
 					// No message yet - this run was started from another gateway
 					// Create a new message in the bound channel
-					const channelId = bindings.getChannelForProject(projectId);
+					const channelId = bindings.getChannelForSpace(spaceId);
 					if (!channelId) {
 						log.warn('gw.session.render.no_channel', {
-							message: `No bound channel for project ${projectId}`,
-							trace: { gatewayId, projectId, runId },
+							message: `No bound channel for space ${spaceId}`,
+							trace: { gatewayId, spaceId, runId },
 						});
 						return;
 					}
@@ -374,7 +374,7 @@ async function main(): Promise<void> {
 						if (!channel?.isTextBased() || !('send' in channel)) {
 							log.warn('gw.session.render.channel_not_sendable', {
 								message: `Channel ${channelId} not sendable`,
-								trace: { gatewayId, projectId, runId },
+								trace: { gatewayId, spaceId, runId },
 							});
 							return;
 						}
@@ -396,13 +396,13 @@ async function main(): Promise<void> {
 
 						log.info('gw.session.render.created_external', {
 							message: `Created message for external run ${runId}`,
-							trace: { gatewayId, projectId, runId },
+							trace: { gatewayId, spaceId, runId },
 							data: { channelId, messageId: initialMsg.id },
 						});
 					} catch (error) {
 						log.error('gw.session.render.create_failed', {
 							message: `Failed to create message for external run ${runId}`,
-							trace: { gatewayId, projectId, runId },
+							trace: { gatewayId, spaceId, runId },
 							err: { message: error instanceof Error ? error.message : String(error) },
 						});
 						return;
@@ -416,7 +416,7 @@ async function main(): Promise<void> {
 					const message = await channel.messages.fetch(existing.messageId);
 					if (!message) return;
 
-					const actions = renderActionsToCustomIds(projectId, runId, frame.actions);
+					const actions = renderActionsToCustomIds(spaceId, runId, frame.actions);
 					const fullContent = renderFrameToDiscordContent(frame, capabilities.maxMessageChars);
 					const chunks = splitIntoChunks(fullContent, capabilities.maxMessageChars, renderOptions);
 
@@ -428,7 +428,7 @@ async function main(): Promise<void> {
 
 					log.info('gw.session.render.content', {
 						message: `Render content for run ${runId}`,
-						trace: { gatewayId, projectId, runId },
+						trace: { gatewayId, spaceId, runId },
 						data: {
 							fullContentLen: fullContent.length,
 							fullContentPreview: fullContent.slice(0, 500),
@@ -531,7 +531,7 @@ async function main(): Promise<void> {
 
 					log.debug('gw.session.render.ok', {
 						message: `Session event render for run ${runId}`,
-						trace: { gatewayId, projectId, runId },
+						trace: { gatewayId, spaceId, runId },
 						data: {
 							phase: frame.phase,
 							chunks: chunks.length,
@@ -542,24 +542,24 @@ async function main(): Promise<void> {
 				} catch (error) {
 					log.error('gw.session.render.fail', {
 						message: `Failed to render session event for run ${runId}`,
-						trace: { gatewayId, projectId, runId },
+						trace: { gatewayId, spaceId, runId },
 						err: { message: error instanceof Error ? error.message : String(error) },
 					});
 				}
 			}); // end queueRender
 		},
 		// onRunQueued callback: associate pending messages with runs
-		(projectId, runId, inputContent) => {
+		(spaceId, runId, inputContent) => {
 			log.info('gw.session.run_queued', {
 				message: `Run queued callback: ${runId}`,
-				trace: { gatewayId, projectId, runId },
-				data: { inputContent, pendingCount: pendingMessages.get(projectId)?.length ?? 0 },
+				trace: { gatewayId, spaceId, runId },
+				data: { inputContent, pendingCount: pendingMessages.get(spaceId)?.length ?? 0 },
 			});
-			const pending = pendingMessages.get(projectId);
+			const pending = pendingMessages.get(spaceId);
 			if (!pending || pending.length === 0) {
 				log.info('gw.session.run_queued.no_pending', {
 					message: `No pending message for run ${runId}`,
-					trace: { gatewayId, projectId, runId },
+					trace: { gatewayId, spaceId, runId },
 				});
 				return;
 			}
@@ -576,7 +576,7 @@ async function main(): Promise<void> {
 				});
 				log.info('gw.session.run_queued.matched', {
 					message: `Associated run ${runId} with message ${matched.messageId}`,
-					trace: { gatewayId, projectId, runId },
+					trace: { gatewayId, spaceId, runId },
 					data: { channelId: matched.channelId, messageId: matched.messageId },
 				});
 			} else {
@@ -591,7 +591,7 @@ async function main(): Promise<void> {
 				});
 				log.info('gw.session.run_queued.fifo', {
 					message: `FIFO associated run ${runId} with message ${oldest.messageId}`,
-					trace: { gatewayId, projectId, runId },
+					trace: { gatewayId, spaceId, runId },
 					data: { channelId: oldest.channelId, messageId: oldest.messageId },
 				});
 			}
@@ -626,10 +626,10 @@ async function main(): Promise<void> {
 			},
 		});
 
-		// Subscribe to session events for each bound project
-		const projectIds = new Set(payload.bindings.map((b) => b.projectId));
-		for (const projectId of projectIds) {
-			sessionEventsManager.subscribe(projectId);
+		// Subscribe to session events for each bound space
+		const spaceIds = new Set(payload.bindings.map((b) => b.spaceId));
+		for (const spaceId of spaceIds) {
+			sessionEventsManager.subscribe(spaceId);
 		}
 
 		bindingsReceived = true;
@@ -790,8 +790,8 @@ async function main(): Promise<void> {
 			},
 		});
 
-		const projectId = bindings.getProjectIdFor(convo);
-		if (!projectId) {
+		const spaceId = bindings.getSpaceIdFor(convo);
+		if (!spaceId) {
 			log.warn('gw.binding.miss', {
 				message: 'No binding found for channel',
 				trace: { gatewayId },
@@ -803,14 +803,14 @@ async function main(): Promise<void> {
 				},
 			});
 			await message.reply(
-				'No project is bound to this channel/thread. Use the rex CLI to create a binding.',
+				'No space is bound to this channel/thread. Use the rex CLI to create a binding.',
 			);
 			return;
 		}
 
 		log.debug('gw.binding.hit', {
-			message: `Bound to project ${projectId}`,
-			trace: { gatewayId, projectId },
+			message: `Bound to space ${spaceId}`,
+			trace: { gatewayId, spaceId },
 			data: {
 				conversationKey: conversationKey(convo),
 				matched: convo.threadId ? 'thread' : 'channel',
@@ -832,15 +832,15 @@ async function main(): Promise<void> {
 
 		log.debug('gw.discord.msg.placeholder_sent', {
 			message: 'Placeholder message sent',
-			trace: { gatewayId, projectId },
+			trace: { gatewayId, spaceId },
 			data: { uiId: ui.id, channelId: ui.channelId, threadId: ui.threadId },
 		});
 
 		// Track this message as pending (waiting for run_queued to assign run ID)
-		let pending = pendingMessages.get(projectId);
+		let pending = pendingMessages.get(spaceId);
 		if (!pending) {
 			pending = [];
-			pendingMessages.set(projectId, pending);
+			pendingMessages.set(spaceId, pending);
 		}
 		pending.push({
 			messageId: initialMsg.id,
@@ -849,10 +849,10 @@ async function main(): Promise<void> {
 		});
 
 		// Send input via session events protocol with conversation metadata for session resolution
-		sessionEventsManager.sendInput(projectId, message.content, convo);
+		sessionEventsManager.sendInput(spaceId, message.content, convo);
 		log.info('gw.session.input.sent', {
 			message: 'Session input sent to control plane',
-			trace: { gatewayId, projectId },
+			trace: { gatewayId, spaceId },
 			data: {
 				messageId: initialMsg.id,
 				len: message.content.length,
@@ -869,7 +869,7 @@ async function main(): Promise<void> {
 		const parts = button.customId.split(':');
 		if (parts.length < 4) return;
 
-		const projectId = parts[1];
+		const spaceId = parts[1];
 		const runId = parts[2];
 		const actionId = parts.slice(3).join(':');
 
@@ -882,15 +882,15 @@ async function main(): Promise<void> {
 
 		log.debug('gw.discord.action.received', {
 			message: `Button action: ${actionId}`,
-			trace: { gatewayId, projectId, runId, uiId: ui.id },
+			trace: { gatewayId, spaceId, runId, uiId: ui.id },
 			data: { customId: button.customId, userId: button.user.id },
 		});
 
 		// Send action via session events protocol
-		sessionEventsManager.sendAction(projectId, runId, actionId);
+		sessionEventsManager.sendAction(spaceId, runId, actionId);
 		log.info('gw.session.action.sent', {
 			message: `Session action sent: ${actionId}`,
-			trace: { gatewayId, projectId, runId },
+			trace: { gatewayId, spaceId, runId },
 			data: { actionId },
 		});
 
@@ -898,12 +898,12 @@ async function main(): Promise<void> {
 			await button.deferUpdate();
 			log.debug('gw.discord.action.defer_ok', {
 				message: 'Deferred button update',
-				trace: { gatewayId, projectId, runId },
+				trace: { gatewayId, spaceId, runId },
 			});
 		} catch (error) {
 			log.warn('gw.discord.action.defer_fail', {
 				message: 'Failed to defer button update',
-				trace: { gatewayId, projectId, runId },
+				trace: { gatewayId, spaceId, runId },
 				err: { message: error instanceof Error ? error.message : String(error) },
 			});
 		}
@@ -940,7 +940,7 @@ async function renderToDiscord(
 		// Message doesn't exist (e.g., test/injected run) - we'll send new messages instead
 	}
 
-	const actions = renderActionsToCustomIds(frame.projectId, frame.runId, frame.actions);
+	const actions = renderActionsToCustomIds(frame.spaceId, frame.runId, frame.actions);
 
 	// Helper to build button components
 	const buildComponents = () =>

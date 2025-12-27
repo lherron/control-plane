@@ -4,7 +4,7 @@ This is the **minimal-but-complete** workflow for debugging runtime issues.
 
 ## 0) Always capture these IDs
 - `gatewayId`
-- `projectId`
+- `spaceId`
 - `sessionId` (if threaded)
 - `runId`
 - timestamp window (UTC)
@@ -27,7 +27,7 @@ Look for CP log events:
 ```bash
 # Confirm session streams and run summary
 curl -s -H "x-rex-token: $REX_TOKEN" \
-  "http://127.0.0.1:7420/admin/runs?projectId=<projectId>"
+  "http://127.0.0.1:7420/admin/runs?spaceId=<spaceId>"
 
 # Session-scoped SSE stream (EventSource-style)
 curl -N "http://127.0.0.1:7420/admin/sessions/<sessionId>/events/stream?token=$REX_TOKEN"
@@ -67,15 +67,15 @@ Ledger events are **not full session events**; they show only core CP actions.
 
 ## 5) Recordings (for reproducible debugging)
 ```bash
-# Start recording hooks for a project
+# Start recording hooks for a space
 curl -s -H "x-rex-token: $REX_TOKEN" -X POST \
   http://127.0.0.1:7420/debug/recordings/start \
-  -d '{"projectId":"<projectId>","name":"debug-<timestamp>"}'
+  -d '{"spaceId":"<spaceId>","name":"debug-<timestamp>"}'
 
 # Stop recording
 curl -s -H "x-rex-token: $REX_TOKEN" -X POST \
   http://127.0.0.1:7420/debug/recordings/stop \
-  -d '{"projectId":"<projectId>"}'
+  -d '{"spaceId":"<spaceId>"}'
 
 # List recordings
 curl -s -H "x-rex-token: $REX_TOKEN" http://127.0.0.1:7420/debug/recordings
@@ -86,7 +86,7 @@ Recordings write to `REX_STATE_DIR/recordings/<recordingId>/events.jsonl`.
 ## 6) Common symptoms -> likely causes
 
 **WS connects but no events**
-- No `event-hub.subscribe` log -> subscribe never sent or wrong projectId.
+- No `event-hub.subscribe` log -> subscribe never sent or wrong spaceId.
 - Wrong `streamId` (should be `main` or a valid `sessionId`).
 
 **Run stuck in `queued`**
@@ -97,7 +97,7 @@ Recordings write to `REX_STATE_DIR/recordings/<recordingId>/events.jsonl`.
 - Gateway didn't send `gateway.session.action` or actionId mismatch.
 - Check for `permission_request` events + `perm.decision` ledger entries.
 
-**Input ignored or routed to wrong project**
+**Input ignored or routed to wrong space**
 - Check `bindings` (`GET /admin/bindings` or `REX_STATE_DIR/bindings.json`).
 - Confirm `conversation` fields (workspace/channel/thread) match the binding.
 

@@ -9,23 +9,23 @@ import { CatalogIntegrityChecker } from '../../packages/control-plane/dist/catal
 import { HookCatalogStore } from '../../packages/control-plane/dist/catalog/hook-catalog-store.js';
 import { SkillCatalogStore } from '../../packages/control-plane/dist/catalog/skill-catalog-store.js';
 import { ToolCatalogStore } from '../../packages/control-plane/dist/catalog/tool-catalog-store.js';
-import { ProjectRegistry } from '../../packages/control-plane/dist/registry.js';
+import { SpaceRegistry } from '../../packages/control-plane/dist/registry.js';
 
 let stateDir;
 let rootDir;
 let registry;
-let projectId;
+let spaceId;
 
 before(async () => {
 	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-integrity-state-'));
 	rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-integrity-root-'));
-	projectId = `proj-${randomUUID().slice(0, 8)}`;
-	registry = new ProjectRegistry(stateDir);
+	spaceId = `space-${randomUUID().slice(0, 8)}`;
+	registry = new SpaceRegistry(stateDir);
 	await registry.load();
 
 	const now = Date.now();
-	registry.upsertProject({
-		projectId,
+	registry.upsertSpace({
+		spaceId,
 		rootDir,
 		code: {
 			skills: [
@@ -110,7 +110,7 @@ test('catalog integrity checker reports dangling refs and duplicates', async () 
 		tools: new ToolCatalogStore(stateDir),
 	});
 
-	const result = await checker.checkProject(projectId);
+	const result = await checker.checkSpace(spaceId);
 	const codes = result.issues.map((issue) => issue.code);
 	assert.ok(codes.includes('dangling-skill-ref'));
 	assert.ok(codes.includes('dangling-hook-ref'));

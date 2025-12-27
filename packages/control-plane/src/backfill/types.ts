@@ -1,16 +1,16 @@
-import type { ProjectId, RunDetail, SessionId } from '@lherron/shared';
+import type { SpaceId, RunDetail, SessionId } from '@lherron/shared';
 
 export type BackfillBackend = 'pi' | 'agent-sdk';
 
 export interface BackfillSource {
 	backend: BackfillBackend;
 	path: string;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	sessionId?: SessionId;
 }
 
 export interface NormalizedEvent {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	sessionId?: SessionId;
 	ts: number;
 	kind:
@@ -30,7 +30,7 @@ export interface NormalizedEvent {
 }
 
 export interface RunSegment {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	sessionId?: SessionId;
 	startedAt: number;
 	completedAt?: number;

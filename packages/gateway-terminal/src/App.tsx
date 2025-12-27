@@ -19,7 +19,7 @@ function Separator(): React.ReactElement {
 }
 
 export interface AppProps {
-	projectId: string;
+	spaceId: string;
 	mode: 'watch' | 'attach';
 	runId?: string;
 	wsUrl: string;
@@ -30,7 +30,7 @@ export interface AppProps {
 type FocusArea = 'output' | 'input' | 'actions';
 
 export function App({
-	projectId,
+	spaceId,
 	mode,
 	runId,
 	wsUrl,
@@ -47,7 +47,7 @@ export function App({
 			wsUrl,
 			authToken,
 			gatewayId,
-			projectId,
+			spaceId,
 			mode,
 			runId,
 		});
@@ -196,9 +196,9 @@ export function App({
 
 	return (
 		<Box flexDirection="column" height="100%">
-			{/* Header - minimal: connection dot, project, run, phase */}
+			{/* Header - minimal: connection dot, space, run, phase */}
 			<Header
-				projectId={projectId}
+				spaceId={spaceId}
 				mode={mode}
 				runId={focusedRunId ?? undefined}
 				phase={frame?.phase}

@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { ProjectRegistry } from '../../packages/control-plane/dist/registry.js';
-import { ProjectCodeStore } from '../../packages/control-plane/dist/project-code-store.js';
-import { ProjectCodeMaterializer } from '../../packages/control-plane/dist/project-code-materializer.js';
+import { SpaceRegistry } from '../../packages/control-plane/dist/registry.js';
+import { SpaceCodeStore } from '../../packages/control-plane/dist/space-code-store.js';
+import { SpaceCodeMaterializer } from '../../packages/control-plane/dist/space-code-materializer.js';
 import { HookCatalogStore } from '../../packages/control-plane/dist/catalog/hook-catalog-store.js';
 import { SkillCatalogStore } from '../../packages/control-plane/dist/catalog/skill-catalog-store.js';
 import { ToolCatalogStore } from '../../packages/control-plane/dist/catalog/tool-catalog-store.js';
@@ -18,23 +18,23 @@ let registry;
 let store;
 let materializer;
 let catalogs;
-let projectId;
+let spaceId;
 let skillId;
 
 before(async () => {
 	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-materialize-state-'));
 	rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-materialize-root-'));
-	projectId = `proj-${randomUUID().slice(0, 8)}`;
+	spaceId = `space-${randomUUID().slice(0, 8)}`;
 
-	registry = new ProjectRegistry(stateDir);
+	registry = new SpaceRegistry(stateDir);
 	await registry.load();
-	registry.upsertProject({
-		projectId,
+	registry.upsertSpace({
+		spaceId,
 		rootDir,
 		sessionBackend: { kind: 'pi', systemPrompt: 'Initial system prompt.' },
 	});
 
-	store = new ProjectCodeStore(registry, {
+	store = new SpaceCodeStore(registry, {
 		skills: new SkillCatalogStore(stateDir),
 		hooks: new HookCatalogStore(stateDir),
 		tools: new ToolCatalogStore(stateDir),
@@ -44,10 +44,10 @@ before(async () => {
 		hooks: new HookCatalogStore(stateDir),
 		tools: new ToolCatalogStore(stateDir),
 	};
-	materializer = new ProjectCodeMaterializer(registry, store, catalogs);
+	materializer = new SpaceCodeMaterializer(registry, store, catalogs);
 
 	skillId = `skill-${randomUUID().slice(0, 8)}`;
-	await store.create(projectId, {
+	await store.create(spaceId, {
 		kind: 'skill',
 		name: 'deploy-skill',
 		description: 'Deploy workflow',
@@ -56,7 +56,7 @@ before(async () => {
 		actor: 'test',
 	});
 
-	await store.create(projectId, {
+	await store.create(spaceId, {
 		kind: 'hook',
 		name: 'audit-hook',
 		events: ['PreToolUse'],
@@ -64,7 +64,7 @@ before(async () => {
 		actor: 'test',
 	});
 
-	await store.create(projectId, {
+	await store.create(spaceId, {
 		kind: 'tool',
 		name: 'echo-tool',
 		description: 'Echo tool',
@@ -80,15 +80,15 @@ after(async () => {
 	if (rootDir) await fs.rm(rootDir, { recursive: true, force: true });
 });
 
-test('materialize and dematerialize sync project code and system prompt', async () => {
-	const manifest = await materializer.materialize(projectId);
+test('materialize and dematerialize sync space code and system prompt', async () => {
+	const manifest = await materializer.materialize(spaceId);
 	const materializedDir = path.join(rootDir, 'materialized');
 	const manifestPath = path.join(materializedDir, 'manifest.json');
 	const systemPromptPath = path.join(materializedDir, 'system-prompt.md');
 
 	assert.equal(manifest.entries.length, 3);
 	assert.equal(await fs.readFile(systemPromptPath, 'utf8'), 'Initial system prompt.');
-	assert.equal(JSON.parse(await fs.readFile(manifestPath, 'utf8')).projectId, projectId);
+	assert.equal(JSON.parse(await fs.readFile(manifestPath, 'utf8')).spaceId, spaceId);
 
 	const skillEntry = manifest.entries.find((entry) => entry.kind === 'skill');
 	const hookEntry = manifest.entries.find((entry) => entry.kind === 'hook');
@@ -118,17 +118,17 @@ test('materialize and dematerialize sync project code and system prompt', async 
 
 	await fs.writeFile(systemPromptPath, 'Updated system prompt.', 'utf8');
 
-	const result = await materializer.dematerialize(projectId);
+	const result = await materializer.dematerialize(spaceId);
 	assert.ok(result.created.length >= 1);
 	assert.ok(result.deleted.length >= 1);
 
 	const catalogResourcePath = path.join(stateDir, 'skills', skillId, 'references', 'note.txt');
 	assert.equal(await fs.readFile(catalogResourcePath, 'utf8'), 'catalog resource');
 
-	const updatedProject = registry.getProject(projectId);
-	assert.equal(updatedProject.sessionBackend.systemPrompt, 'Updated system prompt.');
+	const updatedSpace = registry.getSpace(spaceId);
+	assert.equal(updatedSpace.sessionBackend.systemPrompt, 'Updated system prompt.');
 
-	const code = store.list(projectId);
+	const code = store.list(spaceId);
 	assert.equal(code.hooks.length, 0);
 	assert.equal(code.tools.length, 2);
 	assert.equal(code.skills[0].description, 'Updated');

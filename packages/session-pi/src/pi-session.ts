@@ -17,9 +17,9 @@ import { join, resolve as resolvePath } from 'node:path';
 import { discoverAndLoadHooks, type LoadedHook } from '@mariozechner/pi-coding-agent/hooks';
 import type {
 	MaterializedManifestEntry,
-	ProjectMaterializedManifest,
+	SpaceMaterializedManifest,
 	PromptContext,
-	ProjectId,
+	SpaceId,
 	RuntimeSettings,
 } from '@lherron/shared';
 import { type PiAgentSessionEvent, mapPiEventToRexEvent } from './event-adapter.js';
@@ -42,7 +42,7 @@ function createFactoryFromLoadedHook(loaded: LoadedHook): HookFactory {
  * Configuration for creating a pi session.
  */
 export interface PiSessionConfig {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	cwd: string;
 	model?: string;
 	provider?: string;
@@ -50,10 +50,10 @@ export interface PiSessionConfig {
 	additionalTools?: string[];
 	persistSessions?: boolean;
 	stateDir?: string;
-	projectCode?: import('@lherron/shared').ProjectConfig['code'];
+	spaceCode?: import('@lherron/shared').SpaceConfig['code'];
 	codeSource?: 'injected' | 'materialized';
 	materializedDir?: string;
-	materializedCwd?: 'project' | 'materialized';
+	materializedCwd?: 'space' | 'materialized';
 	systemPrompt?: string;
 	injectionProvider?: {
 		getSessionInjections: (sessionId: string) => import('@lherron/shared').CodeInjection[];
@@ -97,7 +97,7 @@ export class PiSession {
 	private lastActivityAt: number = Date.now();
 	private sessionId: string;
 	private currentRunId?: string;
-	private materializedManifest?: ProjectMaterializedManifest | null;
+	private materializedManifest?: SpaceMaterializedManifest | null;
 
 	// Pi session components (set during start)
 	private agentSession: AgentSession | null = null;
@@ -109,7 +109,7 @@ export class PiSession {
 		private readonly emitRexEvent: EmitRexEvent,
 	) {
 		// Use CP-canonical sessionId if provided, otherwise generate one
-		this.sessionId = config.customSessionId ?? `pi-${config.projectId}-${Date.now()}`;
+		this.sessionId = config.customSessionId ?? `pi-${config.spaceId}-${Date.now()}`;
 	}
 
 	/**
@@ -141,18 +141,18 @@ export class PiSession {
 				// Use custom path for session-specific persistence
 				sessionManager = SessionManager.create(this.config.customSessionPath);
 			} else {
-				// Default: use project cwd
+				// Default: use space cwd
 				sessionManager = SessionManager.create(this.config.cwd);
 			}
 
-			const projectSkills = await this.buildProjectSkills();
+			const spaceSkills = await this.buildSpaceSkills();
 			const injectionSkills = await this.buildInjectionSkills();
-			const projectHooks = await this.buildProjectHooks();
+			const spaceHooks = await this.buildSpaceHooks();
 			const injectionHooks = await this.buildInjectionHooks();
-			const projectToolPaths = await this.materializeProjectTools();
+			const spaceToolPaths = await this.materializeSpaceTools();
 			const injectionToolPaths = await this.materializeInjectionTools();
-			const hooks = await this.buildHookDefinitions([...projectHooks, ...injectionHooks]);
-			const skills = [...projectSkills, ...injectionSkills];
+			const hooks = await this.buildHookDefinitions([...spaceHooks, ...injectionHooks]);
+			const skills = [...spaceSkills, ...injectionSkills];
 
 			// Create the agent session using the SDK factory
 			const appendPrompt = this.config.systemPrompt;
@@ -168,7 +168,7 @@ export class PiSession {
 					: {}),
 				additionalCustomToolPaths: [
 					...(this.config.additionalTools ?? []),
-					...projectToolPaths,
+					...spaceToolPaths,
 					...injectionToolPaths,
 				],
 				skills,
@@ -190,7 +190,7 @@ export class PiSession {
 	}
 
 	private async buildHookDefinitions(
-		projectHooks: Array<{ path?: string; factory: HookFactory }>,
+		spaceHooks: Array<{ path?: string; factory: HookFactory }>,
 	): Promise<Array<{ path?: string; factory: HookFactory }>> {
 		const settings = loadSettings(this.config.cwd);
 		const configuredPaths = settings.hooks ?? [];
@@ -208,14 +208,14 @@ export class PiSession {
 		const cpHook: { path?: string; factory: HookFactory } = {
 			path: 'rex:cp-permission-hook',
 			factory: createCPPermissionHook({
-				projectId: this.config.projectId,
+				spaceId: this.config.spaceId,
 				hookEventBus: this.hookEventBus,
 				sessionId: this.sessionId,
 				cwd: this.config.cwd,
 			}),
 		};
 
-		return [cpHook, ...projectHooks, ...discovered];
+		return [cpHook, ...spaceHooks, ...discovered];
 	}
 
 	private resolveMaterializedDir(): string | undefined {
@@ -224,7 +224,7 @@ export class PiSession {
 		return resolvePath(this.config.cwd, this.config.materializedDir);
 	}
 
-	private async loadMaterializedManifest(): Promise<ProjectMaterializedManifest | null> {
+	private async loadMaterializedManifest(): Promise<SpaceMaterializedManifest | null> {
 		if (this.materializedManifest !== undefined) return this.materializedManifest;
 		const materializedDir = this.resolveMaterializedDir();
 		if (!materializedDir) {
@@ -233,7 +233,7 @@ export class PiSession {
 		}
 		try {
 			const raw = await readFile(join(materializedDir, 'manifest.json'), 'utf8');
-			const parsed = JSON.parse(raw) as ProjectMaterializedManifest;
+			const parsed = JSON.parse(raw) as SpaceMaterializedManifest;
 			this.materializedManifest = parsed;
 			return parsed;
 		} catch {
@@ -242,7 +242,7 @@ export class PiSession {
 		}
 	}
 
-	private async buildProjectSkills(): Promise<Skill[]> {
+	private async buildSpaceSkills(): Promise<Skill[]> {
 		if (this.config.codeSource === 'materialized') {
 			const manifest = await this.loadMaterializedManifest();
 			const materializedDir = this.resolveMaterializedDir();
@@ -255,12 +255,14 @@ export class PiSession {
 				...(skillsSettings.customDirectories ?? []),
 				join(materializedDir, 'skills'),
 			];
-			const discovered = discoverSkills(this.config.cwd, undefined, {
-				...skillsSettings,
-				enablePiProject: false,
-				enableClaudeProject: false,
-				customDirectories,
-			});
+			const discoverySettings =
+				{
+					...skillsSettings,
+					enablePiSpace: false,
+					enableClaudeSpace: false,
+					customDirectories,
+				} as Parameters<typeof discoverSkills>[2];
+			const discovered = discoverSkills(this.config.cwd, undefined, discoverySettings);
 
 			const enabledPaths = new Set(
 				manifest.entries
@@ -277,19 +279,19 @@ export class PiSession {
 
 		const settings = loadSettings(this.config.cwd);
 		const discovered = discoverSkills(this.config.cwd, undefined, settings.skills);
-		const projectSkills = this.config.projectCode?.skills ?? [];
-		if (!this.config.stateDir || projectSkills.length === 0) {
+		const spaceSkills = this.config.spaceCode?.skills ?? [];
+		if (!this.config.stateDir || spaceSkills.length === 0) {
 			return discovered;
 		}
 		const materialized = await materializeSkills(
-			this.config.projectId,
-			projectSkills.sort((a, b) => a.priority - b.priority),
+			this.config.spaceId,
+			spaceSkills.sort((a, b) => a.priority - b.priority),
 			this.config.stateDir,
 		);
 		return [...discovered, ...materialized];
 	}
 
-	private async buildProjectHooks(): Promise<Array<{ path?: string; factory: HookFactory }>> {
+	private async buildSpaceHooks(): Promise<Array<{ path?: string; factory: HookFactory }>> {
 		if (this.config.codeSource === 'materialized') {
 			const manifest = await this.loadMaterializedManifest();
 			const materializedDir = this.resolveMaterializedDir();
@@ -311,7 +313,7 @@ export class PiSession {
 			return result;
 		}
 
-		const hooks = this.config.projectCode?.hooks ?? [];
+		const hooks = this.config.spaceCode?.hooks ?? [];
 		const enabled = hooks.filter((entry) => entry.enabled);
 		if (enabled.length === 0) return [];
 
@@ -320,14 +322,14 @@ export class PiSession {
 		for (const hook of ordered) {
 			const compiled = await transpileHookFactory(hook.typescript, `${hook.name}.ts`, this.config.cwd);
 			result.push({
-				path: `rex-project:${hook.codeId}`,
+				path: `rex-space:${hook.codeId}`,
 				factory: compiled.module,
 			});
 		}
 		return result;
 	}
 
-	private async materializeProjectTools(): Promise<string[]> {
+	private async materializeSpaceTools(): Promise<string[]> {
 		if (this.config.codeSource === 'materialized') {
 			const manifest = await this.loadMaterializedManifest();
 			const materializedDir = this.resolveMaterializedDir();
@@ -337,7 +339,7 @@ export class PiSession {
 			);
 			if (enabled.length === 0) return [];
 			const outputPaths: string[] = [];
-			const baseDir = join(this.config.stateDir, 'projects', this.config.projectId, 'tools');
+			const baseDir = join(this.config.stateDir, 'spaces', this.config.spaceId, 'tools');
 			for (const tool of [...enabled].sort((a, b) => a.priority - b.priority)) {
 				const source = await readFile(join(materializedDir, tool.path), 'utf8');
 				const compiled = await transpileToolFactory(source, `${tool.name}.ts`, this.config.cwd);
@@ -350,12 +352,12 @@ export class PiSession {
 			return outputPaths;
 		}
 
-		const tools = this.config.projectCode?.tools ?? [];
+		const tools = this.config.spaceCode?.tools ?? [];
 		const enabled = tools.filter((entry) => entry.enabled);
 		if (!this.config.stateDir || enabled.length === 0) return [];
 
 		const outputPaths: string[] = [];
-		const baseDir = join(this.config.stateDir, 'projects', this.config.projectId, 'tools');
+		const baseDir = join(this.config.stateDir, 'spaces', this.config.spaceId, 'tools');
 		for (const tool of [...enabled].sort((a, b) => a.priority - b.priority)) {
 			const compiled = await transpileToolFactory(tool.typescript, `${tool.name}.ts`, this.config.cwd);
 			const toolDir = join(baseDir, tool.codeId);
@@ -485,7 +487,7 @@ export class PiSession {
 		}
 
 		// Emit a hook for session end
-		this.hookEventBus.emitHook(this.config.projectId, {
+		this.hookEventBus.emitHook(this.config.spaceId, {
 			hook_event_name: 'SessionEnd',
 			reason,
 			cwd: this.config.cwd,
@@ -525,13 +527,13 @@ export class PiSession {
 	async previewPrompt(userPrompt?: string): Promise<PromptContext> {
 		const settings = loadSettings(this.config.cwd);
 		const contextFiles = discoverContextFiles(this.config.cwd);
-		const skills = await this.buildProjectSkills();
+		const skills = await this.buildSpaceSkills();
 		const builtInTools = createCodingTools(this.config.cwd);
 		const materializedManifest =
 			this.config.codeSource === 'materialized' ? await this.loadMaterializedManifest() : null;
 		const materializedDir = this.resolveMaterializedDir();
 
-		const projectCode =
+		const spaceCode =
 			this.config.codeSource === 'materialized' && materializedManifest && materializedDir
 				? {
 						skills: materializedManifest.entries
@@ -566,7 +568,7 @@ export class PiSession {
 					}
 				: {
 						skills:
-							this.config.projectCode?.skills.map((skill) => ({
+							this.config.spaceCode?.skills.map((skill) => ({
 								codeId: skill.codeId,
 								name: skill.name,
 								description: skill.description,
@@ -575,7 +577,7 @@ export class PiSession {
 								enabled: skill.enabled,
 							})) ?? [],
 						hooks:
-							this.config.projectCode?.hooks.map((hook) => ({
+							this.config.spaceCode?.hooks.map((hook) => ({
 								codeId: hook.codeId,
 								name: hook.name,
 								events: hook.events,
@@ -583,7 +585,7 @@ export class PiSession {
 								enabled: hook.enabled,
 							})) ?? [],
 						tools:
-							this.config.projectCode?.tools.map((tool) => ({
+							this.config.spaceCode?.tools.map((tool) => ({
 								codeId: tool.codeId,
 								name: tool.name,
 								description: tool.description,
@@ -593,8 +595,8 @@ export class PiSession {
 							})) ?? [],
 					};
 
-		const projectTools = projectCode.tools.filter((entry) => entry.enabled);
-		const projectHooks = projectCode.hooks.filter((entry) => entry.enabled);
+		const spaceTools = spaceCode.tools.filter((entry) => entry.enabled);
+		const spaceHooks = spaceCode.hooks.filter((entry) => entry.enabled);
 
 		const appendPrompt = this.config.systemPrompt;
 		const basePrompt = buildSystemPrompt({
@@ -650,7 +652,7 @@ export class PiSession {
 			},
 		};
 
-		const toolPathPrefix = this.config.codeSource === 'materialized' ? 'rex-materialized' : 'rex-project';
+		const toolPathPrefix = this.config.codeSource === 'materialized' ? 'rex-materialized' : 'rex-space';
 		const tools = [
 			...builtInTools.map((tool) => ({
 				name: tool.name,
@@ -658,7 +660,7 @@ export class PiSession {
 				schema: tool.parameters as Record<string, unknown>,
 				source: 'builtin' as const,
 			})),
-			...projectTools.map((tool) => ({
+			...spaceTools.map((tool) => ({
 				name: tool.name,
 				description: tool.description,
 				schema: tool.schema,
@@ -671,13 +673,13 @@ export class PiSession {
 		for (const { path, error } of hookDefinitions.errors) {
 			console.error(`Failed to load hook \"${path}\": ${error}`);
 		}
-		const hookPathPrefix = this.config.codeSource === 'materialized' ? 'rex-materialized' : 'rex-project';
+		const hookPathPrefix = this.config.codeSource === 'materialized' ? 'rex-materialized' : 'rex-space';
 		const hooks = [
 			...hookDefinitions.hooks.map((hook) => ({
 				path: hook.path,
 				events: [...hook.handlers.keys()],
 			})),
-			...projectHooks.map((hook) => ({
+			...spaceHooks.map((hook) => ({
 				path: `${hookPathPrefix}:${hook.codeId}`,
 				events: hook.events,
 			})),
@@ -685,18 +687,18 @@ export class PiSession {
 
 		const sessionInjections = this.getSessionInjections();
 
-		const projectCodePreview = projectCode;
+		const spaceCodePreview = spaceCode;
 
 		const promptContext: PromptContext = {
 			sessionId: this.sessionId,
 			runId: this.currentRunId ?? `preview-${Date.now()}`,
-			projectId: this.config.projectId,
+			spaceId: this.config.spaceId,
 			cwd: this.config.cwd,
 			basePrompt,
 			contextFiles: contextFiles.map((file) => ({
 				path: file.path,
 				content: file.content,
-				source: file.path.includes(this.config.cwd) ? 'project' : 'global',
+				source: file.path.includes(this.config.cwd) ? 'space' : 'global',
 			})),
 			skills: skills.map((skill) => ({
 				name: skill.name,
@@ -706,7 +708,7 @@ export class PiSession {
 			})),
 			tools,
 			hooks,
-			projectCode: projectCodePreview,
+			spaceCode: spaceCodePreview,
 			injections: {
 				skills: sessionInjections
 					.filter((entry) => entry.kind === 'skill')
@@ -773,7 +775,7 @@ export class PiSession {
 			.replace(/^-+|-+$/g, '')
 			.replace(/-{2,}/g, '-');
 		const dirName = safeName || `skill-${codeId}`;
-		return join(this.config.stateDir, 'projects', this.config.projectId, 'skills', dirName, 'SKILL.md');
+		return join(this.config.stateDir, 'spaces', this.config.spaceId, 'skills', dirName, 'SKILL.md');
 	}
 
 	private injectionSkillPath(injectionId: string, name: string): string {
@@ -822,11 +824,11 @@ export class PiSession {
 			const piEvent = event as PiAgentSessionEvent;
 
 			// Map pi event to Rex event(s)
-			const rexEvents = mapPiEventToRexEvent(piEvent, this.config.projectId, this.currentRunId);
+			const rexEvents = mapPiEventToRexEvent(piEvent, this.config.spaceId, this.currentRunId);
 
 			// Emit each Rex event
 			for (const rexEvent of rexEvents) {
-				this.emitRexEvent(this.config.projectId, rexEvent, this.currentRunId);
+				this.emitRexEvent(this.config.spaceId, rexEvent, this.currentRunId);
 			}
 
 			// Also emit hooks for tool lifecycle events (for legacy compatibility)
@@ -841,7 +843,7 @@ export class PiSession {
 	private emitHookForEvent(event: PiAgentSessionEvent): void {
 		switch (event.type) {
 			case 'tool_execution_start':
-				this.hookEventBus.emitHook(this.config.projectId, {
+				this.hookEventBus.emitHook(this.config.spaceId, {
 					hook_event_name: 'PreToolUse',
 					tool_name: event.toolName,
 					tool_input: event.args,
@@ -852,7 +854,7 @@ export class PiSession {
 				break;
 
 			case 'tool_execution_end':
-				this.hookEventBus.emitHook(this.config.projectId, {
+				this.hookEventBus.emitHook(this.config.spaceId, {
 					hook_event_name: 'PostToolUse',
 					tool_name: event.toolName,
 					tool_input: event.args,
@@ -865,7 +867,7 @@ export class PiSession {
 				break;
 
 			case 'agent_end':
-				this.hookEventBus.emitHook(this.config.projectId, {
+				this.hookEventBus.emitHook(this.config.spaceId, {
 					hook_event_name: 'Stop',
 					cwd: this.config.cwd,
 					session_id: this.sessionId,

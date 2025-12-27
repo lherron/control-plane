@@ -4,15 +4,15 @@ import { basename, dirname, extname, join, relative, resolve as resolvePath } fr
 import type {
 	MaterializedManifestEntry,
 	MaterializedManifestEntryBase,
-	ProjectCode,
-	ProjectConfig,
-	ProjectId,
-	ProjectMaterializedManifest,
-	ProjectSkillResource,
+	SpaceCode,
+	SpaceConfig,
+	SpaceId,
+	SpaceMaterializedManifest,
+	SpaceSkillResource,
 } from '@lherron/shared';
 import { atomicWriteJson } from './fs.js';
-import type { ProjectCodeStore, ProjectCodeUpdateInput } from './project-code-store.js';
-import type { ProjectRegistry } from './registry.js';
+import type { SpaceCodeStore, SpaceCodeUpdateInput } from './space-code-store.js';
+import type { SpaceRegistry } from './registry.js';
 import { HookCatalogStore } from './catalog/hook-catalog-store.js';
 import { SkillCatalogStore } from './catalog/skill-catalog-store.js';
 import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
@@ -30,7 +30,7 @@ export interface DematerializeOptions {
 }
 
 export interface DematerializeResult {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	manifestPath: string;
 	created: string[];
 	updated: string[];
@@ -66,12 +66,12 @@ function ensureUniqueSlug(slug: string, used: Set<string>, fallback: string): st
 	return unique;
 }
 
-function resolveMaterializedDir(project: ProjectConfig, dir?: string): string {
+function resolveMaterializedDir(space: SpaceConfig, dir?: string): string {
 	const base = dir
 		? dir.startsWith('.') || !dir.startsWith('/')
-			? resolvePath(project.rootDir, dir)
+			? resolvePath(space.rootDir, dir)
 			: dir
-		: join(project.rootDir, 'materialized');
+		: join(space.rootDir, 'materialized');
 	return base;
 }
 
@@ -124,9 +124,9 @@ async function listFilesRecursive(dir: string): Promise<string[]> {
 	return results;
 }
 
-async function scanSkillResources(skillDir: string): Promise<ProjectSkillResource[]> {
+async function scanSkillResources(skillDir: string): Promise<SpaceSkillResource[]> {
 	const files = await listFilesRecursive(skillDir);
-	const resources: ProjectSkillResource[] = [];
+	const resources: SpaceSkillResource[] = [];
 	for (const file of files) {
 		const rel = relative(skillDir, file).replace(/\\/g, '/');
 		if (rel === 'SKILL.md') continue;
@@ -144,8 +144,8 @@ async function scanSkillResources(skillDir: string): Promise<ProjectSkillResourc
 
 function determineCatalogPromotion(
 	entry: MaterializedManifestEntry,
-	existing: ProjectCode,
-	resources?: ProjectSkillResource[],
+	existing: SpaceCode,
+	resources?: SpaceSkillResource[],
 ): { skillId?: string; hookId?: string; toolId?: string } | undefined {
 	if (entry.origin !== 'catalog' && (!resources || resources.length === 0)) return undefined;
 	if (existing.kind === 'skill' && entry.kind === 'skill') {
@@ -163,10 +163,10 @@ function determineCatalogPromotion(
 	return undefined;
 }
 
-export class ProjectCodeMaterializer {
+export class SpaceCodeMaterializer {
 	constructor(
-		private readonly registry: ProjectRegistry,
-		private readonly codeStore: ProjectCodeStore,
+		private readonly registry: SpaceRegistry,
+		private readonly codeStore: SpaceCodeStore,
 		private readonly catalogs: {
 			skills: SkillCatalogStore;
 			hooks: HookCatalogStore;
@@ -174,11 +174,11 @@ export class ProjectCodeMaterializer {
 		},
 	) {}
 
-	async materialize(projectId: ProjectId, options: MaterializeOptions = {}): Promise<ProjectMaterializedManifest> {
-		const project = this.registry.getProject(projectId);
-		if (!project) throw new Error('project not found');
+	async materialize(spaceId: SpaceId, options: MaterializeOptions = {}): Promise<SpaceMaterializedManifest> {
+		const space = this.registry.getSpace(spaceId);
+		if (!space) throw new Error('space not found');
 
-		const outputDir = resolveMaterializedDir(project, options.outputDir);
+		const outputDir = resolveMaterializedDir(space, options.outputDir);
 		const manifestPath = join(outputDir, 'manifest.json');
 
 		const existingManifest = await this.readManifest(manifestPath);
@@ -190,7 +190,7 @@ export class ProjectCodeMaterializer {
 
 		const entries: MaterializedManifestEntry[] = [];
 
-		for (const skill of project.code.skills) {
+		for (const skill of space.code.skills) {
 			const safeName = ensureUniqueSlug(
 				slugify(skill.name || `skill-${skill.codeId}`),
 				usedSkillDirs,
@@ -221,11 +221,11 @@ export class ProjectCodeMaterializer {
 				lastMaterializedAt: now,
 				origin: skill.skillId ? 'catalog' : 'inline',
 				catalogId: skill.skillId,
-				projectLocal: !skill.skillId,
+				spaceLocal: !skill.skillId,
 			});
 		}
 
-		for (const hook of project.code.hooks) {
+		for (const hook of space.code.hooks) {
 			const baseName = ensureUniqueSlug(
 				slugify(hook.name || `hook-${hook.codeId}`),
 				usedHookFiles,
@@ -250,11 +250,11 @@ export class ProjectCodeMaterializer {
 				lastMaterializedAt: now,
 				origin: hook.hookId ? 'catalog' : 'inline',
 				catalogId: hook.hookId,
-				projectLocal: !hook.hookId,
+				spaceLocal: !hook.hookId,
 			});
 		}
 
-		for (const tool of project.code.tools) {
+		for (const tool of space.code.tools) {
 			const baseName = ensureUniqueSlug(
 				slugify(tool.name || `tool-${tool.codeId}`),
 				usedToolFiles,
@@ -280,11 +280,11 @@ export class ProjectCodeMaterializer {
 				lastMaterializedAt: now,
 				origin: tool.toolId ? 'catalog' : 'inline',
 				catalogId: tool.toolId,
-				projectLocal: !tool.toolId,
+				spaceLocal: !tool.toolId,
 			});
 		}
 
-		const systemPrompt = project.sessionBackend?.kind === 'pi' ? project.sessionBackend.systemPrompt : undefined;
+		const systemPrompt = space.sessionBackend?.kind === 'pi' ? space.sessionBackend.systemPrompt : undefined;
 		let systemPromptHash: string | undefined;
 		if (systemPrompt) {
 			const promptPath = join(outputDir, 'system-prompt.md');
@@ -295,9 +295,9 @@ export class ProjectCodeMaterializer {
 			await rm(join(outputDir, 'system-prompt.md'), { force: true });
 		}
 
-		const manifest: ProjectMaterializedManifest = {
+		const manifest: SpaceMaterializedManifest = {
 			version: 1,
-			projectId,
+			spaceId,
 			generatedAt: now,
 			entries: entries.sort(sortEntries),
 			...(systemPromptHash ? { systemPromptHash } : {}),
@@ -314,13 +314,13 @@ export class ProjectCodeMaterializer {
 	}
 
 	async dematerialize(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		options: DematerializeOptions = {},
 	): Promise<DematerializeResult> {
-		const project = this.registry.getProject(projectId);
-		if (!project) throw new Error('project not found');
+		const space = this.registry.getSpace(spaceId);
+		if (!space) throw new Error('space not found');
 
-		const inputDir = resolveMaterializedDir(project, options.inputDir);
+		const inputDir = resolveMaterializedDir(space, options.inputDir);
 		const manifestPath = join(inputDir, 'manifest.json');
 		const manifest = await this.readManifest(manifestPath);
 		if (!manifest) throw new Error('manifest not found');
@@ -342,7 +342,7 @@ export class ProjectCodeMaterializer {
 			if (!exists) {
 				if (deleteMissing) {
 					try {
-						this.codeStore.delete(projectId, entry.codeId);
+						this.codeStore.delete(spaceId, entry.codeId);
 						deleted.push(entry.codeId);
 					} catch {
 						// ignore missing
@@ -355,11 +355,11 @@ export class ProjectCodeMaterializer {
 			const skillDir = entry.kind === 'skill' ? dirname(filePath) : undefined;
 			const resources =
 				entry.kind === 'skill' && skillDir ? await scanSkillResources(skillDir) : undefined;
-			const existing = this.codeStore.get(projectId, entry.codeId);
+			const existing = this.codeStore.get(spaceId, entry.codeId);
 			if (!existing) {
-				const createdId = await this.createFromEntry(projectId, entry, content, actor, resources, skillDir, deleteMissing);
+				const createdId = await this.createFromEntry(spaceId, entry, content, actor, resources, skillDir, deleteMissing);
 				created.push(createdId);
-				const createdCode = this.codeStore.get(projectId, createdId);
+				const createdCode = this.codeStore.get(spaceId, createdId);
 				const catalogId =
 					createdCode?.kind === 'skill'
 						? createdCode.skillId
@@ -375,7 +375,7 @@ export class ProjectCodeMaterializer {
 					lastMaterializedAt: now,
 					origin: catalogId ? 'catalog' : 'inline',
 					catalogId,
-					projectLocal: !catalogId,
+					spaceLocal: !catalogId,
 				});
 				continue;
 			}
@@ -383,7 +383,7 @@ export class ProjectCodeMaterializer {
 			const catalogPromotion = determineCatalogPromotion(entry, existing, resources);
 			const update = this.buildUpdatePayload(entry, existing, content, actor, resources, catalogPromotion);
 			if (update) {
-				await this.codeStore.update(projectId, entry.codeId, update);
+				await this.codeStore.update(spaceId, entry.codeId, update);
 				updated.push(entry.codeId);
 			} else {
 				unchanged.push(entry.codeId);
@@ -411,13 +411,13 @@ export class ProjectCodeMaterializer {
 				lastMaterializedAt: now,
 				origin: catalogId ? 'catalog' : 'inline',
 				catalogId,
-				projectLocal: !catalogId,
+				spaceLocal: !catalogId,
 			};
 			nextEntries.push(nextEntry);
 		}
 
 		const newEntries = await this.createFromNewFiles(
-			projectId,
+			spaceId,
 			inputDir,
 			entriesByPath,
 			actor,
@@ -430,26 +430,26 @@ export class ProjectCodeMaterializer {
 		let systemPromptUpdated = false;
 		const promptPath = join(inputDir, 'system-prompt.md');
 		const promptExists = await pathExists(promptPath);
-		if (project.sessionBackend?.kind === 'pi') {
-			const current = project.sessionBackend.systemPrompt;
+		if (space.sessionBackend?.kind === 'pi') {
+			const current = space.sessionBackend.systemPrompt;
 			if (promptExists) {
 				const promptContent = await readFile(promptPath, 'utf8');
 				if (current !== promptContent) {
-					this.registry.updateProject(projectId, {
-						sessionBackend: { ...project.sessionBackend, systemPrompt: promptContent },
+					this.registry.updateSpace(spaceId, {
+						sessionBackend: { ...space.sessionBackend, systemPrompt: promptContent },
 					});
 					systemPromptUpdated = true;
 				}
 			} else if (current !== undefined && deleteMissing) {
-				const { systemPrompt, ...rest } = project.sessionBackend;
-				this.registry.updateProject(projectId, {
+				const { systemPrompt, ...rest } = space.sessionBackend;
+				this.registry.updateSpace(spaceId, {
 					sessionBackend: { ...rest },
 				});
 				systemPromptUpdated = true;
 			}
 		}
 
-		const nextManifest: ProjectMaterializedManifest = {
+		const nextManifest: SpaceMaterializedManifest = {
 			...manifest,
 			generatedAt: now,
 			entries: nextEntries.sort(sortEntries),
@@ -458,7 +458,7 @@ export class ProjectCodeMaterializer {
 		atomicWriteJson(manifestPath, nextManifest);
 
 		return {
-			projectId,
+			spaceId,
 			manifestPath,
 			created,
 			updated,
@@ -469,11 +469,11 @@ export class ProjectCodeMaterializer {
 	}
 
 	private async createFromEntry(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		entry: MaterializedManifestEntry,
 		content: string,
 		actor: string,
-		resources?: ProjectSkillResource[],
+		resources?: SpaceSkillResource[],
 		skillDir?: string,
 		deleteMissing?: boolean,
 	): Promise<string> {
@@ -483,7 +483,7 @@ export class ProjectCodeMaterializer {
 			const description = parsed.description ?? entry.description ?? 'Skill';
 			const shouldCatalog = entry.origin === 'catalog' || (resources && resources.length > 0);
 			const skillId = entry.catalogId ?? (shouldCatalog ? randomUUID() : undefined);
-			const result = await this.codeStore.create(projectId, {
+			const result = await this.codeStore.create(spaceId, {
 				kind: 'skill',
 				name,
 				description,
@@ -503,7 +503,7 @@ export class ProjectCodeMaterializer {
 		}
 		if (entry.kind === 'hook') {
 			const hookId = entry.catalogId ?? (entry.origin === 'catalog' ? randomUUID() : undefined);
-			const result = await this.codeStore.create(projectId, {
+			const result = await this.codeStore.create(spaceId, {
 				kind: 'hook',
 				name: entry.name ?? `hook-${randomUUID().slice(0, 8)}`,
 				events: entry.events ?? ['*'],
@@ -516,7 +516,7 @@ export class ProjectCodeMaterializer {
 			return result.codeId;
 		}
 		const toolId = entry.catalogId ?? (entry.origin === 'catalog' ? randomUUID() : undefined);
-		const result = await this.codeStore.create(projectId, {
+		const result = await this.codeStore.create(spaceId, {
 			kind: 'tool',
 			name: entry.name ?? `tool-${randomUUID().slice(0, 8)}`,
 			description: entry.description ?? 'Tool',
@@ -532,13 +532,13 @@ export class ProjectCodeMaterializer {
 
 	private buildUpdatePayload(
 		entry: MaterializedManifestEntry,
-		existing: ProjectCode,
+		existing: SpaceCode,
 		content: string,
 		actor: string,
-		resources?: ProjectSkillResource[],
+		resources?: SpaceSkillResource[],
 		catalogPromotion?: { skillId?: string; hookId?: string; toolId?: string },
-	): ProjectCodeUpdateInput | null {
-		const updates: ProjectCodeUpdateInput = { actor };
+	): SpaceCodeUpdateInput | null {
+		const updates: SpaceCodeUpdateInput = { actor };
 		let changed = false;
 
 		if (catalogPromotion?.skillId) {
@@ -618,7 +618,7 @@ export class ProjectCodeMaterializer {
 	}
 
 	private async createFromNewFiles(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		inputDir: string,
 		entriesByPath: Map<string, MaterializedManifestEntry>,
 		actor: string,
@@ -634,7 +634,7 @@ export class ProjectCodeMaterializer {
 			const description = parsed.description ?? 'Skill';
 			const skillId = randomUUID();
 			const resources = await scanSkillResources(dirname(filePath));
-			const result = await this.codeStore.create(projectId, {
+			const result = await this.codeStore.create(spaceId, {
 				kind: 'skill',
 				name,
 				description,
@@ -658,7 +658,7 @@ export class ProjectCodeMaterializer {
 				lastMaterializedAt: Date.now(),
 				origin: 'catalog',
 				catalogId: skillId,
-				projectLocal: false,
+				spaceLocal: false,
 			});
 		}
 
@@ -669,7 +669,7 @@ export class ProjectCodeMaterializer {
 			const content = await readFile(filePath, 'utf8');
 			const name = basename(filePath, extname(filePath));
 			const hookId = randomUUID();
-			const result = await this.codeStore.create(projectId, {
+			const result = await this.codeStore.create(spaceId, {
 				kind: 'hook',
 				name,
 				events: ['*'],
@@ -691,7 +691,7 @@ export class ProjectCodeMaterializer {
 				lastMaterializedAt: Date.now(),
 				origin: 'catalog',
 				catalogId: hookId,
-				projectLocal: false,
+				spaceLocal: false,
 			});
 		}
 
@@ -702,7 +702,7 @@ export class ProjectCodeMaterializer {
 			const content = await readFile(filePath, 'utf8');
 			const name = basename(filePath, extname(filePath));
 			const toolId = randomUUID();
-			const result = await this.codeStore.create(projectId, {
+			const result = await this.codeStore.create(spaceId, {
 				kind: 'tool',
 				name,
 				description: 'Tool',
@@ -726,7 +726,7 @@ export class ProjectCodeMaterializer {
 				lastMaterializedAt: Date.now(),
 				origin: 'catalog',
 				catalogId: toolId,
-				projectLocal: false,
+				spaceLocal: false,
 			});
 		}
 
@@ -735,10 +735,10 @@ export class ProjectCodeMaterializer {
 
 	private async readManifest(
 		manifestPath: string,
-	): Promise<ProjectMaterializedManifest | null> {
+	): Promise<SpaceMaterializedManifest | null> {
 		try {
 			const raw = await readFile(manifestPath, 'utf8');
-			return JSON.parse(raw) as ProjectMaterializedManifest;
+			return JSON.parse(raw) as SpaceMaterializedManifest;
 		} catch {
 			return null;
 		}
@@ -746,8 +746,8 @@ export class ProjectCodeMaterializer {
 
 	private async removeStaleEntries(
 		outputDir: string,
-		existing: ProjectMaterializedManifest | null,
-		next: ProjectMaterializedManifest,
+		existing: SpaceMaterializedManifest | null,
+		next: SpaceMaterializedManifest,
 	): Promise<void> {
 		if (!existing) return;
 		const nextPaths = new Set(next.entries.map((entry) => entry.path));

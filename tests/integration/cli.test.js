@@ -89,19 +89,19 @@ after(async () => {
 	if (stateDir) await fs.rm(stateDir, { recursive: true, force: true });
 });
 
-test('cli can add/list/bind projects against control plane', async () => {
+test('cli can add/list/bind spaces against control plane', async () => {
 	const env = { ...process.env, REX_CP_URL: baseUrl, REX_TOKEN: token };
 
-	const add = await runCli(['project', 'add', '/tmp/rexproj-cli', '--id', 'cli-proj'], env);
+	const add = await runCli(['space', 'add', '/tmp/rexspace-cli', '--id', 'cli-proj'], env);
 	assert.equal(add.code, 0, add.stderr);
 	const added = JSON.parse(add.stdout);
-	assert.equal(added.projectId, 'cli-proj');
+	assert.equal(added.spaceId, 'cli-proj');
 
-	const list = await runCli(['project', 'list'], env);
+	const list = await runCli(['space', 'list'], env);
 	assert.equal(list.code, 0, list.stderr);
-	const projects = JSON.parse(list.stdout);
-	assert.equal(Array.isArray(projects), true);
-	assert.equal(projects.length, 1);
+	const spaces = JSON.parse(list.stdout);
+	assert.equal(Array.isArray(spaces), true);
+	assert.equal(spaces.length, 1);
 
 	const bind = await runCli(
 		['bind', 'discord', 'guild1', 'chan1', 'cli-proj', '--gateway', 'discord-main'],
@@ -109,7 +109,7 @@ test('cli can add/list/bind projects against control plane', async () => {
 	);
 	assert.equal(bind.code, 0, bind.stderr);
 	const binding = JSON.parse(bind.stdout);
-	assert.equal(binding.projectId, 'cli-proj');
+	assert.equal(binding.spaceId, 'cli-proj');
 
 	const bindings = await runCli(['bind', 'list'], env);
 	assert.equal(bindings.code, 0, bindings.stderr);
@@ -121,7 +121,7 @@ test('cli can add/list/bind projects against control plane', async () => {
 	assert.equal(status.code, 0, status.stderr);
 	const statusJson = JSON.parse(status.stdout);
 	assert.equal(typeof statusJson.serverTime, 'number');
-	assert.equal(Array.isArray(statusJson.projects), true);
+	assert.equal(Array.isArray(statusJson.spaces), true);
 
 	const tail = await runCli(['tail-ledger', '--tail', '10'], env);
 	assert.equal(tail.code, 0, tail.stderr);
@@ -138,13 +138,13 @@ test('cli can add/list/bind projects against control plane', async () => {
 	assert.equal(Array.isArray(bindingsAfterList), true);
 	assert.equal(bindingsAfterList.length, 0);
 
-	const remove = await runCli(['project', 'remove', 'cli-proj'], env);
+	const remove = await runCli(['space', 'remove', 'cli-proj'], env);
 	assert.equal(remove.code, 0, remove.stderr);
 	assert.equal(remove.stdout.trim(), 'ok');
 
-	const listAfter = await runCli(['project', 'list'], env);
+	const listAfter = await runCli(['space', 'list'], env);
 	assert.equal(listAfter.code, 0, listAfter.stderr);
-	const projectsAfter = JSON.parse(listAfter.stdout);
-	assert.equal(Array.isArray(projectsAfter), true);
-	assert.equal(projectsAfter.length, 0);
+	const spacesAfter = JSON.parse(listAfter.stdout);
+	assert.equal(Array.isArray(spacesAfter), true);
+	assert.equal(spacesAfter.length, 0);
 });

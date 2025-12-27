@@ -5,7 +5,7 @@
 # Requires:
 #   - Control plane running at REX_CP_URL (default: http://127.0.0.1:7420)
 #   - REX_TOKEN set to match control plane auth token
-#   - A project registered with cwd matching this repo
+#   - A space registered with cwd matching this repo
 
 set -euo pipefail
 

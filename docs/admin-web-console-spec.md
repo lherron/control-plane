@@ -1,13 +1,13 @@
 # Admin Web Console (Control Plane)
 
 ## Summary
-A web-based admin console for the control plane that lets operators manage projects and
+A web-based admin console for the control plane that lets operators manage spaces and
 bindings, inspect sessions/runs, and monitor overall system health. This document defines
 features, UI structure, API surface, and a phased delivery plan.
 
 ## Goals
-- Provide a single place to add/update/remove projects and bindings.
-- Give a live dashboard of project/session health, activity, and runs.
+- Provide a single place to add/update/remove spaces and bindings.
+- Give a live dashboard of space/session health, activity, and runs.
 - Make core control-plane actions discoverable and safe (confirmation, audit).
 - Be deployable alongside the control plane with minimal configuration.
 
@@ -18,7 +18,7 @@ features, UI structure, API surface, and a phased delivery plan.
 
 ## Primary Users
 - Operators and maintainers of Rex control-plane deployments.
-- Power users who manage multiple projects and sessions daily.
+- Power users who manage multiple spaces and sessions daily.
 
 ---
 
@@ -94,12 +94,12 @@ Subtle 24px grid overlay for technical/engineering feel:
 ---
 
 ## Core Entities (current types)
-- **ProjectConfig**: projectId, rootDir, createdAt, sessionBackend?, permissionPolicy?
+- **SpaceConfig**: spaceId, rootDir, createdAt, sessionBackend?, permissionPolicy?
 - **Binding**: bindingId, gatewayId, conversation{kind, workspaceId?, channelId?, threadId?, userId?},
-  projectId, createdAt (sessionId optional in shared types, not yet in protocol schema)
-- **SessionRecord**: sessionId, projectId, status, createdAt, lastActivityAt, name?, description?,
+  spaceId, createdAt (sessionId optional in shared types, not yet in protocol schema)
+- **SessionRecord**: sessionId, spaceId, status, createdAt, lastActivityAt, name?, description?,
   backendKind, backend?, gatewayMeta?
-- **Run**: runId, projectId, sessionId?, status, createdAt, ui, progress?, toolHistory?
+- **Run**: runId, spaceId, sessionId?, status, createdAt, ui, progress?, toolHistory?
 
 ---
 
@@ -110,15 +110,15 @@ Rex Control
 ├── Dashboard (/)
 │   ├── Metrics Summary (6 tiles)
 │   ├── Active Runs Panel
-│   ├── Project Health Grid
+│   ├── Space Health Grid
 │   └── Activity Feed
-├── Projects (/projects)
+├── Spaces (/spaces)
 │   ├── List View (cards with stats)
 │   ├── Create Modal
-│   └── Detail View (/projects/:id) [Phase 1]
+│   └── Detail View (/spaces/:id) [Phase 1]
 ├── Sessions (/sessions)
 │   ├── Filterable Table
-│   ├── Status/Project/Backend Filters
+│   ├── Status/Space/Backend Filters
 │   └── Detail Drawer (/sessions/:id) [Phase 1]
 ├── Bindings (/bindings)
 │   ├── Searchable Table
@@ -142,7 +142,7 @@ Rex Control
 #### Sidebar (`<Sidebar />`)
 - Fixed position, 256px width
 - Contains: Logo, navigation links, system status indicator
-- Navigation items: Dashboard, Projects, Sessions, Bindings, Gateways, System
+- Navigation items: Dashboard, Spaces, Sessions, Bindings, Gateways, System
 - Active state: highlighted with accent border/background
 - Footer: "Control Plane Online" status with pulse indicator
 
@@ -191,22 +191,22 @@ Generic table component for lists with:
 Activity feed item showing:
 - Icon based on activity type
 - Description text
-- Project ID badge
+- Space ID badge
 - Relative timestamp
 
 ### Modal Components
 
-#### CreateProjectModal
+#### CreateSpaceModal
 Fields:
 - Root Directory (required, monospace input)
-- Project ID (auto-derived from rootDir, editable)
+- Space ID (auto-derived from rootDir, editable)
 - Session Backend (radio: pi-session | agents-sdk-session)
 - Permission Policy (select: ask | allow-all | deny-all)
 
 #### CreateBindingModal
 Fields:
 - Gateway (dropdown of available gateways)
-- Project (dropdown of projects)
+- Space (dropdown of spaces)
 - Conversation Type (radio: discord | terminal)
 - Channel ID (if discord, monospace input)
 - Thread ID (optional, if discord)
@@ -228,22 +228,22 @@ Fields:
 ## Key Features
 
 ### 1) Dashboard
-- **Summary tiles**: total projects, active sessions, queued/running runs, gateways online.
+- **Summary tiles**: total spaces, active sessions, queued/running runs, gateways online.
 - **Activity feed**: most recent runs, last hooks, permissions awaiting action.
-- **Project health grid**: active run, backend health, last activity, warnings.
-- **Quick actions**: add project, add binding, send test message.
+- **Space health grid**: active run, backend health, last activity, warnings.
+- **Quick actions**: add space, add binding, send test message.
 
-### 2) Projects
+### 2) Spaces
 - List view with filters (backend kind, permission policy, status).
-- Project detail view:
+- Space detail view:
   - Metadata: rootDir, createdAt, backend config, permission policy.
   - Active run + last completed run.
-  - Sessions table scoped to project.
-  - Bindings for this project.
-  - Actions: edit project config, remove project, restart backend (future API).
+  - Sessions table scoped to space.
+  - Bindings for this space.
+  - Actions: edit space config, remove space, restart backend (future API).
 
 ### 3) Sessions
-- Global sessions table with filters (project, status, backend kind).
+- Global sessions table with filters (space, status, backend kind).
 - Session detail drawer:
   - Name/description, status, last activity, backend refs.
   - Runs for this session.
@@ -251,8 +251,8 @@ Fields:
 - Actions (future API): rename, archive, restart session backend.
 
 ### 4) Bindings
-- List view with search by gatewayId, projectId, channel/thread.
-- Create binding form (gatewayId + conversation ref + projectId).
+- List view with search by gatewayId, spaceId, channel/thread.
+- Create binding form (gatewayId + conversation ref + spaceId).
 - Delete binding with confirmation and impact warning.
 - Optional: detect duplicates and show conflicts.
 
@@ -263,7 +263,7 @@ Fields:
 ### 6) System / Diagnostics
 - Server status: serverTime, uptime (future), stateDir, version hash.
 - Health checks (future API): session backend health, permissions system, hook ingress.
-- Audit log (future API): project and binding changes, session lifecycle.
+- Audit log (future API): space and binding changes, session lifecycle.
 
 ---
 
@@ -272,9 +272,9 @@ Fields:
 ### Existing (control-plane admin router)
 | Method | Endpoint                      | Description                    |
 |--------|-------------------------------|--------------------------------|
-| GET    | `/admin/projects`             | List all projects              |
-| POST   | `/admin/projects`             | Create/upsert project          |
-| DELETE | `/admin/projects/:projectId`  | Delete project                 |
+| GET    | `/admin/spaces`             | List all spaces              |
+| POST   | `/admin/spaces`             | Create/upsert space          |
+| DELETE | `/admin/spaces/:spaceId`  | Delete space                 |
 | GET    | `/admin/bindings`             | List all bindings              |
 | POST   | `/admin/bindings`             | Create binding                 |
 | DELETE | `/admin/bindings/:bindingId`  | Delete binding                 |
@@ -285,9 +285,9 @@ Fields:
 ### Needed for full admin UX (proposed)
 | Method | Endpoint                              | Description                    | Phase |
 |--------|---------------------------------------|--------------------------------|-------|
-| PATCH  | `/admin/projects/:projectId`          | Update project config          | 1     |
-| GET    | `/admin/projects/:projectId/status`   | Project health + stats         | 1     |
-| GET    | `/admin/runs`                         | List runs (filter by project/session) | 1 |
+| PATCH  | `/admin/spaces/:spaceId`          | Update space config          | 1     |
+| GET    | `/admin/spaces/:spaceId/status`   | Space health + stats         | 1     |
+| GET    | `/admin/runs`                         | List runs (filter by space/session) | 1 |
 | GET    | `/admin/gateways`                     | List connected gateways        | 1     |
 | POST   | `/admin/sessions/:sessionId/rename`   | Rename session                 | 2     |
 | POST   | `/admin/sessions/:sessionId/archive`  | Archive session                | 2     |
@@ -299,7 +299,7 @@ Fields:
 
 ## UX & Interaction Notes
 - All destructive actions require confirmation and show consequences.
-- Form defaults: projectId derived from rootDir (matches registry behavior).
+- Form defaults: spaceId derived from rootDir (matches registry behavior).
 - Inline validation (missing rootDir, invalid ids).
 - Surface token/auth errors with remediation guidance.
 
@@ -310,8 +310,8 @@ Fields:
 
 ## Performance & Data Refresh
 - Polling cadence: 5-10s for dashboard metrics (configurable).
-- Use /admin/status for quick project health snapshots.
-- Cache project list and invalidate on write actions.
+- Use /admin/status for quick space health snapshots.
+- Cache space list and invalidate on write actions.
 
 ---
 
@@ -333,8 +333,8 @@ and ready for integration testing with the backend.
 
 #### Frontend Implementation Steps
 
-1. **Project Setup** ✓
-   - [x] Initialize Vite + React + TypeScript project
+1. **Space Setup** ✓
+   - [x] Initialize Vite + React + TypeScript space
    - [x] Configure Tailwind CSS v4 with custom theme
    - [x] Set up path aliases (@/)
    - [x] Add required dependencies (react-router-dom, lucide-react, radix-ui)
@@ -361,9 +361,9 @@ and ready for integration testing with the backend.
    - [x] `InlineError` error display component
 
 5. **View Pages** ✓
-   - [x] `Dashboard` with metrics, project health, active sessions
-   - [x] `Projects` list with cards, stats, create/delete modals
-   - [x] `Sessions` table with status/project filters
+   - [x] `Dashboard` with metrics, space health, active sessions
+   - [x] `Spaces` list with cards, stats, create/delete modals
+   - [x] `Sessions` table with status/space filters
    - [x] `Bindings` table with create/delete modals
    - [x] `Gateways` cards with test message modal
    - [x] `System` health checks and server info
@@ -397,17 +397,17 @@ and ready for integration testing with the backend.
 ---
 
 ### Phase 1: Operator Quality-of-Life ✓ COMPLETE
-**Goal**: Detailed views, project editing, and real-time events.
+**Goal**: Detailed views, space editing, and real-time events.
 
 #### Frontend Implementation Steps
 
-1. **Project Detail View** ✓
-   - [x] Create `/projects/:projectId` route
-   - [x] Show project metadata panel (stats grid)
+1. **Space Detail View** ✓
+   - [x] Create `/spaces/:spaceId` route
+   - [x] Show space metadata panel (stats grid)
    - [x] Display scoped sessions table (tabbed)
    - [x] Display scoped bindings list with add/delete
    - [x] Add edit config form (Settings tab)
-   - [x] Delete project with confirmation
+   - [x] Delete space with confirmation
 
 2. **Session Detail View** ✓
    - [x] Create `/sessions/:sessionId` route
@@ -427,15 +427,15 @@ and ready for integration testing with the backend.
    - [x] `getSessionDetail(sessionId)` - Session + runs
    - [x] `getSessionEvents(sessionId)` - Historical events
    - [x] `getSessionEventsStreamUrl(sessionId)` - SSE URL
-   - [x] `getProject(projectId)` - Get single project
-   - [x] `getProjectDetail(projectId)` - Project + sessions + bindings
-   - [x] `updateProject(projectId, updates)` - Update project config
+   - [x] `getSpace(spaceId)` - Get single space
+   - [x] `getSpaceDetail(spaceId)` - Space + sessions + bindings
+   - [x] `updateSpace(spaceId, updates)` - Update space config
 
 #### Backend Implementation Steps (Pending)
 
 1. **New Endpoints**
-   - [ ] `GET /admin/projects/:projectId` - Get single project
-   - [ ] `PATCH /admin/projects/:projectId` - Update project config
+   - [ ] `GET /admin/spaces/:spaceId` - Get single space
+   - [ ] `PATCH /admin/spaces/:spaceId` - Update space config
    - [ ] `GET /admin/sessions/:sessionId` - Get single session
    - [ ] `GET /admin/sessions/:sessionId/runs` - Session runs
    - [ ] `GET /admin/sessions/:sessionId/events` - Historical events
@@ -452,7 +452,7 @@ and ready for integration testing with the backend.
 1. **Runs Queue View** ✓
    - [x] Create `/runs` route
    - [x] Summary stats (queued, running, completed, failed)
-   - [x] Filterable table by status/project
+   - [x] Filterable table by status/space
    - [x] Progress bar display
    - [x] Cancel run action
    - [x] 5-second polling for active monitoring
@@ -540,7 +540,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
 
-  projects: [
+  spaces: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
@@ -563,21 +563,21 @@ Create a mock server to simulate backend responses during testing:
 import { http, HttpResponse } from 'msw';
 
 export const handlers = [
-  // Projects
-  http.get('/admin/projects', () => {
+  // Spaces
+  http.get('/admin/spaces', () => {
     return HttpResponse.json({
-      projects: [
-        { projectId: 'test-project', rootDir: '/test', createdAt: new Date().toISOString() },
+      spaces: [
+        { spaceId: 'test-space', rootDir: '/test', createdAt: new Date().toISOString() },
       ],
     });
   }),
 
-  http.post('/admin/projects', async ({ request }) => {
+  http.post('/admin/spaces', async ({ request }) => {
     const body = await request.json();
     return HttpResponse.json({ ...body, createdAt: new Date().toISOString() });
   }),
 
-  http.delete('/admin/projects/:projectId', () => {
+  http.delete('/admin/spaces/:spaceId', () => {
     return new HttpResponse(null, { status: 204 });
   }),
 
@@ -587,7 +587,7 @@ export const handlers = [
       sessions: [
         {
           sessionId: 'sess-1',
-          projectId: 'test-project',
+          spaceId: 'test-space',
           status: 'active',
           backendKind: 'pi-session',
           createdAt: new Date().toISOString(),
@@ -673,10 +673,10 @@ test.describe('Navigation', () => {
     // Dashboard
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 
-    // Projects
-    await page.click('a:has-text("Projects")');
-    await expect(page).toHaveURL('/projects');
-    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
+    // Spaces
+    await page.click('a:has-text("Spaces")');
+    await expect(page).toHaveURL('/spaces');
+    await expect(page.getByRole('heading', { name: 'Spaces' })).toBeVisible();
 
     // Sessions
     await page.click('a:has-text("Sessions")');
@@ -704,9 +704,9 @@ test.describe('Navigation', () => {
   });
 
   test('navigates to detail views', async ({ page }) => {
-    await page.goto('/projects');
-    await page.click('[data-testid="project-card-test-project"]');
-    await expect(page).toHaveURL('/projects/test-project');
+    await page.goto('/spaces');
+    await page.click('[data-testid="space-card-test-space"]');
+    await expect(page).toHaveURL('/spaces/test-space');
 
     await page.goto('/sessions');
     await page.click('a:has-text("sess-1")');
@@ -719,45 +719,45 @@ test.describe('Navigation', () => {
 ```typescript
 import { test, expect } from '@playwright/test';
 
-test.describe('Project CRUD', () => {
+test.describe('Space CRUD', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
       sessionStorage.setItem('rex-admin-token', 'test-token');
     });
   });
 
-  test('creates a new project', async ({ page }) => {
-    await page.goto('/projects');
-    await page.click('button:has-text("Add Project")');
+  test('creates a new space', async ({ page }) => {
+    await page.goto('/spaces');
+    await page.click('button:has-text("Add Space")');
 
-    await page.fill('[name="rootDir"]', '/path/to/project');
-    await page.fill('[name="projectId"]', 'new-project');
-    await page.click('button:has-text("Create Project")');
+    await page.fill('[name="rootDir"]', '/path/to/space');
+    await page.fill('[name="spaceId"]', 'new-space');
+    await page.click('button:has-text("Create Space")');
 
-    await expect(page.getByText('Project created')).toBeVisible();
+    await expect(page.getByText('Space created')).toBeVisible();
   });
 
-  test('deletes a project with confirmation', async ({ page }) => {
-    await page.goto('/projects/test-project');
+  test('deletes a space with confirmation', async ({ page }) => {
+    await page.goto('/spaces/test-space');
     await page.click('button:has-text("Delete")');
 
     // Confirmation modal
-    await expect(page.getByText('Delete Project')).toBeVisible();
-    await page.click('button:has-text("Delete Project")');
+    await expect(page.getByText('Delete Space')).toBeVisible();
+    await page.click('button:has-text("Delete Space")');
 
-    await expect(page.getByText('Project deleted')).toBeVisible();
-    await expect(page).toHaveURL('/projects');
+    await expect(page.getByText('Space deleted')).toBeVisible();
+    await expect(page).toHaveURL('/spaces');
   });
 
-  test('updates project settings', async ({ page }) => {
-    await page.goto('/projects/test-project');
+  test('updates space settings', async ({ page }) => {
+    await page.goto('/spaces/test-space');
     await page.click('button:has-text("Settings")');
     await page.click('button:has-text("Edit Settings")');
 
     await page.selectOption('[name="permissionPolicy"]', 'allow-all');
     await page.click('button:has-text("Save Changes")');
 
-    await expect(page.getByText('Project updated')).toBeVisible();
+    await expect(page.getByText('Space updated')).toBeVisible();
   });
 });
 
@@ -767,7 +767,7 @@ test.describe('Binding CRUD', () => {
     await page.click('button:has-text("Add Binding")');
 
     await page.fill('[name="gatewayId"]', 'discord-main');
-    await page.selectOption('[name="projectId"]', 'test-project');
+    await page.selectOption('[name="spaceId"]', 'test-space');
     await page.selectOption('[name="kind"]', 'discord');
     await page.fill('[name="channelId"]', '123456789');
     await page.click('button:has-text("Create Binding")');
@@ -845,47 +845,47 @@ test.describe('Error Handling', () => {
   });
 
   test('shows error state when API fails', async ({ page }) => {
-    await page.route('/admin/projects', route =>
+    await page.route('/admin/spaces', route =>
       route.fulfill({ status: 500, body: JSON.stringify({ error: 'Server error' }) })
     );
 
-    await page.goto('/projects');
-    await expect(page.getByText('Failed to load projects')).toBeVisible();
+    await page.goto('/spaces');
+    await expect(page.getByText('Failed to load spaces')).toBeVisible();
     await expect(page.getByText('Retry')).toBeVisible();
   });
 
   test('retries on error', async ({ page }) => {
     let callCount = 0;
-    await page.route('/admin/projects', route => {
+    await page.route('/admin/spaces', route => {
       callCount++;
       if (callCount === 1) {
         return route.fulfill({ status: 500 });
       }
       return route.fulfill({
         status: 200,
-        body: JSON.stringify({ projects: [] }),
+        body: JSON.stringify({ spaces: [] }),
       });
     });
 
-    await page.goto('/projects');
+    await page.goto('/spaces');
     await page.click('button:has-text("Retry")');
-    await expect(page.getByText('No projects found')).toBeVisible();
+    await expect(page.getByText('No spaces found')).toBeVisible();
   });
 
   test('shows toast on action error', async ({ page }) => {
-    await page.route('/admin/projects', route => {
+    await page.route('/admin/spaces', route => {
       if (route.request().method() === 'POST') {
-        return route.fulfill({ status: 400, body: JSON.stringify({ error: 'Invalid project' }) });
+        return route.fulfill({ status: 400, body: JSON.stringify({ error: 'Invalid space' }) });
       }
       return route.continue();
     });
 
-    await page.goto('/projects');
-    await page.click('button:has-text("Add Project")');
+    await page.goto('/spaces');
+    await page.click('button:has-text("Add Space")');
     await page.fill('[name="rootDir"]', '/invalid');
-    await page.click('button:has-text("Create Project")');
+    await page.click('button:has-text("Create Space")');
 
-    await expect(page.getByText('Failed to create project')).toBeVisible();
+    await expect(page.getByText('Failed to create space')).toBeVisible();
   });
 });
 ```
@@ -955,7 +955,7 @@ Add `data-testid` attributes to key elements for reliable selection:
 
 ```typescript
 // Example additions to components
-<div data-testid={`project-card-${project.projectId}`}>
+<div data-testid={`space-card-${space.spaceId}`}>
 <button data-testid="delete-binding-btn">
 <tr data-testid={`session-row-${session.sessionId}`}>
 ```
@@ -1016,7 +1016,7 @@ npm run test:e2e:debug
 npx playwright test auth.spec.ts
 
 # Run with specific browser
-npx playwright test --project=chromium
+npx playwright test --space=chromium
 
 # Generate HTML report
 npx playwright show-report
@@ -1070,7 +1070,7 @@ packages/admin-ui/
 │   │   ├── Bindings.tsx
 │   │   ├── Dashboard.tsx
 │   │   ├── Gateways.tsx
-│   │   ├── Projects.tsx
+│   │   ├── Spaces.tsx
 │   │   ├── Sessions.tsx
 │   │   ├── System.tsx
 │   │   └── index.ts

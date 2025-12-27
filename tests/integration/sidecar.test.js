@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { SidecarOrchestrator, SidecarWorker } from '@lherron/sidecar';
 
-test('sidecar serializes work per project', async () => {
+test('sidecar serializes work per space', async () => {
 	const starts = [];
 	const finishes = [];
 
@@ -17,13 +17,13 @@ test('sidecar serializes work per project', async () => {
 		},
 	});
 
-	const sidecar = new SidecarOrchestrator(worker, (projectId) => ({
-		projectRoot: `/tmp/${projectId}`,
+	const sidecar = new SidecarOrchestrator(worker, (spaceId) => ({
+		spaceRoot: `/tmp/${spaceId}`,
 	}));
 
 	const req1 = {
 		id: 'r1',
-		projectId: 'p1',
+		spaceId: 'p1',
 		source: { kind: 'cp' },
 		kind: 'expand',
 		payload: { sleepMs: 50, value: 1 },
@@ -32,7 +32,7 @@ test('sidecar serializes work per project', async () => {
 
 	const req2 = {
 		id: 'r2',
-		projectId: 'p1',
+		spaceId: 'p1',
 		source: { kind: 'cp' },
 		kind: 'expand',
 		payload: { sleepMs: 0, value: 2 },

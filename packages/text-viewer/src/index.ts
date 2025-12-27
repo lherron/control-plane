@@ -43,7 +43,7 @@ program
 			'and prints a readable, colorized view to stdout.',
 	)
 	.version(VERSION)
-	.requiredOption('--project <id>', 'Project ID to observe')
+	.requiredOption('--space <id>', 'Space ID to observe')
 	.option('--ws <url>', 'WebSocket URL', process.env.REX_CP_WS_URL || 'ws://localhost:5150')
 	.option('--token <token>', 'Auth token', process.env.REX_TOKEN)
 	.option('--attach <runId>', 'Attach to a specific run instead of watching')
@@ -76,7 +76,7 @@ program.parse();
 // ============================================================================
 
 interface Options {
-	project: string;
+	space: string;
 	ws: string;
 	token?: string;
 	attach?: string;
@@ -135,7 +135,7 @@ async function main(opts: Options): Promise<void> {
 	const streamId = opts.allSessions ? 'main' : opts.stream;
 	const promptSessionId =
 		opts.allSessions || streamId === 'main' ? undefined : streamId;
-	const promptLabel = buildPromptLabel(opts.project, promptSessionId);
+	const promptLabel = buildPromptLabel(opts.space, promptSessionId);
 
 	let state = createInitialState(mode, attachedRunId);
 	let backoff = INITIAL_BACKOFF_MS;
@@ -146,13 +146,13 @@ async function main(opts: Options): Promise<void> {
 	// Print startup info (to stderr for clean stdout piping)
 	if (!noAnsi) {
 		console.error(`\x1b[2m[text-viewer] Connecting to ${opts.ws}\x1b[0m`);
-		console.error(`\x1b[2m[text-viewer] Project: ${opts.project}\x1b[0m`);
+		console.error(`\x1b[2m[text-viewer] Space: ${opts.space}\x1b[0m`);
 		console.error(
 			`\x1b[2m[text-viewer] Mode: ${mode}${attachedRunId ? ` (${attachedRunId})` : ''}\x1b[0m`,
 		);
 	} else {
 		console.error(`[text-viewer] Connecting to ${opts.ws}`);
-		console.error(`[text-viewer] Project: ${opts.project}`);
+		console.error(`[text-viewer] Space: ${opts.space}`);
 		console.error(`[text-viewer] Mode: ${mode}${attachedRunId ? ` (${attachedRunId})` : ''}`);
 	}
 
@@ -165,7 +165,7 @@ async function main(opts: Options): Promise<void> {
 				return;
 			}
 			client.send('gateway.session.input', {
-				projectId: opts.project,
+				spaceId: opts.space,
 				content: line,
 				...(promptSessionId ? { sessionId: promptSessionId } : {}),
 			});
@@ -230,7 +230,7 @@ async function main(opts: Options): Promise<void> {
 
 			// Build subscribe request
 			const subscribeReq: Record<string, unknown> = {
-				projectId: opts.project,
+				spaceId: opts.space,
 				mode,
 				runId: attachedRunId,
 				streamId,
@@ -264,7 +264,7 @@ async function main(opts: Options): Promise<void> {
 				promptSent = true;
 				logInfoWithPrompt('Sending initial prompt...');
 				client?.send('gateway.session.input', {
-					projectId: opts.project,
+					spaceId: opts.space,
 					content: opts.prompt,
 					...(promptSessionId ? { sessionId: promptSessionId } : {}),
 				});
@@ -397,9 +397,9 @@ function logError(msg: string, noAnsi: boolean): void {
 	}
 }
 
-function buildPromptLabel(projectId: string, sessionId?: string): string {
+function buildPromptLabel(spaceId: string, sessionId?: string): string {
 	const sessionLabel = sessionId ? sessionId.slice(0, 8) : 'auto';
-	return `[project:${projectId} session:${sessionLabel}] > `;
+	return `[space:${spaceId} session:${sessionLabel}] > `;
 }
 
 // ============================================================================

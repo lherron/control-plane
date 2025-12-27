@@ -26,7 +26,7 @@ export function segmentRuns(events: NormalizedEvent[]): RunSegment[] {
 
 			// Start new segment
 			currentSegment = {
-				projectId: event.projectId,
+				spaceId: event.spaceId,
 				sessionId: event.sessionId,
 				startedAt: event.ts,
 				events: [event],

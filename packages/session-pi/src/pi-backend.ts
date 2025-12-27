@@ -3,8 +3,8 @@ import type {
 	AttachmentRef,
 	HookPermissionResponse,
 	PromptContext,
-	ProjectConfig,
-	ProjectId,
+	SpaceConfig,
+	SpaceId,
 	SessionBackend,
 	SessionId,
 	SessionRecord,
@@ -18,19 +18,19 @@ import { type PiSessionConfig, createPiSession } from './pi-session.js';
  * This allows the pi backend to emit hooks and request permissions from Rex.
  */
 export interface PiHookEventBusAdapter {
-	emitHook(projectId: ProjectId, hook: Record<string, unknown>): void;
+	emitHook(spaceId: SpaceId, hook: Record<string, unknown>): void;
 	requestPermission(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		hook: Record<string, unknown>,
 	): Promise<HookPermissionResponse>;
-	isToolAutoAllowed(projectId: ProjectId, toolName: string): boolean;
+	isToolAutoAllowed(spaceId: SpaceId, toolName: string): boolean;
 }
 
 /**
  * Callback to emit Rex session events directly to the EventHub.
  */
 export type EmitRexEvent = (
-	projectId: ProjectId,
+	spaceId: SpaceId,
 	event: import('@lherron/shared').RexSessionEvent,
 	runId?: string,
 ) => void;
@@ -39,9 +39,9 @@ export type EmitRexEvent = (
  * Configuration options for PiSessionBackend.
  */
 export interface PiSessionBackendOptions {
-	/** Default model to use if not specified in project config */
+	/** Default model to use if not specified in space config */
 	defaultModel?: string;
-	/** Default provider to use if not specified in project config */
+	/** Default provider to use if not specified in space config */
 	defaultProvider?: string;
 	/** Default thinking level */
 	defaultThinkingLevel?: 'none' | 'low' | 'medium' | 'high';
@@ -56,10 +56,10 @@ export interface PiSessionBackendOptions {
 
 /**
  * Generate a key for session storage.
- * Uses sessionId if provided, otherwise falls back to projectId for backward compatibility.
+ * Uses sessionId if provided, otherwise falls back to spaceId for backward compatibility.
  */
-function sessionKey(projectId: ProjectId, sessionId?: SessionId): string {
-	return sessionId ? `${projectId}:${sessionId}` : projectId;
+function sessionKey(spaceId: SpaceId, sessionId?: SessionId): string {
+	return sessionId ? `${spaceId}:${sessionId}` : spaceId;
 }
 
 /**
@@ -69,24 +69,24 @@ function sessionKey(projectId: ProjectId, sessionId?: SessionId): string {
  * - Runs pi-coding-agent as an in-process session
  * - Forwards pi's AgentSessionEvent directly to Rex's EventHub
  * - Integrates with Rex's permission system via tool wrapping
- * - Supports multiple sessions per project (threaded sessions)
+ * - Supports multiple sessions per space (threaded sessions)
  */
 export class PiSessionBackend implements SessionBackend {
 	private readonly sessions = new Map<string, PiSession>();
 
 	constructor(
-		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
+		private readonly getSpace: (spaceId: SpaceId) => SpaceConfig | undefined,
 		private readonly hookEventBus: PiHookEventBusAdapter,
 		private readonly emitRexEvent: EmitRexEvent,
 		private readonly options: PiSessionBackendOptions = {},
 	) {}
 
 	/**
-	 * Ensure a pi session is started for the project.
+	 * Ensure a pi session is started for the space.
 	 * When session is provided, creates/manages a session-specific instance.
 	 */
-	async ensureStarted(project: ProjectConfig, session?: SessionRecord): Promise<void> {
-		const key = sessionKey(project.projectId, session?.sessionId);
+	async ensureStarted(space: SpaceConfig, session?: SessionRecord): Promise<void> {
+		const key = sessionKey(space.spaceId, session?.sessionId);
 		const existing = this.sessions.get(key);
 		if (existing?.isHealthy()) {
 			return;
@@ -98,8 +98,8 @@ export class PiSessionBackend implements SessionBackend {
 			this.sessions.delete(key);
 		}
 
-		// Resolve configuration from project config and session
-		const config = this.resolveSessionConfig(project, session);
+		// Resolve configuration from space config and session
+		const config = this.resolveSessionConfig(space, session);
 
 		// Create and start new session
 		const piSession = await createPiSession(config, this.hookEventBus, this.emitRexEvent);
@@ -108,50 +108,50 @@ export class PiSessionBackend implements SessionBackend {
 	}
 
 	async previewPrompt(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		sessionId?: SessionId,
 		userPrompt?: string,
 	): Promise<PromptContext> {
-		const key = sessionKey(projectId, sessionId);
+		const key = sessionKey(spaceId, sessionId);
 		const session = this.sessions.get(key);
 		if (!session || !session.isHealthy()) {
-			const sessionDesc = sessionId ? `session ${sessionId}` : `project ${projectId}`;
+			const sessionDesc = sessionId ? `session ${sessionId}` : `space ${spaceId}`;
 			throw new Error(`No healthy pi session for ${sessionDesc}`);
 		}
 		return session.previewPrompt(userPrompt);
 	}
 
 	/**
-	 * Restart the session for a project.
+	 * Restart the session for a space.
 	 * When sessionId is provided, restarts only that session.
 	 */
-	async restart(projectId: ProjectId, reason?: string, sessionId?: SessionId): Promise<void> {
-		const key = sessionKey(projectId, sessionId);
+	async restart(spaceId: SpaceId, reason?: string, sessionId?: SessionId): Promise<void> {
+		const key = sessionKey(spaceId, sessionId);
 		const existing = this.sessions.get(key);
 		if (existing) {
 			await existing.stop(reason ?? 'restart requested');
 			this.sessions.delete(key);
 		}
 
-		const project = this.getProject(projectId);
-		if (project) {
+		const space = this.getSpace(spaceId);
+		if (space) {
 			// Note: For full session-aware restart, caller should provide SessionRecord
-			// This maintains backward compatibility for project-level restarts
-			await this.ensureStarted(project);
+			// This maintains backward compatibility for space-level restarts
+			await this.ensureStarted(space);
 		}
 	}
 
 	/**
-	 * Get the status of the pi session for a project.
+	 * Get the status of the pi session for a space.
 	 * When sessionId is provided, returns status for that specific session.
 	 */
-	async status(projectId: ProjectId, sessionId?: SessionId): Promise<SessionStatus> {
-		const key = sessionKey(projectId, sessionId);
+	async status(spaceId: SpaceId, sessionId?: SessionId): Promise<SessionStatus> {
+		const key = sessionKey(spaceId, sessionId);
 		const session = this.sessions.get(key);
 
 		if (!session) {
 			return {
-				projectId,
+				spaceId,
 				sessionId,
 				healthy: false,
 				backendKind: 'pi',
@@ -159,7 +159,7 @@ export class PiSessionBackend implements SessionBackend {
 		}
 
 		return {
-			projectId,
+			spaceId,
 			sessionId,
 			healthy: session.isHealthy(),
 			backendKind: 'pi',
@@ -174,14 +174,14 @@ export class PiSessionBackend implements SessionBackend {
 	 * When sessionId is provided in opts, routes to that specific session.
 	 */
 	async sendUserPrompt(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		text: string,
 		opts?: { attachments?: AttachmentRef[]; runId?: string; sessionId?: SessionId },
 	): Promise<void> {
-		const key = sessionKey(projectId, opts?.sessionId);
+		const key = sessionKey(spaceId, opts?.sessionId);
 		const session = this.sessions.get(key);
 		if (!session || !session.isHealthy()) {
-			const sessionDesc = opts?.sessionId ? `session ${opts.sessionId}` : `project ${projectId}`;
+			const sessionDesc = opts?.sessionId ? `session ${opts.sessionId}` : `space ${spaceId}`;
 			throw new Error(`No healthy pi session for ${sessionDesc}`);
 		}
 
@@ -202,36 +202,36 @@ export class PiSessionBackend implements SessionBackend {
 	}
 
 	/**
-	 * Resolve session configuration from project config and optional session record.
+	 * Resolve session configuration from space config and optional session record.
 	 */
-	private resolveSessionConfig(project: ProjectConfig, session?: SessionRecord): PiSessionConfig {
-		const backend = project.sessionBackend;
+	private resolveSessionConfig(space: SpaceConfig, session?: SessionRecord): PiSessionConfig {
+		const backend = space.sessionBackend;
 		const piConfig = backend?.kind === 'pi' ? backend : undefined;
 		const codeSource = piConfig?.codeSource ?? 'injected';
 		const materializedDir = piConfig?.materializedDir;
-		const materializedCwd = piConfig?.materializedCwd ?? 'project';
+		const materializedCwd = piConfig?.materializedCwd ?? 'space';
 		const resolvedMaterializedDir = materializedDir
 			? materializedDir.startsWith('/')
 				? materializedDir
-				: resolvePath(project.rootDir, materializedDir)
+				: resolvePath(space.rootDir, materializedDir)
 			: undefined;
 		const resolvedCwd =
 			codeSource === 'materialized' &&
 			resolvedMaterializedDir &&
 			materializedCwd === 'materialized'
 				? resolvedMaterializedDir
-				: project.rootDir;
+				: space.rootDir;
 
 		// Determine session-specific path for persistence
 		// Priority: stored path > generate from stateDir + sessionId > undefined (use cwd)
 		let customSessionPath: string | undefined = session?.backend?.sessionPath;
 		if (!customSessionPath && session?.sessionId && this.options.stateDir) {
-			// Generate path: <stateDir>/pi/<projectId>/<sessionId>
-			customSessionPath = `${this.options.stateDir}/pi/${project.projectId}/${session.sessionId}`;
+			// Generate path: <stateDir>/pi/<spaceId>/<sessionId>
+			customSessionPath = `${this.options.stateDir}/pi/${space.spaceId}/${session.sessionId}`;
 		}
 
 		return {
-			projectId: project.projectId,
+			spaceId: space.spaceId,
 			cwd: resolvedCwd,
 			model: piConfig?.model ?? this.options.defaultModel,
 			provider: piConfig?.provider ?? this.options.defaultProvider,
@@ -240,7 +240,7 @@ export class PiSessionBackend implements SessionBackend {
 			persistSessions: piConfig?.persistSessions ?? true,
 			systemPrompt: piConfig?.systemPrompt,
 			stateDir: this.options.stateDir,
-			projectCode: project.code,
+			spaceCode: space.code,
 			codeSource,
 			materializedDir: resolvedMaterializedDir,
 			materializedCwd,
@@ -254,7 +254,7 @@ export class PiSessionBackend implements SessionBackend {
 	/**
 	 * Get all active sessions (for debugging).
 	 */
-	getActiveSessions(): Map<ProjectId, PiSession> {
+	getActiveSessions(): Map<SpaceId, PiSession> {
 		return new Map(this.sessions);
 	}
 
@@ -263,9 +263,9 @@ export class PiSessionBackend implements SessionBackend {
 	 */
 	async stopAll(reason?: string): Promise<void> {
 		const stopPromises: Promise<void>[] = [];
-		for (const [projectId, session] of this.sessions) {
+		for (const [spaceId, session] of this.sessions) {
 			stopPromises.push(session.stop(reason ?? 'backend shutdown'));
-			this.sessions.delete(projectId);
+			this.sessions.delete(spaceId);
 		}
 		await Promise.all(stopPromises);
 	}

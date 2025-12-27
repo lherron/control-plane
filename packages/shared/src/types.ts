@@ -1,6 +1,6 @@
 export type EventId = string;
 export type GatewayId = string;
-export type ProjectId = string;
+export type SpaceId = string;
 export type RunId = string;
 export type SessionId = string;
 
@@ -11,7 +11,7 @@ export interface Envelope<T extends object = object> {
 	type: string;
 	trace?: {
 		gatewayId?: GatewayId;
-		projectId?: ProjectId;
+		spaceId?: SpaceId;
 		runId?: RunId;
 		sessionId?: string;
 	};
@@ -50,7 +50,7 @@ export type UiHandle =
 export interface NormalizedInput {
 	gatewayId: GatewayId;
 	conversation: ConversationRef;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	ui: UiHandle;
 	content: string;
 	attachments?: AttachmentRef[];
@@ -66,7 +66,7 @@ export interface NormalizedInput {
  */
 export interface RenderFrame {
 	runId: RunId;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	phase: 'queued' | 'progress' | 'permission' | 'final' | 'error';
 	title?: string;
 	blocks: RenderBlock[];
@@ -118,7 +118,7 @@ export interface GatewayHello {
 
 export interface GatewayAction {
 	gatewayId: GatewayId;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	runId: RunId;
 	ui: UiHandle;
 	actionId: string;
@@ -146,7 +146,7 @@ export interface ControlPlaneDelete {
 
 export interface ControlPlaneToast {
 	ui?: UiHandle;
-	projectId?: ProjectId;
+	spaceId?: SpaceId;
 	level: 'info' | 'warn' | 'error';
 	message: string;
 }
@@ -162,7 +162,7 @@ export interface PermissionPolicy {
 	alwaysAllowTools?: string[];
 }
 
-export interface ProjectCodeCommon {
+export interface SpaceCodeCommon {
 	codeId: string;
 	name: string;
 	contentHash: string;
@@ -174,14 +174,14 @@ export interface ProjectCodeCommon {
 	updatedBy: string;
 }
 
-export interface ProjectSkillFrontmatter {
+export interface SpaceSkillFrontmatter {
 	license?: string;
 	compatibility?: string;
 	metadata?: Record<string, string>;
 	allowedTools?: string[];
 }
 
-export interface ProjectSkillResource {
+export interface SpaceSkillResource {
 	path: string;
 	contentHash: string;
 	sizeBytes: number;
@@ -189,23 +189,23 @@ export interface ProjectSkillResource {
 	lastUpdatedAt: number;
 }
 
-export interface ProjectSkillCode extends ProjectCodeCommon {
+export interface SpaceSkillCode extends SpaceCodeCommon {
 	kind: 'skill';
 	description: string;
 	markdown: string;
 	skillId?: string;
-	frontmatter?: ProjectSkillFrontmatter;
-	resources?: ProjectSkillResource[];
+	frontmatter?: SpaceSkillFrontmatter;
+	resources?: SpaceSkillResource[];
 }
 
-export interface ProjectHookCode extends ProjectCodeCommon {
+export interface SpaceHookCode extends SpaceCodeCommon {
 	kind: 'hook';
 	events: string[];
 	typescript: string;
 	hookId?: string;
 }
 
-export interface ProjectToolCode extends ProjectCodeCommon {
+export interface SpaceToolCode extends SpaceCodeCommon {
 	kind: 'tool';
 	description: string;
 	schema: Record<string, unknown>;
@@ -213,9 +213,9 @@ export interface ProjectToolCode extends ProjectCodeCommon {
 	toolId?: string;
 }
 
-export type ProjectCode = ProjectSkillCode | ProjectHookCode | ProjectToolCode;
+export type SpaceCode = SpaceSkillCode | SpaceHookCode | SpaceToolCode;
 
-export interface ProjectCodeResult {
+export interface SpaceCodeResult {
 	success: boolean;
 	codeId: string;
 	contentHash: string;
@@ -237,7 +237,7 @@ export interface MaterializedManifestEntryBase {
 	lastMaterializedAt: number;
 	origin?: 'catalog' | 'inline';
 	catalogId?: string;
-	projectLocal?: boolean;
+	spaceLocal?: boolean;
 }
 
 export interface MaterializedSkillEntry extends MaterializedManifestEntryBase {
@@ -280,9 +280,9 @@ export type MaterializedManifestEntry =
 	| MaterializedHookEntry
 	| MaterializedToolEntry;
 
-export interface ProjectMaterializedManifest {
+export interface SpaceMaterializedManifest {
 	version: 1;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	generatedAt: number;
 	entries: MaterializedManifestEntry[];
 	systemPromptHash?: string;
@@ -339,7 +339,7 @@ export type SessionBackendConfig =
 			kind: 'agent-sdk';
 			model?: 'haiku' | 'sonnet' | 'opus' | 'inherit';
 			allowedTools?: string[];
-			cwdMode?: 'project_root' | 'rex_state_dir';
+			cwdMode?: 'space_root' | 'rex_state_dir';
 	  }
 	| { kind: 'mock' }
 	| {
@@ -365,16 +365,16 @@ export type SessionBackendConfig =
 			persistSessions?: boolean;
 			/** Optional system prompt to append to pi's base prompt. */
 			systemPrompt?: string;
-			/** Where to load project code from. Default: injected. */
+			/** Where to load space code from. Default: injected. */
 			codeSource?: 'injected' | 'materialized';
-			/** Materialized directory for project code (when codeSource=materialized). */
+			/** Materialized directory for space code (when codeSource=materialized). */
 			materializedDir?: string;
-			/** Working directory selection when codeSource=materialized. Default: project. */
-			materializedCwd?: 'project' | 'materialized';
+			/** Working directory selection when codeSource=materialized. Default: space. */
+			materializedCwd?: 'space' | 'materialized';
 	  };
 
-export interface ProjectConfig {
-	projectId: ProjectId;
+export interface SpaceConfig {
+	spaceId: SpaceId;
 	rootDir: string;
 	createdAt: number;
 	permissionPolicy?: PermissionPolicy;
@@ -382,9 +382,9 @@ export interface ProjectConfig {
 	/** Legacy: tmux session name for pi backend */
 	tmuxSession?: string;
 	code: {
-		skills: ProjectSkillCode[];
-		hooks: ProjectHookCode[];
-		tools: ProjectToolCode[];
+		skills: SpaceSkillCode[];
+		hooks: SpaceHookCode[];
+		tools: SpaceToolCode[];
 	};
 }
 
@@ -392,7 +392,7 @@ export interface Binding {
 	bindingId: string;
 	gatewayId: GatewayId;
 	conversation: ConversationRef;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	/** Optional sessionId for threaded sessions. When present, binds conversation to specific session. */
 	sessionId?: SessionId;
 	createdAt: number;
@@ -438,8 +438,8 @@ export interface SessionGatewayMeta {
 export interface SessionRecord {
 	/** CP-canonical session UUID */
 	sessionId: SessionId;
-	/** Project this session belongs to */
-	projectId: ProjectId;
+	/** Space this session belongs to */
+	spaceId: SpaceId;
 	/** Session status */
 	status: SessionRecordStatus;
 	/** Creation timestamp */
@@ -494,7 +494,7 @@ export interface ToolHistoryEntry {
 
 export interface Run {
 	runId: RunId;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	/** Session this run belongs to (for threaded sessions) */
 	sessionId?: SessionId;
 	createdAt: number;
@@ -518,7 +518,7 @@ export interface Run {
 
 export interface RunDetail {
 	runId: RunId;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	sessionId?: SessionId;
 	status: RunStatus;
 	createdAt: number;
@@ -544,7 +544,7 @@ export interface RunDetail {
 }
 
 export interface SessionStatus {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	/** Session ID when operating in multi-session mode */
 	sessionId?: SessionId;
 	healthy: boolean;
@@ -557,24 +557,24 @@ export interface SessionStatus {
 
 export interface SessionBackend {
 	/**
-	 * Ensure the backend is started for a project.
+	 * Ensure the backend is started for a space.
 	 * When session is provided, prepares backend for that specific session.
 	 */
-	ensureStarted(project: ProjectConfig, session?: SessionRecord): Promise<void>;
+	ensureStarted(space: SpaceConfig, session?: SessionRecord): Promise<void>;
 	/**
 	 * Restart the backend. When sessionId is provided, restarts only that session.
 	 */
-	restart(projectId: ProjectId, reason?: string, sessionId?: SessionId): Promise<void>;
+	restart(spaceId: SpaceId, reason?: string, sessionId?: SessionId): Promise<void>;
 	/**
 	 * Get session status. When sessionId is provided, returns status for that session.
 	 */
-	status(projectId: ProjectId, sessionId?: SessionId): Promise<SessionStatus>;
+	status(spaceId: SpaceId, sessionId?: SessionId): Promise<SessionStatus>;
 	/**
 	 * Send user prompt to the backend.
 	 * When sessionId is provided, routes to that specific session.
 	 */
 	sendUserPrompt(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		text: string,
 		opts?: { attachments?: AttachmentRef[]; runId?: RunId; sessionId?: SessionId },
 	): Promise<void>;
@@ -603,7 +603,7 @@ export interface HookPermissionResponse {
 
 export interface OobRequest {
 	id: string;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	runId?: RunId;
 	source: { kind: 'gateway' | 'hook' | 'cp'; ref?: string };
 	kind: 'expand' | 'restart_session' | 'status' | 'summarize' | string;
@@ -621,48 +621,48 @@ export interface OobOutcome {
 }
 
 export type SideEffect =
-	| { t: 'session.restart'; projectId: ProjectId; reason?: string }
-	| { t: 'run.cancel'; projectId: ProjectId; runId: RunId; reason?: string };
+	| { t: 'session.restart'; spaceId: SpaceId; reason?: string }
+	| { t: 'run.cancel'; spaceId: SpaceId; runId: RunId; reason?: string };
 
 export type LedgerEvent =
 	| {
 			t: number;
 			k: 'gateway.input';
-			projectId: ProjectId;
+			spaceId: SpaceId;
 			runId: RunId;
 			gatewayId: GatewayId;
 			ui: string;
 	  }
-	| { t: number; k: 'run.state'; projectId: ProjectId; runId: RunId; from: string; to: string }
+	| { t: number; k: 'run.state'; spaceId: SpaceId; runId: RunId; from: string; to: string }
 	| {
 			t: number;
 			k: 'hook.event';
-			projectId: ProjectId;
+			spaceId: SpaceId;
 			runId?: RunId;
 			hook: string;
 			toolUseId?: string;
 	  }
-	| { t: number; k: 'perm.request'; projectId: ProjectId; runId: RunId; toolUseId?: string }
+	| { t: number; k: 'perm.request'; spaceId: SpaceId; runId: RunId; toolUseId?: string }
 	| {
 			t: number;
 			k: 'perm.decision';
-			projectId: ProjectId;
+			spaceId: SpaceId;
 			runId: RunId;
 			decision: 'allow' | 'deny';
 	  }
-	| { t: number; k: 'oob'; projectId: ProjectId; id: string; kind: string; ok: boolean }
+	| { t: number; k: 'oob'; spaceId: SpaceId; id: string; kind: string; ok: boolean }
 	| {
 			t: number;
 			k: 'session';
-			projectId: ProjectId;
+			spaceId: SpaceId;
 			op: 'start' | 'restart' | 'status';
 			ok: boolean;
 			reason?: string;
 	  }
 	| {
 			t: number;
-			k: 'project.code';
-			projectId: ProjectId;
+			k: 'space.code';
+			spaceId: SpaceId;
 			action: 'create' | 'update' | 'delete' | 'enable' | 'disable';
 			codeId: string;
 	  };

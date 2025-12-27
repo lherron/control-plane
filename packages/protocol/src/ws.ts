@@ -50,7 +50,7 @@ export const BindingSchema = z.object({
 	bindingId: z.string(),
 	gatewayId: z.string(),
 	conversation: ConversationRefSchema,
-	projectId: z.string(),
+	spaceId: z.string(),
 	createdAt: z.number(),
 });
 
@@ -62,7 +62,7 @@ export const EnvelopeSchema = z.object({
 	trace: z
 		.object({
 			gatewayId: z.string().optional(),
-			projectId: z.string().optional(),
+			spaceId: z.string().optional(),
 			runId: z.string().optional(),
 			sessionId: z.string().optional(),
 		})
@@ -99,7 +99,7 @@ export const ControlPlaneDeleteSchema = z.object({
 
 export const ControlPlaneToastSchema = z.object({
 	ui: UiHandleSchema.optional(),
-	projectId: z.string().optional(),
+	spaceId: z.string().optional(),
 	level: z.enum(['info', 'warn', 'error']),
 	message: z.string(),
 });

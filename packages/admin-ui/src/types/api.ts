@@ -1,27 +1,56 @@
 // Core API types matching the control plane schema
 
-export interface ProjectConfig {
-  projectId: string;
+export interface SpaceConfig {
+  spaceId: string;
   rootDir: string;
-  createdAt: string;
+  createdAt: string | number;
   sessionBackend?: SessionBackendConfig;
   permissionPolicy?: PermissionPolicy;
+  code?: SpaceCodeRegistry;
 }
 
-export interface SessionBackendConfig {
-  kind: 'pi-session' | 'agents-sdk-session';
-  model?: string;
-  systemPrompt?: string;
-}
+export type SessionBackendKind = 'pi' | 'agent-sdk' | 'mock' | 'playback';
 
-export type PermissionPolicy = 'allow-all' | 'deny-all' | 'ask';
+export type SessionBackendConfig =
+  | {
+      kind: 'agent-sdk';
+      model?: 'haiku' | 'sonnet' | 'opus' | 'inherit';
+      allowedTools?: string[];
+      cwdMode?: 'space_root' | 'rex_state_dir';
+    }
+  | {
+      kind: 'mock';
+    }
+  | {
+      kind: 'playback';
+      recordingId: string;
+      speed?: number;
+      maxDelayMs?: number;
+      loop?: boolean;
+    }
+  | {
+      kind: 'pi';
+      model?: string;
+      provider?: string;
+      thinkingLevel?: 'none' | 'low' | 'medium' | 'high';
+      additionalTools?: string[];
+      persistSessions?: boolean;
+      systemPrompt?: string;
+      codeSource?: 'injected' | 'materialized';
+      materializedDir?: string;
+      materializedCwd?: 'space' | 'materialized';
+    };
+
+export interface PermissionPolicy {
+  alwaysAllowTools?: string[];
+}
 
 export interface Binding {
   bindingId: string;
   gatewayId: string;
   conversation: ConversationRef;
-  projectId: string;
-  createdAt: string;
+  spaceId: string;
+  createdAt: string | number;
   sessionId?: string;
 }
 
@@ -35,19 +64,24 @@ export interface ConversationRef {
 
 export interface SessionRecord {
   sessionId: string;
-  projectId: string;
+  spaceId: string;
   status: SessionStatus;
-  createdAt: string;
-  lastActivityAt: string;
+  createdAt: string | number;
+  lastActivityAt: string | number;
   name?: string;
   description?: string;
-  backendKind: 'pi-session' | 'agents-sdk-session';
-  backend?: SessionBackendConfig;
+  backendKind: SessionBackendKind;
+  backend?: SessionBackendRef;
   gatewayMeta?: GatewayMeta;
   runCount?: number;
 }
 
 export type SessionStatus = 'active' | 'idle' | 'archived' | 'error';
+
+export interface SessionBackendRef {
+  backendKind: SessionBackendKind;
+  backend?: SessionBackendConfig;
+}
 
 export interface GatewayMeta {
   gatewayId: string;
@@ -58,7 +92,7 @@ export interface GatewayMeta {
 
 export interface Run {
   runId: string;
-  projectId: string;
+  spaceId: string;
   sessionId?: string;
   status: RunStatus;
   createdAt: string | number;
@@ -123,7 +157,7 @@ export interface ServerStatus {
 
 // Dashboard aggregates
 export interface DashboardMetrics {
-  totalProjects: number;
+  totalSpaces: number;
   activeSessions: number;
   queuedRuns: number;
   runningRuns: number;
@@ -135,7 +169,7 @@ export interface ActivityItem {
   id: string;
   type: 'run_started' | 'run_completed' | 'run_failed' | 'session_created' | 'binding_created';
   timestamp: string;
-  projectId: string;
+  spaceId: string;
   description: string;
   metadata?: Record<string, unknown>;
 }
@@ -177,7 +211,7 @@ export interface SessionDetail extends SessionRecord {
 
 export interface RunDetail {
   runId: string;
-  projectId: string;
+  spaceId: string;
   sessionId?: string;
   status: RunStatus;
   createdAt: string | number;
@@ -202,8 +236,8 @@ export interface RunDetail {
   };
 }
 
-// Extended project detail with related data
-export interface ProjectDetail extends ProjectConfig {
+// Extended space detail with related data
+export interface SpaceDetail extends SpaceConfig {
   sessions: SessionRecord[];
   bindings: Binding[];
   stats: {
@@ -212,4 +246,407 @@ export interface ProjectDetail extends ProjectConfig {
     totalBindings: number;
     lastActivity?: string;
   };
+}
+
+// =============================================================================
+// Space Code + Catalog Types
+// =============================================================================
+
+export interface SpaceCodeCommon {
+  codeId: string;
+  name: string;
+  contentHash: string;
+  enabled: boolean;
+  priority: number;
+  createdAt: number;
+  createdBy: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export interface SpaceSkillFrontmatter {
+  license?: string;
+  compatibility?: string;
+  metadata?: Record<string, string>;
+  allowedTools?: string[];
+}
+
+export interface SpaceSkillResource {
+  path: string;
+  contentHash: string;
+  sizeBytes: number;
+  mimeType?: string;
+  lastUpdatedAt: number;
+}
+
+export interface SpaceSkillCode extends SpaceCodeCommon {
+  kind: 'skill';
+  description: string;
+  markdown: string;
+  skillId?: string;
+  frontmatter?: SpaceSkillFrontmatter;
+  resources?: SpaceSkillResource[];
+}
+
+export interface SpaceHookCode extends SpaceCodeCommon {
+  kind: 'hook';
+  events: string[];
+  typescript: string;
+  hookId?: string;
+}
+
+export interface SpaceToolCode extends SpaceCodeCommon {
+  kind: 'tool';
+  description: string;
+  schema: Record<string, unknown>;
+  typescript: string;
+  toolId?: string;
+}
+
+export type SpaceCode = SpaceSkillCode | SpaceHookCode | SpaceToolCode;
+
+export interface SpaceCodeRegistry {
+  skills: SpaceSkillCode[];
+  hooks: SpaceHookCode[];
+  tools: SpaceToolCode[];
+}
+
+export interface SpaceCodeResult {
+  success: boolean;
+  codeId: string;
+  contentHash: string;
+  compiled: boolean;
+  materialized?: string;
+  error?: string;
+}
+
+export type MaterializedCodeKind = 'skill' | 'hook' | 'tool';
+
+export interface MaterializedManifestEntryBase {
+  codeId: string;
+  kind: MaterializedCodeKind;
+  name: string;
+  path: string;
+  contentHash: string;
+  enabled: boolean;
+  priority: number;
+  lastMaterializedAt: number;
+  origin?: 'catalog' | 'inline';
+  catalogId?: string;
+  spaceLocal?: boolean;
+}
+
+export interface MaterializedSkillEntry extends MaterializedManifestEntryBase {
+  kind: 'skill';
+  description?: string;
+}
+
+export interface MaterializedHookEntry extends MaterializedManifestEntryBase {
+  kind: 'hook';
+  events?: string[];
+}
+
+export interface MaterializedToolEntry extends MaterializedManifestEntryBase {
+  kind: 'tool';
+  description?: string;
+  schema?: Record<string, unknown>;
+}
+
+export type MaterializedManifestEntry =
+  | MaterializedSkillEntry
+  | MaterializedHookEntry
+  | MaterializedToolEntry;
+
+export interface SpaceMaterializedManifest {
+  version: 1;
+  spaceId: string;
+  generatedAt: number;
+  entries: MaterializedManifestEntry[];
+  systemPromptHash?: string;
+}
+
+export interface SpaceMaterializeResponse {
+  manifest: SpaceMaterializedManifest;
+}
+
+export interface SpaceDematerializeResponse {
+  spaceId: string;
+  manifestPath: string;
+  created: string[];
+  updated: string[];
+  deleted: string[];
+  unchanged: string[];
+  systemPromptUpdated: boolean;
+}
+
+export interface IntegrityIssue {
+  code: string;
+  message: string;
+}
+
+export interface CatalogIntegrityResult {
+  spaceId: string;
+  issues: IntegrityIssue[];
+}
+
+// =============================================================================
+// Prompt Preview, Injections, and Patches
+// =============================================================================
+
+export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+
+export interface PromptContext {
+  sessionId: string;
+  runId: string;
+  spaceId: string;
+  cwd: string;
+  basePrompt: string;
+  contextFiles: Array<{
+    path: string;
+    content: string;
+    source: 'global' | 'ancestor' | 'space';
+  }>;
+  skills: Array<{
+    name: string;
+    description: string;
+    path: string;
+    source: string;
+  }>;
+  tools: Array<{
+    name: string;
+    description: string;
+    schema: Record<string, unknown>;
+    source: 'builtin' | 'custom' | 'mcp';
+    path?: string;
+    mcpServer?: string;
+  }>;
+  hooks: Array<{
+    path: string;
+    events: string[];
+  }>;
+  spaceCode: {
+    skills: Array<{
+      codeId: string;
+      name: string;
+      description: string;
+      contentHash: string;
+      filePath: string;
+      enabled: boolean;
+    }>;
+    hooks: Array<{
+      codeId: string;
+      name: string;
+      events: string[];
+      contentHash: string;
+      enabled: boolean;
+    }>;
+    tools: Array<{
+      codeId: string;
+      name: string;
+      description: string;
+      schema: Record<string, unknown>;
+      contentHash: string;
+      enabled: boolean;
+    }>;
+  };
+  injections: {
+    skills: Array<{
+      injectionId: string;
+      name: string;
+      description: string;
+      contentHash: string;
+      filePath: string;
+      scope: 'run' | 'session';
+      expiresAt?: number;
+      actor: string;
+    }>;
+    hooks: Array<{
+      injectionId: string;
+      name: string;
+      events: string[];
+      contentHash: string;
+      scope: 'run' | 'session';
+      expiresAt?: number;
+      actor: string;
+    }>;
+    tools: Array<{
+      injectionId: string;
+      name: string;
+      description: string;
+      schema: Record<string, unknown>;
+      contentHash: string;
+      scope: 'run' | 'session';
+      expiresAt?: number;
+      actor: string;
+    }>;
+  };
+  staticOverrides: {
+    systemPrompt?: string;
+    appendPrompt?: string;
+    mode: 'replace' | 'append';
+  };
+  userPrompt?: string;
+  settings: RuntimeSettings;
+  model: {
+    provider: string;
+    id: string;
+    thinkingLevel: ThinkingLevel;
+    contextWindow: number;
+  };
+  composedPrompt: string;
+  requestMessages: Array<{
+    role: 'system' | 'user';
+    content: string;
+  }>;
+  timestamp: number;
+  tokenEstimate: number;
+}
+
+export interface RuntimeSettings {
+  queueMode: 'all' | 'one-at-a-time';
+  compaction: {
+    enabled: boolean;
+    reserveTokens: number;
+    keepRecentTokens: number;
+  };
+  retry: {
+    enabled: boolean;
+    maxRetries: number;
+    baseDelayMs: number;
+  };
+  hookTimeout: number;
+  skills: {
+    enabled: boolean;
+    include?: string[];
+    exclude?: string[];
+    customDirs?: string[];
+  };
+}
+
+export interface PromptPatch {
+  type: 'append' | 'prepend' | 'replace' | 'section-replace' | 'regex';
+  target?: 'basePrompt' | 'contextFiles' | 'skills' | 'composedPrompt' | 'userPrompt';
+  content?: string;
+  pattern?: string;
+  replacement?: string;
+  section?: string;
+  scope: 'run' | 'session';
+  ttl?: number;
+  reason: string;
+  actor: string;
+  userPrompt?: string;
+}
+
+export interface PromptPatchResult {
+  success: boolean;
+  target: NonNullable<PromptPatch['target']>;
+  promptBefore: string;
+  promptAfter: string;
+  tokenDelta: number;
+  patchId: string;
+}
+
+export interface PromptPatchRecord extends PromptPatch {
+  patchId: string;
+  createdAt?: number;
+}
+
+export interface CodeInjectionCommon {
+  injectionId: string;
+  name: string;
+  contentHash: string;
+  scope: 'run' | 'session';
+  ttl?: number;
+  expiresAt?: number;
+  reason: string;
+  actor: string;
+  injectedAt: number;
+}
+
+export interface SkillInjection extends CodeInjectionCommon {
+  kind: 'skill';
+  description: string;
+  markdown: string;
+}
+
+export interface HookInjection extends CodeInjectionCommon {
+  kind: 'hook';
+  events: string[];
+  typescript: string;
+}
+
+export interface ToolInjection extends CodeInjectionCommon {
+  kind: 'tool';
+  description: string;
+  schema: Record<string, unknown>;
+  typescript: string;
+}
+
+export type CodeInjection = SkillInjection | HookInjection | ToolInjection;
+
+export interface InjectionResult {
+  success: boolean;
+  injectionId: string;
+  contentHash: string;
+  compiled: boolean;
+  materialized?: string;
+  error?: string;
+  expiresAt?: number;
+}
+
+// =============================================================================
+// Catalog + Audit (future endpoints)
+// =============================================================================
+
+export interface CatalogEntryBase {
+  id: string;
+  name: string;
+  contentHash: string;
+  createdAt: number;
+  updatedAt: number;
+  usageCount?: number;
+}
+
+export interface CatalogSkill extends CatalogEntryBase {
+  kind: 'skill';
+  description: string;
+}
+
+export interface CatalogHook extends CatalogEntryBase {
+  kind: 'hook';
+  events: string[];
+}
+
+export interface CatalogTool extends CatalogEntryBase {
+  kind: 'tool';
+  description: string;
+  schema: Record<string, unknown>;
+}
+
+export type CatalogEntry = CatalogSkill | CatalogHook | CatalogTool;
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: number;
+  actor?: string;
+  spaceId?: string;
+  kind: string;
+  message?: string;
+  data?: Record<string, unknown>;
+}
+
+export interface PromptHistoryEntry {
+  runId: string;
+  createdAt: number;
+  composedPrompt: string;
+  userPrompt?: string;
+  tokenEstimate?: number;
+}
+
+export interface GuardrailsConfig {
+  maxTokens?: number;
+  maxToolCalls?: number;
+  maxCostUsd?: number;
+  maxRunDurationMs?: number;
+  blockedOutputPatterns?: string[];
 }
