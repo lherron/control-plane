@@ -19,6 +19,7 @@ import express from 'express';
 
 const log = createLogger({ component: 'control-plane' });
 import { createAdminRouter } from './admin-router.js';
+import { CatalogIntegrityChecker } from './catalog-integrity.js';
 import { loadConfig } from './config.js';
 import { createDebugRouter } from './debug-router.js';
 import { EventHub } from './event-hub.js';
@@ -28,6 +29,13 @@ import { createHooksRouter } from './hooks-router.js';
 import { Ledger } from './ledger.js';
 import { createMediaRouter } from './media-router.js';
 import { PermissionManager } from './permission-manager.js';
+import { HookCatalogStore } from './catalog/hook-catalog-store.js';
+import { SkillCatalogStore } from './catalog/skill-catalog-store.js';
+import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
+import { ProjectCodeStore } from './project-code-store.js';
+import { ProjectCodeMaterializer } from './project-code-materializer.js';
+import { RuntimePatchStore } from './runtime-patch-store.js';
+import { InjectionRegistry } from './injection-registry.js';
 import { RecordingsManager } from './recordings/manager.js';
 import { RecordingsRepository } from './recordings/repository.js';
 import { ProjectRegistry } from './registry.js';
@@ -66,6 +74,17 @@ async function main(): Promise<void> {
 
 	const registry = new ProjectRegistry(cfg.stateDir);
 	await registry.load();
+	const catalogs = {
+		skills: new SkillCatalogStore(cfg.stateDir),
+		hooks: new HookCatalogStore(cfg.stateDir),
+		tools: new ToolCatalogStore(cfg.stateDir),
+	};
+	const projectCodeStore = new ProjectCodeStore(registry, catalogs);
+	const projectMaterializer = new ProjectCodeMaterializer(registry, projectCodeStore, catalogs);
+	const runtimePatches = new RuntimePatchStore();
+	const injectionRegistry = new InjectionRegistry();
+	const integrityChecker = new CatalogIntegrityChecker(registry, catalogs);
+	await integrityChecker.logWarnings();
 
 	// Session repository for threaded sessions
 	const sessionRepo = new SessionRepository(cfg.stateDir);
@@ -201,6 +220,7 @@ async function main(): Promise<void> {
 					defaultThinkingLevel:
 						(process.env.REX_PI_THINKING_LEVEL as 'none' | 'low' | 'medium' | 'high') ?? 'none',
 					stateDir: cfg.stateDir,
+					injectionProvider: injectionRegistry,
 				},
 			),
 	);
@@ -267,6 +287,8 @@ async function main(): Promise<void> {
 		session: sessionBackend,
 		ledger,
 		runHistory: runHistory ?? undefined,
+		runtimePatches,
+		injections: injectionRegistry,
 		getGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		getProject: (projectId) => registry.getProject(projectId),
 		getSession: (sessionId) => sessionRepo.getSession(sessionId),
@@ -425,6 +447,7 @@ async function main(): Promise<void> {
 		'/admin',
 		createAdminRouter({
 			registry,
+			projectCodeStore,
 			runs,
 			runHistory: runHistory ?? undefined,
 			ledger,
@@ -434,6 +457,11 @@ async function main(): Promise<void> {
 			sessionRepo,
 			eventHub,
 			getConnectedGateways: () => gatewayServer.getConnectedGateways(),
+			sessionBackends: sessionBackend,
+			runtimePatches,
+			injectionRegistry,
+			projectMaterializer,
+			integrityChecker,
 		}),
 	);
 	app.use(

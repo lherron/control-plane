@@ -1,6 +1,8 @@
+import { resolve as resolvePath } from 'node:path';
 import type {
 	AttachmentRef,
 	HookPermissionResponse,
+	PromptContext,
 	ProjectConfig,
 	ProjectId,
 	SessionBackend,
@@ -45,6 +47,11 @@ export interface PiSessionBackendOptions {
 	defaultThinkingLevel?: 'none' | 'low' | 'medium' | 'high';
 	/** State directory for pi sessions (default: REX_STATE_DIR/pi) */
 	stateDir?: string;
+	/** Optional injection provider for runtime code injections */
+	injectionProvider?: {
+		getSessionInjections: (sessionId: string) => import('@lherron/shared').CodeInjection[];
+		consumeRunInjections: (sessionId: string) => import('@lherron/shared').CodeInjection[];
+	};
 }
 
 /**
@@ -98,6 +105,20 @@ export class PiSessionBackend implements SessionBackend {
 		const piSession = await createPiSession(config, this.hookEventBus, this.emitRexEvent);
 		await piSession.start();
 		this.sessions.set(key, piSession);
+	}
+
+	async previewPrompt(
+		projectId: ProjectId,
+		sessionId?: SessionId,
+		userPrompt?: string,
+	): Promise<PromptContext> {
+		const key = sessionKey(projectId, sessionId);
+		const session = this.sessions.get(key);
+		if (!session || !session.isHealthy()) {
+			const sessionDesc = sessionId ? `session ${sessionId}` : `project ${projectId}`;
+			throw new Error(`No healthy pi session for ${sessionDesc}`);
+		}
+		return session.previewPrompt(userPrompt);
 	}
 
 	/**
@@ -186,6 +207,20 @@ export class PiSessionBackend implements SessionBackend {
 	private resolveSessionConfig(project: ProjectConfig, session?: SessionRecord): PiSessionConfig {
 		const backend = project.sessionBackend;
 		const piConfig = backend?.kind === 'pi' ? backend : undefined;
+		const codeSource = piConfig?.codeSource ?? 'injected';
+		const materializedDir = piConfig?.materializedDir;
+		const materializedCwd = piConfig?.materializedCwd ?? 'project';
+		const resolvedMaterializedDir = materializedDir
+			? materializedDir.startsWith('/')
+				? materializedDir
+				: resolvePath(project.rootDir, materializedDir)
+			: undefined;
+		const resolvedCwd =
+			codeSource === 'materialized' &&
+			resolvedMaterializedDir &&
+			materializedCwd === 'materialized'
+				? resolvedMaterializedDir
+				: project.rootDir;
 
 		// Determine session-specific path for persistence
 		// Priority: stored path > generate from stateDir + sessionId > undefined (use cwd)
@@ -197,13 +232,19 @@ export class PiSessionBackend implements SessionBackend {
 
 		return {
 			projectId: project.projectId,
-			cwd: project.rootDir,
+			cwd: resolvedCwd,
 			model: piConfig?.model ?? this.options.defaultModel,
 			provider: piConfig?.provider ?? this.options.defaultProvider,
 			thinkingLevel: piConfig?.thinkingLevel ?? this.options.defaultThinkingLevel ?? 'none',
 			additionalTools: piConfig?.additionalTools,
 			persistSessions: piConfig?.persistSessions ?? true,
+			systemPrompt: piConfig?.systemPrompt,
 			stateDir: this.options.stateDir,
+			projectCode: project.code,
+			codeSource,
+			materializedDir: resolvedMaterializedDir,
+			materializedCwd,
+			injectionProvider: this.options.injectionProvider,
 			// Session-specific overrides
 			customSessionPath,
 			customSessionId: session?.sessionId,

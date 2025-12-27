@@ -114,4 +114,13 @@ export class SessionBackendRouter implements SessionBackend {
 	isKindSupported(kind: SessionBackendKind): boolean {
 		return this.factories.has(kind);
 	}
+
+	/**
+	 * Get the backend instance for a project.
+	 */
+	getBackendForProjectId(projectId: ProjectId): SessionBackend {
+		const project = this.getProject(projectId);
+		if (!project) throw new Error(`Unknown projectId: ${projectId}`);
+		return this.getBackendForProject(project);
+	}
 }

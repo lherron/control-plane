@@ -216,7 +216,9 @@ export class HookEventBus {
 	 */
 	isToolAutoAllowed(projectId: ProjectId, toolName: string): boolean {
 		const policy = this.deps.registry.getProject(projectId)?.permissionPolicy;
-		return Boolean(policy?.alwaysAllowTools?.includes(toolName));
+		const allowList = policy?.alwaysAllowTools;
+		if (!allowList) return true;
+		return allowList.includes('*') || allowList.includes(toolName);
 	}
 
 	/**

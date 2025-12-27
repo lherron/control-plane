@@ -19,6 +19,9 @@ import { createLogger, extractLastAssistantResponse } from '@lherron/shared';
 import { diffLines } from 'diff';
 import type { Ledger } from './ledger.js';
 import type { RunHistoryRepository } from './run-history-repository.js';
+import type { RuntimePatchStore } from './runtime-patch-store.js';
+import { applyPromptPatches } from './prompt-patches.js';
+import type { InjectionRegistry } from './injection-registry.js';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -314,6 +317,8 @@ export class RunManager {
 			session: SessionBackend;
 			ledger: Ledger;
 			runHistory?: RunHistoryRepository;
+			runtimePatches: RuntimePatchStore;
+			injections: InjectionRegistry;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
 			getSession: (sessionId: SessionId) => SessionRecord | undefined;
@@ -1108,7 +1113,26 @@ export class RunManager {
 		this.setStatus(run.projectId, run.runId, 'running');
 		this.emitRunStartEvents(run, sessionId, now);
 
-		await this.deps.session.sendUserPrompt(run.projectId, run.input.content, {
+		const sessionPatches = sessionId
+			? this.deps.runtimePatches.getSessionPatches(sessionId)
+			: [];
+		const runPatches = sessionId ? this.deps.runtimePatches.consumeRunPatches(sessionId) : [];
+		const userPromptPatches = [...sessionPatches, ...runPatches].filter(
+			(patch) => (patch.target ?? 'composedPrompt') === 'userPrompt',
+		);
+		const patchedPrompt =
+			userPromptPatches.length > 0
+				? applyPromptPatches(run.input.content, userPromptPatches).after
+				: run.input.content;
+
+		const runInjections = sessionId ? this.deps.injections.consumeRunInjections(sessionId) : [];
+		const skillInjections = runInjections.filter((entry) => entry.kind === 'skill');
+		const injectedPrompt =
+			skillInjections.length > 0
+				? `${patchedPrompt}\n\n${skillInjections.map((entry) => entry.markdown).join('\n\n')}`
+				: patchedPrompt;
+
+		await this.deps.session.sendUserPrompt(run.projectId, injectedPrompt, {
 			attachments: run.input.attachments,
 			runId: run.runId,
 			sessionId,

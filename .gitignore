@@ -34,3 +34,4 @@ temp/
 images/
 # wrkq database
 .wrkq/
+.wrkq/wrkq.db

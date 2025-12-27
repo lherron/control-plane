@@ -36,6 +36,31 @@ function canonicalPath(input: string): string {
 type ProjectsFile = { projects: Record<string, ProjectConfig> };
 type BindingsFile = { bindings: Binding[] };
 
+function normalizeProjectCode(
+	code?: ProjectConfig['code'],
+): ProjectConfig['code'] {
+	return {
+		skills: code?.skills ?? [],
+		hooks: code?.hooks ?? [],
+		tools: code?.tools ?? [],
+	};
+}
+
+const DEFAULT_ALWAYS_ALLOW_TOOLS = ['*'] as const;
+const DEFAULT_PERMISSION_POLICY: ProjectConfig['permissionPolicy'] = {
+	alwaysAllowTools: [...DEFAULT_ALWAYS_ALLOW_TOOLS],
+};
+
+function normalizePermissionPolicy(
+	policy?: ProjectConfig['permissionPolicy'],
+): ProjectConfig['permissionPolicy'] {
+	if (!policy) return { ...DEFAULT_PERMISSION_POLICY };
+	if (!Array.isArray(policy.alwaysAllowTools)) {
+		return { ...policy, alwaysAllowTools: [...DEFAULT_ALWAYS_ALLOW_TOOLS] };
+	}
+	return policy;
+}
+
 export class ProjectRegistry {
 	private projects = new Map<ProjectId, ProjectConfig>();
 	private bindings = new Map<string, Binding>();
@@ -56,7 +81,12 @@ export class ProjectRegistry {
 		if (existsSync(this.projectsPath())) {
 			const raw = JSON.parse(readFileSync(this.projectsPath(), 'utf-8')) as ProjectsFile;
 			for (const [id, project] of Object.entries(raw.projects ?? {})) {
-				this.projects.set(id, { ...project, rootDir: canonicalPath(project.rootDir) });
+				this.projects.set(id, {
+					...project,
+					rootDir: canonicalPath(project.rootDir),
+					permissionPolicy: normalizePermissionPolicy(project.permissionPolicy),
+					code: normalizeProjectCode(project.code),
+				});
 			}
 		}
 
@@ -85,7 +115,8 @@ export class ProjectRegistry {
 			createdAt: Date.now(),
 			// Include optional fields if provided
 			...(input.sessionBackend ? { sessionBackend: input.sessionBackend } : {}),
-			...(input.permissionPolicy ? { permissionPolicy: input.permissionPolicy } : {}),
+			permissionPolicy: normalizePermissionPolicy(input.permissionPolicy),
+			code: normalizeProjectCode(input.code),
 		};
 
 		this.projects.set(projectId, project);
@@ -96,9 +127,20 @@ export class ProjectRegistry {
 	updateProject(projectId: ProjectId, patch: Partial<ProjectConfig>): ProjectConfig {
 		const existing = this.projects.get(projectId);
 		if (!existing) throw new Error(`Unknown projectId: ${projectId}`);
+		const nextCode = patch.code
+			? {
+					skills: patch.code.skills ?? existing.code.skills,
+					hooks: patch.code.hooks ?? existing.code.hooks,
+					tools: patch.code.tools ?? existing.code.tools,
+				}
+			: existing.code;
 		const normalizedPatch: Partial<ProjectConfig> = {
 			...patch,
 			...(patch.rootDir ? { rootDir: canonicalPath(patch.rootDir) } : {}),
+			...(patch.permissionPolicy
+				? { permissionPolicy: normalizePermissionPolicy(patch.permissionPolicy) }
+				: {}),
+			code: nextCode,
 		};
 		const updated: ProjectConfig = { ...existing, ...normalizedPatch };
 		this.projects.set(projectId, updated);

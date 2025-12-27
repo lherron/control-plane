@@ -1,6 +1,13 @@
 # Repository Guidelines
 
 
+
+## WRKQ Usage Reference
+
+** ALWAYS USE WRKQ TO TRACK YOUR TASK **
+
+@WRKQ-USAGE.md
+
 ## Project Structure & Module Organization
 
 - `packages/*`: TypeScript workspace packages (ESM). Core components include:

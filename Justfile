@@ -392,6 +392,20 @@ add-project path id:
         -d "{\"rootDir\": \"{{path}}\", \"projectId\": \"{{id}}\"}" \
         "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
 
+# Materialize project code to <rootDir>/materialized (usage: just unpack myproject)
+unpack project:
+    #!/usr/bin/env bash
+    curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+        -d "{}" \
+        "http://{{cp_host}}:{{cp_port}}/admin/projects/{{project}}/materialize" | jq .
+
+# Sync materialized changes back into project code (usage: just pack myproject)
+pack project:
+    #!/usr/bin/env bash
+    curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+        -d "{}" \
+        "http://{{cp_host}}:{{cp_port}}/admin/projects/{{project}}/dematerialize" | jq .
+
 # Bind Discord channel to project (usage: just bind-discord guildId channelId projectId)
 bind-discord guild channel project:
     #!/usr/bin/env bash

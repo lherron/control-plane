@@ -93,7 +93,7 @@ async function createProject() {
 			'content-type': 'application/json',
 			'x-rex-token': token,
 		},
-		body: JSON.stringify({ projectId, rootDir }),
+		body: JSON.stringify({ projectId, rootDir, permissionPolicy: { alwaysAllowTools: [] } }),
 	});
 	if (!res.ok) throw new Error(`Failed to create project: ${res.status}`);
 

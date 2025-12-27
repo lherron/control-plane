@@ -5,10 +5,17 @@ import express from 'express';
 import type { EventHub } from './event-hub.js';
 import type { GatewayServer, GatewayConnection } from './gateway-server.js';
 import type { Ledger } from './ledger.js';
+import type { ProjectCodeStore } from './project-code-store.js';
 import type { RunHistoryRepository } from './run-history-repository.js';
 import type { ProjectRegistry } from './registry.js';
 import type { RunManager } from './run-manager.js';
 import type { SessionRepository } from './session-repository.js';
+import type { SessionBackendRouter } from './session-backend-router.js';
+import type { RuntimePatchStore } from './runtime-patch-store.js';
+import { applyPromptPatches } from './prompt-patches.js';
+import type { InjectionRegistry } from './injection-registry.js';
+import type { ProjectCodeMaterializer } from './project-code-materializer.js';
+import type { CatalogIntegrityChecker } from './catalog-integrity.js';
 
 function tokenOk(req: express.Request, expected: string): boolean {
 	const token = req.header('x-rex-token');
@@ -26,6 +33,12 @@ export function createAdminRouter(deps: {
 	sessionRepo: SessionRepository;
 	eventHub: EventHub;
 	getConnectedGateways: () => GatewayConnection[];
+	projectCodeStore: ProjectCodeStore;
+	sessionBackends: SessionBackendRouter;
+	runtimePatches: RuntimePatchStore;
+	injectionRegistry: InjectionRegistry;
+	projectMaterializer: ProjectCodeMaterializer;
+	integrityChecker: CatalogIntegrityChecker;
 }): express.Router {
 	const router = express.Router();
 
@@ -64,6 +77,17 @@ export function createAdminRouter(deps: {
 		return res.json(project);
 	});
 
+	router.get('/projects/:projectId/integrity', async (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		try {
+			const result = await deps.integrityChecker.checkProject(req.params.projectId);
+			return res.json(result);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : 'Failed to check integrity';
+			return res.status(400).json({ error: message });
+		}
+	});
+
 	// PATCH /projects/:projectId - Update project config
 	router.patch('/projects/:projectId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
@@ -82,6 +106,159 @@ export function createAdminRouter(deps: {
 		} catch (error) {
 			return res.status(400).json({
 				error: error instanceof Error ? error.message : 'Failed to update project',
+			});
+		}
+	});
+
+	const handleProjectCodeError = (res: express.Response, error: unknown) => {
+		const message = error instanceof Error ? error.message : 'Failed to update project code';
+		const status = message.includes('not found') ? 404 : 400;
+		return res.status(status).json({ error: message });
+	};
+
+	router.post('/projects/:projectId/code', async (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		try {
+			const result = await deps.projectCodeStore.create(req.params.projectId, req.body);
+			deps.ledger.append({
+				t: Date.now(),
+				k: 'project.code',
+				projectId: req.params.projectId,
+				action: 'create',
+				codeId: result.codeId,
+			});
+			return res.json(result);
+		} catch (error) {
+			return handleProjectCodeError(res, error);
+		}
+	});
+
+	router.get('/projects/:projectId/code', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		try {
+			return res.json(deps.projectCodeStore.list(req.params.projectId));
+		} catch (error) {
+			return handleProjectCodeError(res, error);
+		}
+	});
+
+	router.get('/projects/:projectId/code/:codeId', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		try {
+			const code = deps.projectCodeStore.get(req.params.projectId, req.params.codeId);
+			if (!code) return res.status(404).json({ error: 'code not found' });
+			return res.json(code);
+		} catch (error) {
+			return handleProjectCodeError(res, error);
+		}
+	});
+
+	router.put('/projects/:projectId/code/:codeId', async (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		try {
+			const result = await deps.projectCodeStore.update(
+				req.params.projectId,
+				req.params.codeId,
+				req.body,
+			);
+			deps.ledger.append({
+				t: Date.now(),
+				k: 'project.code',
+				projectId: req.params.projectId,
+				action: 'update',
+				codeId: result.codeId,
+			});
+			return res.json(result);
+		} catch (error) {
+			return handleProjectCodeError(res, error);
+		}
+	});
+
+	router.delete('/projects/:projectId/code/:codeId', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		try {
+			const result = deps.projectCodeStore.delete(req.params.projectId, req.params.codeId);
+			deps.ledger.append({
+				t: Date.now(),
+				k: 'project.code',
+				projectId: req.params.projectId,
+				action: 'delete',
+				codeId: req.params.codeId,
+			});
+			return res.json(result);
+		} catch (error) {
+			return handleProjectCodeError(res, error);
+		}
+	});
+
+	router.post('/projects/:projectId/code/:codeId/enable', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		try {
+			const result = deps.projectCodeStore.setEnabled(
+				req.params.projectId,
+				req.params.codeId,
+				true,
+			);
+			deps.ledger.append({
+				t: Date.now(),
+				k: 'project.code',
+				projectId: req.params.projectId,
+				action: 'enable',
+				codeId: req.params.codeId,
+			});
+			return res.json(result);
+		} catch (error) {
+			return handleProjectCodeError(res, error);
+		}
+	});
+
+	router.post('/projects/:projectId/code/:codeId/disable', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		try {
+			const result = deps.projectCodeStore.setEnabled(
+				req.params.projectId,
+				req.params.codeId,
+				false,
+			);
+			deps.ledger.append({
+				t: Date.now(),
+				k: 'project.code',
+				projectId: req.params.projectId,
+				action: 'disable',
+				codeId: req.params.codeId,
+			});
+			return res.json(result);
+		} catch (error) {
+			return handleProjectCodeError(res, error);
+		}
+	});
+
+	router.post('/projects/:projectId/materialize', async (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		try {
+			const manifest = await deps.projectMaterializer.materialize(req.params.projectId, {
+				outputDir: req.body?.outputDir,
+			});
+			return res.json({ manifest });
+		} catch (error) {
+			return res.status(400).json({
+				error: error instanceof Error ? error.message : 'Failed to materialize project',
+			});
+		}
+	});
+
+	router.post('/projects/:projectId/dematerialize', async (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		try {
+			const result = await deps.projectMaterializer.dematerialize(req.params.projectId, {
+				inputDir: req.body?.inputDir,
+				deleteMissing: req.body?.deleteMissing,
+				actor: req.body?.actor,
+			});
+			return res.json(result);
+		} catch (error) {
+			return res.status(400).json({
+				error: error instanceof Error ? error.message : 'Failed to dematerialize project',
 			});
 		}
 	});
@@ -125,6 +302,239 @@ export function createAdminRouter(deps: {
 		const session = deps.sessionRepo.getSession(req.params.sessionId);
 		if (!session) return res.status(404).json({ error: 'session not found' });
 		return res.json(session);
+	});
+
+	// POST /sessions/:sessionId/prompt/preview - Preview prompt context
+	router.post('/sessions/:sessionId/prompt/preview', async (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const session = deps.sessionRepo.getSession(req.params.sessionId);
+		if (!session) return res.status(404).json({ error: 'session not found' });
+		const project = deps.registry.getProject(session.projectId);
+		if (!project) return res.status(404).json({ error: 'project not found' });
+
+		try {
+			await deps.sessionBackends.ensureStarted(project, session);
+			const backend = deps.sessionBackends.getBackendForProjectId(session.projectId);
+			if (!('previewPrompt' in backend)) {
+				return res.status(400).json({ error: 'prompt preview not supported for backend' });
+			}
+			const userPrompt = typeof req.body?.userPrompt === 'string' ? req.body.userPrompt : undefined;
+			const preview = await (backend as { previewPrompt: Function }).previewPrompt(
+				session.projectId,
+				session.sessionId,
+				userPrompt,
+			);
+
+			const sessionPatches = deps.runtimePatches.getSessionPatches(session.sessionId);
+			const composedPatches = sessionPatches.filter(
+				(patch) => (patch.target ?? 'composedPrompt') === 'composedPrompt',
+			);
+			const userPatches = sessionPatches.filter(
+				(patch) => (patch.target ?? 'composedPrompt') === 'userPrompt',
+			);
+
+			if (composedPatches.length > 0) {
+				const applied = applyPromptPatches(preview.composedPrompt, composedPatches);
+				preview.composedPrompt = applied.after;
+				preview.requestMessages = [
+					{ role: 'system', content: preview.composedPrompt },
+					{ role: 'user', content: preview.userPrompt ?? '' },
+				];
+			}
+
+			if (userPatches.length > 0 && preview.userPrompt) {
+				const applied = applyPromptPatches(preview.userPrompt, userPatches);
+				preview.userPrompt = applied.after;
+				preview.requestMessages = [
+					{ role: 'system', content: preview.composedPrompt },
+					{ role: 'user', content: preview.userPrompt ?? '' },
+				];
+			}
+
+			const injections = deps.injectionRegistry.list(session.sessionId);
+			preview.injections = {
+				skills: injections
+					.filter((entry) => entry.kind === 'skill')
+					.map((entry) => ({
+						injectionId: entry.injectionId,
+						name: entry.name,
+						description: entry.description,
+						contentHash: entry.contentHash,
+						filePath: '',
+						scope: entry.scope,
+						expiresAt: entry.expiresAt,
+						actor: entry.actor,
+					})),
+				hooks: injections
+					.filter((entry) => entry.kind === 'hook')
+					.map((entry) => ({
+						injectionId: entry.injectionId,
+						name: entry.name,
+						events: entry.events,
+						contentHash: entry.contentHash,
+						scope: entry.scope,
+						expiresAt: entry.expiresAt,
+						actor: entry.actor,
+					})),
+				tools: injections
+					.filter((entry) => entry.kind === 'tool')
+					.map((entry) => ({
+						injectionId: entry.injectionId,
+						name: entry.name,
+						description: entry.description,
+						schema: entry.schema,
+						contentHash: entry.contentHash,
+						scope: entry.scope,
+						expiresAt: entry.expiresAt,
+						actor: entry.actor,
+					})),
+			};
+
+			return res.json(preview);
+		} catch (error) {
+			return res.status(500).json({
+				error: error instanceof Error ? error.message : 'Failed to preview prompt',
+			});
+		}
+	});
+
+	router.post('/sessions/:sessionId/prompt/patch', async (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const session = deps.sessionRepo.getSession(req.params.sessionId);
+		if (!session) return res.status(404).json({ error: 'session not found' });
+
+		try {
+			const patch = req.body;
+			const stored = deps.runtimePatches.addPatch(session.sessionId, patch);
+			const target = stored.target ?? 'composedPrompt';
+
+			let promptBefore = '';
+			let promptAfter = '';
+			let tokenDelta = 0;
+
+			const project = deps.registry.getProject(session.projectId);
+			if (project) {
+				await deps.sessionBackends.ensureStarted(project, session);
+				const backend = deps.sessionBackends.getBackendForProjectId(session.projectId);
+				if ('previewPrompt' in backend) {
+					const userPrompt = typeof req.body?.userPrompt === 'string' ? req.body.userPrompt : undefined;
+					const preview = await (backend as { previewPrompt: Function }).previewPrompt(
+						session.projectId,
+						session.sessionId,
+						userPrompt,
+					);
+					const baseText =
+						target === 'userPrompt' ? preview.userPrompt ?? '' : preview.composedPrompt;
+					const applied = applyPromptPatches(baseText, [patch]);
+					promptBefore = applied.before;
+					promptAfter = applied.after;
+					tokenDelta = applied.tokenDelta;
+				}
+			}
+
+			return res.json({
+				success: true,
+				target,
+				promptBefore,
+				promptAfter,
+				tokenDelta,
+				patchId: stored.patchId,
+			});
+		} catch (error) {
+			return res.status(400).json({
+				error: error instanceof Error ? error.message : 'Failed to apply patch',
+			});
+		}
+	});
+
+	router.get('/sessions/:sessionId/prompt/patches', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const session = deps.sessionRepo.getSession(req.params.sessionId);
+		if (!session) return res.status(404).json({ error: 'session not found' });
+		return res.json(deps.runtimePatches.listPatches(session.sessionId));
+	});
+
+	router.delete('/sessions/:sessionId/prompt/patches/:patchId', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const session = deps.sessionRepo.getSession(req.params.sessionId);
+		if (!session) return res.status(404).json({ error: 'session not found' });
+		const ok = deps.runtimePatches.deletePatch(session.sessionId, req.params.patchId);
+		return res.status(ok ? 204 : 404).end();
+	});
+
+	router.post('/sessions/:sessionId/inject/skill', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const session = deps.sessionRepo.getSession(req.params.sessionId);
+		if (!session) return res.status(404).json({ error: 'session not found' });
+		try {
+			const result = deps.injectionRegistry.create(session.sessionId, {
+				...req.body,
+				kind: 'skill',
+			});
+			return res.json(result);
+		} catch (error) {
+			return res.status(400).json({
+				error: error instanceof Error ? error.message : 'Failed to create skill injection',
+			});
+		}
+	});
+
+	router.post('/sessions/:sessionId/inject/hook', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const session = deps.sessionRepo.getSession(req.params.sessionId);
+		if (!session) return res.status(404).json({ error: 'session not found' });
+		try {
+			const result = deps.injectionRegistry.create(session.sessionId, {
+				...req.body,
+				kind: 'hook',
+			});
+			return res.json(result);
+		} catch (error) {
+			return res.status(400).json({
+				error: error instanceof Error ? error.message : 'Failed to create hook injection',
+			});
+		}
+	});
+
+	router.post('/sessions/:sessionId/inject/tool', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const session = deps.sessionRepo.getSession(req.params.sessionId);
+		if (!session) return res.status(404).json({ error: 'session not found' });
+		try {
+			const result = deps.injectionRegistry.create(session.sessionId, {
+				...req.body,
+				kind: 'tool',
+			});
+			return res.json(result);
+		} catch (error) {
+			return res.status(400).json({
+				error: error instanceof Error ? error.message : 'Failed to create tool injection',
+			});
+		}
+	});
+
+	router.get('/sessions/:sessionId/injections', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const session = deps.sessionRepo.getSession(req.params.sessionId);
+		if (!session) return res.status(404).json({ error: 'session not found' });
+		return res.json(deps.injectionRegistry.list(session.sessionId));
+	});
+
+	router.get('/sessions/:sessionId/injections/:injectionId', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const session = deps.sessionRepo.getSession(req.params.sessionId);
+		if (!session) return res.status(404).json({ error: 'session not found' });
+		const injection = deps.injectionRegistry.get(session.sessionId, req.params.injectionId);
+		if (!injection) return res.status(404).json({ error: 'injection not found' });
+		return res.json(injection);
+	});
+
+	router.delete('/sessions/:sessionId/injections/:injectionId', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const session = deps.sessionRepo.getSession(req.params.sessionId);
+		if (!session) return res.status(404).json({ error: 'session not found' });
+		const ok = deps.injectionRegistry.remove(session.sessionId, req.params.injectionId);
+		return res.status(ok ? 204 : 404).end();
 	});
 
 	// GET /sessions/:sessionId/runs - Get runs for a session

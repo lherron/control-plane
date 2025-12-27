@@ -19,3 +19,7 @@ export {
 	type PiSessionState,
 } from './pi-session.js';
 export { mapPiEventToRexEvent, type PiAgentSessionEvent } from './event-adapter.js';
+export {
+	createCPPermissionHook,
+	type CPPermissionHookOptions,
+} from './hooks/cp-permission-hook.js';

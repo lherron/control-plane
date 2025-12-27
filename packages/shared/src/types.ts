@@ -158,7 +158,177 @@ export interface ControlPlaneError {
 }
 
 export interface PermissionPolicy {
+	/** Tool names to auto-allow. Use "*" to allow all tools by default. */
 	alwaysAllowTools?: string[];
+}
+
+export interface ProjectCodeCommon {
+	codeId: string;
+	name: string;
+	contentHash: string;
+	enabled: boolean;
+	priority: number;
+	createdAt: number;
+	createdBy: string;
+	updatedAt: number;
+	updatedBy: string;
+}
+
+export interface ProjectSkillFrontmatter {
+	license?: string;
+	compatibility?: string;
+	metadata?: Record<string, string>;
+	allowedTools?: string[];
+}
+
+export interface ProjectSkillResource {
+	path: string;
+	contentHash: string;
+	sizeBytes: number;
+	mimeType?: string;
+	lastUpdatedAt: number;
+}
+
+export interface ProjectSkillCode extends ProjectCodeCommon {
+	kind: 'skill';
+	description: string;
+	markdown: string;
+	skillId?: string;
+	frontmatter?: ProjectSkillFrontmatter;
+	resources?: ProjectSkillResource[];
+}
+
+export interface ProjectHookCode extends ProjectCodeCommon {
+	kind: 'hook';
+	events: string[];
+	typescript: string;
+	hookId?: string;
+}
+
+export interface ProjectToolCode extends ProjectCodeCommon {
+	kind: 'tool';
+	description: string;
+	schema: Record<string, unknown>;
+	typescript: string;
+	toolId?: string;
+}
+
+export type ProjectCode = ProjectSkillCode | ProjectHookCode | ProjectToolCode;
+
+export interface ProjectCodeResult {
+	success: boolean;
+	codeId: string;
+	contentHash: string;
+	compiled: boolean;
+	materialized?: string;
+	error?: string;
+}
+
+export type MaterializedCodeKind = 'skill' | 'hook' | 'tool';
+
+export interface MaterializedManifestEntryBase {
+	codeId: string;
+	kind: MaterializedCodeKind;
+	name: string;
+	path: string;
+	contentHash: string;
+	enabled: boolean;
+	priority: number;
+	lastMaterializedAt: number;
+	origin?: 'catalog' | 'inline';
+	catalogId?: string;
+	projectLocal?: boolean;
+}
+
+export interface MaterializedSkillEntry extends MaterializedManifestEntryBase {
+	kind: 'skill';
+	description?: string;
+}
+
+export interface MaterializedHookEntry extends MaterializedManifestEntryBase {
+	kind: 'hook';
+	events?: string[];
+}
+
+export interface MaterializedToolEntry extends MaterializedManifestEntryBase {
+	kind: 'tool';
+	description?: string;
+	schema?: Record<string, unknown>;
+}
+
+export interface HookCatalogMeta {
+	hookId: string;
+	name: string;
+	events: string[];
+	contentHash: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
+export interface ToolCatalogMeta {
+	toolId: string;
+	name: string;
+	description: string;
+	schema: Record<string, unknown>;
+	contentHash: string;
+	createdAt: number;
+	updatedAt: number;
+}
+
+export type MaterializedManifestEntry =
+	| MaterializedSkillEntry
+	| MaterializedHookEntry
+	| MaterializedToolEntry;
+
+export interface ProjectMaterializedManifest {
+	version: 1;
+	projectId: ProjectId;
+	generatedAt: number;
+	entries: MaterializedManifestEntry[];
+	systemPromptHash?: string;
+}
+
+export interface CodeInjectionCommon {
+	injectionId: string;
+	name: string;
+	contentHash: string;
+	scope: 'run' | 'session';
+	ttl?: number;
+	expiresAt?: number;
+	reason: string;
+	actor: string;
+	injectedAt: number;
+}
+
+export interface SkillInjection extends CodeInjectionCommon {
+	kind: 'skill';
+	description: string;
+	markdown: string;
+}
+
+export interface HookInjection extends CodeInjectionCommon {
+	kind: 'hook';
+	events: string[];
+	typescript: string;
+}
+
+export interface ToolInjection extends CodeInjectionCommon {
+	kind: 'tool';
+	description: string;
+	schema: Record<string, unknown>;
+	typescript: string;
+}
+
+export type CodeInjection = SkillInjection | HookInjection | ToolInjection;
+
+export interface InjectionResult {
+	success: boolean;
+	injectionId: string;
+	contentHash: string;
+	compiled: boolean;
+	materialized?: string;
+	error?: string;
+	expiresAt?: number;
 }
 
 // Session backend configuration types
@@ -193,6 +363,14 @@ export type SessionBackendConfig =
 			additionalTools?: string[];
 			/** Whether to persist pi sessions to disk. Default true. */
 			persistSessions?: boolean;
+			/** Optional system prompt to append to pi's base prompt. */
+			systemPrompt?: string;
+			/** Where to load project code from. Default: injected. */
+			codeSource?: 'injected' | 'materialized';
+			/** Materialized directory for project code (when codeSource=materialized). */
+			materializedDir?: string;
+			/** Working directory selection when codeSource=materialized. Default: project. */
+			materializedCwd?: 'project' | 'materialized';
 	  };
 
 export interface ProjectConfig {
@@ -203,6 +381,11 @@ export interface ProjectConfig {
 	sessionBackend?: SessionBackendConfig;
 	/** Legacy: tmux session name for pi backend */
 	tmuxSession?: string;
+	code: {
+		skills: ProjectSkillCode[];
+		hooks: ProjectHookCode[];
+		tools: ProjectToolCode[];
+	};
 }
 
 export interface Binding {
@@ -475,4 +658,11 @@ export type LedgerEvent =
 			op: 'start' | 'restart' | 'status';
 			ok: boolean;
 			reason?: string;
+	  }
+	| {
+			t: number;
+			k: 'project.code';
+			projectId: ProjectId;
+			action: 'create' | 'update' | 'delete' | 'enable' | 'disable';
+			codeId: string;
 	  };

@@ -85,7 +85,10 @@ export class PermissionManager {
 		} satisfies LedgerEvent);
 
 		const policy = this.deps.registry.getProject(projectId)?.permissionPolicy;
-		if (toolName && policy?.alwaysAllowTools?.includes(toolName)) {
+		const allowList = policy?.alwaysAllowTools;
+		const autoAllow =
+			!allowList || allowList.includes('*') || (toolName ? allowList.includes(toolName) : false);
+		if (toolName && autoAllow) {
 			this.deps.ledger.append({
 				t: Date.now(),
 				k: 'perm.decision',
@@ -201,6 +204,18 @@ export class PermissionManager {
 		});
 	}
 
+	async requestPermission(
+		projectId: ProjectId,
+		hook: Record<string, unknown>,
+		sessionId?: SessionId,
+	): Promise<{ approved: boolean; reason?: string }> {
+		const response = await this.requestDecision(projectId, hook, sessionId);
+		return {
+			approved: response.decision === 'allow',
+			reason: response.message,
+		};
+	}
+
 	handleGatewayAction(action: GatewayAction): void {
 		if (!action.actionId.startsWith('perm:')) return;
 		const [, requestId, decisionKind] = action.actionId.split(':', 3);
@@ -215,8 +230,10 @@ export class PermissionManager {
 
 		if (decisionKind === 'always' && pending.toolName) {
 			const project = this.deps.registry.getProject(pending.projectId);
-			const allow = new Set(project?.permissionPolicy?.alwaysAllowTools ?? []);
-			allow.add(pending.toolName);
+			const allow = new Set(project?.permissionPolicy?.alwaysAllowTools ?? ['*']);
+			if (!allow.has('*')) {
+				allow.add(pending.toolName);
+			}
 			this.deps.registry.updateProject(pending.projectId, {
 				permissionPolicy: {
 					...(project?.permissionPolicy ?? {}),

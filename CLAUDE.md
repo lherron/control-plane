@@ -1,6 +1,13 @@
 # CLAUDE.md
 
 
+
+## WRKQ Usage Reference
+
+** ALWAYS USE WRKQ TO TRACK YOUR TASK **
+
+@WRKQ-USAGE.md
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview

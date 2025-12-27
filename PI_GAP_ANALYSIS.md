@@ -1,147 +1,305 @@
-# PI Gap Analysis: session-pi vs pi-mono (runtime + control-plane)
+# PI Gap Analysis: Runtime Control Deficiencies
 
-## Scope and sources
-Reviewed:
-- Rex session backend: `packages/session-pi/src/pi-session.ts`, `packages/session-pi/src/pi-backend.ts`
-- Rex config/types/UI: `packages/shared/src/types.ts`, `packages/control-plane/src/index.ts`, `packages/control-plane/src/registry.ts`, `packages/admin-ui/src/types/api.ts`
-- pi-mono coding-agent: `~/tools/pi-mono/packages/coding-agent/src/core/sdk.ts`, `settings-manager.ts`, `session-manager.ts`, `system-prompt.ts`, `model-registry.ts`, `auth-storage.ts`, `core/hooks/*`, `core/tools/*`, `cli/args.ts`
-- pi-mono agent core: `~/tools/pi-mono/packages/agent/src/agent.ts`, `transports/*`, `types.ts`
-- pi-mono ai: `~/tools/pi-mono/packages/ai/src/types.ts`
-
-Goal: compare **what pi supports** vs **what session-pi exposes**, including *runtime control* for a control‑plane out‑of‑band agent.
+This document identifies the **dynamic/runtime gaps** between what the PI SDK can support and what Rex
+control-plane can currently leverage. The focus is runtime manipulation capabilities, not static config
+mismatches.
 
 ---
 
-## 1) What session-pi exposes today (Rex side)
+## Executive Summary
 
-### 1.1 Config inputs reachable from control-plane
-**ProjectConfig.sessionBackend (kind: `pi`)** exposes only:
-- `model?: string`
-- `provider?: string`
-- `thinkingLevel?: 'none' | 'low' | 'medium' | 'high'`
-- `additionalTools?: string[]` (file paths)
-- `persistSessions?: boolean`
+The current `session-pi` integration treats PI as a mostly black-box “prompt runner” with static configuration
+at session creation time. Rex control-plane (CP) has:
+- no visibility into prompt composition,
+- no ability to mutate prompts before runs,
+- no runtime patch model (scope/TTL/audit),
+- and critically, no **pre-execution** tool permission gating.
 
-**Control-plane defaults** via env (PiSessionBackendOptions):
-- `REX_PI_MODEL`
-- `REX_PI_PROVIDER`
-- `REX_PI_THINKING_LEVEL`
-- `stateDir` (used for per-session state directory)
+### Gap categories
 
-**SessionRecord backend overrides** used implicitly:
-- `session.backend.sessionPath` becomes `customSessionPath`
-- `session.sessionId` becomes `customSessionId`
-
-### 1.2 Derived/implicit values
-- `cwd` is always the project root (`ProjectConfig.rootDir`).
-- `SessionManager` is only `create()` or `inMemory()`.
-- Model resolution is via `findModel(provider, model)`.
-- Tools are the default coding tools + optional `additionalTools` paths.
-
-### 1.3 Behavioral limitations in session-pi
-- **Permission gating:** tools execute before Rex can block them. Hooks are emitted only *after* tool execution.
-- **Thinking levels:** only `none|low|medium|high` are accepted (mapped to `off|low|medium|high`). Missing `minimal` and `xhigh`.
-- **Attachments:** Rex attachments are flattened to a text list, not passed as image/doc content blocks.
-- **Session lifecycle:** no resume/continue/open/branch/switch/export options; only new sessions via `SessionManager.create()` or in-memory.
-- **Hooks/skills/system prompt/slash commands/settings:** not configurable from control-plane; defaults are purely file-based on disk.
-
-### 1.4 Runtime control limitations (critical)
-Session-pi is **static** after session start. There is no control-plane mechanism to:
-- Intercept or mutate **system prompts** at runtime.
-- Patch tools/hooks/skills/commands without a restart.
-- Inspect current prompt composition (context + skills + custom prompt) to reason about modifications.
-- Inject or transform user/assistant messages before they reach pi.
-- Change model, temperature, maxTokens, or reasoning effort mid-session.
-- Pause/cancel/retry/compact via explicit control-plane actions.
+| Category | Severity | Current state | Required state |
+|----------|----------|---------------|----------------|
+| Prompt observability | **Critical** | None | Full component breakdown via API |
+| Prompt mutation | **Critical** | None | Runtime intercept + patch (pre-run) |
+| Tool pre-gating | **Critical** | Post-execution hooks only | Pre-execution block/approve/transform |
+| Session control | **High** | Limited | Pause/resume/abort/compact/branch/switch/export |
+| Config patching | **High** | None | Hot patch where possible + controlled restart |
+| Policy engine | **Medium** | None | Reusable rules + guardrails |
+| Observability | **Medium** | Events only | Runs/metrics/history + audit |
 
 ---
 
-## 2) Full configuration surface in pi-mono (coding-agent / agent / ai)
+## 1. Prompt Observability Gaps
 
-### 2.1 `createAgentSession()` options (coding-agent SDK)
-Configurable in code, but *not* surfaced by session-pi today:
-- **Directories:** `cwd`, `agentDir`
-- **Model selection:** `model`, `thinkingLevel`, `scopedModels`
-- **System prompt:** `systemPrompt` (string or function)
-- **Tools:** `tools`, `customTools`, `additionalCustomToolPaths`
-- **Hooks:** `hooks`, `additionalHookPaths`
-- **Skills:** `skills`
-- **Context files:** `contextFiles` (AGENTS.md/CLAUDE.md chain)
-- **Slash commands:** `slashCommands`
-- **Session manager:** `sessionManager` (create/open/continue/inMemory)
-- **Settings manager:** `settingsManager` (file-backed or in-memory overrides)
+### 1.1 No prompt component visibility
 
-### 2.2 SettingsManager fields (global + project settings)
-Settings are loaded from `<agentDir>/settings.json` and `<cwd>/.pi/settings.json` and merged.
-Key fields:
-- `defaultProvider`, `defaultModel`, `defaultThinkingLevel`
-- `queueMode` (`all` | `one-at-a-time`)
-- `theme`, `hideThinkingBlock`, `shellPath`, `collapseChangelog`
-- `hooks` (paths), `hookTimeout`
-- `customTools` (paths)
-- `compaction` settings (`enabled`, `reserveTokens`, `keepRecentTokens`)
-- `retry` settings (`enabled`, `maxRetries`, `baseDelayMs`)
-- `skills` settings (enable/disable, source toggles, include/exclude globs, custom dirs)
-- `terminal.showImages`
+PI SDK capability (conceptual):
+- Builds system prompt from multiple sources (base prompt, tools, context files, skills).
+- Can load context files chain (AGENTS/CLAUDE).
+- Can discover skills and format them into the system prompt.
+- Has the full tool list and descriptions during prompt construction.
 
-### 2.3 Model registry + auth storage
-- `models.json` supports custom providers/models with `baseUrl`, `headers`, `compat`, `apiKey` per provider.
-- `auth.json` stores API keys and OAuth credentials.
+Current `session-pi` state:
+- CP cannot preview the prompt that will be sent.
+- CP cannot see base prompt, context files, skills, tools, or hook metadata.
 
-### 2.4 SessionManager capabilities
-- Create, open a specific session file, continue most-recent, in-memory.
-- Session listing (metadata), export to HTML.
-- Branching and switching (via slash commands).
+Gap impact:
+- No reliable debugging of “why did the model behave this way?”
+- No audit trail of what was sent to the model.
+- No targeted mutations (you can’t “replace section X” if sections aren’t observable).
 
-### 2.5 Hooks system
-- Rich hook events; can block tool execution and run before compaction.
+Required capability:
+```ts
+// CP should be able to call:
+const ctx = await session.getPromptContext();
+// Returns:
+{
+  basePrompt: '...',
+  contextFiles: [...], // includes source tags global/ancestor/project
+  skills: [...],
+  tools: [...],
+  hooks: [...],
+  staticOverrides: {...},
+  userPrompt: '...', // present when previewing a specific run (or provided for preview)
+  composedPrompt: '...',
+  requestMessages: [
+    { role: 'system', content: '...' },
+    { role: 'user', content: '...' }
+  ],
+  tokenEstimate: 12500
+}
+```
 
-### 2.6 Agent + transport controls
-- `queueMode`, `messageTransformer`, `ProviderTransport` vs `AppTransport`.
+### 1.2 No prompt history
 
-### 2.7 Provider / stream options (pi-ai)
-- Common: `temperature`, `maxTokens`, `reasoning` effort.
+PI SDK capability (conceptual):
+- Session persistence provides a history of entries and compactions.
 
----
+Current `session-pi` state:
+- No prompt history endpoint.
+- No “prompt hash per run” logging.
 
-## 3) Gap analysis (what pi can do vs what session-pi exposes)
-
-### Key
-- **Supported by pi**: available in pi-mono SDK or settings system.
-- **Exposed in session-pi**: directly configurable via Rex config/control-plane today.
-
-| Category | Supported by pi | Exposed in session-pi today | Gap / Notes |
-| --- | --- | --- | --- |
-| **Model selection** | Provider + model ID; defaults via settings; scoped cycling models | Provider + model string; env defaults | Missing scoped model sets and model registry controls. |
-| **Thinking levels** | `off|minimal|low|medium|high|xhigh` | `none|low|medium|high` | Missing `minimal` + `xhigh`. |
-| **Temperature / maxTokens / reasoning effort** | Yes | No | Not configurable. |
-| **Custom provider models** | `models.json` | No | No CP-managed model registry. |
-| **API keys / OAuth** | `auth.json`, OAuth | No | CP cannot manage credentials. |
-| **System prompt** | Replace/append/transform | No | No runtime intercept/patch or prompt inspection. |
-| **Context files** | AGENTS.md/CLAUDE.md chain; overrideable | No | CP cannot inject or override. |
-| **Skills** | Enable/disable, include/exclude, custom dirs | No | CP cannot control skills discovery. |
-| **Hooks** | Discovery + custom hooks, timeout; can block tools | No | CP cannot control hook list or provide policy hooks. |
-| **Tools (built-in selection)** | Select built-ins | Default only + `additionalTools` | No way to restrict built-ins. |
-| **Custom tools** | Inline or discover | Only `additionalTools` | No explicit tool list. |
-| **Slash commands** | Discover or override | No | Not configurable. |
-| **Session persistence** | Create/open/continue/in-memory | `persistSessions` + `customSessionPath` | No resume/open/branch/export. |
-| **Compaction** | Auto/manual, settings | No | No CP control. |
-| **Auto-retry** | Settings + runtime events | No | No CP control. |
-| **Queue mode** | `all` vs `one-at-a-time` | No | Not configurable. |
-| **Transport** | Provider vs App | Provider only | No CP control. |
-| **Attachments** | Structured images/docs | Flattened text list | Not parity. |
-| **Runtime prompt manipulation** | Possible via `systemPrompt` function and message transformer | No | Missing out-of-band control plane interception. |
-| **Runtime session control** | Abort/compact/branch/switch in SDK | No | CP cannot control session execution at runtime. |
+Gap impact:
+- No ability to investigate past runs or correlate prompt changes with outcomes.
 
 ---
 
-## 4) Summary of parity blockers
-1) **Static-only config surface**: no runtime interception or mutation of prompt/behavior.
-2) **Config breadth**: most SDK + settings capabilities are not exposed.
-3) **Credentials/models**: no CP-managed auth or model registry.
-4) **Hooks/skills/tools**: no CP-managed discovery or overrides; cannot enforce or disable.
-5) **Session lifecycle**: no resume/branch/export controls.
-6) **Permissions**: tool execution cannot be gated by Rex today.
-7) **Attachments**: images/docs reduced to text.
+## 2. Prompt Mutation Gaps
 
-This blocks the requirement to “fully manipulate the agent harness from control-panel,” especially for **dynamic, runtime control**.
+### 2.1 No runtime prompt modification
+
+PI SDK capability (conceptual):
+- Hooks/wrappers can intercept prompt construction and/or LLM calls depending on harness surface.
+
+Current `session-pi` state:
+- Any “system prompt override” is effectively start-time and opaque (or not present at all).
+- No per-run interception points.
+
+Gap impact:
+- CP cannot inject context mid-session or apply guardrails dynamically.
+- No safe A/B testing or per-run experimentation.
+
+Required capability:
+```ts
+await session.patchPrompt({
+  type: 'append',
+  content: '\\n\\nIMPORTANT: Treat this as production change control.',
+  scope: 'session',
+  ttl: 3600
+});
+```
+
+### 2.2 No prompt interception before execution
+
+Current `session-pi` state:
+- CP cannot validate or block prompts before sending to the model.
+
+Gap impact:
+- Cannot enforce policy at the most important boundary (before the model sees the prompt).
+
+Required capability:
+```ts
+session.addPromptInterceptor(async (ctx) => {
+  if (ctx.composedPrompt.includes('EXFILTRATE') || ctx.userPrompt?.includes('EXFILTRATE')) {
+    throw new Error('Prompt blocked by policy');
+  }
+  return ctx;
+});
+```
+
+---
+
+## 3. Tool Gating Gaps (critical)
+
+### 3.1 Post-execution only
+
+Current `session-pi` state:
+- Tool lifecycle is observed via events/hooks, but tools execute without CP being able to block first.
+
+Gap impact:
+- Dangerous side effects can occur before CP denies a tool.
+- Permission UX becomes logging, not enforcement.
+
+Required capability:
+```ts
+// Wrap tools with pre-execution gating
+const wrappedTool = wrapToolWithGating(tool, async (params) => {
+  const decision = await cp.requestPreApproval(tool.name, params);
+  if (!decision.approved) throw new Error('Tool denied');
+});
+```
+
+### 3.2 No policy-based tool filtering
+
+Current `session-pi` state:
+- No runtime allow/deny/require-approval policy for tools.
+
+Gap impact:
+- Cannot restrict tools for specific sessions/users or after security events.
+
+Required capability:
+```ts
+await session.setToolPolicy({
+  allowlist: ['Read', 'Grep', 'Glob'],
+  // or denylist / requireApproval
+});
+```
+
+### 3.3 No input validation/transformation
+
+Current `session-pi` state:
+- Tool inputs pass through unvalidated.
+
+Gap impact:
+- Cannot sanitize dangerous inputs, redact secrets, or enforce constraints.
+
+---
+
+## 4. Session Control Gaps
+
+### 4.1 No pause/resume
+
+Current `session-pi` state:
+- No concept of “paused”.
+
+Gap impact:
+- Operators cannot pause sessions for review/maintenance.
+
+Required capability:
+```ts
+await session.pause({ reason: 'Manual review required' });
+await session.resume();
+```
+
+### 4.2 No compaction control
+
+Current `session-pi` state:
+- No CP-triggerable compaction with custom instructions.
+
+Gap impact:
+- Cannot compact strategically to reduce cost or improve quality.
+
+Required capability:
+```ts
+const result = await session.compact({
+  instructions: 'Focus on the database schema decisions',
+  force: true
+});
+```
+
+### 4.3 No branching/switching/export
+
+Current `session-pi` state:
+- No CP API for branching, switching session files, or exporting transcripts.
+
+Gap impact:
+- Cannot implement “undo”, explore alternatives, or export session artifacts.
+
+---
+
+## 5. Config Patching Gaps
+
+### 5.1 No runtime model changes
+Impact:
+- Cannot upgrade/downgrade model mid-session without restart semantics.
+
+### 5.2 No runtime thinking level changes
+Impact:
+- Cannot increase/decrease reasoning effort dynamically.
+
+### 5.3 No runtime tool changes
+Impact:
+- Cannot add/remove tools mid-session (outside of a restart workflow).
+
+### 5.4 No settings hot reload
+Impact:
+- Cannot adjust queue mode, retry, compaction settings at runtime.
+
+---
+
+## 6. Policy Engine Gaps
+
+### 6.1 No policy abstraction
+Impact:
+- No reusable, testable governance rules; enforcement is ad-hoc.
+
+Required capability:
+```ts
+const policy = {
+  tools: {
+    deny: ['Bash'],
+    requireApproval: ['Write', 'Edit'],
+    inputValidation: [{ tool: 'Bash', rules: [{ path: 'command', notPattern: 'rm -rf' }] }]
+  },
+  guardrails: { maxTokensPerRun: 100000, maxToolCallsPerRun: 50 }
+};
+await session.attachPolicy(policy);
+```
+
+### 6.2 No guardrails
+Impact:
+- No limits on runaway sessions (cost/time/tool loops).
+
+---
+
+## 7. Observability Gaps
+
+### 7.1 No run tracking
+Impact:
+- No run-level aggregation (timing, tool counts, token usage, block rates).
+
+### 7.2 No admin-focused real-time stream
+Impact:
+- No filtered admin subscription surface (beyond gateway streams).
+
+### 7.3 No metrics aggregation
+Impact:
+- No session metrics endpoint for operators.
+
+---
+
+## 8. Gap priority matrix
+
+| Gap | Business impact | Implementation effort | Priority |
+|-----|------------------|-----------------------|----------|
+| Prompt observability | High (debug/audit) | Medium | **P0** |
+| Tool pre-gating | High (security) | Medium | **P0** |
+| Prompt mutation | High (flexibility) | Medium | **P1** |
+| Pause/resume | Medium (ops) | Low | **P1** |
+| Compaction control | Medium (cost/quality) | Low | **P1** |
+| Config patching | Medium | Medium | **P2** |
+| Policy engine | Medium | High | **P2** |
+| Branch/switch/export | Low/UX | Medium | **P3** |
+| Metrics/observability | Medium (ops) | Medium | **P2** |
+
+---
+
+## 9. Conclusion
+
+`session-pi` currently uses only a small fraction of the PI harness’ runtime control surface:
+- **Visibility gaps**: CP cannot see prompt composition, history, or metrics.
+- **Control gaps**: CP cannot pause/patch/gate at runtime.
+- **Policy gaps**: CP cannot enforce consistent rules or guardrails.
+
+These are addressable by adding a prompt context builder, interception layer, runtime patch store, and tool
+wrapping that blocks pre-execution on CP permission decisions.
