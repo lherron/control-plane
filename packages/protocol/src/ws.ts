@@ -46,11 +46,49 @@ export const UiHandleSchema = z.discriminatedUnion('kind', [
 	}),
 ]);
 
+export const SessionBackendConfigSchema = z.discriminatedUnion('kind', [
+	z.object({
+		kind: z.literal('agent-sdk'),
+		model: z.enum(['haiku', 'sonnet', 'opus', 'inherit']).optional(),
+		allowedTools: z.array(z.string()).optional(),
+		cwdMode: z.enum(['space_root', 'rex_state_dir']).optional(),
+	}),
+	z.object({ kind: z.literal('mock') }),
+	z.object({
+		kind: z.literal('playback'),
+		recordingId: z.string(),
+		speed: z.number().optional(),
+		maxDelayMs: z.number().optional(),
+		loop: z.boolean().optional(),
+	}),
+	z.object({
+		kind: z.literal('pi'),
+		model: z.string().optional(),
+		provider: z.string().optional(),
+		thinkingLevel: z.enum(['none', 'low', 'medium', 'high']).optional(),
+		additionalTools: z.array(z.string()).optional(),
+		persistSessions: z.boolean().optional(),
+		systemPrompt: z.string().optional(),
+		codeSource: z.enum(['injected', 'materialized']).optional(),
+		materializedDir: z.string().optional(),
+		materializedCwd: z.enum(['space', 'materialized']).optional(),
+	}),
+]);
+
 export const BindingSchema = z.object({
 	bindingId: z.string(),
 	gatewayId: z.string(),
 	conversation: ConversationRefSchema,
-	spaceId: z.string(),
+	/** @deprecated Use `spaces` array for composable spaces. */
+	spaceId: z.string().optional(),
+	/** Composable space names. */
+	spaces: z.array(z.string()).optional(),
+	/** Working directory for sessions. Required when using `spaces`. */
+	rootDir: z.string().optional(),
+	/** Session backend configuration. */
+	sessionBackend: SessionBackendConfigSchema.optional(),
+	/** Optional sessionId for threaded sessions. */
+	sessionId: z.string().optional(),
 	createdAt: z.number(),
 });
 

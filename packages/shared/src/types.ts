@@ -373,6 +373,15 @@ export type SessionBackendConfig =
 			materializedCwd?: 'space' | 'materialized';
 	  };
 
+/**
+ * Legacy space configuration with embedded code.
+ *
+ * @deprecated For new implementations, use @lherron/agent-spaces SpaceStore
+ * with Binding.spaces for composable spaces instead of embedded code.
+ *
+ * The embedded code model (SpaceConfig.code) will be removed in a future version.
+ * New bindings should use `spaces: string[]` to reference spaces from the catalog.
+ */
 export interface SpaceConfig {
 	spaceId: SpaceId;
 	rootDir: string;
@@ -381,6 +390,10 @@ export interface SpaceConfig {
 	sessionBackend?: SessionBackendConfig;
 	/** Legacy: tmux session name for pi backend */
 	tmuxSession?: string;
+	/**
+	 * @deprecated Use @lherron/agent-spaces catalog/spaces instead.
+	 * Embedded code will be removed in a future version.
+	 */
 	code: {
 		skills: SpaceSkillCode[];
 		hooks: SpaceHookCode[];
@@ -392,10 +405,40 @@ export interface Binding {
 	bindingId: string;
 	gatewayId: GatewayId;
 	conversation: ConversationRef;
-	spaceId: SpaceId;
+	/**
+	 * Legacy: Single space reference.
+	 * @deprecated Use `spaces` array for composable spaces.
+	 */
+	spaceId?: SpaceId;
+	/**
+	 * Composable space names. When multiple spaces are specified, they are
+	 * merged at runtime with later spaces taking precedence for conflicts.
+	 * Example: ["coding", "dnd", "imagegen"]
+	 */
+	spaces?: string[];
+	/**
+	 * Working directory for sessions. Required when using `spaces`.
+	 * For legacy `spaceId` bindings, derived from SpaceConfig.rootDir.
+	 */
+	rootDir?: string;
+	/**
+	 * Session backend configuration. Overrides space-level defaults.
+	 */
+	sessionBackend?: SessionBackendConfig;
 	/** Optional sessionId for threaded sessions. When present, binds conversation to specific session. */
 	sessionId?: SessionId;
 	createdAt: number;
+}
+
+/**
+ * Helper to get the effective spaceId from a Binding.
+ * For legacy bindings, returns spaceId directly.
+ * For spaces bindings, returns the first space in the array.
+ */
+export function getEffectiveSpaceId(binding: Binding): SpaceId | undefined {
+	if (binding.spaceId) return binding.spaceId;
+	if (binding.spaces && binding.spaces.length > 0) return binding.spaces[0];
+	return undefined;
 }
 
 export interface BindingUpsert {

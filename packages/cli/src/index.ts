@@ -90,10 +90,19 @@ space.command('remove <spaceId>').action(async (spaceId) => {
 const bind = program.command('bind').description('Manage bindings');
 
 bind
-	.command('discord <guildId> <channelId> <spaceId>')
+	.command('discord <guildId> <channelId> [spaceId]')
 	.option('--thread <threadId>', 'Thread id')
 	.option('--gateway <gatewayId>', 'Gateway id (default: discord-main)', 'discord-main')
+	.option('--spaces <spaces>', 'Comma-separated list of spaces for composition (e.g., coding,dnd,imagegen)')
+	.option('--root <rootDir>', 'Working directory for the session (required when using --spaces)')
 	.action(async (guildId, channelId, spaceId, options) => {
+		// Validate: must have either spaceId or --spaces
+		if (!spaceId && !options.spaces) {
+			console.error('Error: Either <spaceId> or --spaces must be specified');
+			process.exit(1);
+		}
+
+		// Build the binding based on legacy or new model
 		const binding: Binding = {
 			bindingId: randomUUID(),
 			gatewayId: options.gateway,
@@ -103,9 +112,22 @@ bind
 				channelId,
 				threadId: options.thread || undefined,
 			},
-			spaceId,
 			createdAt: Date.now(),
 		};
+
+		if (options.spaces) {
+			// New composable spaces model
+			const spaces = options.spaces.split(',').map((s: string) => s.trim());
+			if (!options.root) {
+				console.error('Error: --root is required when using --spaces');
+				process.exit(1);
+			}
+			binding.spaces = spaces;
+			binding.rootDir = options.root;
+		} else {
+			// Legacy single space model
+			binding.spaceId = spaceId;
+		}
 
 		const created = await rexFetchJson<Binding>('/admin/bindings', {
 			method: 'POST',

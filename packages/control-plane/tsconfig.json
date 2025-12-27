@@ -2,10 +2,11 @@
 	"extends": "../../tsconfig.json",
 	"compilerOptions": {
 		"outDir": "./dist",
-		"rootDir": "./src"
+		"rootDir": "."
 	},
-	"include": ["src/**/*"],
+	"include": ["src/**/*", "tests/**/*"],
 	"references": [
+		{ "path": "../agent-spaces" },
 		{ "path": "../shared" },
 		{ "path": "../protocol" },
 		{ "path": "../session-agent-sdk" },

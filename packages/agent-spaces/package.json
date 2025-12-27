@@ -1,0 +1,35 @@
+{
+	"name": "@lherron/agent-spaces",
+	"version": "0.1.0",
+	"type": "module",
+	"main": "./dist/src/index.js",
+	"types": "./dist/src/index.d.ts",
+	"exports": {
+		".": {
+			"import": "./dist/src/index.js",
+			"types": "./dist/src/index.d.ts"
+		},
+		"./hooks": {
+			"import": "./dist/src/hooks/index.js",
+			"types": "./dist/src/hooks/index.d.ts"
+		},
+		"./tools": {
+			"import": "./dist/src/tools/index.js",
+			"types": "./dist/src/tools/index.d.ts"
+		}
+	},
+	"scripts": {
+		"build": "tsc --build",
+		"dev": "tsc --build --watch",
+		"test": "tsc --build && node --test --test-reporter spec dist/tests/*.test.js",
+		"clean": "rm -rf dist"
+	},
+	"dependencies": {
+		"esbuild": "^0.24.0",
+		"gray-matter": "^4.0.3",
+		"zod": "^3.23.8"
+	},
+	"devDependencies": {
+		"@types/node": "^22.10.2"
+	}
+}

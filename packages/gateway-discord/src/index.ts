@@ -17,7 +17,7 @@ import type {
 	RenderFrame,
 	UiHandle,
 } from '@lherron/shared';
-import { createLogger } from '@lherron/shared';
+import { createLogger, getEffectiveSpaceId } from '@lherron/shared';
 import {
 	ActionRowBuilder,
 	AttachmentBuilder,
@@ -210,17 +210,17 @@ class BindingIndex {
 		channelId?: string;
 		threadId?: string;
 	}): string | undefined {
-		const exact = this.byKey.get(conversationKey(conversation))?.spaceId;
-		if (exact) return exact;
+		const binding = this.byKey.get(conversationKey(conversation));
+		if (binding) return getEffectiveSpaceId(binding);
 		if (!conversation.threadId) return undefined;
-		return (
-			this.byKey.get(
-				conversationKey({
-					...conversation,
-					threadId: undefined,
-				}),
-			)?.spaceId ?? undefined
+		// Try matching without threadId (channel-level binding)
+		const channelBinding = this.byKey.get(
+			conversationKey({
+				...conversation,
+				threadId: undefined,
+			}),
 		);
+		return channelBinding ? getEffectiveSpaceId(channelBinding) : undefined;
 	}
 
 	getBoundChannelIds(): Set<string> {
@@ -235,7 +235,7 @@ class BindingIndex {
 
 	getChannelForSpace(spaceId: string): string | undefined {
 		for (const binding of this.byKey.values()) {
-			if (binding.spaceId === spaceId && binding.conversation.channelId) {
+			if (getEffectiveSpaceId(binding) === spaceId && binding.conversation.channelId) {
 				return binding.conversation.channelId;
 			}
 		}
@@ -627,7 +627,9 @@ async function main(): Promise<void> {
 		});
 
 		// Subscribe to session events for each bound space
-		const spaceIds = new Set(payload.bindings.map((b) => b.spaceId));
+		const spaceIds = new Set(
+			payload.bindings.map((b) => getEffectiveSpaceId(b)).filter((id): id is string => !!id),
+		);
 		for (const spaceId of spaceIds) {
 			sessionEventsManager.subscribe(spaceId);
 		}

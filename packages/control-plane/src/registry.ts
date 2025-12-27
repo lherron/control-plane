@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath } from 'node:path';
 import type { Binding, ConversationRef, GatewayId, SpaceConfig, SpaceId } from '@lherron/shared';
+import { getEffectiveSpaceId } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from './fs.js';
 
 function conversationKey(conversation: ConversationRef): string {
@@ -103,7 +104,26 @@ export class SpaceRegistry {
 	}
 
 	getSpace(spaceId: SpaceId): SpaceConfig | undefined {
-		return this.spaces.get(spaceId);
+		// First check legacy spaces
+		const existing = this.spaces.get(spaceId);
+		if (existing) return existing;
+
+		// For bindings with spaces array, create an ephemeral SpaceConfig
+		// when the effective spaceId matches
+		for (const binding of this.bindings.values()) {
+			const effectiveId = getEffectiveSpaceId(binding);
+			if (effectiveId === spaceId && binding.rootDir && binding.spaces) {
+				return {
+					spaceId,
+					rootDir: canonicalPath(binding.rootDir),
+					createdAt: binding.createdAt,
+					permissionPolicy: normalizePermissionPolicy(),
+					sessionBackend: binding.sessionBackend,
+					code: normalizeSpaceCode(),
+				};
+			}
+		}
+		return undefined;
 	}
 
 	upsertSpace(input: Partial<SpaceConfig> & { rootDir: string }): SpaceConfig {
@@ -152,12 +172,42 @@ export class SpaceRegistry {
 		const existed = this.spaces.delete(spaceId);
 		if (existed) {
 			for (const [id, binding] of this.bindings) {
-				if (binding.spaceId === spaceId) this.bindings.delete(id);
+				// Handle both legacy spaceId and new spaces array
+				if (binding.spaceId === spaceId) {
+					this.bindings.delete(id);
+				} else if (binding.spaces?.includes(spaceId)) {
+					// Remove spaceId from the spaces array
+					const updatedSpaces = binding.spaces.filter((s) => s !== spaceId);
+					if (updatedSpaces.length === 0) {
+						// No more spaces, delete the binding
+						this.bindings.delete(id);
+					} else {
+						// Update the binding with remaining spaces
+						this.bindings.set(id, { ...binding, spaces: updatedSpaces });
+					}
+				}
 			}
 			this.persistSpaces();
 			this.persistBindings();
 		}
 		return existed;
+	}
+
+	/**
+	 * Get all bindings that reference a given space (either as spaceId or in spaces array).
+	 */
+	listBindingsForSpace(spaceId: SpaceId): Binding[] {
+		return this.listBindings().filter(
+			(b) => b.spaceId === spaceId || b.spaces?.includes(spaceId),
+		);
+	}
+
+	/**
+	 * Get the effective space ID for a binding (for legacy compatibility).
+	 * Returns the first space from the spaces array or the legacy spaceId.
+	 */
+	getEffectiveSpaceId(binding: Binding): SpaceId | undefined {
+		return getEffectiveSpaceId(binding);
 	}
 
 	listBindings(): Binding[] {

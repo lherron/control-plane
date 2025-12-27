@@ -29,6 +29,8 @@ Rex vNext is a modular architecture for running AI coding agents with multi-gate
 | `packages/cli` | `@lherron/cli` | Rex CLI |
 | `packages/admin-ui` | — | React admin web console |
 | `packages/text-viewer` | — | Text-based log/output viewer |
+| `packages/agent-spaces` | `@lherron/agent-spaces` | Composable expertise modules |
+| `packages/asp-cli` | `@lherron/asp-cli` | Agent Spaces CLI (`asp`) |
 
 ### Dependency Flow
 
@@ -273,13 +275,126 @@ Command-line interface for managing spaces, bindings, recordings, and backfill o
 | Command | Subcommands |
 |---------|-------------|
 | `space` | `add <rootDir>`, `list`, `remove <spaceId>` |
-| `bind` | `discord <guildId> <channelId> <spaceId>`, `list`, `remove <bindingId>` |
+| `bind` | `discord <guildId> <channelId> [spaceId]`, `list`, `remove <bindingId>` |
 | `status` | Shows CP status |
 | `tail-ledger` | View audit trail events |
 | `record` | `start`, `stop`, `list` |
 | `backfill` | `run --backend pi/agent-sdk` — Import JSONL history |
 
+**Space Composition:**
+The bind command supports composable spaces via the `--spaces` flag:
+```bash
+# Bind with composed spaces
+REX_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId> \
+  --spaces coding,dnd,imagegen --root /path/to/workdir
+```
+
 **Dependencies:** `@lherron/control-plane` (backfill), `@lherron/shared`, `commander`
+
+---
+
+#### @lherron/agent-spaces — Composable Expertise Modules
+
+Manages skills, hooks, tools, and commands as composable expertise modules. Provides a catalog system for reusable components and a materializer for generating Claude Code plugin format.
+
+**Key Concepts:**
+
+| Concept | Description |
+|---------|-------------|
+| **Catalog** | Global library of skills/hooks/tools/commands at `~/.asp/catalog/` |
+| **Space** | A project-specific selection of catalog items at `~/.asp/spaces/<name>/` |
+| **Materializer** | Composes and transpiles spaces to Claude Code plugin format |
+
+**Key Modules:**
+
+| Module | Purpose |
+|--------|---------|
+| `catalog/` | Skills, hooks, tools, commands stores with integrity checking |
+| `space/space-store.ts` | Space configuration, refs management, local overrides |
+| `materializer/` | Resolve merges, transpile TypeScript, generate plugin.json |
+| `parser/` | Markdown frontmatter, TypeScript validation, JSDoc extraction |
+| `archive/` | Pack/unpack spaces as `.aspk` archives |
+
+**Space Composition:**
+Multiple spaces can be merged at runtime. When conflicts occur (same skill in multiple spaces), last space wins.
+
+```typescript
+import { Catalog, SpaceStore, Materializer } from '@lherron/agent-spaces';
+
+const catalog = new Catalog({ rootDir: '~/.asp/catalog' });
+const materializer = new Materializer({ catalog });
+
+// Load and compose multiple spaces
+const stores = await Promise.all(
+  ['coding', 'dnd'].map(async (name) => {
+    const store = new SpaceStore({ name, rootDir: `~/.asp/spaces/${name}`, catalog });
+    await store.load();
+    return store;
+  })
+);
+
+// Materialize to Claude Code plugin format
+const manifest = await materializer.materialize(stores, {
+  outputDir: '/tmp/merged-plugin',
+  format: 'plugin',
+  clean: true,
+});
+// Output: plugin.json, skills/, hooks/, commands/
+```
+
+**Dependencies:** `zod`, `esbuild` (for TypeScript transpilation)
+
+---
+
+#### @lherron/asp-cli — Agent Spaces CLI
+
+Command-line interface for managing agent spaces catalog and spaces.
+
+**Commands:**
+
+| Command | Description |
+|---------|-------------|
+| `asp catalog add <type> <name>` | Add skill/hook/tool/command to catalog |
+| `asp catalog list [--json]` | List catalog items |
+| `asp catalog remove <ref>` | Remove catalog item |
+| `asp init <name> [-d <dir>]` | Create a new space |
+| `asp use <refs...> -s <space>` | Add catalog items to space |
+| `asp drop <refs...> -s <space>` | Remove items from space |
+| `asp list -s <space>` | List space contents |
+| `asp spaces` | List all spaces |
+| `asp build [spaces] -o <dir>` | Build/compose spaces to plugin format |
+| `asp resolve <spaces>` | Preview merge without writing |
+| `asp run <spaces> [prompt]` | Run Claude Code with composed spaces |
+| `asp pack <space> -o <file>` | Pack space as .aspk archive |
+| `asp unpack <file> -o <dir>` | Unpack .aspk archive |
+
+**Example Workflow:**
+```bash
+# Initialize catalog with skills
+asp catalog add skill code-review -d "Code review best practices"
+asp catalog add hook pre-commit -f ./hooks/pre-commit.ts
+
+# Create and configure a space
+asp init my-project
+asp use skill:code-review hook:pre-commit -s my-project
+
+# Build to Claude Code plugin format
+asp build my-project -o ./dist
+
+# Or compose multiple spaces and run Claude Code
+asp run coding,writing -p "Help me refactor this code"
+```
+
+**Environment Variables:**
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `ASP_ROOT_DIR` | Root directory for asp data | `~/.asp` |
+| `ASP_CATALOG_DIR` | Catalog directory | `~/.asp/catalog` |
+| `ASP_SPACES_DIR` | Spaces directory | `~/.asp/spaces` |
+| `ASP_TEMP_DIR` | Temp directory for builds | `~/.asp/tmp` |
+
+**Dependencies:** `@lherron/agent-spaces`, `commander`, `chalk`, `ora`
 
 ## Quickstart (Development)
 
@@ -395,6 +510,11 @@ REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev \
 | `DISCORD_TOKEN` | Discord bot token | — |
 | `REX_HOOK_EVENT_TIMEOUT_MS` | Hook event timeout | `1000` |
 | `REX_HOOK_PERMISSION_TIMEOUT_MS` | Permission request timeout | `600000` |
+| `REX_AGENT_SPACES_ENABLED` | Enable agent-spaces integration | `0` |
+| `ASP_ROOT_DIR` | Agent Spaces root directory | `~/.asp` |
+| `ASP_CATALOG_DIR` | Catalog directory | `~/.asp/catalog` |
+| `ASP_SPACES_DIR` | Spaces directory | `~/.asp/spaces` |
+| `REX_SPACES_TEMP_DIR` | Materialized spaces temp dir | `/tmp/rex-spaces` |
 
 ## Testing
 
