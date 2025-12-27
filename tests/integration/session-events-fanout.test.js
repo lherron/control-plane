@@ -84,21 +84,21 @@ after(async () => {
 	if (stateDir) await fs.rm(stateDir, { recursive: true, force: true });
 });
 
-async function createProject() {
-	const projectId = `proj-${randomUUID().slice(0, 8)}`;
-	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-proj-'));
+async function createSpace() {
+	const spaceId = `space-${randomUUID().slice(0, 8)}`;
+	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-space-'));
 
-	const res = await fetch(`${baseUrl}/admin/projects`, {
+	const res = await fetch(`${baseUrl}/admin/spaces`, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
 			'x-rex-token': token,
 		},
-		body: JSON.stringify({ projectId, rootDir }),
+		body: JSON.stringify({ spaceId, rootDir }),
 	});
-	if (!res.ok) throw new Error(`Failed to create project: ${res.status}`);
+	if (!res.ok) throw new Error(`Failed to create space: ${res.status}`);
 
-	return { projectId, rootDir };
+	return { spaceId, rootDir };
 }
 
 function createClient(gatewayId) {
@@ -146,7 +146,7 @@ test(
 	'subscriber receives cp.session.event when producer sends input',
 	{ timeout: 15_000 },
 	async () => {
-		const { projectId, rootDir } = await createProject();
+		const { spaceId, rootDir } = await createSpace();
 		const producerGatewayId = `producer-${randomUUID().slice(0, 6)}`;
 		const subscriberGatewayId = `subscriber-${randomUUID().slice(0, 6)}`;
 
@@ -160,10 +160,10 @@ test(
 			await subscriber.connect();
 			await once(subscriber, 'cp.hello');
 
-			// Subscribe both to the project
+			// Subscribe both to the space
 			const producerAckP = once(producer, 'cp.session.subscribe.ack');
 			producer.send('gateway.session.subscribe', {
-				projectId,
+				spaceId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: true,
@@ -172,7 +172,7 @@ test(
 
 			const subscriberAckP = once(subscriber, 'cp.session.subscribe.ack');
 			subscriber.send('gateway.session.subscribe', {
-				projectId,
+				spaceId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: true,
@@ -189,7 +189,7 @@ test(
 
 			// Producer sends input
 			producer.send('gateway.session.input', {
-				projectId,
+				spaceId,
 				content: 'test prompt for fanout',
 			});
 
@@ -203,8 +203,8 @@ test(
 
 			assert.ok(producerRunQueued, 'Producer should receive run_queued event');
 			assert.ok(subscriberRunQueued, 'Subscriber should receive run_queued event');
-			assert.equal(producerRunQueued.projectId, projectId);
-			assert.equal(subscriberRunQueued.projectId, projectId);
+			assert.equal(producerRunQueued.spaceId, spaceId);
+			assert.equal(subscriberRunQueued.spaceId, spaceId);
 			assert.equal(
 				producerRunQueued.event.runId,
 				subscriberRunQueued.event.runId,
@@ -219,7 +219,7 @@ test(
 );
 
 test('events have monotonic seq numbers', { timeout: 15_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+	const { spaceId, rootDir } = await createSpace();
 	const gatewayId = `seq-test-${randomUUID().slice(0, 6)}`;
 	const client = createClient(gatewayId);
 
@@ -229,7 +229,7 @@ test('events have monotonic seq numbers', { timeout: 15_000 }, async () => {
 
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -243,7 +243,7 @@ test('events have monotonic seq numbers', { timeout: 15_000 }, async () => {
 
 		// Send input to trigger events
 		client.send('gateway.session.input', {
-			projectId,
+			spaceId,
 			content: 'test for seq ordering',
 		});
 
@@ -268,7 +268,7 @@ test(
 	'event lifecycle ordering: run_queued -> run_started -> agent_start',
 	{ timeout: 15_000 },
 	async () => {
-		const { projectId, rootDir } = await createProject();
+		const { spaceId, rootDir } = await createSpace();
 		const gatewayId = `lifecycle-${randomUUID().slice(0, 6)}`;
 		const client = createClient(gatewayId);
 
@@ -278,7 +278,7 @@ test(
 
 			const ackP = once(client, 'cp.session.subscribe.ack');
 			client.send('gateway.session.subscribe', {
-				projectId,
+				spaceId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: true,
@@ -291,7 +291,7 @@ test(
 			await delay(100);
 
 			client.send('gateway.session.input', {
-				projectId,
+				spaceId,
 				content: 'test lifecycle ordering',
 			});
 
@@ -319,7 +319,7 @@ test(
 );
 
 test('attach mode only receives events for specified runId', { timeout: 15_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+	const { spaceId, rootDir } = await createSpace();
 	const producerGatewayId = `producer-attach-${randomUUID().slice(0, 6)}`;
 	const attacherGatewayId = `attacher-${randomUUID().slice(0, 6)}`;
 
@@ -335,7 +335,7 @@ test('attach mode only receives events for specified runId', { timeout: 15_000 }
 		// Producer subscribes in watch mode
 		const producerAckP = once(producer, 'cp.session.subscribe.ack');
 		producer.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -349,7 +349,7 @@ test('attach mode only receives events for specified runId', { timeout: 15_000 }
 
 		// Producer sends first input
 		producer.send('gateway.session.input', {
-			projectId,
+			spaceId,
 			content: 'first run',
 		});
 
@@ -361,7 +361,7 @@ test('attach mode only receives events for specified runId', { timeout: 15_000 }
 		const fakeRunId = randomUUID();
 		const attacherAckP = once(attacher, 'cp.session.subscribe.ack');
 		attacher.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'attach',
 			runId: fakeRunId,
 			streamId: 'main',
@@ -374,7 +374,7 @@ test('attach mode only receives events for specified runId', { timeout: 15_000 }
 
 		// Send another input
 		producer.send('gateway.session.input', {
-			projectId,
+			spaceId,
 			content: 'second run',
 		});
 
@@ -392,7 +392,7 @@ test('attach mode only receives events for specified runId', { timeout: 15_000 }
 });
 
 test('multiple subscribers receive same events', { timeout: 15_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+	const { spaceId, rootDir } = await createSpace();
 
 	const clients = [];
 	const eventsPerClient = [];
@@ -410,7 +410,7 @@ test('multiple subscribers receive same events', { timeout: 15_000 }, async () =
 
 			const ackP = once(client, 'cp.session.subscribe.ack');
 			client.send('gateway.session.subscribe', {
-				projectId,
+				spaceId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: true,
@@ -424,7 +424,7 @@ test('multiple subscribers receive same events', { timeout: 15_000 }, async () =
 
 		// First client sends input
 		clients[0].send('gateway.session.input', {
-			projectId,
+			spaceId,
 			content: 'test multi subscriber',
 		});
 
@@ -447,8 +447,8 @@ test('multiple subscribers receive same events', { timeout: 15_000 }, async () =
 	}
 });
 
-test('events include projectId, runId, and streamId', { timeout: 15_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+test('events include spaceId, runId, and streamId', { timeout: 15_000 }, async () => {
+	const { spaceId, rootDir } = await createSpace();
 	const gatewayId = `fields-test-${randomUUID().slice(0, 6)}`;
 	const client = createClient(gatewayId);
 
@@ -458,7 +458,7 @@ test('events include projectId, runId, and streamId', { timeout: 15_000 }, async
 
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -471,7 +471,7 @@ test('events include projectId, runId, and streamId', { timeout: 15_000 }, async
 		await delay(100);
 
 		client.send('gateway.session.input', {
-			projectId,
+			spaceId,
 			content: 'test event fields',
 		});
 
@@ -480,7 +480,7 @@ test('events include projectId, runId, and streamId', { timeout: 15_000 }, async
 
 		// Check all events have required fields
 		for (const event of events) {
-			assert.equal(event.projectId, projectId, 'Event should have correct projectId');
+			assert.equal(event.spaceId, spaceId, 'Event should have correct spaceId');
 			assert.equal(event.streamId, 'main', 'Event should have streamId');
 			assert.ok(typeof event.seq === 'number', 'Event should have numeric seq');
 			assert.ok(event.event, 'Event should have event payload');

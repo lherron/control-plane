@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Project Code + Dev Loop', () => {
+test.describe('Space Code + Dev Loop', () => {
   test.beforeEach(async ({ page }) => {
     await page.route('**/admin/status', (route) =>
       route.fulfill({
@@ -9,14 +9,14 @@ test.describe('Project Code + Dev Loop', () => {
       })
     );
 
-    await page.route('**/admin/projects', (route) =>
+    await page.route('**/admin/spaces', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          projects: [
+          spaces: [
             {
-              projectId: 'test-project',
-              rootDir: '/test/project',
+              spaceId: 'test-space',
+              rootDir: '/test/space',
               createdAt: new Date().toISOString(),
               sessionBackend: { kind: 'pi' },
               permissionPolicy: { alwaysAllowTools: ['*'] },
@@ -26,12 +26,12 @@ test.describe('Project Code + Dev Loop', () => {
       })
     );
 
-    await page.route('**/admin/projects/test-project', (route) =>
+    await page.route('**/admin/spaces/test-space', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          projectId: 'test-project',
-          rootDir: '/test/project',
+          spaceId: 'test-space',
+          rootDir: '/test/space',
           createdAt: new Date().toISOString(),
           sessionBackend: { kind: 'pi' },
           permissionPolicy: { alwaysAllowTools: ['*'] },
@@ -40,7 +40,7 @@ test.describe('Project Code + Dev Loop', () => {
       })
     );
 
-    await page.route('**/admin/projects/test-project/code', (route) =>
+    await page.route('**/admin/spaces/test-space/code', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
@@ -75,13 +75,13 @@ test.describe('Project Code + Dev Loop', () => {
       })
     );
 
-    await page.route('**/admin/projects/test-project/materialize', (route) =>
+    await page.route('**/admin/spaces/test-space/materialize', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
           manifest: {
             version: 1,
-            projectId: 'test-project',
+            spaceId: 'test-space',
             generatedAt: Date.now(),
             entries: [],
           },
@@ -89,11 +89,11 @@ test.describe('Project Code + Dev Loop', () => {
       })
     );
 
-    await page.route('**/admin/projects/test-project/dematerialize', (route) =>
+    await page.route('**/admin/spaces/test-space/dematerialize', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          projectId: 'test-project',
+          spaceId: 'test-space',
           manifestPath: '/tmp/manifest.json',
           created: ['skill-1'],
           updated: [],
@@ -104,8 +104,8 @@ test.describe('Project Code + Dev Loop', () => {
       })
     );
 
-    await page.route('**/admin/projects/*/integrity', (route) =>
-      route.fulfill({ status: 200, body: JSON.stringify({ projectId: 'test-project', issues: [] }) })
+    await page.route('**/admin/spaces/*/integrity', (route) =>
+      route.fulfill({ status: 200, body: JSON.stringify({ spaceId: 'test-space', issues: [] }) })
     );
 
     await page.route('**/admin/sessions*', (route) =>
@@ -124,7 +124,7 @@ test.describe('Project Code + Dev Loop', () => {
   });
 
   test('shows code tab and dev loop controls', async ({ page }) => {
-    await page.goto('/projects/test-project');
+    await page.goto('/spaces/test-space');
     await page.waitForLoadState('networkidle');
 
     await page.getByRole('button', { name: /code/i }).click();
@@ -147,14 +147,14 @@ test.describe('Session control panels', () => {
       route.fulfill({ status: 200, body: JSON.stringify({ serverTime: new Date().toISOString() }) })
     );
 
-    await page.route('**/admin/projects', (route) =>
+    await page.route('**/admin/spaces', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          projects: [
+          spaces: [
             {
-              projectId: 'test-project',
-              rootDir: '/test/project',
+              spaceId: 'test-space',
+              rootDir: '/test/space',
               createdAt: new Date().toISOString(),
               permissionPolicy: { alwaysAllowTools: ['*'] },
               sessionBackend: { kind: 'pi' },
@@ -164,12 +164,12 @@ test.describe('Session control panels', () => {
       })
     );
 
-    await page.route('**/admin/projects/test-project', (route) =>
+    await page.route('**/admin/spaces/test-space', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          projectId: 'test-project',
-          rootDir: '/test/project',
+          spaceId: 'test-space',
+          rootDir: '/test/space',
           createdAt: new Date().toISOString(),
           permissionPolicy: { alwaysAllowTools: ['*'] },
           sessionBackend: { kind: 'pi' },
@@ -184,7 +184,7 @@ test.describe('Session control panels', () => {
           sessions: [
             {
               sessionId: 'sess-abc123',
-              projectId: 'test-project',
+              spaceId: 'test-space',
               status: 'idle',
               backendKind: 'pi',
               createdAt: new Date().toISOString(),
@@ -200,7 +200,7 @@ test.describe('Session control panels', () => {
         status: 200,
         body: JSON.stringify({
           sessionId: 'sess-abc123',
-          projectId: 'test-project',
+          spaceId: 'test-space',
           status: 'idle',
           backendKind: 'pi',
           createdAt: new Date().toISOString(),
@@ -219,14 +219,14 @@ test.describe('Session control panels', () => {
         body: JSON.stringify({
           sessionId: 'sess-abc123',
           runId: 'run-1',
-          projectId: 'test-project',
-          cwd: '/test/project',
+          spaceId: 'test-space',
+          cwd: '/test/space',
           basePrompt: 'Base prompt',
           contextFiles: [],
           skills: [],
           tools: [],
           hooks: [],
-          projectCode: { skills: [], hooks: [], tools: [] },
+          spaceCode: { skills: [], hooks: [], tools: [] },
           injections: { skills: [], hooks: [], tools: [] },
           staticOverrides: { mode: 'append' },
           userPrompt: 'hello',
@@ -297,7 +297,7 @@ test.describe('Run request inspector', () => {
         status: 200,
         body: JSON.stringify({
           runId: 'run-1',
-          projectId: 'test-project',
+          spaceId: 'test-space',
           sessionId: 'sess-abc123',
           status: 'completed',
           createdAt: new Date().toISOString(),
@@ -313,14 +313,14 @@ test.describe('Run request inspector', () => {
         body: JSON.stringify({
           sessionId: 'sess-abc123',
           runId: 'run-1',
-          projectId: 'test-project',
-          cwd: '/test/project',
+          spaceId: 'test-space',
+          cwd: '/test/space',
           basePrompt: 'Base prompt',
           contextFiles: [],
           skills: [],
           tools: [],
           hooks: [],
-          projectCode: { skills: [], hooks: [], tools: [] },
+          spaceCode: { skills: [], hooks: [], tools: [] },
           injections: { skills: [], hooks: [], tools: [] },
           staticOverrides: { mode: 'append' },
           userPrompt: 'hello',

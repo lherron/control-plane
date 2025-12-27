@@ -57,15 +57,15 @@ let baseUrl;
 let token;
 let stateDir;
 let rootDir;
-let projectId;
+let spaceId;
 
 before(async () => {
 	token = `itest-${randomUUID()}`;
 	const port = await getFreePort();
 	baseUrl = `http://127.0.0.1:${port}`;
 	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-vnext-hookevent-itest-'));
-	rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-hookevent-proj-'));
-	projectId = `hookevent-${randomUUID().slice(0, 8)}`;
+	rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-hookevent-space-'));
+	spaceId = `hookevent-${randomUUID().slice(0, 8)}`;
 
 	cpProc = spawn(process.execPath, ['packages/control-plane/dist/index.js'], {
 		stdio: ['ignore', 'ignore', 'pipe'],
@@ -82,9 +82,9 @@ before(async () => {
 	cpProc.stderr.on('data', (d) => process.stderr.write(d));
 	await waitForHealth(`${baseUrl}/health`, 10_000);
 
-	await cpFetchJson(baseUrl, token, '/admin/projects', {
+	await cpFetchJson(baseUrl, token, '/admin/spaces', {
 		method: 'POST',
-		body: { projectId, rootDir },
+		body: { spaceId, rootDir },
 	});
 });
 
@@ -123,7 +123,7 @@ test(
 		assert.equal(res.status, 204);
 
 		const ledger = await cpFetchJson(baseUrl, token, '/debug/ledger?tail=200');
-		const found = ledger.find((e) => e.k === 'hook.event' && e.projectId === projectId);
+		const found = ledger.find((e) => e.k === 'hook.event' && e.spaceId === spaceId);
 		assert.ok(found, 'expected a hook.event ledger entry');
 		assert.equal(found.hook, 'SessionStart');
 	},

@@ -35,7 +35,7 @@ This is the authoritative list of log outputs, log dirs, and state dirs used by
 `REX_STATE_DIR` default: `~/.rex/state`
 
 Files/subdirs used today:
-- `projects.json` -- project configs.
+- `spaces.json` -- space configs.
 - `bindings.json` -- gateway bindings.
 - `runs/index.json` + `runs/<runId>.json` -- run history (only if enabled).
 - `recordings/index.json` + `recordings/<recordingId>/{meta.json,events.jsonl}` -- hook recordings.
@@ -65,7 +65,7 @@ Default locations (pi-coding-agent):
 
 How CP influences pi session file paths:
 - When CP has a `SessionRecord`, it passes a **custom session path**:
-  `REX_STATE_DIR/pi/<projectId>/<sessionId>`.
+  `REX_STATE_DIR/pi/<spaceId>/<sessionId>`.
 - That path is used as the **"cwd" key** by SessionManager (not as a direct file path),
   so the JSONL file still lands under `<agentDir>/sessions/--...--/`.
 

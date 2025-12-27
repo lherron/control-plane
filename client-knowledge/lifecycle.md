@@ -7,7 +7,7 @@ This is the **runtime flow** the Swift gateway should expect when speaking to CP
 2) Send `gateway.hello` with `gatewayId`, `kind`, `capabilities`, and `authToken`.
 3) CP replies with `cp.hello` and `cp.bindings.snapshot`.
 4) Send `gateway.session.subscribe`:
-   - `mode: "watch"` for project stream (`streamId: "main"`).
+   - `mode: "watch"` for space stream (`streamId: "main"`).
    - `mode: "attach"` for a specific `runId`.
    - `streamId` can also be a **sessionId** for session-scoped events.
 5) CP replies with `cp.session.subscribe.ack`, including a **snapshot** and current `seq`.
@@ -20,7 +20,7 @@ Event fanout is managed by **EventHub**:
 When the gateway sends `gateway.session.input`:
 1) If a binding explicitly pins a `sessionId`, CP uses it.
 2) If the conversation is a Discord thread, CP uses (or creates) a **thread session**.
-3) Otherwise CP uses (or creates) the **default session** for the project.
+3) Otherwise CP uses (or creates) the **default session** for the space.
 
 Session metadata is persisted in `REX_STATE_DIR/sessions/index.json`.
 
@@ -60,7 +60,7 @@ Typical event flow for a run:
 *Some events may be repeated multiple times (streaming deltas, multiple tools).
 
 ## 6) Where events are cached
-- EventHub caches the **last ~10 minutes** of events (up to 100) per project
+- EventHub caches the **last ~10 minutes** of events (up to 100) per space
   for replay on reconnect.
 - The **ledger** is a separate in-memory ring buffer of recent control-plane
   actions (not full session events).

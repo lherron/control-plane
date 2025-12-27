@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Skill } from '@mariozechner/pi-coding-agent';
-import type { ProjectSkillCode } from '@lherron/shared';
+import type { SpaceSkillCode } from '@lherron/shared';
 
 function slugify(input: string): string {
 	return input
@@ -13,12 +13,12 @@ function slugify(input: string): string {
 }
 
 export async function materializeSkills(
-	projectId: string,
-	skills: ProjectSkillCode[],
+	spaceId: string,
+	skills: SpaceSkillCode[],
 	stateDir: string,
 ): Promise<Skill[]> {
 	const result: Skill[] = [];
-	const baseDir = join(stateDir, 'projects', projectId, 'skills');
+	const baseDir = join(stateDir, 'spaces', spaceId, 'skills');
 
 	for (const skill of skills.filter((entry) => entry.enabled)) {
 		const safeName = slugify(skill.name || `skill-${skill.codeId}`) || `skill-${skill.codeId}`;
@@ -37,7 +37,7 @@ export async function materializeSkills(
 			description: skill.description,
 			filePath: skillPath,
 			baseDir: skillDir,
-			source: 'rex-project',
+			source: 'rex-space',
 		});
 	}
 

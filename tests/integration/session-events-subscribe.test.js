@@ -82,21 +82,21 @@ after(async () => {
 	if (stateDir) await fs.rm(stateDir, { recursive: true, force: true });
 });
 
-async function createProject() {
-	const projectId = `proj-${randomUUID().slice(0, 8)}`;
-	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-proj-'));
+async function createSpace() {
+	const spaceId = `space-${randomUUID().slice(0, 8)}`;
+	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-space-'));
 
-	const res = await fetch(`${baseUrl}/admin/projects`, {
+	const res = await fetch(`${baseUrl}/admin/spaces`, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
 			'x-rex-token': token,
 		},
-		body: JSON.stringify({ projectId, rootDir }),
+		body: JSON.stringify({ spaceId, rootDir }),
 	});
-	if (!res.ok) throw new Error(`Failed to create project: ${res.status}`);
+	if (!res.ok) throw new Error(`Failed to create space: ${res.status}`);
 
-	return { projectId, rootDir };
+	return { spaceId, rootDir };
 }
 
 function createClient(gatewayId) {
@@ -120,7 +120,7 @@ test(
 	'gateway.session.subscribe returns cp.session.subscribe.ack with snapshot',
 	{ timeout: 10_000 },
 	async () => {
-		const { projectId, rootDir } = await createProject();
+		const { spaceId, rootDir } = await createSpace();
 		const gatewayId = `sub-test-${randomUUID().slice(0, 6)}`;
 		const client = createClient(gatewayId);
 
@@ -130,14 +130,14 @@ test(
 
 			const ackP = once(client, 'cp.session.subscribe.ack');
 			client.send('gateway.session.subscribe', {
-				projectId,
+				spaceId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: true,
 			});
 
 			const [ackEnv] = await ackP;
-			assert.equal(ackEnv.payload.projectId, projectId);
+			assert.equal(ackEnv.payload.spaceId, spaceId);
 			assert.equal(ackEnv.payload.mode, 'watch');
 			assert.equal(ackEnv.payload.streamId, 'main');
 			assert.ok(ackEnv.payload.snapshot !== undefined, 'snapshot should be present');
@@ -154,7 +154,7 @@ test(
 	'gateway.session.subscribe with wantSnapshot=false returns no snapshot',
 	{ timeout: 10_000 },
 	async () => {
-		const { projectId, rootDir } = await createProject();
+		const { spaceId, rootDir } = await createSpace();
 		const gatewayId = `nosnapshot-${randomUUID().slice(0, 6)}`;
 		const client = createClient(gatewayId);
 
@@ -164,14 +164,14 @@ test(
 
 			const ackP = once(client, 'cp.session.subscribe.ack');
 			client.send('gateway.session.subscribe', {
-				projectId,
+				spaceId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: false,
 			});
 
 			const [ackEnv] = await ackP;
-			assert.equal(ackEnv.payload.projectId, projectId);
+			assert.equal(ackEnv.payload.spaceId, spaceId);
 			assert.equal(
 				ackEnv.payload.snapshot,
 				undefined,
@@ -185,7 +185,7 @@ test(
 );
 
 test('attach mode subscribe returns runId in ack', { timeout: 10_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+	const { spaceId, rootDir } = await createSpace();
 	const gatewayId = `attach-${randomUUID().slice(0, 6)}`;
 	const client = createClient(gatewayId);
 	const targetRunId = randomUUID();
@@ -196,7 +196,7 @@ test('attach mode subscribe returns runId in ack', { timeout: 10_000 }, async ()
 
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'attach',
 			runId: targetRunId,
 			streamId: 'main',
@@ -204,7 +204,7 @@ test('attach mode subscribe returns runId in ack', { timeout: 10_000 }, async ()
 		});
 
 		const [ackEnv] = await ackP;
-		assert.equal(ackEnv.payload.projectId, projectId);
+		assert.equal(ackEnv.payload.spaceId, spaceId);
 		assert.equal(ackEnv.payload.mode, 'attach');
 		assert.equal(ackEnv.payload.runId, targetRunId);
 		assert.equal(ackEnv.payload.streamId, 'main');
@@ -215,7 +215,7 @@ test('attach mode subscribe returns runId in ack', { timeout: 10_000 }, async ()
 });
 
 test('snapshot contains run summaries when runs exist', { timeout: 15_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+	const { spaceId, rootDir } = await createSpace();
 	const producerGatewayId = `producer-${randomUUID().slice(0, 6)}`;
 	const subscriberGatewayId = `subscriber-${randomUUID().slice(0, 6)}`;
 
@@ -233,7 +233,7 @@ test('snapshot contains run summaries when runs exist', { timeout: 15_000 }, asy
 		// Subscribe producer first to get events
 		const producerAckP = once(producer, 'cp.session.subscribe.ack');
 		producer.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -242,7 +242,7 @@ test('snapshot contains run summaries when runs exist', { timeout: 15_000 }, asy
 
 		// Send input via session.input
 		producer.send('gateway.session.input', {
-			projectId,
+			spaceId,
 			content: 'test prompt for runs',
 		});
 
@@ -259,7 +259,7 @@ test('snapshot contains run summaries when runs exist', { timeout: 15_000 }, asy
 
 			const ackP = once(subscriber, 'cp.session.subscribe.ack');
 			subscriber.send('gateway.session.subscribe', {
-				projectId,
+				spaceId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: true,
@@ -283,7 +283,7 @@ test('snapshot contains run summaries when runs exist', { timeout: 15_000 }, asy
 });
 
 test('default streamId is main when not specified', { timeout: 10_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+	const { spaceId, rootDir } = await createSpace();
 	const gatewayId = `default-stream-${randomUUID().slice(0, 6)}`;
 	const client = createClient(gatewayId);
 
@@ -293,7 +293,7 @@ test('default streamId is main when not specified', { timeout: 10_000 }, async (
 
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'watch',
 			// No streamId specified
 			wantSnapshot: true,
@@ -308,10 +308,10 @@ test('default streamId is main when not specified', { timeout: 10_000 }, async (
 });
 
 test(
-	'multiple subscriptions to same project updates subscription',
+	'multiple subscriptions to same space updates subscription',
 	{ timeout: 10_000 },
 	async () => {
-		const { projectId, rootDir } = await createProject();
+		const { spaceId, rootDir } = await createSpace();
 		const gatewayId = `multi-sub-${randomUUID().slice(0, 6)}`;
 		const client = createClient(gatewayId);
 
@@ -322,7 +322,7 @@ test(
 			// First subscribe in watch mode
 			const ack1P = once(client, 'cp.session.subscribe.ack');
 			client.send('gateway.session.subscribe', {
-				projectId,
+				spaceId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: true,
@@ -330,11 +330,11 @@ test(
 			const [ack1] = await ack1P;
 			assert.equal(ack1.payload.mode, 'watch');
 
-			// Second subscribe with attach mode to same project/stream
+			// Second subscribe with attach mode to same space/stream
 			const targetRunId = randomUUID();
 			const ack2P = once(client, 'cp.session.subscribe.ack');
 			client.send('gateway.session.subscribe', {
-				projectId,
+				spaceId,
 				mode: 'attach',
 				runId: targetRunId,
 				streamId: 'main',

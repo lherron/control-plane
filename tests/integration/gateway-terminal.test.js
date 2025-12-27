@@ -75,21 +75,21 @@ after(async () => {
 	if (stateDir) await fs.rm(stateDir, { recursive: true, force: true });
 });
 
-async function createProject() {
-	const projectId = `proj-${randomUUID().slice(0, 8)}`;
-	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-proj-'));
+async function createSpace() {
+	const spaceId = `space-${randomUUID().slice(0, 8)}`;
+	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-space-'));
 
-	const res = await fetch(`${baseUrl}/admin/projects`, {
+	const res = await fetch(`${baseUrl}/admin/spaces`, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
 			'x-rex-token': token,
 		},
-		body: JSON.stringify({ projectId, rootDir }),
+		body: JSON.stringify({ spaceId, rootDir }),
 	});
-	if (!res.ok) throw new Error(`Failed to create project: ${res.status}`);
+	if (!res.ok) throw new Error(`Failed to create space: ${res.status}`);
 
-	return { projectId, rootDir };
+	return { spaceId, rootDir };
 }
 
 test('terminal gateway connects with kind=terminal', { timeout: 10_000 }, async () => {
@@ -120,7 +120,7 @@ test('terminal gateway connects with kind=terminal', { timeout: 10_000 }, async 
 });
 
 test('terminal gateway receives snapshot on session subscribe', { timeout: 15_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+	const { spaceId, rootDir } = await createSpace();
 	const terminalGatewayId = `terminal-${randomUUID().slice(0, 6)}`;
 
 	const terminal = new GatewayWsClient({
@@ -146,14 +146,14 @@ test('terminal gateway receives snapshot on session subscribe', { timeout: 15_00
 		// Subscribe using session events protocol
 		const ackP = once(terminal, 'cp.session.subscribe.ack');
 		terminal.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'watch',
 			wantSnapshot: true,
 		});
 
 		const [ackEnv] = await ackP;
 		assert.ok(ackEnv.payload.snapshot, 'Should receive snapshot in subscribe ack');
-		assert.equal(ackEnv.payload.projectId, projectId);
+		assert.equal(ackEnv.payload.spaceId, spaceId);
 	} finally {
 		terminal.close();
 		await fs.rm(rootDir, { recursive: true, force: true });
@@ -161,7 +161,7 @@ test('terminal gateway receives snapshot on session subscribe', { timeout: 15_00
 });
 
 test('terminal gateway can send input to start a run', { timeout: 15_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+	const { spaceId, rootDir } = await createSpace();
 	const gatewayId = `terminal-${randomUUID().slice(0, 6)}`;
 
 	const client = new GatewayWsClient({
@@ -187,7 +187,7 @@ test('terminal gateway can send input to start a run', { timeout: 15_000 }, asyn
 		// Subscribe first using session events protocol
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'watch',
 			wantSnapshot: true,
 		});
@@ -196,7 +196,7 @@ test('terminal gateway can send input to start a run', { timeout: 15_000 }, asyn
 		// Send input to start a run using session events
 		const eventP = once(client, 'cp.session.event');
 		client.send('gateway.session.input', {
-			projectId,
+			spaceId,
 			content: 'test prompt from terminal',
 		});
 
@@ -211,7 +211,7 @@ test('terminal gateway can send input to start a run', { timeout: 15_000 }, asyn
 });
 
 test('terminal gateway can send action for permission approval', { timeout: 20_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+	const { spaceId, rootDir } = await createSpace();
 	const gatewayId = `terminal-${randomUUID().slice(0, 6)}`;
 
 	const client = new GatewayWsClient({
@@ -237,7 +237,7 @@ test('terminal gateway can send action for permission approval', { timeout: 20_0
 		// Subscribe first
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'watch',
 			wantSnapshot: true,
 		});
@@ -246,7 +246,7 @@ test('terminal gateway can send action for permission approval', { timeout: 20_0
 		// Start a run that will trigger a permission request
 		const eventP = once(client, 'cp.session.event');
 		client.send('gateway.session.input', {
-			projectId,
+			spaceId,
 			content: 'run something that needs permission',
 		});
 
@@ -256,7 +256,7 @@ test('terminal gateway can send action for permission approval', { timeout: 20_0
 
 		// Send an action (the mock backend may or may not handle it, but it shouldn't crash)
 		client.send('gateway.session.action', {
-			projectId,
+			spaceId,
 			runId,
 			actionId: 'perm:test:allow',
 			at: Date.now(),

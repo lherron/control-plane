@@ -35,19 +35,19 @@ import { InlineError } from '@/components/ErrorBoundary';
 import { useApiData, useApiMutation } from '@/hooks';
 import { useToast } from '@/contexts/ToastContext';
 import {
-  getProjectDetail,
-  updateProject,
-  deleteProject,
+  getSpaceDetail,
+  updateSpace,
+  deleteSpace,
   createBinding,
   deleteBinding,
-  getProjectCode,
-  createProjectCode,
-  updateProjectCode,
-  deleteProjectCode,
-  enableProjectCode,
-  disableProjectCode,
-  materializeProject,
-  dematerializeProject,
+  getSpaceCode,
+  createSpaceCode,
+  updateSpaceCode,
+  deleteSpaceCode,
+  enableSpaceCode,
+  disableSpaceCode,
+  materializeSpace,
+  dematerializeSpace,
 } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import type {
@@ -56,16 +56,16 @@ import type {
   PermissionPolicy,
   SessionBackendKind,
   SessionBackendConfig,
-  ProjectCode,
-  ProjectMaterializedManifest,
-  ProjectDematerializeResponse,
+  SpaceCode,
+  SpaceMaterializedManifest,
+  SpaceDematerializeResponse,
 } from '@/types/api';
 
-// Polling interval for project data (30 seconds)
+// Polling interval for space data (30 seconds)
 const POLLING_INTERVAL = 30000;
 
-export function ProjectDetail() {
-  const { projectId } = useParams<{ projectId: string }>();
+export function SpaceDetail() {
+  const { spaceId } = useParams<{ spaceId: string }>();
   const navigate = useNavigate();
   const toast = useToast();
 
@@ -75,19 +75,19 @@ export function ProjectDetail() {
   const [showAddBindingModal, setShowAddBindingModal] = useState(false);
   const [deleteBindingTarget, setDeleteBindingTarget] = useState<Binding | null>(null);
 
-  // Fetch project details
-  const { data: project, isLoading, error, refetch, isRefetching } = useApiData(
-    () => getProjectDetail(projectId!),
-    { pollingInterval: POLLING_INTERVAL, immediate: !!projectId }
+  // Fetch space details
+  const { data: space, isLoading, error, refetch, isRefetching } = useApiData(
+    () => getSpaceDetail(spaceId!),
+    { pollingInterval: POLLING_INTERVAL, immediate: !!spaceId }
   );
 
   // Mutations
-  const { mutate: doUpdateProject, isPending: isUpdating } = useApiMutation(
-    (updates: Parameters<typeof updateProject>[1]) => updateProject(projectId!, updates)
+  const { mutate: doUpdateSpace, isPending: isUpdating } = useApiMutation(
+    (updates: Parameters<typeof updateSpace>[1]) => updateSpace(spaceId!, updates)
   );
 
-  const { mutate: doDeleteProject, isPending: isDeleting } = useApiMutation(
-    (_: void) => deleteProject(projectId!)
+  const { mutate: doDeleteSpace, isPending: isDeleting } = useApiMutation(
+    (_: void) => deleteSpace(spaceId!)
   );
 
   const { mutate: doCreateBinding, isPending: isCreatingBinding } = useApiMutation(createBinding);
@@ -104,7 +104,7 @@ export function ProjectDetail() {
     systemPrompt: '',
     codeSource: 'injected' as 'injected' | 'materialized',
     materializedDir: '',
-    materializedCwd: 'project' as 'project' | 'materialized',
+    materializedCwd: 'space' as 'space' | 'materialized',
     playbackRecordingId: '',
     playbackSpeed: '',
     playbackMaxDelayMs: '',
@@ -137,41 +137,41 @@ export function ProjectDetail() {
   };
 
   const startEditing = () => {
-    if (!project) return;
-    const allowTools = project.permissionPolicy?.alwaysAllowTools ?? ['*'];
+    if (!space) return;
+    const allowTools = space.permissionPolicy?.alwaysAllowTools ?? ['*'];
     const policyMode = allowTools.includes('*')
       ? 'allow-all'
       : allowTools.length === 0
         ? 'ask'
         : 'custom';
     setEditForm({
-      rootDir: project.rootDir,
-      backendKind: project.sessionBackend?.kind || 'pi',
-      model: project.sessionBackend?.kind === 'pi' || project.sessionBackend?.kind === 'agent-sdk'
-        ? project.sessionBackend.model || ''
+      rootDir: space.rootDir,
+      backendKind: space.sessionBackend?.kind || 'pi',
+      model: space.sessionBackend?.kind === 'pi' || space.sessionBackend?.kind === 'agent-sdk'
+        ? space.sessionBackend.model || ''
         : '',
-      provider: project.sessionBackend?.kind === 'pi' ? project.sessionBackend.provider || '' : '',
-      systemPrompt: project.sessionBackend?.kind === 'pi' ? project.sessionBackend.systemPrompt || '' : '',
-      codeSource: project.sessionBackend?.kind === 'pi'
-        ? project.sessionBackend.codeSource || 'injected'
+      provider: space.sessionBackend?.kind === 'pi' ? space.sessionBackend.provider || '' : '',
+      systemPrompt: space.sessionBackend?.kind === 'pi' ? space.sessionBackend.systemPrompt || '' : '',
+      codeSource: space.sessionBackend?.kind === 'pi'
+        ? space.sessionBackend.codeSource || 'injected'
         : 'injected',
-      materializedDir: project.sessionBackend?.kind === 'pi'
-        ? project.sessionBackend.materializedDir || ''
+      materializedDir: space.sessionBackend?.kind === 'pi'
+        ? space.sessionBackend.materializedDir || ''
         : '',
-      materializedCwd: project.sessionBackend?.kind === 'pi'
-        ? project.sessionBackend.materializedCwd || 'project'
-        : 'project',
-      playbackRecordingId: project.sessionBackend?.kind === 'playback'
-        ? project.sessionBackend.recordingId
+      materializedCwd: space.sessionBackend?.kind === 'pi'
+        ? space.sessionBackend.materializedCwd || 'space'
+        : 'space',
+      playbackRecordingId: space.sessionBackend?.kind === 'playback'
+        ? space.sessionBackend.recordingId
         : '',
-      playbackSpeed: project.sessionBackend?.kind === 'playback' && project.sessionBackend.speed !== undefined
-        ? String(project.sessionBackend.speed)
+      playbackSpeed: space.sessionBackend?.kind === 'playback' && space.sessionBackend.speed !== undefined
+        ? String(space.sessionBackend.speed)
         : '',
-      playbackMaxDelayMs: project.sessionBackend?.kind === 'playback' && project.sessionBackend.maxDelayMs !== undefined
-        ? String(project.sessionBackend.maxDelayMs)
+      playbackMaxDelayMs: space.sessionBackend?.kind === 'playback' && space.sessionBackend.maxDelayMs !== undefined
+        ? String(space.sessionBackend.maxDelayMs)
         : '',
-      playbackLoop: project.sessionBackend?.kind === 'playback'
-        ? !!project.sessionBackend.loop
+      playbackLoop: space.sessionBackend?.kind === 'playback'
+        ? !!space.sessionBackend.loop
         : false,
       policyMode,
       allowTools: allowTools.filter((tool) => tool !== '*').join(', '),
@@ -234,26 +234,26 @@ export function ProjectDetail() {
           break;
       }
 
-      await doUpdateProject({
+      await doUpdateSpace({
         rootDir: editForm.rootDir,
         sessionBackend,
         permissionPolicy,
       });
-      toast.success('Project updated');
+      toast.success('Space updated');
       setIsEditing(false);
       refetch();
     } catch (err) {
-      toast.error('Failed to update project', err instanceof Error ? err.message : undefined);
+      toast.error('Failed to update space', err instanceof Error ? err.message : undefined);
     }
   };
 
   const handleDelete = async () => {
     try {
-      await doDeleteProject();
-      toast.success('Project deleted');
-      navigate('/projects');
+      await doDeleteSpace();
+      toast.success('Space deleted');
+      navigate('/spaces');
     } catch (err) {
-      toast.error('Failed to delete project', err instanceof Error ? err.message : undefined);
+      toast.error('Failed to delete space', err instanceof Error ? err.message : undefined);
     }
   };
 
@@ -269,18 +269,18 @@ export function ProjectDetail() {
     }
   };
 
-  if (!projectId) {
+  if (!spaceId) {
     return (
       <div className="text-center py-12">
-        <p className="text-muted-foreground">No project ID provided</p>
-        <Button variant="outline" className="mt-4" onClick={() => navigate('/projects')}>
-          Back to Projects
+        <p className="text-muted-foreground">No space ID provided</p>
+        <Button variant="outline" className="mt-4" onClick={() => navigate('/spaces')}>
+          Back to Spaces
         </Button>
       </div>
     );
   }
 
-  if (isLoading && !project) {
+  if (isLoading && !space) {
     return (
       <div className="space-y-6">
         <div className="flex items-center gap-4">
@@ -303,14 +303,14 @@ export function ProjectDetail() {
   if (error) {
     return (
       <InlineError
-        title="Failed to load project"
+        title="Failed to load space"
         message={error.message}
         onRetry={refetch}
       />
     );
   }
 
-  if (!project) {
+  if (!space) {
     return null;
   }
 
@@ -420,16 +420,16 @@ export function ProjectDetail() {
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" asChild>
-            <Link to="/projects">
+            <Link to="/spaces">
               <ArrowLeft className="w-4 h-4" />
             </Link>
           </Button>
           <div>
             <div className="flex items-center gap-3">
               <FolderKanban className="w-5 h-5 text-primary" />
-              <h1 className="text-xl font-semibold font-mono">{project.projectId}</h1>
+              <h1 className="text-xl font-semibold font-mono">{space.spaceId}</h1>
             </div>
-            <p className="text-sm text-muted-foreground mt-1">{project.rootDir}</p>
+            <p className="text-sm text-muted-foreground mt-1">{space.rootDir}</p>
           </div>
         </div>
 
@@ -464,10 +464,10 @@ export function ProjectDetail() {
             <span className="text-xs uppercase tracking-wider">Sessions</span>
           </div>
           <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold font-mono">{project.stats.totalSessions}</span>
-            {project.stats.activeSessions > 0 && (
+            <span className="text-2xl font-bold font-mono">{space.stats.totalSessions}</span>
+            {space.stats.activeSessions > 0 && (
               <span className="text-sm text-status-healthy">
-                {project.stats.activeSessions} active
+                {space.stats.activeSessions} active
               </span>
             )}
           </div>
@@ -484,7 +484,7 @@ export function ProjectDetail() {
             <Link2 className="w-4 h-4" />
             <span className="text-xs uppercase tracking-wider">Bindings</span>
           </div>
-          <span className="text-2xl font-bold font-mono">{project.stats.totalBindings}</span>
+          <span className="text-2xl font-bold font-mono">{space.stats.totalBindings}</span>
         </button>
 
         <div className="rounded-lg border border-border bg-card p-4">
@@ -492,7 +492,7 @@ export function ProjectDetail() {
             <Terminal className="w-4 h-4" />
             <span className="text-xs uppercase tracking-wider">Backend</span>
           </div>
-          <span className="font-mono text-sm">{project.sessionBackend?.kind || 'default'}</span>
+          <span className="font-mono text-sm">{space.sessionBackend?.kind || 'default'}</span>
         </div>
 
         <div className="rounded-lg border border-border bg-card p-4">
@@ -501,7 +501,7 @@ export function ProjectDetail() {
             <span className="text-xs uppercase tracking-wider">Last Activity</span>
           </div>
           <span className="text-sm">
-            {project.stats.lastActivity ? formatRelativeTime(project.stats.lastActivity) : '—'}
+            {space.stats.lastActivity ? formatRelativeTime(space.stats.lastActivity) : '—'}
           </span>
         </div>
       </div>
@@ -520,7 +520,7 @@ export function ProjectDetail() {
           >
             Sessions
             <span className="ml-2 px-1.5 py-0.5 text-xs rounded-full bg-muted text-muted-foreground">
-              {project.sessions.length}
+              {space.sessions.length}
             </span>
           </button>
           <button
@@ -534,7 +534,7 @@ export function ProjectDetail() {
           >
             Bindings
             <span className="ml-2 px-1.5 py-0.5 text-xs rounded-full bg-muted text-muted-foreground">
-              {project.bindings.length}
+              {space.bindings.length}
             </span>
           </button>
           <button
@@ -549,9 +549,9 @@ export function ProjectDetail() {
             <Code2 className="w-4 h-4 inline mr-1" />
             Code
             <span className="ml-2 px-1.5 py-0.5 text-xs rounded-full bg-muted text-muted-foreground">
-              {(project.code?.skills?.length ?? 0) +
-                (project.code?.hooks?.length ?? 0) +
-                (project.code?.tools?.length ?? 0)}
+              {(space.code?.skills?.length ?? 0) +
+                (space.code?.hooks?.length ?? 0) +
+                (space.code?.tools?.length ?? 0)}
             </span>
           </button>
           <button
@@ -572,18 +572,18 @@ export function ProjectDetail() {
       {/* Tab Content */}
       {activeTab === 'sessions' && (
         <div className="space-y-4">
-          {project.sessions.length === 0 ? (
+          {space.sessions.length === 0 ? (
             <div className="rounded-lg border border-border bg-card p-12 text-center">
               <Radio className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
               <h3 className="text-sm font-medium mb-1">No sessions</h3>
               <p className="text-xs text-muted-foreground">
-                Sessions will appear here when created for this project
+                Sessions will appear here when created for this space
               </p>
             </div>
           ) : (
             <DataTable
               columns={sessionColumns}
-              data={project.sessions}
+              data={space.sessions}
               keyExtractor={(s) => s.sessionId}
             />
           )}
@@ -599,12 +599,12 @@ export function ProjectDetail() {
             </Button>
           </div>
 
-          {project.bindings.length === 0 ? (
+          {space.bindings.length === 0 ? (
             <div className="rounded-lg border border-border bg-card p-12 text-center">
               <Link2 className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
               <h3 className="text-sm font-medium mb-1">No bindings</h3>
               <p className="text-xs text-muted-foreground mb-4">
-                Bind this project to gateway channels
+                Bind this space to gateway channels
               </p>
               <Button size="sm" onClick={() => setShowAddBindingModal(true)}>
                 <Plus className="w-4 h-4 mr-2" />
@@ -614,7 +614,7 @@ export function ProjectDetail() {
           ) : (
             <DataTable
               columns={bindingColumns}
-              data={project.bindings}
+              data={space.bindings}
               keyExtractor={(b) => b.bindingId}
             />
           )}
@@ -622,9 +622,9 @@ export function ProjectDetail() {
       )}
 
       {activeTab === 'code' && (
-        <ProjectCodeTab
-          projectId={project.projectId}
-          sessionBackend={project.sessionBackend}
+        <SpaceCodeTab
+          spaceId={space.spaceId}
+          sessionBackend={space.sessionBackend}
         />
       )}
 
@@ -702,11 +702,11 @@ export function ProjectDetail() {
                   <label className="block text-sm font-medium mb-2">Materialized CWD</label>
                   <select
                     value={editForm.materializedCwd}
-                    onChange={(e) => setEditForm({ ...editForm, materializedCwd: e.target.value as 'project' | 'materialized' })}
+                    onChange={(e) => setEditForm({ ...editForm, materializedCwd: e.target.value as 'space' | 'materialized' })}
                     className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
                     disabled={!isEditing}
                   >
-                    <option value="project">project</option>
+                    <option value="space">space</option>
                     <option value="materialized">materialized</option>
                   </select>
                 </div>
@@ -878,20 +878,20 @@ export function ProjectDetail() {
         </div>
       )}
 
-      {/* Delete Project Modal */}
+      {/* Delete Space Modal */}
       {showDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={() => setShowDeleteModal(false)} />
           <div className="relative w-full max-w-md rounded-lg border border-status-error/30 bg-card shadow-xl">
             <div className="p-6">
-              <h2 className="text-lg font-semibold text-status-error">Delete Project</h2>
+              <h2 className="text-lg font-semibold text-status-error">Delete Space</h2>
               <p className="text-sm text-muted-foreground mt-2">
-                Are you sure you want to delete <span className="font-mono text-foreground">{project.projectId}</span>?
+                Are you sure you want to delete <span className="font-mono text-foreground">{space.spaceId}</span>?
                 This action cannot be undone.
               </p>
-              {project.sessions.length > 0 && (
+              {space.sessions.length > 0 && (
                 <p className="text-sm text-status-warning mt-2">
-                  This project has {project.sessions.length} session(s) that will be orphaned.
+                  This space has {space.sessions.length} session(s) that will be orphaned.
                 </p>
               )}
             </div>
@@ -907,7 +907,7 @@ export function ProjectDetail() {
                 ) : (
                   <Trash2 className="w-4 h-4 mr-2" />
                 )}
-                Delete Project
+                Delete Space
               </Button>
             </div>
           </div>
@@ -948,7 +948,7 @@ export function ProjectDetail() {
       {/* Add Binding Modal - simplified for now */}
       {showAddBindingModal && (
         <AddBindingModal
-          projectId={project.projectId}
+          spaceId={space.spaceId}
           onClose={() => setShowAddBindingModal(false)}
           onCreate={async (binding) => {
             try {
@@ -967,35 +967,35 @@ export function ProjectDetail() {
   );
 }
 
-function ProjectCodeTab({
-  projectId,
+function SpaceCodeTab({
+  spaceId,
   sessionBackend,
 }: {
-  projectId: string;
+  spaceId: string;
   sessionBackend?: SessionBackendConfig;
 }) {
   const toast = useToast();
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterKind, setFilterKind] = useState<'all' | ProjectCode['kind']>('all');
+  const [filterKind, setFilterKind] = useState<'all' | SpaceCode['kind']>('all');
   const [showAddMenu, setShowAddMenu] = useState(false);
   const [editorState, setEditorState] = useState<null | {
     mode: 'create' | 'edit';
-    kind: ProjectCode['kind'];
-    entry?: ProjectCode;
+    kind: SpaceCode['kind'];
+    entry?: SpaceCode;
   }>(null);
-  const [resourcesEntry, setResourcesEntry] = useState<ProjectCode | null>(null);
+  const [resourcesEntry, setResourcesEntry] = useState<SpaceCode | null>(null);
 
   const { data: code, isLoading, error, refetch, isRefetching } = useApiData(
-    () => getProjectCode(projectId),
-    { pollingInterval: POLLING_INTERVAL, immediate: !!projectId }
+    () => getSpaceCode(spaceId),
+    { pollingInterval: POLLING_INTERVAL, immediate: !!spaceId }
   );
 
   const initialMaterializedDir =
     sessionBackend && sessionBackend.kind === 'pi' ? sessionBackend.materializedDir || '' : '';
   const [materializeDirOverride, setMaterializeDirOverride] = useState(initialMaterializedDir);
   const [deleteMissing, setDeleteMissing] = useState(true);
-  const [lastManifest, setLastManifest] = useState<ProjectMaterializedManifest | null>(null);
-  const [lastDematerialize, setLastDematerialize] = useState<ProjectDematerializeResponse | null>(null);
+  const [lastManifest, setLastManifest] = useState<SpaceMaterializedManifest | null>(null);
+  const [lastDematerialize, setLastDematerialize] = useState<SpaceDematerializeResponse | null>(null);
 
   useEffect(() => {
     if (sessionBackend && sessionBackend.kind === 'pi') {
@@ -1004,31 +1004,31 @@ function ProjectCodeTab({
   }, [sessionBackend]);
 
   const { mutate: doCreateCode, isPending: isCreating } = useApiMutation(
-    (payload: Parameters<typeof createProjectCode>[1]) => createProjectCode(projectId, payload)
+    (payload: Parameters<typeof createSpaceCode>[1]) => createSpaceCode(spaceId, payload)
   );
   const { mutate: doUpdateCode, isPending: isUpdating } = useApiMutation(
-    (args: { codeId: string; payload: Parameters<typeof updateProjectCode>[2] }) =>
-      updateProjectCode(projectId, args.codeId, args.payload)
+    (args: { codeId: string; payload: Parameters<typeof updateSpaceCode>[2] }) =>
+      updateSpaceCode(spaceId, args.codeId, args.payload)
   );
   const { mutate: doDeleteCode } = useApiMutation(
-    (codeId: string) => deleteProjectCode(projectId, codeId)
+    (codeId: string) => deleteSpaceCode(spaceId, codeId)
   );
   const { mutate: doEnableCode } = useApiMutation(
-    (codeId: string) => enableProjectCode(projectId, codeId)
+    (codeId: string) => enableSpaceCode(spaceId, codeId)
   );
   const { mutate: doDisableCode } = useApiMutation(
-    (codeId: string) => disableProjectCode(projectId, codeId)
+    (codeId: string) => disableSpaceCode(spaceId, codeId)
   );
   const { mutate: doMaterialize, isPending: isMaterializing } = useApiMutation(
-    (options: Parameters<typeof materializeProject>[1]) => materializeProject(projectId, options)
+    (options: Parameters<typeof materializeSpace>[1]) => materializeSpace(spaceId, options)
   );
   const { mutate: doDematerialize, isPending: isDematerializing } = useApiMutation(
-    (options: Parameters<typeof dematerializeProject>[1]) => dematerializeProject(projectId, options)
+    (options: Parameters<typeof dematerializeSpace>[1]) => dematerializeSpace(spaceId, options)
   );
 
   const filtered = useMemo(() => {
     if (!code) return { skills: [], hooks: [], tools: [] };
-    const matches = (entry: ProjectCode) => {
+    const matches = (entry: SpaceCode) => {
       if (!searchQuery) return true;
       const query = searchQuery.toLowerCase();
       return entry.name.toLowerCase().includes(query) ||
@@ -1045,7 +1045,7 @@ function ProjectCodeTab({
 
   const totalCount = (code?.skills.length ?? 0) + (code?.hooks.length ?? 0) + (code?.tools.length ?? 0);
 
-  const handleToggleEnabled = async (entry: ProjectCode) => {
+  const handleToggleEnabled = async (entry: SpaceCode) => {
     try {
       if (entry.enabled) {
         await doDisableCode(entry.codeId);
@@ -1059,7 +1059,7 @@ function ProjectCodeTab({
     }
   };
 
-  const handleDelete = async (entry: ProjectCode) => {
+  const handleDelete = async (entry: SpaceCode) => {
     try {
       await doDeleteCode(entry.codeId);
       toast.success('Code deleted');
@@ -1112,7 +1112,7 @@ function ProjectCodeTab({
   if (error) {
     return (
       <InlineError
-        title="Failed to load project code"
+        title="Failed to load space code"
         message={error.message}
         onRetry={refetch}
       />
@@ -1127,11 +1127,11 @@ function ProjectCodeTab({
             <div>
               <div className="flex items-center gap-2">
                 <Code2 className="w-4 h-4 text-primary" />
-                <h3 className="text-sm font-semibold">Project Code</h3>
+                <h3 className="text-sm font-semibold">Space Code</h3>
                 <span className="text-xs text-muted-foreground">({totalCount})</span>
               </div>
               <p className="text-xs text-muted-foreground mt-1">
-                Skills, hooks, and tools persisted for this project.
+                Skills, hooks, and tools persisted for this space.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -1354,7 +1354,7 @@ function ProjectCodeTab({
 
       {editorState && (
         <CodeEditorModal
-          projectId={projectId}
+          spaceId={spaceId}
           state={editorState}
           onClose={() => setEditorState(null)}
           onCreate={async (payload) => {
@@ -1406,11 +1406,11 @@ function CodeSection({
 }: {
   title: string;
   icon: typeof FileText;
-  entries: ProjectCode[];
-  onEdit: (entry: ProjectCode) => void;
-  onToggle: (entry: ProjectCode) => void;
-  onDelete: (entry: ProjectCode) => void;
-  onViewResources?: (entry: ProjectCode) => void;
+  entries: SpaceCode[];
+  onEdit: (entry: SpaceCode) => void;
+  onToggle: (entry: SpaceCode) => void;
+  onDelete: (entry: SpaceCode) => void;
+  onViewResources?: (entry: SpaceCode) => void;
 }) {
   if (!entries || entries.length === 0) {
     return (
@@ -1421,7 +1421,7 @@ function CodeSection({
     );
   }
 
-  const columns: Column<ProjectCode>[] = [
+  const columns: Column<SpaceCode>[] = [
     {
       key: 'name',
       header: 'Name',
@@ -1532,7 +1532,7 @@ function CodeSection({
   );
 }
 
-function OriginBadge({ entry }: { entry: ProjectCode }) {
+function OriginBadge({ entry }: { entry: SpaceCode }) {
   const catalogId =
     entry.kind === 'skill'
       ? entry.skillId
@@ -1554,18 +1554,18 @@ function OriginBadge({ entry }: { entry: ProjectCode }) {
 }
 
 function CodeEditorModal({
-  projectId,
+  spaceId,
   state,
   onClose,
   onCreate,
   onUpdate,
   isSubmitting,
 }: {
-  projectId: string;
-  state: { mode: 'create' | 'edit'; kind: ProjectCode['kind']; entry?: ProjectCode };
+  spaceId: string;
+  state: { mode: 'create' | 'edit'; kind: SpaceCode['kind']; entry?: SpaceCode };
   onClose: () => void;
-  onCreate: (payload: Parameters<typeof createProjectCode>[1]) => void;
-  onUpdate: (codeId: string, payload: Parameters<typeof updateProjectCode>[2]) => void;
+  onCreate: (payload: Parameters<typeof createSpaceCode>[1]) => void;
+  onUpdate: (codeId: string, payload: Parameters<typeof updateSpaceCode>[2]) => void;
   isSubmitting: boolean;
 }) {
   const initial = state.entry;
@@ -1661,7 +1661,7 @@ function CodeEditorModal({
           <div>
             <h2 className="text-lg font-semibold">{label} {state.kind}</h2>
             <p className="text-xs text-muted-foreground mt-1">
-              {projectId} · {state.kind === 'skill' ? 'SKILL.md' : 'TypeScript module'}
+              {spaceId} · {state.kind === 'skill' ? 'SKILL.md' : 'TypeScript module'}
             </p>
           </div>
           <Button variant="ghost" size="icon" onClick={onClose}>
@@ -1785,7 +1785,7 @@ function SkillResourcesModal({
   entry,
   onClose,
 }: {
-  entry: ProjectCode;
+  entry: SpaceCode;
   onClose: () => void;
 }) {
   if (entry.kind !== 'skill') return null;
@@ -1821,7 +1821,7 @@ function SkillResourcesModal({
             <p className="text-sm text-muted-foreground">No resources tracked for this skill.</p>
           )}
           <p className="text-xs text-muted-foreground">
-            Edit resources by unpacking the project and updating files in the materialized directory.
+            Edit resources by unpacking the space and updating files in the materialized directory.
           </p>
         </div>
         <div className="p-6 border-t border-border flex justify-end">
@@ -1833,7 +1833,7 @@ function SkillResourcesModal({
 }
 
 function buildCreatePayload(input: {
-  kind: ProjectCode['kind'];
+  kind: SpaceCode['kind'];
   name: string;
   description: string;
   events: string;
@@ -1879,7 +1879,7 @@ function buildCreatePayload(input: {
 }
 
 function buildUpdatePayload(input: {
-  kind: ProjectCode['kind'];
+  kind: SpaceCode['kind'];
   name: string;
   description: string;
   events: string;
@@ -1934,12 +1934,12 @@ function formatShortDate(value: string | number) {
 
 // Add Binding Modal Component
 function AddBindingModal({
-  projectId,
+  spaceId,
   onClose,
   onCreate,
   isCreating,
 }: {
-  projectId: string;
+  spaceId: string;
   onClose: () => void;
   onCreate: (binding: Omit<Binding, 'bindingId' | 'createdAt'>) => void;
   isCreating: boolean;
@@ -1950,7 +1950,7 @@ function AddBindingModal({
 
   const handleSubmit = () => {
     onCreate({
-      projectId,
+      spaceId,
       gatewayId,
       conversation: {
         kind,
@@ -1966,7 +1966,7 @@ function AddBindingModal({
         <div className="p-6 border-b border-border">
           <h2 className="text-lg font-semibold">Add Binding</h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Bind <span className="font-mono text-primary">{projectId}</span> to a gateway channel
+            Bind <span className="font-mono text-primary">{spaceId}</span> to a gateway channel
           </p>
         </div>
 

@@ -6,7 +6,7 @@
  * This test:
  * 1. Starts a control plane (or uses existing)
  * 2. Connects a mock gateway via WebSocket
- * 3. Registers a test project & binding
+ * 3. Registers a test space & binding
  * 4. Simulates a user message to create a run
  * 5. Sends a Stop hook with a test transcript
  * 6. Captures and validates the rendered output

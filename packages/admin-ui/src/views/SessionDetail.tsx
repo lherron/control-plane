@@ -40,8 +40,8 @@ import {
   listPromptPatches,
   applyPromptPatch,
   deletePromptPatch,
-  getProject,
-  updateProject,
+  getSpace,
+  updateSpace,
   getPromptHistory,
 } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -51,7 +51,7 @@ import type {
   SessionEventType,
   PromptContext,
   PromptPatch,
-  ProjectConfig,
+  SpaceConfig,
   PromptPatchResult,
 } from '@/types/api';
 import { ApiError } from '@/lib/api-client';
@@ -70,9 +70,9 @@ export function SessionDetail() {
     { pollingInterval: POLLING_INTERVAL, immediate: !!sessionId }
   );
 
-  const { data: projectConfig, refetch: refetchProject } = useApiData<ProjectConfig>(
-    () => getProject(session?.projectId || ''),
-    { immediate: !!session?.projectId }
+  const { data: spaceConfig, refetch: refetchSpace } = useApiData<SpaceConfig>(
+    () => getSpace(session?.spaceId || ''),
+    { immediate: !!session?.spaceId }
   );
 
   // SSE connection for real-time events
@@ -242,13 +242,13 @@ export function SessionDetail() {
         <div className="rounded-lg border border-border bg-card p-4">
           <div className="flex items-center gap-2 text-muted-foreground mb-2">
             <Radio className="w-4 h-4" />
-            <span className="text-xs uppercase tracking-wider">Project</span>
+            <span className="text-xs uppercase tracking-wider">Space</span>
           </div>
           <Link
-            to={`/projects/${session.projectId}`}
+            to={`/spaces/${session.spaceId}`}
             className="font-mono text-sm text-primary hover:underline"
           >
-            {session.projectId}
+            {session.spaceId}
           </Link>
         </div>
 
@@ -432,8 +432,8 @@ export function SessionDetail() {
           <InjectionsPanel sessionId={session.sessionId} />
           <PromptPatchesPanel sessionId={session.sessionId} />
           <ToolPolicyPanel
-            project={projectConfig}
-            onUpdated={() => refetchProject()}
+            space={spaceConfig}
+            onUpdated={() => refetchSpace()}
           />
           <PromptHistoryPanel sessionId={session.sessionId} />
         </div>
@@ -742,23 +742,23 @@ function PromptPreviewPanel({ sessionId }: { sessionId: string }) {
 
           <details className="rounded-md border border-border bg-muted/20 p-3">
             <summary className="cursor-pointer text-xs uppercase tracking-wider text-muted-foreground">
-              Project Code
+              Space Code
             </summary>
             <div className="mt-3 space-y-2 text-xs">
               <div className="text-muted-foreground uppercase tracking-wider">Skills</div>
-              {preview.projectCode.skills.map((skill) => (
+              {preview.spaceCode.skills.map((skill) => (
                 <div key={skill.codeId}>
                   <span className="font-mono">{skill.name}</span> · {shortHash(skill.contentHash)}
                 </div>
               ))}
               <div className="text-muted-foreground uppercase tracking-wider mt-2">Hooks</div>
-              {preview.projectCode.hooks.map((hook) => (
+              {preview.spaceCode.hooks.map((hook) => (
                 <div key={hook.codeId}>
                   <span className="font-mono">{hook.name}</span> · {shortHash(hook.contentHash)}
                 </div>
               ))}
               <div className="text-muted-foreground uppercase tracking-wider mt-2">Tools</div>
-              {preview.projectCode.tools.map((tool) => (
+              {preview.spaceCode.tools.map((tool) => (
                 <div key={tool.codeId}>
                   <span className="font-mono">{tool.name}</span> · {shortHash(tool.contentHash)}
                 </div>
@@ -1406,10 +1406,10 @@ function ApplyPatchModal({
 }
 
 function ToolPolicyPanel({
-  project,
+  space,
   onUpdated,
 }: {
-  project?: ProjectConfig | null;
+  space?: SpaceConfig | null;
   onUpdated: () => void;
 }) {
   const toast = useToast();
@@ -1417,13 +1417,13 @@ function ToolPolicyPanel({
   const [allowTools, setAllowTools] = useState('');
 
   const { mutate: doUpdate, isPending } = useApiMutation(
-    (payload: { projectId: string; permissionPolicy: ProjectConfig['permissionPolicy'] }) =>
-      updateProject(payload.projectId, { permissionPolicy: payload.permissionPolicy })
+    (payload: { spaceId: string; permissionPolicy: SpaceConfig['permissionPolicy'] }) =>
+      updateSpace(payload.spaceId, { permissionPolicy: payload.permissionPolicy })
   );
 
   useEffect(() => {
-    if (!project) return;
-    const tools = project.permissionPolicy?.alwaysAllowTools ?? ['*'];
+    if (!space) return;
+    const tools = space.permissionPolicy?.alwaysAllowTools ?? ['*'];
     if (tools.includes('*')) {
       setMode('allow-all');
       setAllowTools('');
@@ -1434,10 +1434,10 @@ function ToolPolicyPanel({
       setMode('custom');
       setAllowTools(tools.join(', '));
     }
-  }, [project?.permissionPolicy?.alwaysAllowTools, project]);
+  }, [space?.permissionPolicy?.alwaysAllowTools, space]);
 
   const handleSave = async () => {
-    if (!project) return;
+    if (!space) return;
     const parsedTools = allowTools
       .split(/[\n,]/)
       .map((tool) => tool.trim())
@@ -1449,7 +1449,7 @@ function ToolPolicyPanel({
           ? { alwaysAllowTools: [] }
           : { alwaysAllowTools: parsedTools };
     try {
-      await doUpdate({ projectId: project.projectId, permissionPolicy });
+      await doUpdate({ spaceId: space.spaceId, permissionPolicy });
       toast.success('Tool policy updated');
       onUpdated();
     } catch (err) {
@@ -1463,8 +1463,8 @@ function ToolPolicyPanel({
         <Shield className="w-4 h-4 text-primary" />
         <span className="text-xs uppercase tracking-wider">Tool Policy</span>
       </div>
-      {!project ? (
-        <div className="text-xs text-muted-foreground">Loading project config...</div>
+      {!space ? (
+        <div className="text-xs text-muted-foreground">Loading space config...</div>
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2">

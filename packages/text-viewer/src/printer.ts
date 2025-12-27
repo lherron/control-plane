@@ -292,7 +292,7 @@ export class DeltaPrinter {
 		this.println('');
 		this.println(this.styles.dim('='.repeat(Math.min(this.opts.width, 80))));
 		this.log('run', `${icon} Run ${this.styles.dim(run.runId.slice(0, 8))}`);
-		this.log('run', `   ${this.styles.dim('project:')} ${run.projectId}`);
+		this.log('run', `   ${this.styles.dim('space:')} ${run.spaceId}`);
 		this.log('run', `   ${this.styles.dim('input:')} ${truncatedInput}`);
 		this.println(this.styles.dim('-'.repeat(Math.min(this.opts.width, 80))));
 	}

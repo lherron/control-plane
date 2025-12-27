@@ -8,7 +8,7 @@
 
 @WRKQ-USAGE.md
 
-## Project Structure & Module Organization
+## Space Structure & Module Organization
 
 - `packages/*`: TypeScript workspace packages (ESM). Core components include:
   - `packages/control-plane`: HTTP/WS server and core services.

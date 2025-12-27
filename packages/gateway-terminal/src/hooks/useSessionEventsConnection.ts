@@ -32,7 +32,7 @@ interface ToolExecution {
 
 interface RunState {
 	runId: string;
-	projectId: string;
+	spaceId: string;
 	status: 'queued' | 'running' | 'awaiting_permission' | 'completed' | 'failed' | 'cancelled';
 	inputContent: string;
 	startedAt?: number;
@@ -86,7 +86,7 @@ function uiReducer(state: UIState, action: UIAction): UIState {
 				if (existing) return { ...existing };
 				return {
 					runId: rid,
-					projectId: '',
+					spaceId: '',
 					status: 'queued',
 					inputContent: '',
 					toolExecutions: [],
@@ -96,7 +96,7 @@ function uiReducer(state: UIState, action: UIAction): UIState {
 			switch (event.type) {
 				case 'run_queued': {
 					const run = getOrCreateRun(event.runId);
-					run.projectId = event.projectId;
+					run.spaceId = event.spaceId;
 					run.status = 'queued';
 					run.inputContent = event.input.content;
 					newState.runs.set(event.runId, run);
@@ -372,7 +372,7 @@ function toRenderFrame(state: UIState): RenderFrame | null {
 
 	return {
 		runId,
-		projectId: run.projectId,
+		spaceId: run.spaceId,
 		phase,
 		title: `${phase === 'permission' ? '🔐' : phase === 'final' ? '✅' : phase === 'error' ? '❌' : '⚙️'} ${truncate(run.inputContent, 100)}`,
 		blocks: blocks.length ? blocks : [{ t: 'markdown', md: '...' }],
@@ -418,7 +418,7 @@ export interface UseSessionEventsConnectionOptions {
 	wsUrl: string;
 	authToken: string;
 	gatewayId?: string;
-	projectId: string;
+	spaceId: string;
 	mode: 'watch' | 'attach';
 	runId?: string;
 	streamId?: string;
@@ -502,7 +502,7 @@ export function useSessionEventsConnection(
 
 				// Build subscribe request
 				const subscribeReq: {
-					projectId: string;
+					spaceId: string;
 					mode: 'watch' | 'attach';
 					runId?: string;
 					streamId: string;
@@ -510,7 +510,7 @@ export function useSessionEventsConnection(
 					since?: { seq: number };
 					replayOnConnect?: { scope: string };
 				} = {
-					projectId: opts.projectId,
+					spaceId: opts.spaceId,
 					mode: opts.mode,
 					runId: opts.runId,
 					streamId,
@@ -651,7 +651,7 @@ export function useSessionEventsConnection(
 	}, [
 		opts.wsUrl,
 		opts.authToken,
-		opts.projectId,
+		opts.spaceId,
 		opts.mode,
 		opts.runId,
 		opts.streamId,
@@ -665,13 +665,13 @@ export function useSessionEventsConnection(
 
 			// Use new session action protocol
 			client.send('gateway.session.action', {
-				projectId: opts.projectId,
+				spaceId: opts.spaceId,
 				runId: uiState.focusedRunId,
 				actionId,
 				at: Date.now(),
 			});
 		},
-		[uiState.focusedRunId, opts.projectId],
+		[uiState.focusedRunId, opts.spaceId],
 	);
 
 	const sendInput = useCallback(
@@ -681,11 +681,11 @@ export function useSessionEventsConnection(
 
 			// Use new session input protocol
 			client.send('gateway.session.input', {
-				projectId: opts.projectId,
+				spaceId: opts.spaceId,
 				content,
 			});
 		},
-		[opts.projectId],
+		[opts.spaceId],
 	);
 
 	// Convert UI state to RenderFrame for compatibility

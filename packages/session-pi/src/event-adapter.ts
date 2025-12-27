@@ -14,7 +14,7 @@ import type {
 	MessageEndEvent,
 	MessageStartEvent,
 	MessageUpdateEvent,
-	ProjectId,
+	SpaceId,
 	RexSessionEvent,
 	ToolExecutionEndEvent,
 	ToolExecutionStartEvent,
@@ -177,7 +177,7 @@ interface PiAssistantMessageEvent {
  */
 export function mapPiEventToRexEvent(
 	piEvent: PiAgentSessionEvent,
-	projectId: ProjectId,
+	spaceId: SpaceId,
 	runId?: string,
 ): RexSessionEvent[] {
 	switch (piEvent.type) {
@@ -218,7 +218,7 @@ export function mapPiEventToRexEvent(
 					type: 'notice',
 					level: 'info',
 					message: 'Auto-compaction started',
-					projectId,
+					spaceId,
 					runId,
 				},
 			];
@@ -229,7 +229,7 @@ export function mapPiEventToRexEvent(
 					type: 'notice',
 					level: 'info',
 					message: `Auto-compaction completed${piEvent.summary ? `: ${piEvent.summary.slice(0, 100)}` : ''}`,
-					projectId,
+					spaceId,
 					runId,
 				},
 			];
@@ -240,7 +240,7 @@ export function mapPiEventToRexEvent(
 					type: 'notice',
 					level: 'info',
 					message: 'Auto-retry started',
-					projectId,
+					spaceId,
 					runId,
 				},
 			];
@@ -251,7 +251,7 @@ export function mapPiEventToRexEvent(
 					type: 'notice',
 					level: 'info',
 					message: 'Auto-retry completed',
-					projectId,
+					spaceId,
 					runId,
 				},
 			];

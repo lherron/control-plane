@@ -63,13 +63,13 @@ test.describe('Navigation (with mocked auth)', () => {
       })
     );
 
-    await page.route('**/admin/projects', route =>
+    await page.route('**/admin/spaces', route =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          projects: [
+          spaces: [
             {
-              projectId: 'test-project',
+              spaceId: 'test-space',
               rootDir: '/test',
               createdAt: new Date().toISOString(),
               permissionPolicy: { alwaysAllowTools: ['*'] },
@@ -80,10 +80,10 @@ test.describe('Navigation (with mocked auth)', () => {
       })
     );
 
-    await page.route('**/admin/projects/*/integrity', route =>
+    await page.route('**/admin/spaces/*/integrity', route =>
       route.fulfill({
         status: 200,
-        body: JSON.stringify({ projectId: 'test-project', issues: [] }),
+        body: JSON.stringify({ spaceId: 'test-space', issues: [] }),
       })
     );
 
@@ -94,7 +94,7 @@ test.describe('Navigation (with mocked auth)', () => {
           sessions: [
             {
               sessionId: 'sess-1',
-              projectId: 'test-project',
+              spaceId: 'test-space',
               status: 'active',
               backendKind: 'pi',
               createdAt: new Date().toISOString(),
@@ -125,7 +125,7 @@ test.describe('Navigation (with mocked auth)', () => {
       route.fulfill({ status: 200, body: JSON.stringify([]) })
     );
 
-    await page.route('**/admin/projects/*/guardrails', route =>
+    await page.route('**/admin/spaces/*/guardrails', route =>
       route.fulfill({ status: 200, body: JSON.stringify({}) })
     );
 
@@ -144,14 +144,14 @@ test.describe('Navigation (with mocked auth)', () => {
     await page.screenshot({ path: 'e2e/screenshots/dashboard.png', fullPage: true });
   });
 
-  test('navigates to Projects page', async ({ page }) => {
+  test('navigates to Spaces page', async ({ page }) => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    await page.click('a:has-text("Projects")');
-    await expect(page).toHaveURL('/projects');
-    await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
-    await page.screenshot({ path: 'e2e/screenshots/projects.png', fullPage: true });
+    await page.click('a:has-text("Spaces")');
+    await expect(page).toHaveURL('/spaces');
+    await expect(page.getByRole('heading', { name: 'Spaces' })).toBeVisible();
+    await page.screenshot({ path: 'e2e/screenshots/spaces.png', fullPage: true });
   });
 
   test('navigates to Sessions page', async ({ page }) => {

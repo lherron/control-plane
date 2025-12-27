@@ -8,7 +8,7 @@
  * Rex extensions (run_*, permission_*) handle CP-owned concerns that don't exist in pi.
  */
 
-import type { ProjectId, RunId, UiHandle } from './types.js';
+import type { SpaceId, RunId, UiHandle } from './types.js';
 
 // ============================================================================
 // Message Types (pi-compatible)
@@ -146,7 +146,7 @@ export type AgentEvent =
 export interface RunQueuedEvent {
 	type: 'run_queued';
 	runId: RunId;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	queuedAt: number;
 	/** User input that triggered the run */
 	input: {
@@ -164,7 +164,7 @@ export interface RunQueuedEvent {
 export interface RunStartedEvent {
 	type: 'run_started';
 	runId: RunId;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	startedAt: number;
 }
 
@@ -172,7 +172,7 @@ export interface RunStartedEvent {
 export interface RunCompletedEvent {
 	type: 'run_completed';
 	runId: RunId;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	completedAt: number;
 	/** Final assistant response (optional; may be in message_end instead) */
 	finalOutput?: string;
@@ -182,7 +182,7 @@ export interface RunCompletedEvent {
 export interface RunFailedEvent {
 	type: 'run_failed';
 	runId: RunId;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	failedAt: number;
 	error: {
 		code: string;
@@ -194,7 +194,7 @@ export interface RunFailedEvent {
 export interface RunCancelledEvent {
 	type: 'run_cancelled';
 	runId: RunId;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	cancelledAt: number;
 	reason?: string;
 }
@@ -224,7 +224,7 @@ export interface PermissionRequestEvent {
 	type: 'permission_request';
 	requestId: string;
 	runId: RunId;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	toolUseId: string;
 	toolName: string;
 	toolInput: Record<string, unknown>;
@@ -238,7 +238,7 @@ export interface PermissionDecisionEvent {
 	type: 'permission_decision';
 	requestId: string;
 	runId: RunId;
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	toolUseId: string;
 	decision: 'allow' | 'deny' | 'always_allow';
 	/** Source of the decision (e.g., 'user', 'policy', 'timeout') */
@@ -258,7 +258,7 @@ export interface NoticeEvent {
 	type: 'notice';
 	level: 'info' | 'warn' | 'error';
 	message: string;
-	projectId?: ProjectId;
+	spaceId?: SpaceId;
 	runId?: RunId;
 }
 
@@ -364,7 +364,7 @@ export interface ReplayOnConnectOptions {
 
 /** Gateway -> CP: Subscribe to session events */
 export interface GatewaySessionSubscribe {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	mode: 'watch' | 'attach';
 	runId?: RunId;
 	streamId?: string;
@@ -383,7 +383,7 @@ export interface GatewaySessionSubscribe {
 
 /** CP -> Gateway: Subscribe acknowledgment */
 export interface ControlPlaneSessionSubscribeAck {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	mode: 'watch' | 'attach';
 	runId?: RunId;
 	streamId: string;
@@ -392,7 +392,7 @@ export interface ControlPlaneSessionSubscribeAck {
 
 /** CP -> Gateway: Session event delivery */
 export interface ControlPlaneSessionEvent {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	runId?: RunId;
 	streamId: string;
 	seq: number;
@@ -401,7 +401,7 @@ export interface ControlPlaneSessionEvent {
 
 /** Gateway -> CP: User input for session */
 export interface GatewaySessionInput {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	/** Conversation reference for session resolution */
 	conversation?: {
 		kind: 'discord' | 'slack' | 'terminal' | 'macos';
@@ -431,7 +431,7 @@ export interface GatewaySessionInput {
 
 /** Gateway -> CP: Action (permission decision, etc.) */
 export interface GatewaySessionAction {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	runId: RunId;
 	actionId: string;
 	/** Actor who performed the action */

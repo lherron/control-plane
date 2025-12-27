@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react';
 
 const routeTitles: Record<string, { title: string; subtitle?: string }> = {
 	'/': { title: 'Dashboard', subtitle: 'System Overview' },
-	'/projects': { title: 'Projects', subtitle: 'Project Management' },
+	'/spaces': { title: 'Spaces', subtitle: 'Space Management' },
 	'/sessions': { title: 'Sessions', subtitle: 'Active Sessions' },
 	'/runs': { title: 'Runs', subtitle: 'Execution Queue' },
 	'/bindings': { title: 'Bindings', subtitle: 'Gateway Bindings' },

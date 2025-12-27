@@ -35,7 +35,7 @@ const GATEWAY_ID = process.argv[2];
 const CHANNEL_ID = process.argv[3];
 const TRANSCRIPT_PATH =
 	process.argv[4] || join(__dirname, 'fixtures', 'transcript-with-code.jsonl');
-const PROJECT_ID = 'rex-rearch';
+const SPACE_ID = 'rex-rearch';
 
 if (!GATEWAY_ID || !CHANNEL_ID) {
 	console.error('Usage: npx tsx tests/e2e-discord-full.ts <gateway-id> <channel-id> [transcript]');
@@ -50,7 +50,7 @@ async function main() {
 	console.log(`Gateway:       ${GATEWAY_ID}`);
 	console.log(`Channel:       ${CHANNEL_ID}`);
 	console.log(`Transcript:    ${TRANSCRIPT_PATH}`);
-	console.log(`Project:       ${PROJECT_ID}`);
+	console.log(`Space:       ${SPACE_ID}`);
 	console.log('');
 
 	// Step 1: Verify control plane is running
@@ -70,7 +70,7 @@ async function main() {
 			'x-rex-token': TOKEN,
 		},
 		body: JSON.stringify({
-			projectId: PROJECT_ID,
+			spaceId: SPACE_ID,
 			gatewayId: GATEWAY_ID,
 			channelId: CHANNEL_ID,
 			content: 'E2E test: Show me code splitting',
@@ -125,13 +125,13 @@ async function main() {
 		headers: { 'x-rex-token': TOKEN },
 	});
 	const status = (await statusRes.json()) as {
-		projects?: Array<{ projectId: string; activeRun?: { runId: string } }>;
+		spaces?: Array<{ spaceId: string; activeRun?: { runId: string } }>;
 	};
-	const projectStatus = status.projects?.find((p) => p.projectId === PROJECT_ID);
+	const spaceStatus = status.spaces?.find((p) => p.spaceId === SPACE_ID);
 
-	if (projectStatus?.activeRun) {
+	if (spaceStatus?.activeRun) {
 		console.log(
-			`  ⚠ Run still active (may not have completed): ${projectStatus.activeRun.runId}\n`,
+			`  ⚠ Run still active (may not have completed): ${spaceStatus.activeRun.runId}\n`,
 		);
 	} else {
 		console.log('  ✓ Run completed (no active run)\n');

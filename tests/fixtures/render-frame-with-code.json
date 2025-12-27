@@ -7,7 +7,7 @@
 	},
 	"frame": {
 		"runId": "run-test-123",
-		"projectId": "test-project",
+		"spaceId": "test-space",
 		"phase": "final",
 		"title": "Code Splitting Test",
 		"blocks": [

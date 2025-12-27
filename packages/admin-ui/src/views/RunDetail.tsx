@@ -206,13 +206,13 @@ export function RunDetail() {
         <div className="rounded-lg border border-border bg-card p-4">
           <div className="flex items-center gap-2 text-muted-foreground mb-2">
             <Terminal className="w-4 h-4" />
-            <span className="text-xs uppercase tracking-wider">Project</span>
+            <span className="text-xs uppercase tracking-wider">Space</span>
           </div>
           <Link
-            to={`/projects/${run.projectId}`}
+            to={`/spaces/${run.spaceId}`}
             className="font-mono text-sm text-primary hover:underline"
           >
-            {run.projectId}
+            {run.spaceId}
           </Link>
         </div>
         <div className="rounded-lg border border-border bg-card p-4">

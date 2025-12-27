@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-	createProjectCode,
-	dematerializeProject,
-	getProjectIntegrity,
-	listProjects,
-	materializeProject,
+	createSpaceCode,
+	dematerializeSpace,
+	getSpaceIntegrity,
+	listSpaces,
+	materializeSpace,
 	previewSessionPrompt,
 	setAuthToken,
 } from './api-client';
@@ -31,9 +31,9 @@ describe('api-client', () => {
 
 	it('injects auth + content headers when token set', async () => {
 		setAuthToken('token-123');
-		fetchMock.mockResolvedValueOnce(jsonResponse({ projects: [] }));
+		fetchMock.mockResolvedValueOnce(jsonResponse({ spaces: [] }));
 
-		await listProjects();
+		await listSpaces();
 
 		const [, options] = fetchMock.mock.calls[0];
 		const headers = options?.headers as Headers;
@@ -41,24 +41,24 @@ describe('api-client', () => {
 		expect(headers.get('Content-Type')).toBe('application/json');
 	});
 
-	it('handles wrapped project list responses', async () => {
+	it('handles wrapped space list responses', async () => {
 		fetchMock.mockResolvedValueOnce(
-			jsonResponse({ projects: [{ projectId: 'p1', rootDir: '/tmp', createdAt: new Date().toISOString() }] })
+			jsonResponse({ spaces: [{ spaceId: 'p1', rootDir: '/tmp', createdAt: new Date().toISOString() }] })
 		);
 
-		const result = await listProjects();
+		const result = await listSpaces();
 
 		expect(result).toHaveLength(1);
-		expect(result[0]?.projectId).toBe('p1');
+		expect(result[0]?.spaceId).toBe('p1');
 	});
 
 	it('sends materialize options payload', async () => {
 		fetchMock.mockResolvedValueOnce(jsonResponse({ outputDir: '/tmp/materialized' }));
 
-		await materializeProject('proj-1', { outputDir: '/tmp/materialized' });
+		await materializeSpace('proj-1', { outputDir: '/tmp/materialized' });
 
 		const [url, options] = fetchMock.mock.calls[0];
-		expect(url).toBe('/admin/projects/proj-1/materialize');
+		expect(url).toBe('/admin/spaces/proj-1/materialize');
 		expect(options?.method).toBe('POST');
 		expect(options?.body).toBe(JSON.stringify({ outputDir: '/tmp/materialized' }));
 	});
@@ -66,25 +66,25 @@ describe('api-client', () => {
 	it('sends dematerialize options payload', async () => {
 		fetchMock.mockResolvedValueOnce(jsonResponse({ inputDir: '/tmp/materialized' }));
 
-		await dematerializeProject('proj-2', { inputDir: '/tmp/materialized', deleteMissing: true });
+		await dematerializeSpace('proj-2', { inputDir: '/tmp/materialized', deleteMissing: true });
 
 		const [url, options] = fetchMock.mock.calls[0];
-		expect(url).toBe('/admin/projects/proj-2/dematerialize');
+		expect(url).toBe('/admin/spaces/proj-2/dematerialize');
 		expect(options?.method).toBe('POST');
 		expect(options?.body).toBe(JSON.stringify({ inputDir: '/tmp/materialized', deleteMissing: true }));
 	});
 
 	it('hits integrity endpoint', async () => {
-		fetchMock.mockResolvedValueOnce(jsonResponse({ projectId: 'proj-3', issues: [] }));
+		fetchMock.mockResolvedValueOnce(jsonResponse({ spaceId: 'proj-3', issues: [] }));
 
-		await getProjectIntegrity('proj-3');
+		await getSpaceIntegrity('proj-3');
 
 		const [url, options] = fetchMock.mock.calls[0];
-		expect(url).toBe('/admin/projects/proj-3/integrity');
+		expect(url).toBe('/admin/spaces/proj-3/integrity');
 		expect(options?.method).toBeUndefined();
 	});
 
-	it('creates project code entries', async () => {
+	it('creates space code entries', async () => {
 		fetchMock.mockResolvedValueOnce(
 			jsonResponse({
 				codeId: 'code-1',
@@ -95,7 +95,7 @@ describe('api-client', () => {
 			})
 		);
 
-		await createProjectCode('proj-4', {
+		await createSpaceCode('proj-4', {
 			kind: 'skill',
 			name: 'skill-a',
 			description: 'Skill A',
@@ -105,7 +105,7 @@ describe('api-client', () => {
 		});
 
 		const [url, options] = fetchMock.mock.calls[0];
-		expect(url).toBe('/admin/projects/proj-4/code');
+		expect(url).toBe('/admin/spaces/proj-4/code');
 		expect(options?.method).toBe('POST');
 		expect(options?.body).toContain('"kind":"skill"');
 	});

@@ -1,9 +1,9 @@
 import type { HookFactory } from '@mariozechner/pi-coding-agent/hooks';
-import type { ProjectId } from '@lherron/shared';
+import type { SpaceId } from '@lherron/shared';
 import type { PiHookEventBusAdapter } from '../pi-backend.js';
 
 export interface CPPermissionHookOptions {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	hookEventBus: PiHookEventBusAdapter;
 	sessionId?: string;
 	cwd?: string;
@@ -21,12 +21,12 @@ export function createCPPermissionHook(options: CPPermissionHookOptions): HookFa
 				...(options.sessionId ? { session_id: options.sessionId } : {}),
 			};
 
-			if (options.hookEventBus.isToolAutoAllowed(options.projectId, event.toolName)) {
-				options.hookEventBus.emitHook(options.projectId, hook);
+			if (options.hookEventBus.isToolAutoAllowed(options.spaceId, event.toolName)) {
+				options.hookEventBus.emitHook(options.spaceId, hook);
 				return;
 			}
 
-			const decision = await options.hookEventBus.requestPermission(options.projectId, hook);
+			const decision = await options.hookEventBus.requestPermission(options.spaceId, hook);
 
 			if (decision.decision === 'allow') {
 				return;

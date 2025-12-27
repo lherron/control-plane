@@ -30,7 +30,7 @@ type SdkContentBlock =
 /**
  * Parse an agent-sdk JSONL/transcript file and normalize events.
  */
-export function normalizeAgentSdkEvents(path: string, projectId: string): NormalizedEvent[] {
+export function normalizeAgentSdkEvents(path: string, spaceId: string): NormalizedEvent[] {
 	const raw = readFileSync(path, 'utf-8');
 	const lines = raw.split('\n').filter(Boolean);
 	const events: NormalizedEvent[] = [];
@@ -38,7 +38,7 @@ export function normalizeAgentSdkEvents(path: string, projectId: string): Normal
 	for (const line of lines) {
 		try {
 			const parsed = JSON.parse(line) as SdkJsonlEvent;
-			const normalized = normalizeSdkEvent(parsed, projectId);
+			const normalized = normalizeSdkEvent(parsed, spaceId);
 			if (normalized) {
 				events.push(...normalized);
 			}
@@ -51,7 +51,7 @@ export function normalizeAgentSdkEvents(path: string, projectId: string): Normal
 	return events;
 }
 
-function normalizeSdkEvent(event: SdkJsonlEvent, projectId: string): NormalizedEvent[] | null {
+function normalizeSdkEvent(event: SdkJsonlEvent, spaceId: string): NormalizedEvent[] | null {
 	const ts = event.timestamp ? new Date(event.timestamp).getTime() : Date.now();
 
 	switch (event.type) {
@@ -60,7 +60,7 @@ function normalizeSdkEvent(event: SdkJsonlEvent, projectId: string): NormalizedE
 			if (!content) return null;
 			return [
 				{
-					projectId,
+					spaceId,
 					ts,
 					kind: 'user_message',
 					content,
@@ -77,7 +77,7 @@ function normalizeSdkEvent(event: SdkJsonlEvent, projectId: string): NormalizedE
 				for (const block of msg.content) {
 					if (block.type === 'text') {
 						normalized.push({
-							projectId,
+							spaceId,
 							ts,
 							kind: 'assistant_message',
 							content: block.text,
@@ -85,7 +85,7 @@ function normalizeSdkEvent(event: SdkJsonlEvent, projectId: string): NormalizedE
 						});
 					} else if (block.type === 'tool_use') {
 						normalized.push({
-							projectId,
+							spaceId,
 							ts,
 							kind: 'tool_start',
 							toolUseId: block.id,
@@ -97,7 +97,7 @@ function normalizeSdkEvent(event: SdkJsonlEvent, projectId: string): NormalizedE
 				}
 			} else if (msg && typeof msg.content === 'string') {
 				normalized.push({
-					projectId,
+					spaceId,
 					ts,
 					kind: 'assistant_message',
 					content: msg.content,
@@ -116,7 +116,7 @@ function normalizeSdkEvent(event: SdkJsonlEvent, projectId: string): NormalizedE
 				for (const block of msg.content) {
 					if (block.type === 'tool_result') {
 						normalized.push({
-							projectId,
+							spaceId,
 							ts,
 							kind: 'tool_end',
 							toolUseId: block.tool_use_id,
@@ -133,7 +133,7 @@ function normalizeSdkEvent(event: SdkJsonlEvent, projectId: string): NormalizedE
 		case 'tool_use_start':
 			return [
 				{
-					projectId,
+					spaceId,
 					ts,
 					kind: 'tool_start',
 					toolUseId: event.toolUseId,
@@ -146,7 +146,7 @@ function normalizeSdkEvent(event: SdkJsonlEvent, projectId: string): NormalizedE
 		case 'tool_use_end':
 			return [
 				{
-					projectId,
+					spaceId,
 					ts,
 					kind: 'tool_end',
 					toolUseId: event.toolUseId,
@@ -160,7 +160,7 @@ function normalizeSdkEvent(event: SdkJsonlEvent, projectId: string): NormalizedE
 		case 'result':
 			return [
 				{
-					projectId,
+					spaceId,
 					ts,
 					kind: 'stop',
 					content: typeof event.result === 'string' ? event.result : undefined,
@@ -171,7 +171,7 @@ function normalizeSdkEvent(event: SdkJsonlEvent, projectId: string): NormalizedE
 		case 'error':
 			return [
 				{
-					projectId,
+					spaceId,
 					ts,
 					kind: 'stop',
 					isError: true,

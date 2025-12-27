@@ -16,12 +16,12 @@ import { useApiData, useApiMutation } from '@/hooks';
 import { useToast } from '@/contexts';
 import {
   listBindings,
-  listProjects,
+  listSpaces,
   createBinding,
   deleteBinding,
 } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
-import type { Binding, ProjectConfig } from '@/types/api';
+import type { Binding, SpaceConfig } from '@/types/api';
 
 export function Bindings() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -31,7 +31,7 @@ export function Bindings() {
   const toast = useToast();
 
   const { data: bindings, isLoading, error, refetch } = useApiData(listBindings);
-  const { data: projects } = useApiData(listProjects);
+  const { data: spaces } = useApiData(listSpaces);
 
   // Handle URL action param
   useEffect(() => {
@@ -46,7 +46,7 @@ export function Bindings() {
     return (
       binding.bindingId.toLowerCase().includes(searchLower) ||
       binding.gatewayId.toLowerCase().includes(searchLower) ||
-      binding.projectId.toLowerCase().includes(searchLower) ||
+      binding.spaceId.toLowerCase().includes(searchLower) ||
       binding.conversation.channelId?.toLowerCase().includes(searchLower) ||
       binding.conversation.threadId?.toLowerCase().includes(searchLower)
     );
@@ -116,14 +116,14 @@ export function Bindings() {
       ),
     },
     {
-      key: 'projectId',
-      header: 'Project',
+      key: 'spaceId',
+      header: 'Space',
       render: (binding) => (
         <Link
-          to={`/projects/${binding.projectId}`}
+          to={`/spaces/${binding.spaceId}`}
           className="font-mono text-xs text-primary hover:underline"
         >
-          {binding.projectId}
+          {binding.spaceId}
         </Link>
       ),
     },
@@ -218,7 +218,7 @@ export function Bindings() {
           <Link2 className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
           <h3 className="text-lg font-medium mb-2">No bindings found</h3>
           <p className="text-sm text-muted-foreground mb-4">
-            {searchQuery ? 'Try a different search term' : 'Create a binding to connect gateways to projects'}
+            {searchQuery ? 'Try a different search term' : 'Create a binding to connect gateways to spaces'}
           </p>
           {!searchQuery && (
             <Button onClick={() => setShowCreateModal(true)}>
@@ -238,7 +238,7 @@ export function Bindings() {
       {/* Create Modal */}
       {showCreateModal && (
         <CreateBindingModal
-          projects={projects || []}
+          spaces={spaces || []}
           onClose={() => setShowCreateModal(false)}
           onSuccess={handleCreateSuccess}
         />
@@ -257,14 +257,14 @@ export function Bindings() {
 }
 
 interface CreateBindingModalProps {
-  projects: ProjectConfig[];
+  spaces: SpaceConfig[];
   onClose: () => void;
   onSuccess: () => void;
 }
 
-function CreateBindingModal({ projects, onClose, onSuccess }: CreateBindingModalProps) {
+function CreateBindingModal({ spaces, onClose, onSuccess }: CreateBindingModalProps) {
   const [gatewayId, setGatewayId] = useState('');
-  const [projectId, setProjectId] = useState('');
+  const [spaceId, setSpaceId] = useState('');
   const [conversationKind, setConversationKind] = useState<'discord' | 'terminal'>('discord');
   const [channelId, setChannelId] = useState('');
   const [threadId, setThreadId] = useState('');
@@ -274,12 +274,12 @@ function CreateBindingModal({ projects, onClose, onSuccess }: CreateBindingModal
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!gatewayId || !projectId) return;
+    if (!gatewayId || !spaceId) return;
 
     try {
       await mutate({
         gatewayId,
-        projectId,
+        spaceId,
         conversation: {
           kind: conversationKind,
           ...(conversationKind === 'discord' && {
@@ -302,7 +302,7 @@ function CreateBindingModal({ projects, onClose, onSuccess }: CreateBindingModal
           <div className="p-6 border-b border-border">
             <h2 className="text-lg font-semibold">Create Binding</h2>
             <p className="text-sm text-muted-foreground mt-1">
-              Connect a gateway conversation to a project
+              Connect a gateway conversation to a space
             </p>
           </div>
 
@@ -319,17 +319,17 @@ function CreateBindingModal({ projects, onClose, onSuccess }: CreateBindingModal
               />
             </div>
 
-            {/* Project */}
+            {/* Space */}
             <div>
-              <label className="block text-sm font-medium mb-2">Project</label>
+              <label className="block text-sm font-medium mb-2">Space</label>
               <select
-                value={projectId}
-                onChange={(e) => setProjectId(e.target.value)}
+                value={spaceId}
+                onChange={(e) => setSpaceId(e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
               >
-                <option value="">Select a project...</option>
-                {projects.map((p) => (
-                  <option key={p.projectId} value={p.projectId}>{p.projectId}</option>
+                <option value="">Select a space...</option>
+                {spaces.map((p) => (
+                  <option key={p.spaceId} value={p.spaceId}>{p.spaceId}</option>
                 ))}
               </select>
             </div>
@@ -406,7 +406,7 @@ function CreateBindingModal({ projects, onClose, onSuccess }: CreateBindingModal
             <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!gatewayId || !projectId || isLoading}>
+            <Button type="submit" disabled={!gatewayId || !spaceId || isLoading}>
               {isLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               Create Binding
             </Button>
@@ -462,14 +462,14 @@ function DeleteBindingModal({ binding, onClose, onSuccess }: DeleteBindingModalP
                 <span className="font-mono ml-2">{binding.gatewayId}</span>
               </div>
               <div>
-                <span className="text-muted-foreground">Project:</span>
-                <span className="font-mono ml-2">{binding.projectId}</span>
+                <span className="text-muted-foreground">Space:</span>
+                <span className="font-mono ml-2">{binding.spaceId}</span>
               </div>
             </div>
           </div>
 
           <p className="text-sm text-muted-foreground">
-            Deleting this binding will disconnect the gateway conversation from the project.
+            Deleting this binding will disconnect the gateway conversation from the space.
             Any active sessions may be affected.
           </p>
 

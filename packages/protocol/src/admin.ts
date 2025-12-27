@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const ProjectCodeBaseSchema = z.object({
+export const SpaceCodeBaseSchema = z.object({
 	codeId: z.string(),
 	name: z.string(),
 	contentHash: z.string(),
@@ -12,14 +12,14 @@ export const ProjectCodeBaseSchema = z.object({
 	updatedBy: z.string(),
 });
 
-export const ProjectSkillFrontmatterSchema = z.object({
+export const SpaceSkillFrontmatterSchema = z.object({
 	license: z.string().optional(),
 	compatibility: z.string().optional(),
 	metadata: z.record(z.string(), z.string()).optional(),
 	allowedTools: z.array(z.string()).optional(),
 });
 
-export const ProjectSkillResourceSchema = z.object({
+export const SpaceSkillResourceSchema = z.object({
 	path: z.string(),
 	contentHash: z.string(),
 	sizeBytes: z.number(),
@@ -27,23 +27,23 @@ export const ProjectSkillResourceSchema = z.object({
 	lastUpdatedAt: z.number(),
 });
 
-export const ProjectSkillCodeSchema = ProjectCodeBaseSchema.extend({
+export const SpaceSkillCodeSchema = SpaceCodeBaseSchema.extend({
 	kind: z.literal('skill'),
 	description: z.string(),
 	markdown: z.string(),
 	skillId: z.string().optional(),
-	frontmatter: ProjectSkillFrontmatterSchema.optional(),
-	resources: z.array(ProjectSkillResourceSchema).optional(),
+	frontmatter: SpaceSkillFrontmatterSchema.optional(),
+	resources: z.array(SpaceSkillResourceSchema).optional(),
 });
 
-export const ProjectHookCodeSchema = ProjectCodeBaseSchema.extend({
+export const SpaceHookCodeSchema = SpaceCodeBaseSchema.extend({
 	kind: z.literal('hook'),
 	events: z.array(z.string()),
 	typescript: z.string(),
 	hookId: z.string().optional(),
 });
 
-export const ProjectToolCodeSchema = ProjectCodeBaseSchema.extend({
+export const SpaceToolCodeSchema = SpaceCodeBaseSchema.extend({
 	kind: z.literal('tool'),
 	description: z.string(),
 	schema: z.record(z.string(), z.unknown()),
@@ -51,13 +51,13 @@ export const ProjectToolCodeSchema = ProjectCodeBaseSchema.extend({
 	toolId: z.string().optional(),
 });
 
-export const ProjectCodeSchema = z.discriminatedUnion('kind', [
-	ProjectSkillCodeSchema,
-	ProjectHookCodeSchema,
-	ProjectToolCodeSchema,
+export const SpaceCodeSchema = z.discriminatedUnion('kind', [
+	SpaceSkillCodeSchema,
+	SpaceHookCodeSchema,
+	SpaceToolCodeSchema,
 ]);
 
-export const ProjectCodeCreateSchema = z.discriminatedUnion('kind', [
+export const SpaceCodeCreateSchema = z.discriminatedUnion('kind', [
 	z.object({
 		kind: z.literal('skill'),
 		name: z.string(),
@@ -91,7 +91,7 @@ export const ProjectCodeCreateSchema = z.discriminatedUnion('kind', [
 	}),
 ]);
 
-export const ProjectCodeUpdateSchema = z.object({
+export const SpaceCodeUpdateSchema = z.object({
 	name: z.string().optional(),
 	description: z.string().optional(),
 	markdown: z.string().optional(),

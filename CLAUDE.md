@@ -10,7 +10,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Project Overview
+## Space Overview
 
 Rex vNext bridges interactive frontends (Discord today; Slack/terminal later) to in-process sessions (agent-sdk or pi). The architecture separates concerns into:
 
@@ -40,9 +40,9 @@ REX_TOKEN=dev REX_CP_PORT=7420 npm run start:cp
 # Start Discord Gateway (requires CP running)
 DISCORD_TOKEN=... REX_TOKEN=dev REX_GATEWAY_ID=discord-main REX_CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
 
-# CLI operations (projects/bindings)
-REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js project add /path/to/project --id myproj
-REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId> myproj --gateway discord-main
+# CLI operations (spaces/bindings)
+REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js space add /path/to/space --id myspace
+REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId> myspace --gateway discord-main
 ```
 
 ### Running Tests
@@ -99,7 +99,7 @@ packages/
 ├── session-agent-sdk/   # @lherron/session-agent-sdk - agent-sdk backend
 ├── session-pi/          # @lherron/session-pi - pi backend
 ├── sidecar/             # @lherron/sidecar - OOB orchestrator + worker + pi-agent adapter
-└── cli/                 # @lherron/cli - rex CLI (projects/bindings/status/ledger)
+└── cli/                 # @lherron/cli - rex CLI (spaces/bindings/status/ledger)
 ```
 
 **Dependency flow:** `shared` ← `protocol` ← other packages; `control-plane` depends on `protocol`, session backends, `sidecar`
@@ -111,9 +111,9 @@ packages/
 - **Hooks ↔ CP**: HTTP (simple for short-lived processes; PermissionRequest uses long-poll)
 
 ### Run Model
-- One active run per project; additional inputs are queued
+- One active run per space; additional inputs are queued
 - Run states: `queued` → `injecting` → `running` ↔ `awaiting_permission` → `completed/failed/cancelled`
-- Hook events are attributed to the active run for that project
+- Hook events are attributed to the active run for that space
 
 ### Permission Flow
 1. Claude Code invokes PermissionRequest hook
@@ -133,7 +133,7 @@ CP emits UI-agnostic `RenderFrame` objects; gateways render them appropriately. 
 REX_TOKEN=dev                           # Auth token for gateways/hooks
 REX_CP_HOST=127.0.0.1                   # CP bind address
 REX_CP_PORT=7420                        # CP port
-REX_STATE_DIR=~/.rex/state              # Project/binding persistence
+REX_STATE_DIR=~/.rex/state              # Space/binding persistence
 
 # Hooks
 REX_CP_URL=http://127.0.0.1:7420        # CP URL for hooks
@@ -169,11 +169,11 @@ grep "gw.session.render" ~/.rex/logs/gateway.log | tail -10
 screencapture -x -R <x>,<y>,<w>,<h> /tmp/discord.png
 ```
 
-## Project Metadata
+## Space Metadata
 
 | Tool | Default | Notes |
 |------|---------|-------|
-| todocli | Project: `rex` | Kanban board: Ideas → To Do → Doing → Done |
+| todocli | Space: `rex` | Kanban board: Ideas → To Do → Doing → Done |
 
 ## Default Behaviors
 

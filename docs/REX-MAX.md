@@ -1,15 +1,15 @@
 # Multi-Session Agent System Spec (Markdown)
 
-This spec distills what we discussed and expands it into a concrete, implementable system design: **projects as Git repos**, each with **multiple sessions** backed by **Git worktrees/branches**, accessible via **Discord and/or Terminal UI**, with a clean **data model**, **merge/close lifecycle**, and a **skills/tooling layer** similar in spirit to “Pi skills”.
+This spec distills what we discussed and expands it into a concrete, implementable system design: **spaces as Git repos**, each with **multiple sessions** backed by **Git worktrees/branches**, accessible via **Discord and/or Terminal UI**, with a clean **data model**, **merge/close lifecycle**, and a **skills/tooling layer** similar in spirit to “Pi skills”.
 
 ---
 
 ## 1) Problem Statement
 
-You work across many Git repositories (projects). You want an agent that:
+You work across many Git repositories (spaces). You want an agent that:
 
-- Treats **each repo as a Project**
-- Lets you create **multiple “sessions” per project** (e.g., feature work, experiments, bugfix context)
+- Treats **each repo as a Space**
+- Lets you create **multiple “sessions” per space** (e.g., feature work, experiments, bugfix context)
 - Each session is backed by a **Git worktree** (or branch + worktree) so code changes are isolated
 - You can interact via **Discord channels/threads** and/or **terminal sessions**
 - When done, you can **merge back into the main context** and **cleanly close** the session/worktree
@@ -19,11 +19,11 @@ You work across many Git repositories (projects). You want an agent that:
 
 ## 2) Core Concepts and Terms
 
-### Project
+### Space
 A **Git repository** you work in (one per repo). Contains configuration and multiple sessions.
 
 ### Session
-A unit of work tied to a project, usually mapping to:
+A unit of work tied to a space, usually mapping to:
 - a **branch** (feature branch)
 - a **worktree path** (isolated working directory)
 - a **conversation context** (messages, agent memory, tool runs)
@@ -33,11 +33,11 @@ A unit of work tied to a project, usually mapping to:
 A Git worktree directory associated with a branch. Sessions can:
 - create and attach to a worktree
 - run tools in that worktree
-- run the project in that worktree, isolated from other instances, for testing/experimenting
+- run the space in that worktree, isolated from other instances, for testing/experimenting
 - merge the branch back and remove the worktree on close
 
 ### UI Binding
-A mapping from a UI address (Discord channel/thread, terminal client id, etc.) to a session or project “context”.
+A mapping from a UI address (Discord channel/thread, terminal client id, etc.) to a session or space “context”.
 
 ### Skill
 A named capability exposed to the agent and UIs (commands or tool calls). Skills operate against the data model and invoke OS/Git/tools.  Skills come with TypeScript cli utilities that can be executed as part of the skill.  Look in ~/tools/pi-skills for examples.
@@ -47,7 +47,7 @@ A named capability exposed to the agent and UIs (commands or tool calls). Skills
 ## 3) System Goals
 
 ### Must-have
-- Multiple projects (repos), multiple sessions per project
+- Multiple spaces (repos), multiple sessions per space
 - Import existing git repos and create new git repos
 - Session ⇄ worktree lifecycle: create → work → merge → close → cleanup
 - UI mapping for Discord and Terminal
@@ -69,7 +69,7 @@ A named capability exposed to the agent and UIs (commands or tool calls). Skills
 ## 4) Enhanced Data Model
 
 Below is a pragmatic model that supports:
-- project/session/worktree state
+- space/session/worktree state
 - UI routing
 - tool/skill execution tracking
 - merge lifecycle + outcomes
@@ -81,11 +81,11 @@ You can implement this in **SQLite** (recommended), Postgres, or even JSON files
 
 ## 4.1 Entity Overview
 
-### `Project`
+### `Space`
 Represents a single Git repo.
 
 ```yaml
-Project:
+Space:
   id: uuid
   name: string                  # display name
   repo_url: string?             # optional remote URL
@@ -113,7 +113,7 @@ Project:
 ---
 
 ### `Session`
-Represents a unit of work in a project.
+Represents a unit of work in a space.
 
 ```yaml
 Session:
@@ -124,7 +124,7 @@ Session:
   status: enum                  # DRAFT | ACTIVE | MERGING | CLOSED | ARCHIVED | ERROR
 
   # git binding
-  base_branch: string           # usually project's default_branch at creation time
+  base_branch: string           # usually space's default_branch at creation time
   branch_name: string           # e.g. "session/feat-authz-2025-12-15"
   worktree_id: uuid?            # attached worktree (optional if "no-code" session)
 
@@ -203,7 +203,7 @@ Message:
 ---
 
 ### `UIBinding`
-Maps a UI address to a project/session/conversation.
+Maps a UI address to a space/session/conversation.
 
 ```yaml
 UIBinding:
@@ -222,7 +222,7 @@ UIBinding:
 ```
 
 **Patterns supported**
-- Discord channel == Project; Discord thread == Session
+- Discord channel == Space; Discord thread == Session
 - Discord channel == Session (one channel per session)
 - Terminal “workspace” == Session; tabs map to sessions
 
@@ -326,11 +326,11 @@ EventLog:
 
 ## 4.2 Relationships (ER Summary)
 
-- **Project 1—N Session**
+- **Space 1—N Session**
 - **Session 1—1 Worktree** (recommended; can relax to 1—0..1)
 - **Session 1—N Conversation**
 - **Conversation 1—N Message**
-- **UIBinding N—1 Project** (optional) and/or **N—1 Session** (optional)
+- **UIBinding N—1 Space** (optional) and/or **N—1 Session** (optional)
 - **Session 1—N SkillRun**
 - **Session 1—N Artifact**
 - **Session 1—N MergeRequest**
@@ -368,9 +368,9 @@ erDiagram
 - `ERROR` → inconsistent state needing repair
 
 ### 5.2 Workflow: Create a session
-1. User chooses project context (via UI binding or command)
+1. User chooses space context (via UI binding or command)
 2. Agent creates `Session` with:
-   - `base_branch = project.default_branch`
+   - `base_branch = space.default_branch`
    - `branch_name` derived from naming scheme
 3. Agent creates Git branch and worktree:
    - `git worktree add -b <branch> <path> <base_branch>`
@@ -410,7 +410,7 @@ This is the key lifecycle you asked about.
 
 ### 6.1 Discord UI options
 
-#### Option A: **Channel = Project, Thread = Session** (recommended)
+#### Option A: **Channel = Space, Thread = Session** (recommended)
 - Each repo has one Discord channel (or shared “workspace” channel).
 - Each feature effort becomes a thread:
   - Thread ID maps to `Conversation` + `Session`
@@ -418,7 +418,7 @@ This is the key lifecycle you asked about.
 - Cons: requires thread discipline
 
 **Routing rule**
-- Discord message in channel root → project scope
+- Discord message in channel root → space scope
 - Discord message in thread → session scope
 
 #### Option B: **Channel = Session**
@@ -430,7 +430,7 @@ This is the key lifecycle you asked about.
 Terminal UI can map:
 - “workspace” → session
 - commands:
-  - `agent project use <name>`
+  - `agent space use <name>`
   - `agent session new <name>`
   - `agent session switch <name>`
   - `agent merge close`
@@ -451,16 +451,16 @@ Below is a structured set of skills that cover the full system. You can implemen
 - Discord slash commands
 - agent-internal functions
 
-### 7.1 Project skills
-- `project.list`
-- `project.create` (register existing repo path)
-- `project.open` / `project.use`
-- `project.config.get`
-- `project.config.set`
-- `project.status` (branch info, active sessions, dirty worktrees)
+### 7.1 Space skills
+- `space.list`
+- `space.create` (register existing repo path)
+- `space.open` / `space.use`
+- `space.config.get`
+- `space.config.set`
+- `space.status` (branch info, active sessions, dirty worktrees)
 
 ### 7.2 Session skills
-- `session.list` (by project, by recent)
+- `session.list` (by space, by recent)
 - `session.create` (optionally with brief + base branch)
 - `session.switch`
 - `session.rename`
@@ -493,12 +493,12 @@ Below is a structured set of skills that cover the full system. You can implemen
 ### 7.5 Context / memory skills
 - `memory.session.summarize` (periodic rollup)
 - `memory.session.retrieve` (search within session history)
-- `memory.project.retrieve` (cross-session within project)
+- `memory.space.retrieve` (cross-session within space)
 - `context.hydrate` (assemble prompt context: summary + git status + recent messages)
 - `context.pin` (pin important facts/files)
 
 ### 7.6 UI integration skills
-- `ui.bind` (associate channel/thread/tab → project/session)
+- `ui.bind` (associate channel/thread/tab → space/session)
 - `ui.unbind`
 - `ui.route.resolve` (internal)
 - `ui.notify` (post results back to Discord/terminal output)
@@ -521,9 +521,9 @@ Below is a structured set of skills that cover the full system. You can implemen
 
 ### 8.1 Discord command examples
 
-**Project scope**
-- `/agent project use repo-name`
-- `/agent project status`
+**Space scope**
+- `/agent space use repo-name`
+- `/agent space status`
 - `/agent sessions` (lists sessions)
 
 **Session scope (in a thread)**
@@ -536,8 +536,8 @@ Below is a structured set of skills that cover the full system. You can implemen
 ### 8.2 Terminal examples
 
 ```bash
-agent project list
-agent project use ~/code/myrepo
+agent space list
+agent space use ~/code/myrepo
 agent session new feat-authz --from main
 agent session switch feat-authz
 agent status
@@ -556,7 +556,7 @@ agent merge close --squash --run-tests
 
 ### Minimal v0 approach
 - `.agent/` directory inside each repo (or global workspace)
-- `projects.json`, `sessions.json`, `messages.jsonl`
+- `spaces.json`, `sessions.json`, `messages.jsonl`
 - Worktree metadata derived from Git when needed
 - Later migrate to SQLite without changing APIs
 
@@ -609,15 +609,15 @@ To make this system dependable (especially in Discord), track:
 ### Naming conventions
 - Branch: `session/<slug>-<YYYYMMDD>-<shortid>`
 - Worktree path: `<project_root>/.worktrees/<branch_slug>`
-- Session name: short human-friendly label (unique per project)
+- Session name: short human-friendly label (unique per space)
 
 ### Concurrency model
 - Single active merge per session
-- Multiple sessions per project allowed
+- Multiple sessions per space allowed
 - Lock per worktree path during git operations to avoid races (file lock)
 
 ### Agent profile
-Store per project/session:
+Store per space/session:
 - model choice
 - tool allowlist
 - “how aggressive to be” for code edits
@@ -629,7 +629,7 @@ Store per project/session:
 
 ```json
 {
-  "project": {
+  "space": {
     "id": "p1",
     "name": "myrepo",
     "repo_path": "/Users/lance/code/myrepo",
@@ -667,8 +667,8 @@ Store per project/session:
 
 If you want an MVP that still feels “real”:
 
-1. **Projects + Sessions + Worktrees** (SQLite)
-2. **Discord routing**: channel=project, thread=session
+1. **Spaces + Sessions + Worktrees** (SQLite)
+2. **Discord routing**: channel=space, thread=session
 3. Core skills:
    - session.create / switch / list
    - git.worktree.create / status

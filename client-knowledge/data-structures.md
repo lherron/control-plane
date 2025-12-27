@@ -3,27 +3,27 @@
 All types are defined in `packages/shared/src/types.ts` and `packages/shared/src/events.ts`.
 This file summarizes only the fields relevant to debugging.
 
-## Project
-**ProjectConfig**
-- `projectId: string`
+## Space
+**SpaceConfig**
+- `spaceId: string`
 - `rootDir: string`
 - `createdAt: number`
 - `permissionPolicy?: { alwaysAllowTools?: string[] }`
 - `sessionBackend?: SessionBackendConfig`
 
 ## Binding
-**Binding** (maps a conversation -> project, optionally session)
+**Binding** (maps a conversation -> space, optionally session)
 - `bindingId: string`
 - `gatewayId: string`
 - `conversation: { kind, workspaceId?, channelId?, threadId?, userId? }`
-- `projectId: string`
+- `spaceId: string`
 - `sessionId?: string` (forces a specific CP session)
 - `createdAt: number`
 
 ## Session
 **SessionRecord** (CP canonical)
 - `sessionId: string`
-- `projectId: string`
+- `spaceId: string`
 - `status: 'active' | 'archived'`
 - `createdAt`, `lastActivityAt`
 - `backendKind: 'agent-sdk' | 'pi' | 'playback' | 'mock'`
@@ -31,14 +31,14 @@ This file summarizes only the fields relevant to debugging.
 - `gatewayMeta?: { discord?: { channelId?, threadId? } }`
 
 ## Backend
-**SessionBackendConfig** (per project)
+**SessionBackendConfig** (per space)
 - `kind: 'agent-sdk' | 'pi' | 'playback' | 'mock'`
 - `pi` options: `model?`, `provider?`, `thinkingLevel?`, `additionalTools?`, `persistSessions?`
 - `playback` options: `recordingId`, `speed?`, `maxDelayMs?`, `loop?`
 
 ## Run
 **Run** (live)
-- `runId`, `projectId`, `sessionId?`
+- `runId`, `spaceId`, `sessionId?`
 - `status: queued | injecting | running | awaiting_permission | completed | failed | cancelled`
 - `createdAt`, `completedAt?`
 - `input: NormalizedInput` (original user input)
@@ -51,7 +51,7 @@ This file summarizes only the fields relevant to debugging.
 
 ## Input / UI handles
 **NormalizedInput**
-- `gatewayId`, `projectId`, `content`, `receivedAt`
+- `gatewayId`, `spaceId`, `content`, `receivedAt`
 - `conversation` (channel/thread/user metadata)
 - `ui` (message/thread/stream handle)
 - `attachments?`, `inputKind?`, `command?`

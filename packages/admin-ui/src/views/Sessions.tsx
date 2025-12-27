@@ -13,7 +13,7 @@ import { DataTable, type Column } from '@/components/ui/data-table';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { InlineError } from '@/components/ErrorBoundary';
 import { useApiData } from '@/hooks';
-import { listSessionsWithRunCounts, listProjects } from '@/lib/api-client';
+import { listSessionsWithRunCounts, listSpaces } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import type { SessionRecord, SessionStatus } from '@/types/api';
 
@@ -29,20 +29,20 @@ export function Sessions() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<SessionStatus | 'all'>('all');
-  const [projectFilter, setProjectFilter] = useState<string>('all');
+  const [spaceFilter, setSpaceFilter] = useState<string>('all');
 
   const { data: sessions, isLoading: sessionsLoading, error: sessionsError, refetch } = useApiData(listSessionsWithRunCounts);
-  const { data: projects } = useApiData(listProjects);
+  const { data: spaces } = useApiData(listSpaces);
 
   const filteredSessions = (sessions || []).filter((session) => {
     const matchesSearch = session.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       session.sessionId.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      session.projectId.toLowerCase().includes(searchQuery.toLowerCase());
+      session.spaceId.toLowerCase().includes(searchQuery.toLowerCase());
 
     const matchesStatus = statusFilter === 'all' || session.status === statusFilter;
-    const matchesProject = projectFilter === 'all' || session.projectId === projectFilter;
+    const matchesSpace = spaceFilter === 'all' || session.spaceId === spaceFilter;
 
-    return matchesSearch && matchesStatus && matchesProject;
+    return matchesSearch && matchesStatus && matchesSpace;
   });
 
   const formatTime = (timestamp: string | number) => {
@@ -73,14 +73,14 @@ export function Sessions() {
       ),
     },
     {
-      key: 'projectId',
-      header: 'Project',
+      key: 'spaceId',
+      header: 'Space',
       render: (session) => (
         <Link
-          to={`/projects/${session.projectId}`}
+          to={`/spaces/${session.spaceId}`}
           className="font-mono text-xs text-primary hover:underline"
         >
-          {session.projectId}
+          {session.spaceId}
         </Link>
       ),
     },
@@ -205,15 +205,15 @@ export function Sessions() {
             ))}
           </div>
 
-          {/* Project Filter */}
+          {/* Space Filter */}
           <select
-            value={projectFilter}
-            onChange={(e) => setProjectFilter(e.target.value)}
+            value={spaceFilter}
+            onChange={(e) => setSpaceFilter(e.target.value)}
             className="px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
           >
-            <option value="all">All Projects</option>
-            {(projects || []).map((p) => (
-              <option key={p.projectId} value={p.projectId}>{p.projectId}</option>
+            <option value="all">All Spaces</option>
+            {(spaces || []).map((p) => (
+              <option key={p.spaceId} value={p.spaceId}>{p.spaceId}</option>
             ))}
           </select>
         </div>
@@ -229,7 +229,7 @@ export function Sessions() {
           <Radio className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
           <h3 className="text-lg font-medium mb-2">No sessions found</h3>
           <p className="text-sm text-muted-foreground">
-            {searchQuery || statusFilter !== 'all' || projectFilter !== 'all'
+            {searchQuery || statusFilter !== 'all' || spaceFilter !== 'all'
               ? 'Try adjusting your filters'
               : 'Sessions will appear here when created'}
           </p>

@@ -2,7 +2,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { Binding, ProjectConfig, SessionBackendConfig, SessionBackendKind } from '@lherron/shared';
+import type { Binding, SpaceConfig, SessionBackendConfig, SessionBackendKind } from '@lherron/shared';
 import {
 	buildBackfillSource,
 	runBackfill,
@@ -18,7 +18,7 @@ program.name('rex').description('Rex vNext CLI').version('0.2.0');
 
 const token = process.env.REX_TOKEN;
 
-const project = program.command('project').description('Manage projects');
+const space = program.command('space').description('Manage spaces');
 
 /**
  * Build sessionBackend config from CLI options.
@@ -50,9 +50,9 @@ function buildSessionBackend(
 	}
 }
 
-project
+space
 	.command('add <rootDir>')
-	.option('--id <projectId>', 'Project id (defaults to directory name)')
+	.option('--id <spaceId>', 'Space id (defaults to directory name)')
 	.option('--backend <kind>', 'Session backend: agent-sdk, playback, mock, or pi')
 	.option('--model <model>', 'Model for agent-sdk backend: haiku, sonnet, opus (default: opus)')
 	.option('--recording <recordingId>', 'Recording id for playback backend')
@@ -61,12 +61,12 @@ project
 
 		const body: Record<string, unknown> = {
 			rootDir,
-			projectId: options.id,
+			spaceId: options.id,
 		};
 
 		if (sessionBackend) body.sessionBackend = sessionBackend;
 
-		const created = await rexFetchJson<ProjectConfig>('/admin/projects', {
+		const created = await rexFetchJson<SpaceConfig>('/admin/spaces', {
 			method: 'POST',
 			token,
 			body,
@@ -74,13 +74,13 @@ project
 		console.log(JSON.stringify(created, null, 2));
 	});
 
-project.command('list').action(async () => {
-	const projects = await rexFetchJson<ProjectConfig[]>('/admin/projects', { token });
-	console.log(JSON.stringify(projects, null, 2));
+space.command('list').action(async () => {
+	const spaces = await rexFetchJson<SpaceConfig[]>('/admin/spaces', { token });
+	console.log(JSON.stringify(spaces, null, 2));
 });
 
-project.command('remove <projectId>').action(async (projectId) => {
-	await rexFetchJson<void>(`/admin/projects/${encodeURIComponent(projectId)}`, {
+space.command('remove <spaceId>').action(async (spaceId) => {
+	await rexFetchJson<void>(`/admin/spaces/${encodeURIComponent(spaceId)}`, {
 		method: 'DELETE',
 		token,
 	});
@@ -90,10 +90,10 @@ project.command('remove <projectId>').action(async (projectId) => {
 const bind = program.command('bind').description('Manage bindings');
 
 bind
-	.command('discord <guildId> <channelId> <projectId>')
+	.command('discord <guildId> <channelId> <spaceId>')
 	.option('--thread <threadId>', 'Thread id')
 	.option('--gateway <gatewayId>', 'Gateway id (default: discord-main)', 'discord-main')
-	.action(async (guildId, channelId, projectId, options) => {
+	.action(async (guildId, channelId, spaceId, options) => {
 		const binding: Binding = {
 			bindingId: randomUUID(),
 			gatewayId: options.gateway,
@@ -103,7 +103,7 @@ bind
 				channelId,
 				threadId: options.thread || undefined,
 			},
-			projectId,
+			spaceId,
 			createdAt: Date.now(),
 		};
 
@@ -146,25 +146,25 @@ const record = program.command('record').description('Record hook sessions for p
 
 record
 	.command('start')
-	.requiredOption('--project <projectId>', 'Project id to record')
+	.requiredOption('--space <spaceId>', 'Space id to record')
 	.requiredOption('--name <name>', 'Recording name')
 	.action(async (options) => {
 		const started = await rexFetchJson<unknown>('/debug/recordings/start', {
 			method: 'POST',
 			token,
-			body: { projectId: options.project, name: options.name },
+			body: { spaceId: options.space, name: options.name },
 		});
 		console.log(JSON.stringify(started, null, 2));
 	});
 
 record
 	.command('stop')
-	.requiredOption('--project <projectId>', 'Project id to stop recording')
+	.requiredOption('--space <spaceId>', 'Space id to stop recording')
 	.action(async (options) => {
 		const stopped = await rexFetchJson<unknown>('/debug/recordings/stop', {
 			method: 'POST',
 			token,
-			body: { projectId: options.project },
+			body: { spaceId: options.space },
 		});
 		console.log(JSON.stringify(stopped, null, 2));
 	});
@@ -180,7 +180,7 @@ const backfill = program.command('backfill').description('Backfill run history a
 backfill
 	.command('run')
 	.requiredOption('--backend <backend>', 'Source backend: pi or agent-sdk')
-	.requiredOption('--project <projectId>', 'Project id')
+	.requiredOption('--space <spaceId>', 'Space id')
 	.option('--source <path>', 'Source JSONL file path (default: auto-detected from backend)')
 	.option('--session <sessionId>', 'Filter to specific session')
 	.option('--write-runs', 'Write run history', false)
@@ -207,7 +207,7 @@ backfill
 			// Build source configuration
 			const source = buildBackfillSource({
 				backend,
-				projectId: options.project,
+				spaceId: options.space,
 				stateDir,
 				path: options.source,
 				sessionId: options.session,
@@ -215,7 +215,7 @@ backfill
 
 			console.log(`[backfill] Source: ${source.path}`);
 			console.log(`[backfill] Backend: ${backend}`);
-			console.log(`[backfill] Project: ${options.project}`);
+			console.log(`[backfill] Space: ${options.space}`);
 
 			// Initialize repositories
 			const runHistoryRepo = new RunHistoryRepository(stateDir, { maxRuns: 1000 });

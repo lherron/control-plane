@@ -4,8 +4,8 @@ import type {
 	LedgerEvent,
 	Message,
 	NormalizedInput,
-	ProjectConfig,
-	ProjectId,
+	SpaceConfig,
+	SpaceId,
 	RunDetail,
 	RexSessionEvent,
 	Run,
@@ -272,7 +272,7 @@ function formatToolSummary(
 }
 
 type EmitEvent = (
-	projectId: ProjectId,
+	spaceId: SpaceId,
 	event: RexSessionEvent,
 	runId?: RunId,
 	sessionId?: SessionId,
@@ -281,15 +281,15 @@ type EmitEvent = (
 /** Max completed runs to retain per session for replay */
 const MAX_COMPLETED_RUNS_PER_SESSION = 5;
 
-/** Max sessions to include in project-level snapshots */
+/** Max sessions to include in space-level snapshots */
 const MAX_SESSIONS_IN_SNAPSHOT = 20;
 
 /**
  * Generate a key for session-scoped storage.
- * Uses sessionId if available, otherwise falls back to projectId for backward compatibility.
+ * Uses sessionId if available, otherwise falls back to spaceId for backward compatibility.
  */
-function sessionKey(projectId: ProjectId, sessionId?: SessionId): string {
-	return sessionId ? `${projectId}:${sessionId}` : projectId;
+function sessionKey(spaceId: SpaceId, sessionId?: SessionId): string {
+	return sessionId ? `${spaceId}:${sessionId}` : spaceId;
 }
 
 /**
@@ -320,20 +320,20 @@ export class RunManager {
 			runtimePatches: RuntimePatchStore;
 			injections: InjectionRegistry;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
-			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
+			getSpace: (spaceId: SpaceId) => SpaceConfig | undefined;
 			getSession: (sessionId: SessionId) => SessionRecord | undefined;
 			emitEvent: EmitEvent;
 		},
 	) {}
 
 	/**
-	 * Get active run for a project (backward compatible - returns first active run).
+	 * Get active run for a space (backward compatible - returns first active run).
 	 * For session-scoped lookup, use getActiveRunForSession.
 	 */
-	getActiveRun(projectId: ProjectId): Run | undefined {
-		// For backward compatibility, find first active run for project
+	getActiveRun(spaceId: SpaceId): Run | undefined {
+		// For backward compatibility, find first active run for space
 		for (const run of this.activeBySession.values()) {
-			if (run.projectId === projectId) return run;
+			if (run.spaceId === spaceId) return run;
 		}
 		return undefined;
 	}
@@ -341,8 +341,8 @@ export class RunManager {
 	/**
 	 * Get active run for a specific session.
 	 */
-	getActiveRunForSession(projectId: ProjectId, sessionId?: SessionId): Run | undefined {
-		const key = sessionKey(projectId, sessionId);
+	getActiveRunForSession(spaceId: SpaceId, sessionId?: SessionId): Run | undefined {
+		const key = sessionKey(spaceId, sessionId);
 		return this.activeBySession.get(key);
 	}
 
@@ -357,14 +357,14 @@ export class RunManager {
 	}
 
 	onSessionEvent(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		event: RexSessionEvent,
 		runId?: RunId,
 		sessionId?: SessionId,
 	): void {
 		if (!runId) return;
 		const run = this.byRunId.get(runId);
-		if (!run || run.projectId !== projectId) return;
+		if (!run || run.spaceId !== spaceId) return;
 
 		if (event.type === 'message_start') {
 			if (event.message?.role === 'assistant') {
@@ -400,18 +400,18 @@ export class RunManager {
 	}
 
 	/**
-	 * Get run summaries for a project (for EventHub snapshots).
+	 * Get run summaries for a space (for EventHub snapshots).
 	 * Includes queued, active, and recently completed runs across all sessions.
 	 * Applies MAX_SESSIONS_IN_SNAPSHOT cap to limit total sessions included.
 	 */
-	getRunSummaries(projectId: ProjectId): RunSummary[] {
+	getRunSummaries(spaceId: SpaceId): RunSummary[] {
 		const summaries: RunSummary[] = [];
 		const sessionsIncluded = new Set<string>();
 
-		// Add queued runs from all sessions for this project
+		// Add queued runs from all sessions for this space
 		for (const [key, queue] of this.queueBySession) {
 			for (const run of queue) {
-				if (run.projectId === projectId) {
+				if (run.spaceId === spaceId) {
 					const sid = getSessionIdFromRun(run) ?? 'default';
 					sessionsIncluded.add(sid);
 					summaries.push({
@@ -426,9 +426,9 @@ export class RunManager {
 			}
 		}
 
-		// Add active runs from all sessions for this project
+		// Add active runs from all sessions for this space
 		for (const run of this.activeBySession.values()) {
-			if (run.projectId === projectId) {
+			if (run.spaceId === spaceId) {
 				const sid = getSessionIdFromRun(run) ?? 'default';
 				sessionsIncluded.add(sid);
 				summaries.push({
@@ -442,11 +442,11 @@ export class RunManager {
 			}
 		}
 
-		// Add recently completed runs from all sessions for this project (most recent first)
+		// Add recently completed runs from all sessions for this space (most recent first)
 		// Apply session cap to completed runs to avoid unbounded growth
 		for (const completed of this.completedBySession.values()) {
 			for (const run of completed) {
-				if (run.projectId === projectId) {
+				if (run.spaceId === spaceId) {
 					const sid = getSessionIdFromRun(run) ?? 'default';
 
 					// Skip if we've hit the session cap (unless this session is already included)
@@ -474,13 +474,13 @@ export class RunManager {
 	}
 
 	/**
-	 * Get the most recently completed run for a project (across all sessions).
+	 * Get the most recently completed run for a space (across all sessions).
 	 */
-	getLastCompletedRunId(projectId: ProjectId): RunId | undefined {
+	getLastCompletedRunId(spaceId: SpaceId): RunId | undefined {
 		let mostRecent: Run | undefined;
 		for (const completed of this.completedBySession.values()) {
 			for (const run of completed) {
-				if (run.projectId === projectId) {
+				if (run.spaceId === spaceId) {
 					if (!mostRecent || run.createdAt > mostRecent.createdAt) {
 						mostRecent = run;
 					}
@@ -498,7 +498,7 @@ export class RunManager {
 
 		const run: Run = {
 			runId,
-			projectId: input.projectId,
+			spaceId: input.spaceId,
 			sessionId: resolvedSessionId,
 			createdAt: now,
 			input,
@@ -511,16 +511,16 @@ export class RunManager {
 		this.deps.ledger.append({
 			t: now,
 			k: 'gateway.input',
-			projectId: run.projectId,
+			spaceId: run.spaceId,
 			runId,
 			gatewayId: input.gatewayId,
 			ui: JSON.stringify(input.ui),
 		} satisfies LedgerEvent);
 
-		const key = sessionKey(run.projectId, resolvedSessionId);
+		const key = sessionKey(run.spaceId, resolvedSessionId);
 		log.info('run.enqueue', {
 			message: 'Run enqueued',
-			trace: { projectId: run.projectId, runId, gatewayId: input.gatewayId, sessionId: resolvedSessionId },
+			trace: { spaceId: run.spaceId, runId, gatewayId: input.gatewayId, sessionId: resolvedSessionId },
 			data: {
 				contentLength: input.content.length,
 				attachmentCount: input.attachments?.length ?? 0,
@@ -534,11 +534,11 @@ export class RunManager {
 
 		// Emit run_queued event
 		this.deps.emitEvent(
-			run.projectId,
+			run.spaceId,
 			{
 				type: 'run_queued',
 				runId,
-				projectId: run.projectId,
+				spaceId: run.spaceId,
 				queuedAt: now,
 				input: {
 					content: input.content,
@@ -553,7 +553,7 @@ export class RunManager {
 			resolvedSessionId,
 		);
 
-		this.maybeStartNext(run.projectId, resolvedSessionId);
+		this.maybeStartNext(run.spaceId, resolvedSessionId);
 		return run;
 	}
 
@@ -561,8 +561,8 @@ export class RunManager {
 	 * Create and start a synthetic run from hook-based input (e.g., Claude Code).
 	 * Does not invoke any session backend.
 	 */
-	startHookRun(projectId: ProjectId, sessionId: SessionId, prompt: string): Run | undefined {
-		const existing = this.getActiveRunForSession(projectId, sessionId);
+	startHookRun(spaceId: SpaceId, sessionId: SessionId, prompt: string): Run | undefined {
+		const existing = this.getActiveRunForSession(spaceId, sessionId);
 		if (existing) return existing;
 
 		const runId = randomUUID();
@@ -571,7 +571,7 @@ export class RunManager {
 		const input: NormalizedInput = {
 			gatewayId: 'claude-code',
 			conversation: { kind: 'terminal' },
-			projectId,
+			spaceId,
 			ui,
 			content: prompt,
 			metadata: { sessionId },
@@ -581,7 +581,7 @@ export class RunManager {
 
 		const run: Run = {
 			runId,
-			projectId,
+			spaceId,
 			sessionId,
 			createdAt: now,
 			input,
@@ -595,18 +595,18 @@ export class RunManager {
 		this.deps.ledger.append({
 			t: now,
 			k: 'gateway.input',
-			projectId: run.projectId,
+			spaceId: run.spaceId,
 			runId,
 			gatewayId: input.gatewayId,
 			ui: JSON.stringify(input.ui),
 		});
 
 		this.deps.emitEvent(
-			projectId,
+			spaceId,
 			{
 				type: 'run_queued',
 				runId,
-				projectId,
+				spaceId,
 				queuedAt: now,
 				input: {
 					content: prompt,
@@ -617,16 +617,16 @@ export class RunManager {
 			sessionId,
 		);
 
-		const key = sessionKey(projectId, sessionId);
+		const key = sessionKey(spaceId, sessionId);
 		this.activeBySession.set(key, run);
-		this.setStatus(projectId, runId, 'running');
+		this.setStatus(spaceId, runId, 'running');
 		this.emitRunStartEvents(run, sessionId, now);
 		return run;
 	}
 
-	setStatus(projectId: ProjectId, runId: RunId, to: Run['status']): void {
+	setStatus(spaceId: SpaceId, runId: RunId, to: Run['status']): void {
 		const run = this.byRunId.get(runId);
-		if (!run || run.projectId !== projectId) return;
+		if (!run || run.spaceId !== spaceId) return;
 		const from = run.status;
 		run.status = to;
 		if ((to === 'completed' || to === 'failed' || to === 'cancelled') && !run.completedAt) {
@@ -636,14 +636,14 @@ export class RunManager {
 		this.deps.ledger.append({
 			t: Date.now(),
 			k: 'run.state',
-			projectId,
+			spaceId,
 			runId,
 			from,
 			to,
 		});
 		log.info('run.state', {
 			message: `Run state: ${from} → ${to}`,
-			trace: { projectId, runId },
+			trace: { spaceId, runId },
 			data: { from, to },
 		});
 	}
@@ -656,12 +656,12 @@ export class RunManager {
 		this.pendingApprovals.set(toolUseId, { approved, source });
 	}
 
-	onHookEvent(projectId: ProjectId, hook: Record<string, unknown>, sessionId?: SessionId): void {
+	onHookEvent(spaceId: SpaceId, hook: Record<string, unknown>, sessionId?: SessionId): void {
 		// If sessionId is provided (from CP session resolution), use it for precise routing
-		// Otherwise, fall back to finding any active run for the project
+		// Otherwise, fall back to finding any active run for the space
 		const run = sessionId
-			? this.getActiveRunForSession(projectId, sessionId)
-			: this.getActiveRun(projectId);
+			? this.getActiveRunForSession(spaceId, sessionId)
+			: this.getActiveRun(spaceId);
 		if (!run) return;
 		run.lastHookAt = Date.now();
 
@@ -671,7 +671,7 @@ export class RunManager {
 
 		log.info('run.hook.received', {
 			message: `Hook: ${hookName} ${toolName ?? ''}`.trim(),
-			trace: { projectId, runId: run.runId },
+			trace: { spaceId, runId: run.runId },
 			data: { hookName, toolName, toolUseId },
 		});
 
@@ -686,7 +686,7 @@ export class RunManager {
 			// Emit tool_execution_start event
 			if (toolUseId) {
 				this.deps.emitEvent(
-					projectId,
+					spaceId,
 					{
 						type: 'tool_execution_start',
 						toolUseId,
@@ -811,7 +811,7 @@ export class RunManager {
 				// Respect is_error from the hook payload
 				const isError = hook.is_error === true;
 				this.deps.emitEvent(
-					projectId,
+					spaceId,
 					{
 						type: 'tool_execution_end',
 						toolUseId,
@@ -838,7 +838,7 @@ export class RunManager {
 			if (toolUseId) {
 				// If we have a toolUseId, emit as tool_execution_update
 				this.deps.emitEvent(
-					projectId,
+					spaceId,
 					{
 						type: 'tool_execution_update',
 						toolUseId,
@@ -850,12 +850,12 @@ export class RunManager {
 			} else {
 				// Otherwise emit as a notice
 				this.deps.emitEvent(
-					projectId,
+					spaceId,
 					{
 						type: 'notice',
 						level: 'info',
 						message,
-						projectId,
+						spaceId,
 						runId: run.runId,
 					},
 					run.runId,
@@ -867,7 +867,7 @@ export class RunManager {
 		}
 
 		if (hookName === 'Stop' || hookName === 'SessionEnd' || hookName === 'SubagentStop') {
-			this.completeRun(projectId, run, hook);
+			this.completeRun(spaceId, run, hook);
 			return;
 		}
 	}
@@ -963,7 +963,7 @@ export class RunManager {
 
 		return {
 			runId: run.runId,
-			projectId: run.projectId,
+			spaceId: run.spaceId,
 			sessionId: run.sessionId,
 			status: run.status,
 			createdAt: run.createdAt,
@@ -995,8 +995,8 @@ export class RunManager {
 		this.deps.runHistory.saveRunDetail(this.buildRunDetail(run));
 	}
 
-	private maybeStartNext(projectId: ProjectId, sessionId?: SessionId): void {
-		const key = sessionKey(projectId, sessionId);
+	private maybeStartNext(spaceId: SpaceId, sessionId?: SessionId): void {
+		const key = sessionKey(spaceId, sessionId);
 		if (this.activeBySession.has(key)) return;
 		const q = this.queueBySession.get(key);
 		if (!q || q.length === 0) return;
@@ -1007,7 +1007,7 @@ export class RunManager {
 		this.startRun(run).catch((error) => {
 			log.error('run.start.failed', {
 				message: 'Failed to start run',
-				trace: { projectId, runId: run.runId, sessionId },
+				trace: { spaceId, runId: run.runId, sessionId },
 				err: {
 					message: error instanceof Error ? error.message : String(error),
 					stack: error instanceof Error ? error.stack : undefined,
@@ -1018,13 +1018,13 @@ export class RunManager {
 				message: error instanceof Error ? error.message : 'Failed to start run',
 			};
 			run.error = runError;
-			this.setStatus(run.projectId, run.runId, 'failed');
+			this.setStatus(run.spaceId, run.runId, 'failed');
 			this.deps.emitEvent(
-				projectId,
+				spaceId,
 				{
 					type: 'run_failed',
 					runId: run.runId,
-					projectId,
+					spaceId,
 					failedAt: Date.now(),
 					error: runError,
 				},
@@ -1032,26 +1032,26 @@ export class RunManager {
 				sessionId,
 			);
 			this.activeBySession.delete(key);
-			this.maybeStartNext(projectId, sessionId);
+			this.maybeStartNext(spaceId, sessionId);
 		});
 	}
 
 	private async startRun(run: Run): Promise<void> {
 		const sessionId = getSessionIdFromRun(run);
-		const key = sessionKey(run.projectId, sessionId);
+		const key = sessionKey(run.spaceId, sessionId);
 		this.activeBySession.set(key, run);
-		this.setStatus(run.projectId, run.runId, 'injecting');
+		this.setStatus(run.spaceId, run.runId, 'injecting');
 
 		if (!this.deps.getGatewayConnected(run.ui.gatewayId)) {
 			const runError = { code: 'gateway_disconnected', message: 'Gateway disconnected' };
 			run.error = runError;
-			this.setStatus(run.projectId, run.runId, 'failed');
+			this.setStatus(run.spaceId, run.runId, 'failed');
 			this.deps.emitEvent(
-				run.projectId,
+				run.spaceId,
 				{
 					type: 'run_failed',
 					runId: run.runId,
-					projectId: run.projectId,
+					spaceId: run.spaceId,
 					failedAt: Date.now(),
 					error: runError,
 				},
@@ -1059,21 +1059,21 @@ export class RunManager {
 				sessionId,
 			);
 			this.activeBySession.delete(key);
-			this.maybeStartNext(run.projectId, sessionId);
+			this.maybeStartNext(run.spaceId, sessionId);
 			return;
 		}
 
-		const project = this.deps.getProject(run.projectId);
-		if (!project) {
-			const runError = { code: 'unknown_project', message: 'Unknown project' };
+		const space = this.deps.getSpace(run.spaceId);
+		if (!space) {
+			const runError = { code: 'unknown_space', message: 'Unknown space' };
 			run.error = runError;
-			this.setStatus(run.projectId, run.runId, 'failed');
+			this.setStatus(run.spaceId, run.runId, 'failed');
 			this.deps.emitEvent(
-				run.projectId,
+				run.spaceId,
 				{
 					type: 'run_failed',
 					runId: run.runId,
-					projectId: run.projectId,
+					spaceId: run.spaceId,
 					failedAt: Date.now(),
 					error: runError,
 				},
@@ -1081,7 +1081,7 @@ export class RunManager {
 				sessionId,
 			);
 			this.activeBySession.delete(key);
-			this.maybeStartNext(run.projectId, sessionId);
+			this.maybeStartNext(run.spaceId, sessionId);
 			return;
 		}
 
@@ -1089,11 +1089,11 @@ export class RunManager {
 		const sessionRecord = sessionId ? this.deps.getSession(sessionId) : undefined;
 
 		try {
-			await this.deps.session.ensureStarted(project, sessionRecord);
+			await this.deps.session.ensureStarted(space, sessionRecord);
 			this.deps.ledger.append({
 				t: Date.now(),
 				k: 'session',
-				projectId: run.projectId,
+				spaceId: run.spaceId,
 				op: 'start',
 				ok: true,
 			});
@@ -1101,7 +1101,7 @@ export class RunManager {
 			this.deps.ledger.append({
 				t: Date.now(),
 				k: 'session',
-				projectId: run.projectId,
+				spaceId: run.spaceId,
 				op: 'start',
 				ok: false,
 				reason: error instanceof Error ? error.message : 'unknown',
@@ -1110,7 +1110,7 @@ export class RunManager {
 		}
 
 		const now = Date.now();
-		this.setStatus(run.projectId, run.runId, 'running');
+		this.setStatus(run.spaceId, run.runId, 'running');
 		this.emitRunStartEvents(run, sessionId, now);
 
 		const sessionPatches = sessionId
@@ -1132,7 +1132,7 @@ export class RunManager {
 				? `${patchedPrompt}\n\n${skillInjections.map((entry) => entry.markdown).join('\n\n')}`
 				: patchedPrompt;
 
-		await this.deps.session.sendUserPrompt(run.projectId, injectedPrompt, {
+		await this.deps.session.sendUserPrompt(run.spaceId, injectedPrompt, {
 			attachments: run.input.attachments,
 			runId: run.runId,
 			sessionId,
@@ -1142,11 +1142,11 @@ export class RunManager {
 	private emitRunStartEvents(run: Run, sessionId: SessionId | undefined, now: number): void {
 		// Emit run_started event
 		this.deps.emitEvent(
-			run.projectId,
+			run.spaceId,
 			{
 				type: 'run_started',
 				runId: run.runId,
-				projectId: run.projectId,
+				spaceId: run.spaceId,
 				startedAt: now,
 			},
 			run.runId,
@@ -1155,7 +1155,7 @@ export class RunManager {
 
 		// Emit agent lifecycle events (use CP sessionId for agent_start/end)
 		this.deps.emitEvent(
-			run.projectId,
+			run.spaceId,
 			{
 				type: 'agent_start',
 				sessionId: sessionId ?? run.runId,
@@ -1168,7 +1168,7 @@ export class RunManager {
 		const turnId = randomUUID();
 		this.turnIds.set(run.runId, turnId);
 		this.deps.emitEvent(
-			run.projectId,
+			run.spaceId,
 			{
 				type: 'turn_start',
 				turnId,
@@ -1180,7 +1180,7 @@ export class RunManager {
 		// Emit user message
 		const messageId = randomUUID();
 		this.deps.emitEvent(
-			run.projectId,
+			run.spaceId,
 			{
 				type: 'message_start',
 				messageId,
@@ -1193,7 +1193,7 @@ export class RunManager {
 			sessionId,
 		);
 		this.deps.emitEvent(
-			run.projectId,
+			run.spaceId,
 			{
 				type: 'message_end',
 				messageId,
@@ -1207,9 +1207,9 @@ export class RunManager {
 		);
 	}
 
-	private completeRun(projectId: ProjectId, run: Run, hook: Record<string, unknown>): void {
+	private completeRun(spaceId: SpaceId, run: Run, hook: Record<string, unknown>): void {
 		const sessionId = getSessionIdFromRun(run);
-		const key = sessionKey(projectId, sessionId);
+		const key = sessionKey(spaceId, sessionId);
 		const transcriptPath =
 			typeof hook.transcript_path === 'string' ? hook.transcript_path : undefined;
 		const lastResponse = typeof hook.last_response === 'string' ? hook.last_response : undefined;
@@ -1225,7 +1225,7 @@ export class RunManager {
 		}
 
 		const now = Date.now();
-		this.setStatus(projectId, run.runId, 'completed');
+		this.setStatus(spaceId, run.runId, 'completed');
 		run.completedAt = now;
 
 		if (output !== '[completed]') {
@@ -1239,7 +1239,7 @@ export class RunManager {
 		if (output !== '[completed]') {
 			const assistantMessageId = randomUUID();
 			this.deps.emitEvent(
-				projectId,
+				spaceId,
 				{
 					type: 'message_start',
 					messageId: assistantMessageId,
@@ -1252,7 +1252,7 @@ export class RunManager {
 				sessionId,
 			);
 			this.deps.emitEvent(
-				projectId,
+				spaceId,
 				{
 					type: 'message_end',
 					messageId: assistantMessageId,
@@ -1270,7 +1270,7 @@ export class RunManager {
 		const turnId = this.turnIds.get(run.runId);
 		this.turnIds.delete(run.runId);
 		this.deps.emitEvent(
-			projectId,
+			spaceId,
 			{
 				type: 'turn_end',
 				turnId,
@@ -1281,7 +1281,7 @@ export class RunManager {
 
 		// Emit agent_end (use CP sessionId)
 		this.deps.emitEvent(
-			projectId,
+			spaceId,
 			{
 				type: 'agent_end',
 				sessionId: sessionId ?? run.runId,
@@ -1294,11 +1294,11 @@ export class RunManager {
 		// Emit run_completed
 		// Only include finalOutput if we have actual content (not fallback placeholder)
 		this.deps.emitEvent(
-			projectId,
+			spaceId,
 			{
 				type: 'run_completed',
 				runId: run.runId,
-				projectId,
+				spaceId,
 				completedAt: now,
 				...(output !== '[completed]' && { finalOutput: output }),
 			},
@@ -1318,6 +1318,6 @@ export class RunManager {
 
 		this.activeBySession.delete(key);
 		this.persistRun(run);
-		this.maybeStartNext(projectId, sessionId);
+		this.maybeStartNext(spaceId, sessionId);
 	}
 }

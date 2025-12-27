@@ -22,7 +22,7 @@ const navigationGroups = [
 		label: 'Operations',
 		items: [
 			{ name: 'Dashboard', href: '/', icon: LayoutDashboard },
-			{ name: 'Projects', href: '/projects', icon: FolderKanban },
+			{ name: 'Spaces', href: '/spaces', icon: FolderKanban },
 			{ name: 'Sessions', href: '/sessions', icon: Radio },
 			{ name: 'Runs', href: '/runs', icon: Zap },
 			{ name: 'Catalog', href: '/catalog', icon: BookOpen },

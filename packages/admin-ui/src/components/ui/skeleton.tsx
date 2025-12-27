@@ -31,7 +31,7 @@ export function MetricTileSkeleton() {
   );
 }
 
-export function ProjectCardSkeleton() {
+export function SpaceCardSkeleton() {
   return (
     <div className="rounded-lg border border-border bg-card overflow-hidden">
       <div className="p-4 border-b border-border">

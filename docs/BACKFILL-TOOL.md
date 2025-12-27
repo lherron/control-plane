@@ -26,7 +26,7 @@ Source JSONL → Parser → Normalizer → Segmenter →
 ## Source Formats
 
 ### pi JSONL
-- Location (default): `REX_STATE_DIR/pi/<projectId>.jsonl`
+- Location (default): `REX_STATE_DIR/pi/<spaceId>.jsonl`
 - Stream contains agent session events in pi format.
 
 ### agent-sdk JSONL / transcript
@@ -38,7 +38,7 @@ All inputs map to a single event model used by the pipeline.
 
 ```ts
 type NormalizedEvent = {
-	projectId: string;
+	spaceId: string;
 	sessionId?: string;
 	ts: number;
 	kind:
@@ -110,7 +110,7 @@ Suggested fields:
 ```
 rex backfill \
   --backend pi \
-  --project rex-rearch \
+  --space rex-rearch \
   --source ~/.rex/state/pi/rex-rearch.jsonl \
   --write-runs \
   --write-recording \
@@ -120,7 +120,7 @@ rex backfill \
 
 Options:
 - `--backend pi|agent-sdk`
-- `--project <id>`
+- `--space <id>`
 - `--session <id>` (filter)
 - `--source <path>`
 - `--write-runs` / `--write-recording`

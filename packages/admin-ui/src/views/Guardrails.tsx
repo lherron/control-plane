@@ -3,22 +3,22 @@ import { Shield, RefreshCw, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ErrorBoundary';
 import { useApiData, useApiMutation } from '@/hooks';
-import { listProjects, getGuardrails, updateGuardrails, ApiError } from '@/lib/api-client';
-import type { GuardrailsConfig, ProjectConfig } from '@/types/api';
+import { listSpaces, getGuardrails, updateGuardrails, ApiError } from '@/lib/api-client';
+import type { GuardrailsConfig, SpaceConfig } from '@/types/api';
 import { cn } from '@/lib/utils';
 
 export function Guardrails() {
-  const { data: projects } = useApiData<ProjectConfig[]>(listProjects);
-  const [selectedProject, setSelectedProject] = useState<string>('');
+  const { data: spaces } = useApiData<SpaceConfig[]>(listSpaces);
+  const [selectedSpace, setSelectedSpace] = useState<string>('');
 
   const { data: guardrails, error, refetch, isRefetching } = useApiData<GuardrailsConfig>(
-    () => getGuardrails(selectedProject),
-    { immediate: !!selectedProject }
+    () => getGuardrails(selectedSpace),
+    { immediate: !!selectedSpace }
   );
 
   const { mutate: doUpdate, isPending } = useApiMutation(
-    (payload: { projectId: string; guardrails: GuardrailsConfig }) =>
-      updateGuardrails(payload.projectId, payload.guardrails)
+    (payload: { spaceId: string; guardrails: GuardrailsConfig }) =>
+      updateGuardrails(payload.spaceId, payload.guardrails)
   );
 
   const showUnavailable = error instanceof ApiError && error.isNotFound;
@@ -43,7 +43,7 @@ export function Guardrails() {
           <Shield className="w-4 h-4 text-primary" />
           <span className="text-xs uppercase tracking-wider">Guardrails</span>
         </div>
-        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isRefetching || !selectedProject}>
+        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isRefetching || !selectedSpace}>
           <RefreshCw className={cn('w-4 h-4 mr-2', isRefetching && 'animate-spin')} />
           Refresh
         </Button>
@@ -51,18 +51,18 @@ export function Guardrails() {
 
       <div className="rounded-lg border border-border bg-card p-4 space-y-4">
         <div>
-          <label className="block text-sm font-medium mb-2">Project</label>
+          <label className="block text-sm font-medium mb-2">Space</label>
           <select
-            value={selectedProject}
+            value={selectedSpace}
             onChange={(e) => {
-              setSelectedProject(e.target.value);
+              setSelectedSpace(e.target.value);
             }}
             className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
           >
-            <option value="">Select a project</option>
-            {(projects || []).map((project) => (
-              <option key={project.projectId} value={project.projectId}>
-                {project.projectId}
+            <option value="">Select a space</option>
+            {(spaces || []).map((space) => (
+              <option key={space.spaceId} value={space.spaceId}>
+                {space.spaceId}
               </option>
             ))}
           </select>
@@ -78,7 +78,7 @@ export function Guardrails() {
           <InlineError title="Failed to load guardrails" message={error.message} onRetry={refetch} />
         )}
 
-        {!showUnavailable && selectedProject && (
+        {!showUnavailable && selectedSpace && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -138,10 +138,10 @@ export function Guardrails() {
             <div className="flex justify-end">
               <Button
                 onClick={async () => {
-                  await doUpdate({ projectId: selectedProject, guardrails: form });
+                  await doUpdate({ spaceId: selectedSpace, guardrails: form });
                   refetch();
                 }}
-                disabled={isPending || !selectedProject}
+                disabled={isPending || !selectedSpace}
               >
                 {isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shield className="w-4 h-4" />}
                 Save Guardrails

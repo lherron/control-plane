@@ -1,6 +1,6 @@
 export { Dashboard } from './Dashboard';
-export { Projects } from './Projects';
-export { ProjectDetail } from './ProjectDetail';
+export { Spaces } from './Spaces';
+export { SpaceDetail } from './SpaceDetail';
 export { Sessions } from './Sessions';
 export { SessionDetail } from './SessionDetail';
 export { Runs } from './Runs';

@@ -59,7 +59,7 @@ import {
 
 const frame = {
 	runId: randomUUID(),
-	projectId: 'test-project',
+	spaceId: 'test-space',
 	phase: 'final' as const,
 	title: 'Test Render',
 	blocks: [{ t: 'markdown' as const, md: output }],

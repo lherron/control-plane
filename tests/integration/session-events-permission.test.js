@@ -83,21 +83,21 @@ after(async () => {
 	if (stateDir) await fs.rm(stateDir, { recursive: true, force: true });
 });
 
-async function createProject() {
-	const projectId = `proj-${randomUUID().slice(0, 8)}`;
-	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-proj-'));
+async function createSpace() {
+	const spaceId = `space-${randomUUID().slice(0, 8)}`;
+	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-space-'));
 
-	const res = await fetch(`${baseUrl}/admin/projects`, {
+	const res = await fetch(`${baseUrl}/admin/spaces`, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
 			'x-rex-token': token,
 		},
-		body: JSON.stringify({ projectId, rootDir, permissionPolicy: { alwaysAllowTools: [] } }),
+		body: JSON.stringify({ spaceId, rootDir, permissionPolicy: { alwaysAllowTools: [] } }),
 	});
-	if (!res.ok) throw new Error(`Failed to create project: ${res.status}`);
+	if (!res.ok) throw new Error(`Failed to create space: ${res.status}`);
 
-	return { projectId, rootDir };
+	return { spaceId, rootDir };
 }
 
 function createClient(gatewayId) {
@@ -155,7 +155,7 @@ test(
 	'permission_request event is emitted when permission is requested',
 	{ timeout: 20_000 },
 	async () => {
-		const { projectId, rootDir } = await createProject();
+		const { spaceId, rootDir } = await createSpace();
 		const gatewayId = `perm-req-${randomUUID().slice(0, 6)}`;
 		const client = createClient(gatewayId);
 
@@ -166,7 +166,7 @@ test(
 			// Subscribe to session events
 			const ackP = once(client, 'cp.session.subscribe.ack');
 			client.send('gateway.session.subscribe', {
-				projectId,
+				spaceId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: true,
@@ -180,7 +180,7 @@ test(
 
 			// Start a run first
 			client.send('gateway.session.input', {
-				projectId,
+				spaceId,
 				content: 'test permission',
 			});
 
@@ -210,7 +210,7 @@ test(
 			assert.ok(allowAction, 'Should have approve action');
 
 			client.send('gateway.session.action', {
-				projectId,
+				spaceId,
 				runId: permReqEvent.runId,
 				actionId: allowAction.id,
 				actor: { userId: 'test', display: 'Test User' },
@@ -242,7 +242,7 @@ test(
 );
 
 test('permission_decision with deny is emitted correctly', { timeout: 20_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+	const { spaceId, rootDir } = await createSpace();
 	const gatewayId = `perm-deny-${randomUUID().slice(0, 6)}`;
 	const client = createClient(gatewayId);
 
@@ -252,7 +252,7 @@ test('permission_decision with deny is emitted correctly', { timeout: 20_000 }, 
 
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -266,7 +266,7 @@ test('permission_decision with deny is emitted correctly', { timeout: 20_000 }, 
 
 		// Start a run
 		client.send('gateway.session.input', {
-			projectId,
+			spaceId,
 			content: 'test deny',
 		});
 
@@ -288,7 +288,7 @@ test('permission_decision with deny is emitted correctly', { timeout: 20_000 }, 
 		assert.ok(denyAction, 'Should have deny action');
 
 		client.send('gateway.session.action', {
-			projectId,
+			spaceId,
 			runId: permReqEvent.runId,
 			actionId: denyAction.id,
 			actor: { userId: 'test', display: 'Test User' },
@@ -319,7 +319,7 @@ test(
 	'always_allow stores policy and auto-allows subsequent requests',
 	{ timeout: 25_000 },
 	async () => {
-		const { projectId, rootDir } = await createProject();
+		const { spaceId, rootDir } = await createSpace();
 		const gatewayId = `perm-always-${randomUUID().slice(0, 6)}`;
 		const client = createClient(gatewayId);
 		const toolName = 'Edit';
@@ -330,7 +330,7 @@ test(
 
 			const ackP = once(client, 'cp.session.subscribe.ack');
 			client.send('gateway.session.subscribe', {
-				projectId,
+				spaceId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: true,
@@ -344,7 +344,7 @@ test(
 
 			// Start a run
 			client.send('gateway.session.input', {
-				projectId,
+				spaceId,
 				content: 'test always allow',
 			});
 
@@ -364,7 +364,7 @@ test(
 			assert.ok(alwaysAllowAction, 'Should have always_allow action');
 
 			client.send('gateway.session.action', {
-				projectId,
+				spaceId,
 				runId: permReqEvent1.runId,
 				actionId: alwaysAllowAction.id,
 				actor: { userId: 'test', display: 'Test User' },
@@ -418,7 +418,7 @@ test(
 );
 
 test('permission_request includes action details', { timeout: 15_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+	const { spaceId, rootDir } = await createSpace();
 	const gatewayId = `perm-actions-${randomUUID().slice(0, 6)}`;
 	const client = createClient(gatewayId);
 
@@ -428,7 +428,7 @@ test('permission_request includes action details', { timeout: 15_000 }, async ()
 
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -441,7 +441,7 @@ test('permission_request includes action details', { timeout: 15_000 }, async ()
 		await delay(100);
 
 		client.send('gateway.session.input', {
-			projectId,
+			spaceId,
 			content: 'test actions',
 		});
 
@@ -474,7 +474,7 @@ test('permission_request includes action details', { timeout: 15_000 }, async ()
 		// Send approve to complete the request
 		const allowAction = actions.find((a) => a.kind === 'approve');
 		client.send('gateway.session.action', {
-			projectId,
+			spaceId,
 			runId: permReqEvent.runId,
 			actionId: allowAction.id,
 			actor: { userId: 'test', display: 'Test' },
@@ -488,8 +488,8 @@ test('permission_request includes action details', { timeout: 15_000 }, async ()
 	}
 });
 
-test('permission events reference correct runId and projectId', { timeout: 15_000 }, async () => {
-	const { projectId, rootDir } = await createProject();
+test('permission events reference correct runId and spaceId', { timeout: 15_000 }, async () => {
+	const { spaceId, rootDir } = await createSpace();
 	const gatewayId = `perm-ids-${randomUUID().slice(0, 6)}`;
 	const client = createClient(gatewayId);
 
@@ -499,7 +499,7 @@ test('permission events reference correct runId and projectId', { timeout: 15_00
 
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			projectId,
+			spaceId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -512,7 +512,7 @@ test('permission events reference correct runId and projectId', { timeout: 15_00
 		await delay(100);
 
 		client.send('gateway.session.input', {
-			projectId,
+			spaceId,
 			content: 'test ids',
 		});
 
@@ -529,21 +529,21 @@ test('permission events reference correct runId and projectId', { timeout: 15_00
 			5000,
 		);
 
-		// Verify envelope has correct projectId and runId
+		// Verify envelope has correct spaceId and runId
 		assert.equal(
-			permReqEvent.projectId,
-			projectId,
-			'permission_request should have correct projectId',
+			permReqEvent.spaceId,
+			spaceId,
+			'permission_request should have correct spaceId',
 		);
 		assert.equal(permReqEvent.runId, runId, 'permission_request should have correct runId');
 
 		// Event payload should also have these
-		assert.equal(permReqEvent.event.projectId, projectId, 'Event payload should have projectId');
+		assert.equal(permReqEvent.event.spaceId, spaceId, 'Event payload should have spaceId');
 		assert.equal(permReqEvent.event.runId, runId, 'Event payload should have runId');
 
 		const allowAction = permReqEvent.event.actions.find((a) => a.kind === 'approve');
 		client.send('gateway.session.action', {
-			projectId,
+			spaceId,
 			runId: permReqEvent.runId,
 			actionId: allowAction.id,
 			actor: { userId: 'test', display: 'Test' },
@@ -556,9 +556,9 @@ test('permission events reference correct runId and projectId', { timeout: 15_00
 			5000,
 		);
 		assert.equal(
-			decisionEvent.projectId,
-			projectId,
-			'permission_decision should have correct projectId',
+			decisionEvent.spaceId,
+			spaceId,
+			'permission_decision should have correct spaceId',
 		);
 		assert.equal(decisionEvent.runId, runId, 'permission_decision should have correct runId');
 

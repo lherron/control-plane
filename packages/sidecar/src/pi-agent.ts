@@ -3,7 +3,7 @@ import type { OobOutcome, OobRequest } from '@lherron/shared';
 export interface PiAgentAdapter {
 	runTask(
 		req: OobRequest,
-		context: { projectRoot: string; transcriptPath?: string },
+		context: { spaceRoot: string; transcriptPath?: string },
 	): Promise<OobOutcome>;
 }
 

@@ -433,7 +433,7 @@ Written once per session file:
 Example:
 
 ```json
-{"type":"session","id":"<uuid>","timestamp":"2025-12-19T12:34:56.789Z","cwd":"/abs/path/to/project","provider":"anthropic","modelId":"claude-sonnet-4-20250514","thinkingLevel":"medium"}
+{"type":"session","id":"<uuid>","timestamp":"2025-12-19T12:34:56.789Z","cwd":"/abs/path/to/space","provider":"anthropic","modelId":"claude-sonnet-4-20250514","thinkingLevel":"medium"}
 ```
 
 #### Message entries (`type: "message"`)

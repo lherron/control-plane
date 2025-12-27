@@ -15,27 +15,27 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { ProjectCardSkeleton } from '@/components/ui/skeleton';
+import { SpaceCardSkeleton } from '@/components/ui/skeleton';
 import { InlineError } from '@/components/ErrorBoundary';
 import { useApiData, useApiMutation } from '@/hooks';
 import { useToast } from '@/contexts';
 import {
-  listProjects,
+  listSpaces,
   listSessions,
   listBindings,
-  createProject,
-  deleteProject,
-  getProjectIntegrity,
+  createSpace,
+  deleteSpace,
+  getSpaceIntegrity,
 } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
-import type { ProjectConfig, CatalogIntegrityResult, SessionBackendKind } from '@/types/api';
+import type { SpaceConfig, CatalogIntegrityResult, SessionBackendKind } from '@/types/api';
 
-export function Projects() {
+export function Spaces() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchQuery, setSearchQuery] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(searchParams.get('action') === 'create');
-  const [deleteTarget, setDeleteTarget] = useState<ProjectConfig | null>(null);
-  const [integrityByProject, setIntegrityByProject] = useState<Record<string, {
+  const [deleteTarget, setDeleteTarget] = useState<SpaceConfig | null>(null);
+  const [integrityBySpace, setIntegrityBySpace] = useState<Record<string, {
     status: 'idle' | 'loading' | 'ok' | 'issues' | 'error';
     issues?: CatalogIntegrityResult['issues'];
   }>>({});
@@ -43,7 +43,7 @@ export function Projects() {
   const toast = useToast();
 
   // Fetch data
-  const { data: projects, isLoading: projectsLoading, error: projectsError, refetch } = useApiData(listProjects);
+  const { data: spaces, isLoading: spacesLoading, error: spacesError, refetch } = useApiData(listSpaces);
   const { data: sessions } = useApiData(listSessions);
   const { data: bindings } = useApiData(listBindings);
 
@@ -55,32 +55,32 @@ export function Projects() {
     }
   }, [searchParams, setSearchParams]);
 
-  const refreshIntegrity = async (projectList: ProjectConfig[] = projects || []) => {
-    if (!projectList.length) return;
+  const refreshIntegrity = async (spaceList: SpaceConfig[] = spaces || []) => {
+    if (!spaceList.length) return;
     setIsCheckingIntegrity(true);
-    setIntegrityByProject((prev) => {
+    setIntegrityBySpace((prev) => {
       const next = { ...prev };
-      for (const project of projectList) {
-        next[project.projectId] = { status: 'loading' };
+      for (const space of spaceList) {
+        next[space.spaceId] = { status: 'loading' };
       }
       return next;
     });
 
     const results = await Promise.allSettled(
-      projectList.map((project) => getProjectIntegrity(project.projectId))
+      spaceList.map((space) => getSpaceIntegrity(space.spaceId))
     );
 
-    setIntegrityByProject((prev) => {
+    setIntegrityBySpace((prev) => {
       const next = { ...prev };
       results.forEach((result, index) => {
-        const project = projectList[index];
-        if (!project) return;
+        const space = spaceList[index];
+        if (!space) return;
         if (result.status === 'fulfilled') {
-          next[project.projectId] = result.value.issues.length > 0
+          next[space.spaceId] = result.value.issues.length > 0
             ? { status: 'issues', issues: result.value.issues }
             : { status: 'ok', issues: [] };
         } else {
-          next[project.projectId] = { status: 'error', issues: [] };
+          next[space.spaceId] = { status: 'error', issues: [] };
         }
       });
       return next;
@@ -89,37 +89,37 @@ export function Projects() {
   };
 
   useEffect(() => {
-    if (!projects || projects.length === 0) return;
-    void refreshIntegrity(projects);
-  }, [projects]);
+    if (!spaces || spaces.length === 0) return;
+    void refreshIntegrity(spaces);
+  }, [spaces]);
 
-  const filteredProjects = (projects || []).filter((p) =>
-    p.projectId.toLowerCase().includes(searchQuery.toLowerCase()) ||
+  const filteredSpaces = (spaces || []).filter((p) =>
+    p.spaceId.toLowerCase().includes(searchQuery.toLowerCase()) ||
     p.rootDir.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const getProjectStats = (projectId: string) => {
-    const projectSessions = (sessions || []).filter((s) => s.projectId === projectId);
-    const projectBindings = (bindings || []).filter((b) => b.projectId === projectId);
-    const activeSessions = projectSessions.filter((s) => s.status === 'active').length;
-    const hasErrors = projectSessions.some((s) => s.status === 'error');
+  const getSpaceStats = (spaceId: string) => {
+    const spaceSessions = (sessions || []).filter((s) => s.spaceId === spaceId);
+    const spaceBindings = (bindings || []).filter((b) => b.spaceId === spaceId);
+    const activeSessions = spaceSessions.filter((s) => s.status === 'active').length;
+    const hasErrors = spaceSessions.some((s) => s.status === 'error');
 
-    return { sessions: projectSessions.length, activeSessions, bindings: projectBindings.length, hasErrors };
+    return { sessions: spaceSessions.length, activeSessions, bindings: spaceBindings.length, hasErrors };
   };
 
   const handleCreateSuccess = () => {
     setShowCreateModal(false);
     refetch();
-    toast.success('Project created', 'The project has been added to the control plane');
+    toast.success('Space created', 'The space has been added to the control plane');
   };
 
   const handleDeleteSuccess = () => {
     setDeleteTarget(null);
     refetch();
-    toast.success('Project deleted', 'The project has been removed from the control plane');
+    toast.success('Space deleted', 'The space has been removed from the control plane');
   };
 
-  if (projectsLoading && !projects) {
+  if (spacesLoading && !spaces) {
     return (
       <div className="space-y-6">
         <div className="flex items-center justify-between">
@@ -128,18 +128,18 @@ export function Projects() {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
-            <ProjectCardSkeleton key={i} />
+            <SpaceCardSkeleton key={i} />
           ))}
         </div>
       </div>
     );
   }
 
-  if (projectsError) {
+  if (spacesError) {
     return (
       <InlineError
-        title="Failed to load projects"
-        message={projectsError.message}
+        title="Failed to load spaces"
+        message={spacesError.message}
         onRetry={refetch}
       />
     );
@@ -155,7 +155,7 @@ export function Projects() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Search projects..."
+              placeholder="Search spaces..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-64 pl-9 pr-4 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
@@ -185,34 +185,34 @@ export function Projects() {
           </Button>
           <Button size="sm" onClick={() => setShowCreateModal(true)}>
             <Plus className="w-4 h-4 mr-2" />
-            Add Project
+            Add Space
           </Button>
         </div>
       </div>
 
-      {/* Projects Grid */}
+      {/* Spaces Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filteredProjects.map((project) => (
-          <ProjectCard
-            key={project.projectId}
-            project={project}
-            stats={getProjectStats(project.projectId)}
-            integrity={integrityByProject[project.projectId]}
-            onDelete={() => setDeleteTarget(project)}
+        {filteredSpaces.map((space) => (
+          <SpaceCard
+            key={space.spaceId}
+            space={space}
+            stats={getSpaceStats(space.spaceId)}
+            integrity={integrityBySpace[space.spaceId]}
+            onDelete={() => setDeleteTarget(space)}
           />
         ))}
 
-        {filteredProjects.length === 0 && (
+        {filteredSpaces.length === 0 && (
           <div className="col-span-full rounded-lg border border-border bg-card p-12 text-center">
             <FolderKanban className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-            <h3 className="text-lg font-medium mb-2">No projects found</h3>
+            <h3 className="text-lg font-medium mb-2">No spaces found</h3>
             <p className="text-sm text-muted-foreground mb-4">
-              {searchQuery ? 'Try a different search term' : 'Get started by creating your first project'}
+              {searchQuery ? 'Try a different search term' : 'Get started by creating your first space'}
             </p>
             {!searchQuery && (
               <Button onClick={() => setShowCreateModal(true)}>
                 <Plus className="w-4 h-4 mr-2" />
-                Create Project
+                Create Space
               </Button>
             )}
           </div>
@@ -221,7 +221,7 @@ export function Projects() {
 
       {/* Create Modal */}
       {showCreateModal && (
-        <CreateProjectModal
+        <CreateSpaceModal
           onClose={() => setShowCreateModal(false)}
           onSuccess={handleCreateSuccess}
         />
@@ -229,8 +229,8 @@ export function Projects() {
 
       {/* Delete Confirmation */}
       {deleteTarget && (
-        <DeleteProjectModal
-          project={deleteTarget}
+        <DeleteSpaceModal
+          space={deleteTarget}
           onClose={() => setDeleteTarget(null)}
           onSuccess={handleDeleteSuccess}
         />
@@ -239,14 +239,14 @@ export function Projects() {
   );
 }
 
-interface ProjectCardProps {
-  project: ProjectConfig;
+interface SpaceCardProps {
+  space: SpaceConfig;
   stats: { sessions: number; activeSessions: number; bindings: number; hasErrors: boolean };
   integrity?: { status: 'idle' | 'loading' | 'ok' | 'issues' | 'error'; issues?: CatalogIntegrityResult['issues'] };
   onDelete: () => void;
 }
 
-function ProjectCard({ project, stats, integrity, onDelete }: ProjectCardProps) {
+function SpaceCard({ space, stats, integrity, onDelete }: SpaceCardProps) {
   const [showMenu, setShowMenu] = useState(false);
   const status = stats.hasErrors ? 'error' : stats.activeSessions > 0 ? 'active' : 'idle';
   const integrityLabel =
@@ -262,7 +262,7 @@ function ProjectCard({ project, stats, integrity, onDelete }: ProjectCardProps) 
 
   return (
     <Link
-      to={`/projects/${project.projectId}`}
+      to={`/spaces/${space.spaceId}`}
       className="group relative rounded-lg border border-border bg-card overflow-hidden hover:border-primary/30 hover:bg-accent/30 transition-all block cursor-pointer"
     >
       {/* Header */}
@@ -271,7 +271,7 @@ function ProjectCard({ project, stats, integrity, onDelete }: ProjectCardProps) 
           <div className="space-y-1 min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="font-mono text-sm font-semibold group-hover:text-primary transition-colors truncate">
-                {project.projectId}
+                {space.spaceId}
               </span>
               <StatusBadge status={status} showDot />
               {integrity && integrity.status === 'issues' && (
@@ -281,7 +281,7 @@ function ProjectCard({ project, stats, integrity, onDelete }: ProjectCardProps) 
                 </span>
               )}
             </div>
-            <p className="text-xs text-muted-foreground truncate">{project.rootDir}</p>
+            <p className="text-xs text-muted-foreground truncate">{space.rootDir}</p>
           </div>
 
           <div className="relative" onClick={(e) => e.preventDefault()}>
@@ -359,18 +359,18 @@ function ProjectCard({ project, stats, integrity, onDelete }: ProjectCardProps) 
       <div className="px-4 py-3 bg-muted/20 border-t border-border flex items-center justify-between text-xs">
         <div className="flex items-center gap-3">
           <span className="text-muted-foreground">Backend:</span>
-          <span className="font-mono">{project.sessionBackend?.kind || 'default'}</span>
+          <span className="font-mono">{space.sessionBackend?.kind || 'default'}</span>
         </div>
         <div className="flex items-center gap-3">
           <span className="text-muted-foreground">Policy:</span>
           <span className={cn(
             'font-mono',
-            project.permissionPolicy?.alwaysAllowTools?.includes('*') && 'text-status-healthy',
-            project.permissionPolicy?.alwaysAllowTools && project.permissionPolicy.alwaysAllowTools.length === 0 && 'text-status-warning'
+            space.permissionPolicy?.alwaysAllowTools?.includes('*') && 'text-status-healthy',
+            space.permissionPolicy?.alwaysAllowTools && space.permissionPolicy.alwaysAllowTools.length === 0 && 'text-status-warning'
           )}>
-            {project.permissionPolicy?.alwaysAllowTools?.includes('*')
+            {space.permissionPolicy?.alwaysAllowTools?.includes('*')
               ? 'allow-all'
-              : project.permissionPolicy?.alwaysAllowTools && project.permissionPolicy.alwaysAllowTools.length > 0
+              : space.permissionPolicy?.alwaysAllowTools && space.permissionPolicy.alwaysAllowTools.length > 0
                 ? 'custom'
                 : 'ask'}
           </span>
@@ -380,28 +380,28 @@ function ProjectCard({ project, stats, integrity, onDelete }: ProjectCardProps) 
   );
 }
 
-interface CreateProjectModalProps {
+interface CreateSpaceModalProps {
   onClose: () => void;
   onSuccess: () => void;
 }
 
-function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
+function CreateSpaceModal({ onClose, onSuccess }: CreateSpaceModalProps) {
   const [rootDir, setRootDir] = useState('');
-  const [projectId, setProjectId] = useState('');
+  const [spaceId, setSpaceId] = useState('');
   const [backend, setBackend] = useState<SessionBackendKind>('pi');
   const [policyMode, setPolicyMode] = useState<'allow-all' | 'ask' | 'custom'>('allow-all');
   const [allowTools, setAllowTools] = useState('');
   const [playbackRecordingId, setPlaybackRecordingId] = useState('');
   const toast = useToast();
 
-  const { mutate, isLoading, error } = useApiMutation(createProject);
+  const { mutate, isLoading, error } = useApiMutation(createSpace);
 
-  const derivedProjectId = rootDir.split('/').filter(Boolean).pop() || '';
-  const effectiveProjectId = projectId || derivedProjectId;
+  const derivedSpaceId = rootDir.split('/').filter(Boolean).pop() || '';
+  const effectiveSpaceId = spaceId || derivedSpaceId;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rootDir || !effectiveProjectId) return;
+    if (!rootDir || !effectiveSpaceId) return;
 
     try {
       if (backend === 'playback' && !playbackRecordingId) {
@@ -429,14 +429,14 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
               : { kind: 'playback' as const, recordingId: playbackRecordingId };
 
       await mutate({
-        projectId: effectiveProjectId,
+        spaceId: effectiveSpaceId,
         rootDir,
         sessionBackend,
         permissionPolicy,
       });
       onSuccess();
     } catch (err) {
-      toast.error('Failed to create project', err instanceof Error ? err.message : 'Unknown error');
+      toast.error('Failed to create space', err instanceof Error ? err.message : 'Unknown error');
     }
   };
 
@@ -446,8 +446,8 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
       <div className="relative w-full max-w-lg rounded-lg border border-border bg-card shadow-xl">
         <form onSubmit={handleSubmit}>
           <div className="p-6 border-b border-border">
-            <h2 className="text-lg font-semibold">Create Project</h2>
-            <p className="text-sm text-muted-foreground mt-1">Add a new project to the control plane</p>
+            <h2 className="text-lg font-semibold">Create Space</h2>
+            <p className="text-sm text-muted-foreground mt-1">Add a new space to the control plane</p>
           </div>
 
           <div className="p-6 space-y-4">
@@ -458,19 +458,19 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
                 type="text"
                 value={rootDir}
                 onChange={(e) => setRootDir(e.target.value)}
-                placeholder="/path/to/project"
+                placeholder="/path/to/space"
                 className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
               />
             </div>
 
-            {/* Project ID */}
+            {/* Space ID */}
             <div>
-              <label className="block text-sm font-medium mb-2">Project ID</label>
+              <label className="block text-sm font-medium mb-2">Space ID</label>
               <input
                 type="text"
-                value={projectId || derivedProjectId}
-                onChange={(e) => setProjectId(e.target.value)}
-                placeholder="my-project"
+                value={spaceId || derivedSpaceId}
+                onChange={(e) => setSpaceId(e.target.value)}
+                placeholder="my-space"
                 className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
               />
               <p className="text-xs text-muted-foreground mt-1">Auto-derived from directory name if left empty</p>
@@ -570,9 +570,9 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
             <Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!rootDir || !effectiveProjectId || isLoading}>
+            <Button type="submit" disabled={!rootDir || !effectiveSpaceId || isLoading}>
               {isLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              Create Project
+              Create Space
             </Button>
           </div>
         </form>
@@ -581,22 +581,22 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
   );
 }
 
-interface DeleteProjectModalProps {
-  project: ProjectConfig;
+interface DeleteSpaceModalProps {
+  space: SpaceConfig;
   onClose: () => void;
   onSuccess: () => void;
 }
 
-function DeleteProjectModal({ project, onClose, onSuccess }: DeleteProjectModalProps) {
+function DeleteSpaceModal({ space, onClose, onSuccess }: DeleteSpaceModalProps) {
   const toast = useToast();
-  const { mutate, isLoading, error } = useApiMutation(deleteProject);
+  const { mutate, isLoading, error } = useApiMutation(deleteSpace);
 
   const handleDelete = async () => {
     try {
-      await mutate(project.projectId);
+      await mutate(space.spaceId);
       onSuccess();
     } catch (err) {
-      toast.error('Failed to delete project', err instanceof Error ? err.message : 'Unknown error');
+      toast.error('Failed to delete space', err instanceof Error ? err.message : 'Unknown error');
     }
   };
 
@@ -610,19 +610,19 @@ function DeleteProjectModal({ project, onClose, onSuccess }: DeleteProjectModalP
               <Trash2 className="w-6 h-6 text-destructive" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold">Delete Project</h2>
+              <h2 className="text-lg font-semibold">Delete Space</h2>
               <p className="text-sm text-muted-foreground">This action cannot be undone</p>
             </div>
           </div>
 
           <div className="rounded-md border border-border bg-muted/20 p-4 mb-4">
-            <p className="font-mono text-sm">{project.projectId}</p>
-            <p className="text-xs text-muted-foreground mt-1">{project.rootDir}</p>
+            <p className="font-mono text-sm">{space.spaceId}</p>
+            <p className="text-xs text-muted-foreground mt-1">{space.rootDir}</p>
           </div>
 
           <p className="text-sm text-muted-foreground">
-            Deleting this project will remove its configuration. Sessions and bindings
-            associated with this project may be affected.
+            Deleting this space will remove its configuration. Sessions and bindings
+            associated with this space may be affected.
           </p>
 
           {error && (
@@ -638,7 +638,7 @@ function DeleteProjectModal({ project, onClose, onSuccess }: DeleteProjectModalP
           </Button>
           <Button variant="destructive" onClick={handleDelete} disabled={isLoading}>
             {isLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-            Delete Project
+            Delete Space
           </Button>
         </div>
       </div>

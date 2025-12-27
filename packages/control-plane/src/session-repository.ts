@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import type {
 	Binding,
 	ConversationRef,
-	ProjectId,
+	SpaceId,
 	SessionBackendKind,
 	SessionBackendRef,
 	SessionGatewayMeta,
@@ -24,7 +24,7 @@ import { atomicWriteJson, ensureDir } from './fs.js';
 
 /** Options for creating a new session */
 export interface CreateSessionOptions {
-	projectId: ProjectId;
+	spaceId: SpaceId;
 	backendKind: SessionBackendKind;
 	name?: string;
 	description?: string;
@@ -78,14 +78,14 @@ export class SessionRepository {
 		return [...this.sessions.values()].sort((a, b) => b.lastActivityAt - a.lastActivityAt);
 	}
 
-	/** List sessions for a project */
-	listSessionsForProject(projectId: ProjectId): SessionRecord[] {
-		return this.listSessions().filter((s) => s.projectId === projectId);
+	/** List sessions for a space */
+	listSessionsForSpace(spaceId: SpaceId): SessionRecord[] {
+		return this.listSessions().filter((s) => s.spaceId === spaceId);
 	}
 
-	/** List active sessions for a project */
-	listActiveSessionsForProject(projectId: ProjectId): SessionRecord[] {
-		return this.listSessionsForProject(projectId).filter((s) => s.status === 'active');
+	/** List active sessions for a space */
+	listActiveSessionsForSpace(spaceId: SpaceId): SessionRecord[] {
+		return this.listSessionsForSpace(spaceId).filter((s) => s.status === 'active');
 	}
 
 	/** Get a session by ID */
@@ -100,7 +100,7 @@ export class SessionRepository {
 
 		const session: SessionRecord = {
 			sessionId,
-			projectId: opts.projectId,
+			spaceId: opts.spaceId,
 			status: 'active',
 			createdAt: now,
 			lastActivityAt: now,
@@ -202,7 +202,7 @@ export class SessionRepository {
 	 * This is the main session resolution entry point.
 	 */
 	resolveSession(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		conversation: ConversationRef,
 		bindings: Binding[],
 		backendKind: SessionBackendKind,
@@ -220,7 +220,7 @@ export class SessionRepository {
 		if (conversation.kind === 'discord' && conversation.threadId) {
 			// Look for existing session for this thread
 			const existing = this.findSessionForThread(
-				projectId,
+				spaceId,
 				conversation.channelId!,
 				conversation.threadId,
 			);
@@ -230,7 +230,7 @@ export class SessionRepository {
 
 			// Create new session for thread
 			const session = this.createSession({
-				projectId,
+				spaceId,
 				backendKind,
 				name: `Thread ${conversation.threadId.slice(-6)}`,
 				gatewayMeta: {
@@ -244,7 +244,7 @@ export class SessionRepository {
 		}
 
 		// 3. For channels without explicit session, use or create default session
-		const defaultSession = this.findOrCreateDefaultSession(projectId, backendKind);
+		const defaultSession = this.findOrCreateDefaultSession(spaceId, backendKind);
 		return defaultSession;
 	}
 
@@ -283,13 +283,13 @@ export class SessionRepository {
 	 * Find session for a Discord thread.
 	 */
 	private findSessionForThread(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		channelId: string,
 		threadId: string,
 	): SessionRecord | undefined {
 		for (const session of this.sessions.values()) {
 			if (
-				session.projectId === projectId &&
+				session.spaceId === spaceId &&
 				session.status === 'active' &&
 				session.gatewayMeta?.discord?.channelId === channelId &&
 				session.gatewayMeta?.discord?.threadId === threadId
@@ -301,15 +301,15 @@ export class SessionRepository {
 	}
 
 	/**
-	 * Find or create the default session for a project.
+	 * Find or create the default session for a space.
 	 * The default session is used for channel conversations without explicit session bindings.
 	 */
 	private findOrCreateDefaultSession(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		backendKind: SessionBackendKind,
 	): { session: SessionRecord; created: boolean } {
 		// Look for existing default session (active, no gateway-specific thread binding)
-		const activeSessions = this.listActiveSessionsForProject(projectId);
+		const activeSessions = this.listActiveSessionsForSpace(spaceId);
 		const defaultSession = activeSessions.find(
 			(s) => !s.gatewayMeta?.discord?.threadId && !s.name?.startsWith('Thread '),
 		);
@@ -320,7 +320,7 @@ export class SessionRepository {
 
 		// Create new default session
 		const session = this.createSession({
-			projectId,
+			spaceId,
 			backendKind,
 			name: 'Default',
 		});
@@ -332,12 +332,12 @@ export class SessionRepository {
 	 * Used for `/rex session clear` command.
 	 */
 	createAndRebind(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		backendKind: SessionBackendKind,
 		_channelId?: string,
 	): SessionRecord {
 		const session = this.createSession({
-			projectId,
+			spaceId,
 			backendKind,
 			name: `Session ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`,
 		});

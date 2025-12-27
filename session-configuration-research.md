@@ -21,7 +21,7 @@ Below is a complete list of supported fields, with default behavior and notes fr
 ### Directories
 - `cwd?: string`
 	- Default: `process.cwd()`
-	- Used for project-local discovery: hooks, tools, skills, slash commands, AGENTS.md, and
+	- Used for space-local discovery: hooks, tools, skills, slash commands, AGENTS.md, and
 	  session naming.
 - `agentDir?: string`
 	- Default: `getAgentDir()` (usually `~/.pi/agent`, overridable via env)
@@ -80,7 +80,7 @@ Below is a complete list of supported fields, with default behavior and notes fr
 	- Alternative builders: `SessionManager.inMemory()`, `SessionManager.open(path)`,
 	  `SessionManager.continueRecent(cwd)`.
 - `settingsManager?: SettingsManager`
-	- Default: `SettingsManager.create(cwd, agentDir)` (global + project settings merged).
+	- Default: `SettingsManager.create(cwd, agentDir)` (global + space settings merged).
 	- Alternative: `SettingsManager.inMemory(overrides)` to avoid file I/O.
 
 ---
@@ -106,9 +106,9 @@ Below is a complete list of supported fields, with default behavior and notes fr
 
 **Storage + merge behavior** (from `SettingsManager`):
 - Global settings: `<agentDir>/settings.json` (default `~/.pi/agent/settings.json`).
-- Project settings: `<cwd>/.pi/settings.json`.
-- Merge rules: project overrides global; nested objects merge by keys.
-- Setters only modify *global* settings file; project settings are read-only.
+- Space settings: `<cwd>/.pi/settings.json`.
+- Merge rules: space overrides global; nested objects merge by keys.
+- Setters only modify *global* settings file; space settings are read-only.
 
 **Settings schema (current fields + defaults)**
 
@@ -135,9 +135,9 @@ Nested objects:
 		enabled?: boolean;
 		enableCodexUser?: boolean;
 		enableClaudeUser?: boolean;
-		enableClaudeProject?: boolean;
+		enableClaudeSpace?: boolean;
 		enablePiUser?: boolean;
-		enablePiProject?: boolean;
+		enablePiSpace?: boolean;
 		customDirectories?: string[];
 		ignoredSkills?: string[];
 		includeSkills?: string[];
@@ -155,7 +155,7 @@ Nested objects:
 ## Plan: make createAgentSession fully configurable in control-plane
 
 Goal: every SDK option and settings path can be controlled via CP-configurable inputs
-(project config, session config, and/or CP defaults), without losing safe defaults.
+(space config, session config, and/or CP defaults), without losing safe defaults.
 
 ### Phase 1: Define a complete config surface (types + schema)
 1) **Shared types** (`packages/shared/src/types.ts`)
@@ -165,7 +165,7 @@ Goal: every SDK option and settings path can be controlled via CP-configurable i
 	- Include `session` block for persistence and resume behavior.
 
 2) **Config layering**
-	- Define merge order: CP defaults → project config → session record overrides →
+	- Define merge order: CP defaults → space config → session record overrides →
 	  per-request overrides.
 	- For non-serializable SDK options (functions), use explicit config strategies:
 		- `systemPrompt`: string + optional `prepend`/`append` fields; or a template string.
@@ -183,19 +183,19 @@ Goal: every SDK option and settings path can be controlled via CP-configurable i
 	- Map tools/hooks/skills/context/commands options according to config.
 	- Pass through `scopedModels`, `systemPrompt`, `getApiKey` strategy, etc.
 
-5) **Project + session storage** (`packages/session-pi/src/pi-backend.ts`)
-	- Resolve config by merging project config + session record overrides.
+5) **Space + session storage** (`packages/session-pi/src/pi-backend.ts`)
+	- Resolve config by merging space config + session record overrides.
 	- Store any session-specific persistent paths in `SessionRecord.backend.sessionPath`.
 
 ### Phase 3: Settings storage strategy
 6) **Settings storage modes**
 	- **Mode A (pi-default):** use global `~/.pi/agent/settings.json` and `<cwd>/.pi/settings.json`.
-	- **Mode B (CP-managed):** relocate `agentDir` under `REX_STATE_DIR/pi/<projectId>` to isolate
-	  per-project settings and avoid cross-project bleed.
+	- **Mode B (CP-managed):** relocate `agentDir` under `REX_STATE_DIR/pi/<spaceId>` to isolate
+	  per-space settings and avoid cross-space bleed.
 	- **Mode C (in-memory):** `SettingsManager.inMemory({ ...overrides })` for tests or ephemeral runs.
 
 7) **Expose settings overrides**
-	- Allow explicit overrides in project config (compaction, retry, skills filters, queueMode, etc.).
+	- Allow explicit overrides in space config (compaction, retry, skills filters, queueMode, etc.).
 	- Optionally expose a CP admin endpoint to persist global settings if needed.
 
 ### Phase 4: Validation, safety, and UX
@@ -270,4 +270,3 @@ Goal: every SDK option and settings path can be controlled via CP-configurable i
 - Should CP expose a function-like systemPrompt modifier, or only allow string/prefix/append?
 - Do we need a mechanism to allow inline custom tools/hooks, or file-path-only for safety?
 - How should we map Rex permission gating to pi tool execution (pre-tool hook vs wrapper)?
-

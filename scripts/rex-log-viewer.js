@@ -14,8 +14,8 @@ function parseArgs(argv) {
 		else if (a === '--color') out.color = argv[++i] ?? 'auto';
 		else if (a.startsWith('--component=')) out.component = a.slice('--component='.length);
 		else if (a === '--component') out.component = argv[++i] ?? '';
-		else if (a.startsWith('--project=')) out.project = a.slice('--project='.length);
-		else if (a === '--project') out.project = argv[++i] ?? '';
+		else if (a.startsWith('--space=')) out.space = a.slice('--space='.length);
+		else if (a === '--space') out.space = argv[++i] ?? '';
 		else if (a.startsWith('--run=')) out.run = a.slice('--run='.length);
 		else if (a === '--run') out.run = argv[++i] ?? '';
 		else if (a.startsWith('--event=')) out.event = a.slice('--event='.length);
@@ -33,7 +33,7 @@ function usage() {
 		'',
 		'Options:',
 		'  --component <name>    Filter by component (substring match)',
-		'  --project <projectId> Filter by trace.projectId',
+		'  --space <spaceId>     Filter by trace.spaceId',
 		'  --run <runId>         Filter by trace.runId',
 		'  --event <substr>      Filter by event (substring match)',
 		'  --level <lvl>         Min level: debug|info|warn|error',
@@ -41,7 +41,7 @@ function usage() {
 		'  --no-color            Disable ANSI color',
 		'',
 		'Env vars (alternative to flags):',
-		'  REX_WATCH_COMPONENT / REX_WATCH_PROJECT / REX_WATCH_RUN / REX_WATCH_EVENT / REX_WATCH_LEVEL',
+		'  REX_WATCH_COMPONENT / REX_WATCH_SPACE / REX_WATCH_RUN / REX_WATCH_EVENT / REX_WATCH_LEVEL',
 	].join('\n');
 }
 
@@ -216,9 +216,9 @@ function matchesFilter(n, filters) {
 	if (filters.minLevel && rank(n.level) < filters.minLevel) return false;
 	if (filters.component && !n.component.includes(filters.component)) return false;
 	if (filters.event && !n.event.includes(filters.event)) return false;
-	const projectId = typeof n.trace?.projectId === 'string' ? n.trace.projectId : '';
+	const spaceId = typeof n.trace?.spaceId === 'string' ? n.trace.spaceId : '';
 	const runId = typeof n.trace?.runId === 'string' ? n.trace.runId : '';
-	if (filters.project && projectId !== filters.project) return false;
+	if (filters.space && spaceId !== filters.space) return false;
 	if (filters.run && runId !== filters.run) return false;
 	return true;
 }
@@ -226,7 +226,7 @@ function matchesFilter(n, filters) {
 function summarizeTrace(trace) {
 	if (!trace || typeof trace !== 'object') return '';
 	const parts = [];
-	if (trace.projectId) parts.push(`p=${trace.projectId}`);
+	if (trace.spaceId) parts.push(`space=${trace.spaceId}`);
 	if (trace.runId) parts.push(`r=${trace.runId}`);
 	if (trace.sessionId) parts.push(`s=${trace.sessionId}`);
 	if (trace.toolUseId) parts.push(`t=${trace.toolUseId}`);
@@ -258,7 +258,7 @@ if (args.help) {
 
 const filters = {
 	component: args.component ?? process.env.REX_WATCH_COMPONENT ?? '',
-	project: args.project ?? process.env.REX_WATCH_PROJECT ?? '',
+	space: args.space ?? process.env.REX_WATCH_SPACE ?? '',
 	run: args.run ?? process.env.REX_WATCH_RUN ?? '',
 	event: args.event ?? process.env.REX_WATCH_EVENT ?? '',
 	minLevel: minLevelFrom(args.level ?? process.env.REX_WATCH_LEVEL ?? ''),

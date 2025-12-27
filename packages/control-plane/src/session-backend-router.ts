@@ -1,7 +1,7 @@
 import type {
 	AttachmentRef,
-	ProjectConfig,
-	ProjectId,
+	SpaceConfig,
+	SpaceId,
 	RunId,
 	SessionBackend,
 	SessionBackendKind,
@@ -13,74 +13,74 @@ import type {
 export type SessionBackendFactory = () => SessionBackend;
 
 /**
- * Routes SessionBackend calls per-project based on `project.sessionBackend.kind`.
+ * Routes SessionBackend calls per-space based on `space.sessionBackend.kind`.
  *
- * This enables mixed fleets where some projects use different backends,
+ * This enables mixed fleets where some spaces use different backends,
  * without running multiple control-plane processes.
  */
 export class SessionBackendRouter implements SessionBackend {
 	private readonly backends = new Map<SessionBackendKind, SessionBackend>();
 
 	constructor(
-		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
+		private readonly getSpace: (spaceId: SpaceId) => SpaceConfig | undefined,
 		private readonly factories: Map<SessionBackendKind, SessionBackendFactory>,
 		private readonly defaultKind: SessionBackendKind = 'agent-sdk',
 	) {}
 
-	async ensureStarted(project: ProjectConfig, session?: SessionRecord): Promise<void> {
-		const backend = this.getBackendForProject(project);
-		return backend.ensureStarted(project, session);
+	async ensureStarted(space: SpaceConfig, session?: SessionRecord): Promise<void> {
+		const backend = this.getBackendForSpace(space);
+		return backend.ensureStarted(space, session);
 	}
 
-	async restart(projectId: ProjectId, reason?: string, sessionId?: SessionId): Promise<void> {
-		const project = this.getProject(projectId);
-		if (!project) throw new Error(`Unknown projectId: ${projectId}`);
-		const backend = this.getBackendForProject(project);
-		return backend.restart(projectId, reason, sessionId);
+	async restart(spaceId: SpaceId, reason?: string, sessionId?: SessionId): Promise<void> {
+		const space = this.getSpace(spaceId);
+		if (!space) throw new Error(`Unknown spaceId: ${spaceId}`);
+		const backend = this.getBackendForSpace(space);
+		return backend.restart(spaceId, reason, sessionId);
 	}
 
-	async status(projectId: ProjectId, sessionId?: SessionId): Promise<SessionStatus> {
-		const project = this.getProject(projectId);
-		if (!project) {
-			return { projectId, healthy: false, backendKind: this.defaultKind };
+	async status(spaceId: SpaceId, sessionId?: SessionId): Promise<SessionStatus> {
+		const space = this.getSpace(spaceId);
+		if (!space) {
+			return { spaceId, healthy: false, backendKind: this.defaultKind };
 		}
-		const backend = this.getBackendForProject(project);
-		return backend.status(projectId, sessionId);
+		const backend = this.getBackendForSpace(space);
+		return backend.status(spaceId, sessionId);
 	}
 
 	async sendUserPrompt(
-		projectId: ProjectId,
+		spaceId: SpaceId,
 		text: string,
 		opts?: { attachments?: AttachmentRef[]; runId?: RunId; sessionId?: SessionId },
 	): Promise<void> {
-		const project = this.getProject(projectId);
-		if (!project) throw new Error(`Unknown projectId: ${projectId}`);
-		const backend = this.getBackendForProject(project);
-		return backend.sendUserPrompt(projectId, text, opts);
+		const space = this.getSpace(spaceId);
+		if (!space) throw new Error(`Unknown spaceId: ${spaceId}`);
+		const backend = this.getBackendForSpace(space);
+		return backend.sendUserPrompt(spaceId, text, opts);
 	}
 
 	/**
-	 * Determine the backend kind for a project using the following precedence:
+	 * Determine the backend kind for a space using the following precedence:
 	 * 1. If sessionBackend exists, use its kind
 	 * 2. If tmuxSession is set (legacy config), use 'pi' backend
 	 * 3. Else use the default kind
 	 */
-	private resolveBackendKind(project: ProjectConfig): SessionBackendKind {
-		if (project.sessionBackend) {
-			return project.sessionBackend.kind;
+	private resolveBackendKind(space: SpaceConfig): SessionBackendKind {
+		if (space.sessionBackend) {
+			return space.sessionBackend.kind;
 		}
-		// Legacy: projects with tmuxSession configured should use pi backend
-		if (project.tmuxSession) {
+		// Legacy: spaces with tmuxSession configured should use pi backend
+		if (space.tmuxSession) {
 			return 'pi';
 		}
 		return this.defaultKind;
 	}
 
 	/**
-	 * Get or create the backend instance for a project.
+	 * Get or create the backend instance for a space.
 	 */
-	private getBackendForProject(project: ProjectConfig): SessionBackend {
-		const kind = this.resolveBackendKind(project);
+	private getBackendForSpace(space: SpaceConfig): SessionBackend {
+		const kind = this.resolveBackendKind(space);
 		return this.getOrCreateBackend(kind);
 	}
 
@@ -116,11 +116,11 @@ export class SessionBackendRouter implements SessionBackend {
 	}
 
 	/**
-	 * Get the backend instance for a project.
+	 * Get the backend instance for a space.
 	 */
-	getBackendForProjectId(projectId: ProjectId): SessionBackend {
-		const project = this.getProject(projectId);
-		if (!project) throw new Error(`Unknown projectId: ${projectId}`);
-		return this.getBackendForProject(project);
+	getBackendForSpaceId(spaceId: SpaceId): SessionBackend {
+		const space = this.getSpace(spaceId);
+		if (!space) throw new Error(`Unknown spaceId: ${spaceId}`);
+		return this.getBackendForSpace(space);
 	}
 }

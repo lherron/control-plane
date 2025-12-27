@@ -1,20 +1,20 @@
 import type {
-  ProjectConfig,
-  ProjectCodeRegistry,
-  ProjectCodeResult,
-  ProjectCode,
+  SpaceConfig,
+  SpaceCodeRegistry,
+  SpaceCodeResult,
+  SpaceCode,
   Binding,
   SessionRecord,
   SessionDetail,
-  ProjectDetail,
+  SpaceDetail,
   SessionEvent,
   Run,
   RunDetail,
   ServerStatus,
   DashboardMetrics,
   Gateway,
-  ProjectMaterializeResponse,
-  ProjectDematerializeResponse,
+  SpaceMaterializeResponse,
+  SpaceDematerializeResponse,
   CatalogIntegrityResult,
   PromptContext,
   PromptPatch,
@@ -110,49 +110,49 @@ async function fetchWithAuth<T>(
 }
 
 // =============================================================================
-// Projects API
+// Spaces API
 // =============================================================================
 
-export async function listProjects(): Promise<ProjectConfig[]> {
-  const result = await fetchWithAuth<ProjectConfig[] | { projects: ProjectConfig[] }>('/admin/projects');
+export async function listSpaces(): Promise<SpaceConfig[]> {
+  const result = await fetchWithAuth<SpaceConfig[] | { spaces: SpaceConfig[] }>('/admin/spaces');
   // Handle both array response and wrapped response
-  return Array.isArray(result) ? result : (result.projects || []);
+  return Array.isArray(result) ? result : (result.spaces || []);
 }
 
-export async function createProject(project: Omit<ProjectConfig, 'createdAt'>): Promise<ProjectConfig> {
-  return fetchWithAuth<ProjectConfig>('/admin/projects', {
+export async function createSpace(space: Omit<SpaceConfig, 'createdAt'>): Promise<SpaceConfig> {
+  return fetchWithAuth<SpaceConfig>('/admin/spaces', {
     method: 'POST',
-    body: JSON.stringify(project),
+    body: JSON.stringify(space),
   });
 }
 
-export async function deleteProject(projectId: string): Promise<void> {
-  await fetchWithAuth<void>(`/admin/projects/${encodeURIComponent(projectId)}`, {
+export async function deleteSpace(spaceId: string): Promise<void> {
+  await fetchWithAuth<void>(`/admin/spaces/${encodeURIComponent(spaceId)}`, {
     method: 'DELETE',
   });
 }
 
-export async function getProject(projectId: string): Promise<ProjectConfig> {
-  return fetchWithAuth<ProjectConfig>(`/admin/projects/${encodeURIComponent(projectId)}`);
+export async function getSpace(spaceId: string): Promise<SpaceConfig> {
+  return fetchWithAuth<SpaceConfig>(`/admin/spaces/${encodeURIComponent(spaceId)}`);
 }
 
-export async function updateProject(
-  projectId: string,
-  updates: Partial<Omit<ProjectConfig, 'projectId' | 'createdAt'>>
-): Promise<ProjectConfig> {
-  return fetchWithAuth<ProjectConfig>(`/admin/projects/${encodeURIComponent(projectId)}`, {
+export async function updateSpace(
+  spaceId: string,
+  updates: Partial<Omit<SpaceConfig, 'spaceId' | 'createdAt'>>
+): Promise<SpaceConfig> {
+  return fetchWithAuth<SpaceConfig>(`/admin/spaces/${encodeURIComponent(spaceId)}`, {
     method: 'PATCH',
     body: JSON.stringify(updates),
   });
 }
 
-// Get aggregated project detail (project + sessions + bindings)
-export async function getProjectDetail(projectId: string): Promise<ProjectDetail> {
-  const [project, allSessions, allBindings, allRuns] = await Promise.all([
-    getProject(projectId),
+// Get aggregated space detail (space + sessions + bindings)
+export async function getSpaceDetail(spaceId: string): Promise<SpaceDetail> {
+  const [space, allSessions, allBindings, allRuns] = await Promise.all([
+    getSpace(spaceId),
     listSessions(),
     listBindings(),
-    listRuns({ projectId }).catch(() => []),
+    listRuns({ spaceId }).catch(() => []),
   ]);
 
   // Count runs per session
@@ -164,9 +164,9 @@ export async function getProjectDetail(projectId: string): Promise<ProjectDetail
   }
 
   const sessions = allSessions
-    .filter((s) => s.projectId === projectId)
+    .filter((s) => s.spaceId === spaceId)
     .map((s) => ({ ...s, runCount: runCountBySession.get(s.sessionId) || 0 }));
-  const bindings = allBindings.filter((b) => b.projectId === projectId);
+  const bindings = allBindings.filter((b) => b.spaceId === spaceId);
   const activeSessions = sessions.filter((s) => s.status === 'active').length;
   const lastActivity = sessions.length > 0
     ? sessions.reduce((latest, s) =>
@@ -179,7 +179,7 @@ export async function getProjectDetail(projectId: string): Promise<ProjectDetail
     : undefined;
 
   return {
-    ...project,
+    ...space,
     sessions,
     bindings,
     stats: {
@@ -192,24 +192,24 @@ export async function getProjectDetail(projectId: string): Promise<ProjectDetail
 }
 
 // =============================================================================
-// Project Code API
+// Space Code API
 // =============================================================================
 
-export async function getProjectCode(projectId: string): Promise<ProjectCodeRegistry> {
-  return fetchWithAuth<ProjectCodeRegistry>(`/admin/projects/${encodeURIComponent(projectId)}/code`);
+export async function getSpaceCode(spaceId: string): Promise<SpaceCodeRegistry> {
+  return fetchWithAuth<SpaceCodeRegistry>(`/admin/spaces/${encodeURIComponent(spaceId)}/code`);
 }
 
-export async function getProjectCodeItem(projectId: string, codeId: string): Promise<ProjectCode> {
-  return fetchWithAuth<ProjectCode>(
-    `/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}`
+export async function getSpaceCodeItem(spaceId: string, codeId: string): Promise<SpaceCode> {
+  return fetchWithAuth<SpaceCode>(
+    `/admin/spaces/${encodeURIComponent(spaceId)}/code/${encodeURIComponent(codeId)}`
   );
 }
 
-export type ProjectCodeCreatePayload = Omit<ProjectCode, 'codeId' | 'contentHash' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy'> & {
+export type SpaceCodeCreatePayload = Omit<SpaceCode, 'codeId' | 'contentHash' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy'> & {
   actor?: string;
 };
 
-export type ProjectCodeUpdatePayload = {
+export type SpaceCodeUpdatePayload = {
   name?: string;
   description?: string;
   markdown?: string;
@@ -224,23 +224,23 @@ export type ProjectCodeUpdatePayload = {
   actor?: string;
 };
 
-export async function createProjectCode(
-  projectId: string,
-  payload: ProjectCodeCreatePayload
-): Promise<ProjectCodeResult> {
-  return fetchWithAuth<ProjectCodeResult>(`/admin/projects/${encodeURIComponent(projectId)}/code`, {
+export async function createSpaceCode(
+  spaceId: string,
+  payload: SpaceCodeCreatePayload
+): Promise<SpaceCodeResult> {
+  return fetchWithAuth<SpaceCodeResult>(`/admin/spaces/${encodeURIComponent(spaceId)}/code`, {
     method: 'POST',
     body: JSON.stringify(payload),
   });
 }
 
-export async function updateProjectCode(
-  projectId: string,
+export async function updateSpaceCode(
+  spaceId: string,
   codeId: string,
-  payload: ProjectCodeUpdatePayload
-): Promise<ProjectCodeResult> {
-  return fetchWithAuth<ProjectCodeResult>(
-    `/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}`,
+  payload: SpaceCodeUpdatePayload
+): Promise<SpaceCodeResult> {
+  return fetchWithAuth<SpaceCodeResult>(
+    `/admin/spaces/${encodeURIComponent(spaceId)}/code/${encodeURIComponent(codeId)}`,
     {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -248,37 +248,37 @@ export async function updateProjectCode(
   );
 }
 
-export async function deleteProjectCode(projectId: string, codeId: string): Promise<ProjectCodeResult> {
-  return fetchWithAuth<ProjectCodeResult>(
-    `/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}`,
+export async function deleteSpaceCode(spaceId: string, codeId: string): Promise<SpaceCodeResult> {
+  return fetchWithAuth<SpaceCodeResult>(
+    `/admin/spaces/${encodeURIComponent(spaceId)}/code/${encodeURIComponent(codeId)}`,
     { method: 'DELETE' }
   );
 }
 
-export async function enableProjectCode(projectId: string, codeId: string): Promise<ProjectCodeResult> {
-  return fetchWithAuth<ProjectCodeResult>(
-    `/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}/enable`,
+export async function enableSpaceCode(spaceId: string, codeId: string): Promise<SpaceCodeResult> {
+  return fetchWithAuth<SpaceCodeResult>(
+    `/admin/spaces/${encodeURIComponent(spaceId)}/code/${encodeURIComponent(codeId)}/enable`,
     { method: 'POST' }
   );
 }
 
-export async function disableProjectCode(projectId: string, codeId: string): Promise<ProjectCodeResult> {
-  return fetchWithAuth<ProjectCodeResult>(
-    `/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}/disable`,
+export async function disableSpaceCode(spaceId: string, codeId: string): Promise<SpaceCodeResult> {
+  return fetchWithAuth<SpaceCodeResult>(
+    `/admin/spaces/${encodeURIComponent(spaceId)}/code/${encodeURIComponent(codeId)}/disable`,
     { method: 'POST' }
   );
 }
 
 // =============================================================================
-// Project Materialize + Integrity
+// Space Materialize + Integrity
 // =============================================================================
 
-export async function materializeProject(
-  projectId: string,
+export async function materializeSpace(
+  spaceId: string,
   options: { outputDir?: string } = {}
-): Promise<ProjectMaterializeResponse> {
-  return fetchWithAuth<ProjectMaterializeResponse>(
-    `/admin/projects/${encodeURIComponent(projectId)}/materialize`,
+): Promise<SpaceMaterializeResponse> {
+  return fetchWithAuth<SpaceMaterializeResponse>(
+    `/admin/spaces/${encodeURIComponent(spaceId)}/materialize`,
     {
       method: 'POST',
       body: JSON.stringify(options),
@@ -286,12 +286,12 @@ export async function materializeProject(
   );
 }
 
-export async function dematerializeProject(
-  projectId: string,
+export async function dematerializeSpace(
+  spaceId: string,
   options: { inputDir?: string; deleteMissing?: boolean; actor?: string } = {}
-): Promise<ProjectDematerializeResponse> {
-  return fetchWithAuth<ProjectDematerializeResponse>(
-    `/admin/projects/${encodeURIComponent(projectId)}/dematerialize`,
+): Promise<SpaceDematerializeResponse> {
+  return fetchWithAuth<SpaceDematerializeResponse>(
+    `/admin/spaces/${encodeURIComponent(spaceId)}/dematerialize`,
     {
       method: 'POST',
       body: JSON.stringify(options),
@@ -299,9 +299,9 @@ export async function dematerializeProject(
   );
 }
 
-export async function getProjectIntegrity(projectId: string): Promise<CatalogIntegrityResult> {
+export async function getSpaceIntegrity(spaceId: string): Promise<CatalogIntegrityResult> {
   return fetchWithAuth<CatalogIntegrityResult>(
-    `/admin/projects/${encodeURIComponent(projectId)}/integrity`
+    `/admin/spaces/${encodeURIComponent(spaceId)}/integrity`
   );
 }
 
@@ -514,7 +514,7 @@ export function getSessionEventsStreamUrl(sessionId: string): string {
 
 export interface ListRunsOptions {
   status?: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
-  projectId?: string;
+  spaceId?: string;
   sessionId?: string;
   limit?: number;
 }
@@ -522,7 +522,7 @@ export interface ListRunsOptions {
 export async function listRuns(options: ListRunsOptions = {}): Promise<Run[]> {
   const params = new URLSearchParams();
   if (options.status) params.set('status', options.status);
-  if (options.projectId) params.set('projectId', options.projectId);
+  if (options.spaceId) params.set('spaceId', options.spaceId);
   if (options.sessionId) params.set('sessionId', options.sessionId);
   if (options.limit) params.set('limit', String(options.limit));
 
@@ -644,9 +644,9 @@ export async function deleteCatalogEntry(kind: 'skills' | 'hooks' | 'tools', id:
   await fetchWithAuth<void>(`/admin/catalog/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
-export async function listAuditLog(options: { projectId?: string } = {}): Promise<AuditLogEntry[]> {
+export async function listAuditLog(options: { spaceId?: string } = {}): Promise<AuditLogEntry[]> {
   const params = new URLSearchParams();
-  if (options.projectId) params.set('projectId', options.projectId);
+  if (options.spaceId) params.set('spaceId', options.spaceId);
   const query = params.toString();
   return fetchWithAuth<AuditLogEntry[]>(`/admin/audit${query ? `?${query}` : ''}`);
 }
@@ -657,15 +657,15 @@ export async function getPromptHistory(sessionId: string): Promise<PromptHistory
   );
 }
 
-export async function getGuardrails(projectId: string): Promise<GuardrailsConfig> {
+export async function getGuardrails(spaceId: string): Promise<GuardrailsConfig> {
   return fetchWithAuth<GuardrailsConfig>(
-    `/admin/projects/${encodeURIComponent(projectId)}/guardrails`
+    `/admin/spaces/${encodeURIComponent(spaceId)}/guardrails`
   );
 }
 
-export async function updateGuardrails(projectId: string, payload: GuardrailsConfig): Promise<GuardrailsConfig> {
+export async function updateGuardrails(spaceId: string, payload: GuardrailsConfig): Promise<GuardrailsConfig> {
   return fetchWithAuth<GuardrailsConfig>(
-    `/admin/projects/${encodeURIComponent(projectId)}/guardrails`,
+    `/admin/spaces/${encodeURIComponent(spaceId)}/guardrails`,
     {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -678,7 +678,7 @@ export async function updateGuardrails(projectId: string, payload: GuardrailsCon
 // =============================================================================
 
 export interface DashboardData {
-  projects: ProjectConfig[];
+  spaces: SpaceConfig[];
   sessions: SessionRecord[];
   bindings: Binding[];
   recentRuns: Run[];
@@ -688,8 +688,8 @@ export interface DashboardData {
 
 export async function getDashboardData(): Promise<DashboardData> {
   // Fetch all data in parallel
-  const [projects, sessions, bindings, status, gateways, runsSummary, recentRuns] = await Promise.all([
-    listProjects(),
+  const [spaces, sessions, bindings, status, gateways, runsSummary, recentRuns] = await Promise.all([
+    listSpaces(),
     listSessions(),
     listBindings(),
     getServerStatus(),
@@ -703,7 +703,7 @@ export async function getDashboardData(): Promise<DashboardData> {
   const onlineGateways = gateways.filter((g) => g.status === 'online').length;
 
   const metrics: DashboardMetrics = {
-    totalProjects: projects.length,
+    totalSpaces: spaces.length,
     activeSessions,
     queuedRuns: runsSummary.queued,
     runningRuns: runsSummary.running,
@@ -712,7 +712,7 @@ export async function getDashboardData(): Promise<DashboardData> {
   };
 
   return {
-    projects,
+    spaces,
     sessions,
     bindings,
     recentRuns,
