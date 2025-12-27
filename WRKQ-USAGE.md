@@ -34,12 +34,7 @@ Coding agents should log any requests for new features or improvements to the ta
 
 Example:  If Claude Code tries to run **wrkq tree --json** and that flag isn't implemented, file a feature request to have it added in future.  Be sure to add a description of the feature request and the reason why it's needed.
   ```bash
-  wrkq touch inbox/agent-feature-requests/workq-tree-json-flag \
-    -t "Add --json flag to wrkq tree command" \
-    -d "The tree command currently only outputs human-readable text.
-Adding --json would enable programmatic parsing of the hierarchy.
-This is needed for agents to discover container structure automatically.
-Should mirror the format used by 'wrkq ls --json' for consistency."
+  wrkq touch inbox/agent-feature-requests/workq-tree-json-flag -t "Add --json flag to wrkq tree command"
 
   # Then use wrkq tool to add a comment to the feature request
   ```
@@ -81,13 +76,8 @@ wrkq ls myproject/api-feature --json
 ## Creating Tasks
 
 ```bash
-# Create with title and multi-line description (3-4 lines of detail recommended)
-wrkq touch myproject/feature/task-slug --state open --priority 2 \
-  -t "Implement user authentication flow" \
-  -d "Add login/logout endpoints with JWT token validation.
-Integrate with existing user service for credential verification.
-Include rate limiting (5 attempts/min) and audit logging.
-Update API docs with new auth headers and error codes."
+# Create with title and description
+wrkq touch myproject/feature/task-slug --state open --priority 2 -t "New Task" -d "Description"
 ```
 
 

@@ -35,3 +35,4 @@ images/
 # wrkq database
 .wrkq/
 .wrkq/wrkq.db
+/Users/lherron/projects/rex/state/wrkq-agent.db
