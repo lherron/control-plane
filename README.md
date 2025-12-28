@@ -8,6 +8,7 @@ Rex vNext is a modular architecture for running AI coding agents with multi-gate
 - **Session backends** (agent-sdk, pi, playback, mock) behind `SessionBackend` interface.
 - **Sidecar** (OOB worker) for restart/status/expand/summarize.
 - **Admin UI** React-based web console for monitoring and managing Rex.
+- **Spaces UI + API** local authoring workbench for Agent Spaces.
 
 ## Monorepo Packages
 
@@ -31,6 +32,9 @@ Rex vNext is a modular architecture for running AI coding agents with multi-gate
 | `packages/text-viewer` | — | Text-based log/output viewer |
 | `packages/agent-spaces` | `@lherron/agent-spaces` | Composable expertise modules |
 | `packages/asp-cli` | `@lherron/asp-cli` | Agent Spaces CLI (`asp`) |
+| `packages/spaces-shared` | `@lherron/spaces-shared` | Shared types for Spaces API/UI |
+| `packages/spaces-api` | `@lherron/spaces-api` | Local Agent Spaces HTTP API |
+| `packages/spaces-ui` | — | Agent Spaces authoring UI |
 
 ### Dependency Flow
 
@@ -437,6 +441,18 @@ npm run start:admin
 # Opens at http://localhost:5173
 ```
 
+### 7. (Optional) Start Spaces API + UI
+```bash
+# Spaces API (authoring endpoints)
+REX_TOKEN=dev SPACES_API_PORT=7421 npm run start:spaces-api
+
+# Spaces UI
+SPACES_UI_PORT=5174 npm run start:spaces-ui
+
+# Or run both
+npm run start:spaces
+```
+
 ## Using Justfile (Recommended)
 
 The project includes a Justfile for streamlined development:
@@ -456,6 +472,9 @@ just start-gateway
 
 # Start both (full stack)
 just up
+
+# Start Spaces API + UI
+just start-spaces
 
 # Stop all services
 just down
@@ -514,7 +533,15 @@ REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev \
 | `ASP_ROOT_DIR` | Agent Spaces root directory | `~/.asp` |
 | `ASP_CATALOG_DIR` | Catalog directory | `~/.asp/catalog` |
 | `ASP_SPACES_DIR` | Spaces directory | `~/.asp/spaces` |
-| `REX_SPACES_TEMP_DIR` | Materialized spaces temp dir | `/tmp/rex-spaces` |
+| `REX_SPACES_TEMP_DIR` | CP materialized spaces temp dir | `/tmp/rex-spaces` |
+| `ASP_TEMP_DIR` | Agent Spaces temp directory | `/tmp/asp` |
+| `ASP_CONFIG_PATH` | Agent Spaces config file | `~/.asp/config.json` |
+| `ASP_CLAUDE_PATH` | Claude binary path used for materialize/run | `claude` |
+| `SPACES_API_HOST` | Spaces API bind host | `127.0.0.1` |
+| `SPACES_API_PORT` | Spaces API port | `7421` |
+| `SPACES_API_ALLOWED_ORIGINS` | Allowed UI origins (CSV) | `http://localhost:5174,http://127.0.0.1:5174` |
+| `SPACES_UI_PORT` | Spaces UI dev port | `5174` |
+| `VITE_SPACES_API_BASE` | Spaces UI API base URL | `''` (same origin) |
 
 ## Testing
 

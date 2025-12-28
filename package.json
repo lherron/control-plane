@@ -12,7 +12,10 @@
 		"lint:fix": "biome check --write .",
 		"start:cp": "npm run start --workspace=@lherron/control-plane",
 		"start:discord": "npm run start --workspace=@lherron/gateway-discord",
-		"start:admin": "npm run dev --workspace=@lherron/admin-ui",
+		"start:admin": "npm run dev --workspace=@rex/admin-ui",
+		"start:spaces-ui": "npm run dev --workspace=@rex/spaces-ui",
+		"start:spaces-api": "npm run build --workspace=@lherron/spaces-api && npm run start --workspace=@lherron/spaces-api",
+		"start:spaces": "concurrently -n spaces-api,spaces-ui -c blue,green \"npm run start:spaces-api\" \"npm run start:spaces-ui\"",
 		"test": "npm run build && node --test tests/integration/*.test.js",
 		"typecheck": "tsc -p tsconfig.json --noEmit"
 	},

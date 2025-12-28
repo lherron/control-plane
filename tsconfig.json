@@ -15,10 +15,12 @@
 	},
 	"files": [],
 	"references": [
+		{ "path": "./packages/spaces-shared" },
 		{ "path": "./packages/shared" },
 		{ "path": "./packages/protocol" },
 		{ "path": "./packages/agent-spaces" },
 		{ "path": "./packages/asp-cli" },
+		{ "path": "./packages/spaces-api" },
 		{ "path": "./packages/session-agent-sdk" },
 		{ "path": "./packages/sidecar" },
 		{ "path": "./packages/control-plane" },
