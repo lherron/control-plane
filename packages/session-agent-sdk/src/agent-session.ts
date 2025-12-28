@@ -1,5 +1,5 @@
 import { query } from '@anthropic-ai/claude-agent-sdk';
-import type { SpaceConfig, SpaceId } from '@lherron/shared';
+import type { ProjectConfig, ProjectId } from '@lherron/shared';
 import type { HookEventBusAdapter } from './hooks-bridge.js';
 import { HooksBridge, processSDKMessage } from './hooks-bridge.js';
 import { PromptQueue } from './prompt-queue.js';
@@ -8,7 +8,7 @@ import { PromptQueue } from './prompt-queue.js';
  * Configuration for an agent session.
  */
 export interface AgentSessionConfig {
-	spaceId: SpaceId;
+	projectId: ProjectId;
 	cwd: string;
 	model: 'haiku' | 'sonnet' | 'opus';
 	allowedTools?: string[];
@@ -21,9 +21,9 @@ export interface AgentSessionConfig {
 export type AgentSessionState = 'idle' | 'running' | 'stopped' | 'error';
 
 /**
- * Manages a single Claude Agent SDK session for a space.
+ * Manages a single Claude Agent SDK session for a project.
  *
- * Each space gets one AgentSession that:
+ * Each project gets one AgentSession that:
  * - Owns the SDK query iterator
  * - Accepts user prompts via the prompt queue
  * - Streams outputs and hook callbacks back to the control plane
@@ -43,7 +43,7 @@ export class AgentSession {
 		private readonly hookEventBus: HookEventBusAdapter,
 	) {
 		this.promptQueue = new PromptQueue();
-		this.hooksBridge = new HooksBridge(config.spaceId, hookEventBus, config.cwd);
+		this.hooksBridge = new HooksBridge(config.projectId, hookEventBus, config.cwd);
 	}
 
 	/**
@@ -137,7 +137,7 @@ export class AgentSession {
 		this.isListening = true;
 
 		this.listenToOutput().catch((error) => {
-			console.error(`[agent-sdk] Error in session ${this.config.spaceId}:`, error);
+			console.error(`[agent-sdk] Error in session ${this.config.projectId}:`, error);
 			this.state = 'error';
 			this.hooksBridge.emitStop();
 		});
@@ -231,10 +231,10 @@ export class AgentSession {
 }
 
 /**
- * Resolve agent session configuration from space config.
+ * Resolve agent session configuration from project config.
  */
-export function resolveSessionConfig(space: SpaceConfig): AgentSessionConfig {
-	const backend = space.sessionBackend;
+export function resolveSessionConfig(project: ProjectConfig): AgentSessionConfig {
+	const backend = project.sessionBackend;
 
 	// Get model (default to opus)
 	let model: 'haiku' | 'sonnet' | 'opus' = 'opus';
@@ -249,14 +249,14 @@ export function resolveSessionConfig(space: SpaceConfig): AgentSessionConfig {
 	}
 
 	// Get cwd
-	let cwd = space.rootDir;
+	let cwd = project.rootDir;
 	if (backend?.kind === 'agent-sdk' && backend.cwdMode === 'rex_state_dir') {
 		// TODO: Support rex_state_dir mode
-		cwd = space.rootDir;
+		cwd = project.rootDir;
 	}
 
 	return {
-		spaceId: space.spaceId,
+		projectId: project.projectId,
 		cwd,
 		model,
 		allowedTools,

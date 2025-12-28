@@ -10,7 +10,7 @@ process.stdout.write('\x1B[2J\x1B[0f');
 program
 	.name('rex-gateway-terminal')
 	.description('Terminal gateway for Rex control-plane')
-	.requiredOption('--space <spaceId>', 'Space ID to watch/attach')
+	.requiredOption('--project <projectId>', 'Project ID to watch/attach')
 	.option('--attach <runId>', 'Attach to a specific run')
 	.option('--watch', 'Watch mode (default when --attach is omitted)')
 	.option('--ws <url>', 'WebSocket URL for control-plane (default: REX_CP_WS_URL)')
@@ -18,7 +18,7 @@ program
 	.parse();
 
 const opts = program.opts<{
-	space: string;
+	project: string;
 	attach?: string;
 	watch?: boolean;
 	ws?: string;
@@ -42,7 +42,7 @@ const mode = opts.attach ? 'attach' : 'watch';
 
 render(
 	<App
-		spaceId={opts.space}
+		projectId={opts.project}
 		mode={mode}
 		runId={opts.attach}
 		wsUrl={wsUrl}

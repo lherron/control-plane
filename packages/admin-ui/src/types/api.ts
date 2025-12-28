@@ -1,12 +1,12 @@
 // Core API types matching the control plane schema
 
-export interface SpaceConfig {
-  spaceId: string;
+export interface ProjectConfig {
+  projectId: string;
   rootDir: string;
   createdAt: string | number;
   sessionBackend?: SessionBackendConfig;
   permissionPolicy?: PermissionPolicy;
-  code?: SpaceCodeRegistry;
+  code?: ProjectCodeRegistry;
 }
 
 export type SessionBackendKind = 'pi' | 'agent-sdk' | 'mock' | 'playback';
@@ -38,7 +38,7 @@ export type SessionBackendConfig =
       systemPrompt?: string;
       codeSource?: 'injected' | 'materialized';
       materializedDir?: string;
-      materializedCwd?: 'space' | 'materialized';
+      materializedCwd?: 'project' | 'materialized';
     };
 
 export interface PermissionPolicy {
@@ -49,7 +49,7 @@ export interface Binding {
   bindingId: string;
   gatewayId: string;
   conversation: ConversationRef;
-  spaceId: string;
+  projectId: string;
   createdAt: string | number;
   sessionId?: string;
 }
@@ -64,7 +64,7 @@ export interface ConversationRef {
 
 export interface SessionRecord {
   sessionId: string;
-  spaceId: string;
+  projectId: string;
   status: SessionStatus;
   createdAt: string | number;
   lastActivityAt: string | number;
@@ -92,7 +92,7 @@ export interface GatewayMeta {
 
 export interface Run {
   runId: string;
-  spaceId: string;
+  projectId: string;
   sessionId?: string;
   status: RunStatus;
   createdAt: string | number;
@@ -157,7 +157,7 @@ export interface ServerStatus {
 
 // Dashboard aggregates
 export interface DashboardMetrics {
-  totalSpaces: number;
+  totalProjects: number;
   activeSessions: number;
   queuedRuns: number;
   runningRuns: number;
@@ -169,7 +169,7 @@ export interface ActivityItem {
   id: string;
   type: 'run_started' | 'run_completed' | 'run_failed' | 'session_created' | 'binding_created';
   timestamp: string;
-  spaceId: string;
+  projectId: string;
   description: string;
   metadata?: Record<string, unknown>;
 }
@@ -211,7 +211,7 @@ export interface SessionDetail extends SessionRecord {
 
 export interface RunDetail {
   runId: string;
-  spaceId: string;
+  projectId: string;
   sessionId?: string;
   status: RunStatus;
   createdAt: string | number;
@@ -236,8 +236,8 @@ export interface RunDetail {
   };
 }
 
-// Extended space detail with related data
-export interface SpaceDetail extends SpaceConfig {
+// Extended project detail with related data
+export interface ProjectDetail extends ProjectConfig {
   sessions: SessionRecord[];
   bindings: Binding[];
   stats: {
@@ -249,10 +249,10 @@ export interface SpaceDetail extends SpaceConfig {
 }
 
 // =============================================================================
-// Space Code + Catalog Types
+// Project Code + Catalog Types
 // =============================================================================
 
-export interface SpaceCodeCommon {
+export interface ProjectCodeCommon {
   codeId: string;
   name: string;
   contentHash: string;
@@ -264,14 +264,14 @@ export interface SpaceCodeCommon {
   updatedBy: string;
 }
 
-export interface SpaceSkillFrontmatter {
+export interface ProjectSkillFrontmatter {
   license?: string;
   compatibility?: string;
   metadata?: Record<string, string>;
   allowedTools?: string[];
 }
 
-export interface SpaceSkillResource {
+export interface ProjectSkillResource {
   path: string;
   contentHash: string;
   sizeBytes: number;
@@ -279,23 +279,23 @@ export interface SpaceSkillResource {
   lastUpdatedAt: number;
 }
 
-export interface SpaceSkillCode extends SpaceCodeCommon {
+export interface ProjectSkillCode extends ProjectCodeCommon {
   kind: 'skill';
   description: string;
   markdown: string;
   skillId?: string;
-  frontmatter?: SpaceSkillFrontmatter;
-  resources?: SpaceSkillResource[];
+  frontmatter?: ProjectSkillFrontmatter;
+  resources?: ProjectSkillResource[];
 }
 
-export interface SpaceHookCode extends SpaceCodeCommon {
+export interface ProjectHookCode extends ProjectCodeCommon {
   kind: 'hook';
   events: string[];
   typescript: string;
   hookId?: string;
 }
 
-export interface SpaceToolCode extends SpaceCodeCommon {
+export interface ProjectToolCode extends ProjectCodeCommon {
   kind: 'tool';
   description: string;
   schema: Record<string, unknown>;
@@ -303,15 +303,15 @@ export interface SpaceToolCode extends SpaceCodeCommon {
   toolId?: string;
 }
 
-export type SpaceCode = SpaceSkillCode | SpaceHookCode | SpaceToolCode;
+export type ProjectCode = ProjectSkillCode | ProjectHookCode | ProjectToolCode;
 
-export interface SpaceCodeRegistry {
-  skills: SpaceSkillCode[];
-  hooks: SpaceHookCode[];
-  tools: SpaceToolCode[];
+export interface ProjectCodeRegistry {
+  skills: ProjectSkillCode[];
+  hooks: ProjectHookCode[];
+  tools: ProjectToolCode[];
 }
 
-export interface SpaceCodeResult {
+export interface ProjectCodeResult {
   success: boolean;
   codeId: string;
   contentHash: string;
@@ -333,7 +333,7 @@ export interface MaterializedManifestEntryBase {
   lastMaterializedAt: number;
   origin?: 'catalog' | 'inline';
   catalogId?: string;
-  spaceLocal?: boolean;
+  projectLocal?: boolean;
 }
 
 export interface MaterializedSkillEntry extends MaterializedManifestEntryBase {
@@ -357,20 +357,20 @@ export type MaterializedManifestEntry =
   | MaterializedHookEntry
   | MaterializedToolEntry;
 
-export interface SpaceMaterializedManifest {
+export interface ProjectMaterializedManifest {
   version: 1;
-  spaceId: string;
+  projectId: string;
   generatedAt: number;
   entries: MaterializedManifestEntry[];
   systemPromptHash?: string;
 }
 
-export interface SpaceMaterializeResponse {
-  manifest: SpaceMaterializedManifest;
+export interface ProjectMaterializeResponse {
+  manifest: ProjectMaterializedManifest;
 }
 
-export interface SpaceDematerializeResponse {
-  spaceId: string;
+export interface ProjectDematerializeResponse {
+  projectId: string;
   manifestPath: string;
   created: string[];
   updated: string[];
@@ -385,7 +385,7 @@ export interface IntegrityIssue {
 }
 
 export interface CatalogIntegrityResult {
-  spaceId: string;
+  projectId: string;
   issues: IntegrityIssue[];
 }
 
@@ -398,7 +398,7 @@ export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhi
 export interface PromptContext {
   sessionId: string;
   runId: string;
-  spaceId: string;
+  projectId: string;
   cwd: string;
   basePrompt: string;
   contextFiles: Array<{
@@ -424,7 +424,7 @@ export interface PromptContext {
     path: string;
     events: string[];
   }>;
-  spaceCode: {
+  projectCode: {
     skills: Array<{
       codeId: string;
       name: string;
@@ -629,7 +629,7 @@ export interface AuditLogEntry {
   id: string;
   timestamp: number;
   actor?: string;
-  spaceId?: string;
+  projectId?: string;
   kind: string;
   message?: string;
   data?: Record<string, unknown>;

@@ -32,7 +32,7 @@ interface PiJsonlEvent {
 /**
  * Parse a pi JSONL file and normalize events for the backfill pipeline.
  */
-export function normalizePiEvents(path: string, spaceId: string): NormalizedEvent[] {
+export function normalizePiEvents(path: string, projectId: string): NormalizedEvent[] {
 	const raw = readFileSync(path, 'utf-8');
 	const lines = raw.split('\n').filter(Boolean);
 	const events: NormalizedEvent[] = [];
@@ -40,7 +40,7 @@ export function normalizePiEvents(path: string, spaceId: string): NormalizedEven
 	for (const line of lines) {
 		try {
 			const parsed = JSON.parse(line) as PiJsonlEvent;
-			const normalized = normalizePiEvent(parsed, spaceId);
+			const normalized = normalizePiEvent(parsed, projectId);
 			if (normalized) {
 				events.push(...normalized);
 			}
@@ -53,7 +53,7 @@ export function normalizePiEvents(path: string, spaceId: string): NormalizedEven
 	return events;
 }
 
-function normalizePiEvent(event: PiJsonlEvent, spaceId: string): NormalizedEvent[] | null {
+function normalizePiEvent(event: PiJsonlEvent, projectId: string): NormalizedEvent[] | null {
 	const ts = event.timestamp ? new Date(event.timestamp).getTime() : Date.now();
 
 	switch (event.type) {
@@ -68,7 +68,7 @@ function normalizePiEvent(event: PiJsonlEvent, spaceId: string): NormalizedEvent
 			if (msg.role === 'user') {
 				return [
 					{
-						spaceId,
+						projectId,
 						ts,
 						kind: 'user_message',
 						content: extractTextContent(msg.content),
@@ -86,7 +86,7 @@ function normalizePiEvent(event: PiJsonlEvent, spaceId: string): NormalizedEvent
 					for (const block of msg.content) {
 						if (block.type === 'toolCall') {
 							normalized.push({
-								spaceId,
+								projectId,
 								ts,
 								kind: 'tool_start',
 								toolUseId: block.id,
@@ -101,7 +101,7 @@ function normalizePiEvent(event: PiJsonlEvent, spaceId: string): NormalizedEvent
 				// Add assistant message if there's text content
 				if (content) {
 					normalized.push({
-						spaceId,
+						projectId,
 						ts,
 						kind: 'assistant_message',
 						content,
@@ -115,7 +115,7 @@ function normalizePiEvent(event: PiJsonlEvent, spaceId: string): NormalizedEvent
 			if (msg.role === 'toolResult') {
 				return [
 					{
-						spaceId,
+						projectId,
 						ts,
 						kind: 'tool_end',
 						toolUseId: msg.toolCallId,
@@ -133,7 +133,7 @@ function normalizePiEvent(event: PiJsonlEvent, spaceId: string): NormalizedEvent
 		case 'tool_execution_start':
 			return [
 				{
-					spaceId,
+					projectId,
 					ts,
 					kind: 'tool_start',
 					toolUseId: event.toolCallId,
@@ -146,7 +146,7 @@ function normalizePiEvent(event: PiJsonlEvent, spaceId: string): NormalizedEvent
 		case 'tool_execution_end':
 			return [
 				{
-					spaceId,
+					projectId,
 					ts,
 					kind: 'tool_end',
 					toolUseId: event.toolCallId,
@@ -160,7 +160,7 @@ function normalizePiEvent(event: PiJsonlEvent, spaceId: string): NormalizedEvent
 		case 'agent_start':
 			return [
 				{
-					spaceId,
+					projectId,
 					ts,
 					kind: 'notice',
 					content: 'Agent started',
@@ -171,7 +171,7 @@ function normalizePiEvent(event: PiJsonlEvent, spaceId: string): NormalizedEvent
 		case 'agent_end':
 			return [
 				{
-					spaceId,
+					projectId,
 					ts,
 					kind: 'stop',
 					raw: event,

@@ -1,16 +1,16 @@
-import type { HookPermissionResponse, SpaceId } from '@lherron/shared';
+import type { HookPermissionResponse, ProjectId } from '@lherron/shared';
 
 /**
  * Interface for the HookEventBus that this bridge will emit to.
  * This allows the bridge to work with the control-plane's HookEventBus.
  */
 export interface HookEventBusAdapter {
-	emitHook(spaceId: SpaceId, hook: Record<string, unknown>): void;
+	emitHook(projectId: ProjectId, hook: Record<string, unknown>): void;
 	requestPermission(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		hook: Record<string, unknown>,
 	): Promise<HookPermissionResponse>;
-	isToolAutoAllowed(spaceId: SpaceId, toolName: string): boolean;
+	isToolAutoAllowed(projectId: ProjectId, toolName: string): boolean;
 }
 
 /**
@@ -35,7 +35,7 @@ export class HooksBridge {
 	private readonly emittedToolUseIds = new Set<string>();
 
 	constructor(
-		private readonly spaceId: SpaceId,
+		private readonly projectId: ProjectId,
 		private readonly hookEventBus: HookEventBusAdapter,
 		private readonly cwd?: string,
 	) {}
@@ -59,7 +59,7 @@ export class HooksBridge {
 			}
 
 			// Check if tool is auto-allowed by policy
-			if (this.hookEventBus.isToolAutoAllowed(this.spaceId, toolName)) {
+			if (this.hookEventBus.isToolAutoAllowed(this.projectId, toolName)) {
 				// Still emit PreToolUse for progress tracking
 				this.emitPreToolUse(toolName, toolInput, toolUseId);
 				return { behavior: 'allow', updatedInput: toolInput };
@@ -67,7 +67,7 @@ export class HooksBridge {
 
 			// Request permission via HookEventBus
 			const hook = this.buildPreToolUseHook(toolName, toolInput, toolUseId);
-			const response = await this.hookEventBus.requestPermission(this.spaceId, hook);
+			const response = await this.hookEventBus.requestPermission(this.projectId, hook);
 
 			if (response.decision === 'allow') {
 				return {
@@ -93,7 +93,7 @@ export class HooksBridge {
 			if (this.emittedToolUseIds.has(resolvedToolUseId)) return;
 			this.emittedToolUseIds.add(resolvedToolUseId);
 		}
-		this.hookEventBus.emitHook(this.spaceId, hook);
+		this.hookEventBus.emitHook(this.projectId, hook);
 	}
 
 	/**
@@ -115,7 +115,7 @@ export class HooksBridge {
 			is_error: isError === true ? true : undefined,
 			cwd: this.cwd,
 		};
-		this.hookEventBus.emitHook(this.spaceId, hook);
+		this.hookEventBus.emitHook(this.projectId, hook);
 	}
 
 	/**
@@ -127,7 +127,7 @@ export class HooksBridge {
 			message,
 			cwd: this.cwd,
 		};
-		this.hookEventBus.emitHook(this.spaceId, hook);
+		this.hookEventBus.emitHook(this.projectId, hook);
 	}
 
 	/**
@@ -140,7 +140,7 @@ export class HooksBridge {
 			last_response: lastResponse,
 			cwd: this.cwd,
 		};
-		this.hookEventBus.emitHook(this.spaceId, hook);
+		this.hookEventBus.emitHook(this.projectId, hook);
 	}
 
 	/**
@@ -151,7 +151,7 @@ export class HooksBridge {
 			hook_event_name: 'SessionEnd',
 			cwd: this.cwd,
 		};
-		this.hookEventBus.emitHook(this.spaceId, hook);
+		this.hookEventBus.emitHook(this.projectId, hook);
 	}
 
 	/**

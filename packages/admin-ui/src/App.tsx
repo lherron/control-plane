@@ -5,8 +5,8 @@ import { LoginScreen } from '@/components/auth';
 import { AppShell } from '@/components/layout';
 import {
   Dashboard,
-  Spaces,
-  SpaceDetail,
+  Projects,
+  ProjectDetail,
   Sessions,
   SessionDetail,
   Runs,
@@ -47,8 +47,8 @@ function AppContent() {
       <Routes>
         <Route element={<AppShell />}>
           <Route path="/" element={<Dashboard />} />
-          <Route path="/spaces" element={<Spaces />} />
-          <Route path="/spaces/:spaceId" element={<SpaceDetail />} />
+          <Route path="/projects" element={<Projects />} />
+          <Route path="/projects/:projectId" element={<ProjectDetail />} />
           <Route path="/sessions" element={<Sessions />} />
           <Route path="/sessions/:sessionId" element={<SessionDetail />} />
           <Route path="/runs" element={<Runs />} />

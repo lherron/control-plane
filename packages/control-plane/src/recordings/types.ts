@@ -1,10 +1,10 @@
-import type { HookIngressMeta, HookPermissionResponse, SpaceId } from '@lherron/shared';
+import type { HookIngressMeta, HookPermissionResponse, ProjectId } from '@lherron/shared';
 
 export type RecordingStatus = 'recording' | 'stopped';
 
 export interface RecordingSummary {
 	recordingId: string;
-	spaceId: SpaceId;
+	projectId: ProjectId;
 	name: string;
 	startedAt: number;
 	stoppedAt?: number;

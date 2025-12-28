@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
-import type { HookIngressMeta, HookPermissionResponse, SpaceId } from '@lherron/shared';
+import type { HookIngressMeta, HookPermissionResponse, ProjectId } from '@lherron/shared';
 import { extractLastAssistantResponse } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from '../fs.js';
 import type { RecordingsRepository } from './repository.js';
@@ -13,7 +13,7 @@ interface ActiveRecording {
 }
 
 export class RecordingsManager {
-	private readonly activeBySpace = new Map<SpaceId, ActiveRecording>();
+	private readonly activeBySpace = new Map<ProjectId, ActiveRecording>();
 
 	constructor(private readonly repo: RecordingsRepository) {}
 
@@ -25,16 +25,16 @@ export class RecordingsManager {
 		return this.repo.list();
 	}
 
-	start(spaceId: SpaceId, name: string): RecordingSummary {
-		const existing = this.repo.getActiveForSpace(spaceId);
+	start(projectId: ProjectId, name: string): RecordingSummary {
+		const existing = this.repo.getActiveForSpace(projectId);
 		if (existing) {
-			throw new Error(`Recording already active for space ${spaceId}: ${existing.recordingId}`);
+			throw new Error(`Recording already active for space ${projectId}: ${existing.recordingId}`);
 		}
 
 		const recordingId = randomUUID();
 		const summary: RecordingSummary = {
 			recordingId,
-			spaceId,
+			projectId,
 			name,
 			startedAt: Date.now(),
 			status: 'recording',
@@ -47,11 +47,11 @@ export class RecordingsManager {
 		appendFileSync(this.repo.eventsPath(recordingId), '');
 
 		this.repo.upsert(summary);
-		this.activeBySpace.set(spaceId, { summary, seq: 0, hookCounts: {} });
+		this.activeBySpace.set(projectId, { summary, seq: 0, hookCounts: {} });
 		return summary;
 	}
 
-	stop(opts: { spaceId?: SpaceId; recordingId?: string }): RecordingSummary {
+	stop(opts: { projectId?: ProjectId; recordingId?: string }): RecordingSummary {
 		const active = this.resolveActive(opts);
 		const now = Date.now();
 		const stopped: RecordingSummary = {
@@ -68,21 +68,21 @@ export class RecordingsManager {
 
 		atomicWriteJson(this.repo.metaPath(stopped.recordingId), meta);
 		this.repo.upsert(stopped);
-		this.activeBySpace.delete(stopped.spaceId);
+		this.activeBySpace.delete(stopped.projectId);
 		return stopped;
 	}
 
-	isRecording(spaceId: SpaceId): boolean {
-		return this.activeBySpace.has(spaceId);
+	isRecording(projectId: ProjectId): boolean {
+		return this.activeBySpace.has(projectId);
 	}
 
 	recordHookIngress(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		source: TapeEventV1['source'],
 		meta: HookIngressMeta,
 		hook: unknown,
 	): void {
-		const active = this.activeBySpace.get(spaceId);
+		const active = this.activeBySpace.get(projectId);
 		if (!active) return;
 
 		const hookEventName = this.getHookEventName(hook);
@@ -110,14 +110,14 @@ export class RecordingsManager {
 	}
 
 	recordPermissionResponse(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		source: TapeEventV1['source'],
 		meta: HookIngressMeta,
 		hook: unknown,
 		resp: HookPermissionResponse,
 		opts?: { capturedAt?: number },
 	): void {
-		const active = this.activeBySpace.get(spaceId);
+		const active = this.activeBySpace.get(projectId);
 		if (!active) return;
 
 		const hookEventName = this.getHookEventName(hook);
@@ -141,10 +141,10 @@ export class RecordingsManager {
 		this.repo.upsert(active.summary);
 	}
 
-	private resolveActive(opts: { spaceId?: SpaceId; recordingId?: string }): ActiveRecording {
-		if (opts.spaceId) {
-			const rec = this.activeBySpace.get(opts.spaceId);
-			if (!rec) throw new Error(`No active recording for space ${opts.spaceId}`);
+	private resolveActive(opts: { projectId?: ProjectId; recordingId?: string }): ActiveRecording {
+		if (opts.projectId) {
+			const rec = this.activeBySpace.get(opts.projectId);
+			if (!rec) throw new Error(`No active recording for space ${opts.projectId}`);
 			return rec;
 		}
 
@@ -154,14 +154,14 @@ export class RecordingsManager {
 			if (summary.status !== 'recording') {
 				throw new Error(`Recording is not active: ${opts.recordingId}`);
 			}
-			const rec = this.activeBySpace.get(summary.spaceId);
+			const rec = this.activeBySpace.get(summary.projectId);
 			if (!rec) {
 				throw new Error(`Recording is active in index but not in memory: ${opts.recordingId}`);
 			}
 			return rec;
 		}
 
-		throw new Error('spaceId or recordingId required');
+		throw new Error('projectId or recordingId required');
 	}
 
 	private getHookEventName(hook: unknown): string | undefined {

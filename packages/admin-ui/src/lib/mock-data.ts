@@ -1,5 +1,5 @@
 import type {
-  SpaceConfig,
+  ProjectConfig,
   Binding,
   SessionRecord,
   Run,
@@ -10,30 +10,30 @@ import type {
 } from '@/types/api';
 
 // Mock spaces
-export const mockSpaces: SpaceConfig[] = [
+export const mockProjects: ProjectConfig[] = [
   {
-    spaceId: 'rex-core',
+    projectId: 'rex-core',
     rootDir: '/spaces/rex-core',
     createdAt: '2024-12-20T10:00:00Z',
     sessionBackend: { kind: 'pi', model: 'claude-3-5-sonnet' },
     permissionPolicy: { alwaysAllowTools: [] },
   },
   {
-    spaceId: 'analytics-service',
+    projectId: 'analytics-service',
     rootDir: '/spaces/analytics',
     createdAt: '2024-12-19T15:30:00Z',
     sessionBackend: { kind: 'agent-sdk' },
     permissionPolicy: { alwaysAllowTools: ['*'] },
   },
   {
-    spaceId: 'frontend-app',
+    projectId: 'frontend-app',
     rootDir: '/spaces/frontend',
     createdAt: '2024-12-18T09:15:00Z',
     sessionBackend: { kind: 'pi', model: 'claude-3-5-haiku' },
     permissionPolicy: { alwaysAllowTools: [] },
   },
   {
-    spaceId: 'data-pipeline',
+    projectId: 'data-pipeline',
     rootDir: '/spaces/data-pipeline',
     createdAt: '2024-12-17T14:00:00Z',
     sessionBackend: { kind: 'pi' },
@@ -45,7 +45,7 @@ export const mockSpaces: SpaceConfig[] = [
 export const mockSessions: SessionRecord[] = [
   {
     sessionId: 'sess-001',
-    spaceId: 'rex-core',
+    projectId: 'rex-core',
     status: 'active',
     createdAt: '2024-12-22T08:00:00Z',
     lastActivityAt: '2024-12-22T11:45:00Z',
@@ -60,7 +60,7 @@ export const mockSessions: SessionRecord[] = [
   },
   {
     sessionId: 'sess-002',
-    spaceId: 'analytics-service',
+    projectId: 'analytics-service',
     status: 'active',
     createdAt: '2024-12-22T09:30:00Z',
     lastActivityAt: '2024-12-22T11:30:00Z',
@@ -73,7 +73,7 @@ export const mockSessions: SessionRecord[] = [
   },
   {
     sessionId: 'sess-003',
-    spaceId: 'frontend-app',
+    projectId: 'frontend-app',
     status: 'idle',
     createdAt: '2024-12-21T16:00:00Z',
     lastActivityAt: '2024-12-21T18:30:00Z',
@@ -82,7 +82,7 @@ export const mockSessions: SessionRecord[] = [
   },
   {
     sessionId: 'sess-004',
-    spaceId: 'rex-core',
+    projectId: 'rex-core',
     status: 'error',
     createdAt: '2024-12-21T10:00:00Z',
     lastActivityAt: '2024-12-21T10:45:00Z',
@@ -92,7 +92,7 @@ export const mockSessions: SessionRecord[] = [
   },
   {
     sessionId: 'sess-005',
-    spaceId: 'data-pipeline',
+    projectId: 'data-pipeline',
     status: 'archived',
     createdAt: '2024-12-20T08:00:00Z',
     lastActivityAt: '2024-12-20T12:00:00Z',
@@ -105,7 +105,7 @@ export const mockSessions: SessionRecord[] = [
 export const mockRuns: Run[] = [
   {
     runId: 'run-001',
-    spaceId: 'rex-core',
+    projectId: 'rex-core',
     sessionId: 'sess-001',
     status: 'running',
     createdAt: '2024-12-22T11:40:00Z',
@@ -114,7 +114,7 @@ export const mockRuns: Run[] = [
   },
   {
     runId: 'run-002',
-    spaceId: 'analytics-service',
+    projectId: 'analytics-service',
     sessionId: 'sess-002',
     status: 'queued',
     createdAt: '2024-12-22T11:42:00Z',
@@ -122,7 +122,7 @@ export const mockRuns: Run[] = [
   },
   {
     runId: 'run-003',
-    spaceId: 'rex-core',
+    projectId: 'rex-core',
     sessionId: 'sess-001',
     status: 'completed',
     createdAt: '2024-12-22T10:30:00Z',
@@ -131,7 +131,7 @@ export const mockRuns: Run[] = [
   },
   {
     runId: 'run-004',
-    spaceId: 'frontend-app',
+    projectId: 'frontend-app',
     sessionId: 'sess-003',
     status: 'failed',
     createdAt: '2024-12-21T17:00:00Z',
@@ -146,7 +146,7 @@ export const mockBindings: Binding[] = [
     bindingId: 'bind-001',
     gatewayId: 'discord-main',
     conversation: { kind: 'discord', channelId: '123456789', threadId: '987654321' },
-    spaceId: 'rex-core',
+    projectId: 'rex-core',
     createdAt: '2024-12-20T10:30:00Z',
     sessionId: 'sess-001',
   },
@@ -154,7 +154,7 @@ export const mockBindings: Binding[] = [
     bindingId: 'bind-002',
     gatewayId: 'terminal-dev',
     conversation: { kind: 'terminal', userId: 'dev-user-1' },
-    spaceId: 'analytics-service',
+    projectId: 'analytics-service',
     createdAt: '2024-12-21T09:00:00Z',
     sessionId: 'sess-002',
   },
@@ -162,14 +162,14 @@ export const mockBindings: Binding[] = [
     bindingId: 'bind-003',
     gatewayId: 'discord-main',
     conversation: { kind: 'discord', channelId: '111222333' },
-    spaceId: 'frontend-app',
+    projectId: 'frontend-app',
     createdAt: '2024-12-19T14:00:00Z',
   },
   {
     bindingId: 'bind-004',
     gatewayId: 'discord-secondary',
     conversation: { kind: 'discord', channelId: '444555666', workspaceId: 'workspace-2' },
-    spaceId: 'data-pipeline',
+    projectId: 'data-pipeline',
     createdAt: '2024-12-18T11:00:00Z',
   },
 ];
@@ -208,7 +208,7 @@ export const mockGateways: Gateway[] = [
 
 // Mock dashboard metrics
 export const mockDashboardMetrics: DashboardMetrics = {
-  totalSpaces: 4,
+  totalProjects: 4,
   activeSessions: 2,
   queuedRuns: 1,
   runningRuns: 1,
@@ -222,35 +222,35 @@ export const mockActivity: ActivityItem[] = [
     id: 'act-001',
     type: 'run_started',
     timestamp: '2024-12-22T11:40:00Z',
-    spaceId: 'rex-core',
+    projectId: 'rex-core',
     description: 'Run started: Implementing gateway reconnection',
   },
   {
     id: 'act-002',
     type: 'run_completed',
     timestamp: '2024-12-22T11:15:00Z',
-    spaceId: 'rex-core',
+    projectId: 'rex-core',
     description: 'Run completed: Add session persistence',
   },
   {
     id: 'act-003',
     type: 'session_created',
     timestamp: '2024-12-22T09:30:00Z',
-    spaceId: 'analytics-service',
+    projectId: 'analytics-service',
     description: 'New session: Bug Investigation',
   },
   {
     id: 'act-004',
     type: 'run_failed',
     timestamp: '2024-12-21T17:30:00Z',
-    spaceId: 'frontend-app',
+    projectId: 'frontend-app',
     description: 'Run failed: Component migration',
   },
   {
     id: 'act-005',
     type: 'binding_created',
     timestamp: '2024-12-21T09:00:00Z',
-    spaceId: 'analytics-service',
+    projectId: 'analytics-service',
     description: 'Binding created for terminal-dev gateway',
   },
 ];

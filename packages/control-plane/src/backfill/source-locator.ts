@@ -3,12 +3,12 @@ import type { BackfillBackend, BackfillSource } from './types.js';
 
 export function resolveDefaultSourcePath(opts: {
 	stateDir: string;
-	spaceId: string;
+	projectId: string;
 	backend: BackfillBackend;
 }): string | undefined {
 	switch (opts.backend) {
 		case 'pi':
-			return join(opts.stateDir, 'pi', `${opts.spaceId}.jsonl`);
+			return join(opts.stateDir, 'pi', `${opts.projectId}.jsonl`);
 		case 'agent-sdk':
 			return undefined;
 		default:
@@ -18,7 +18,7 @@ export function resolveDefaultSourcePath(opts: {
 
 export function buildBackfillSource(opts: {
 	backend: BackfillBackend;
-	spaceId: string;
+	projectId: string;
 	stateDir: string;
 	path?: string;
 	sessionId?: string;
@@ -26,7 +26,7 @@ export function buildBackfillSource(opts: {
 	const resolved = opts.path ??
 		resolveDefaultSourcePath({
 			backend: opts.backend,
-			spaceId: opts.spaceId,
+			projectId: opts.projectId,
 			stateDir: opts.stateDir,
 		});
 	if (!resolved) {
@@ -37,7 +37,7 @@ export function buildBackfillSource(opts: {
 	return {
 		backend: opts.backend,
 		path: resolved,
-		spaceId: opts.spaceId,
+		projectId: opts.projectId,
 		sessionId: opts.sessionId,
 	};
 }

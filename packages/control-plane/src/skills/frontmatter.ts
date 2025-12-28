@@ -1,9 +1,9 @@
-import type { SpaceSkillFrontmatter } from '@lherron/shared';
+import type { ProjectSkillFrontmatter } from '@lherron/shared';
 
 export interface ParsedSkillFrontmatter {
 	name?: string;
 	description?: string;
-	frontmatter?: SpaceSkillFrontmatter;
+	frontmatter?: ProjectSkillFrontmatter;
 }
 
 const NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -16,7 +16,7 @@ export function parseSkillFrontmatter(markdown: string): ParsedSkillFrontmatter 
 	const block = normalized.slice(4, endIndex);
 	const lines = block.split('\n');
 
-	const frontmatter: SpaceSkillFrontmatter = {};
+	const frontmatter: ProjectSkillFrontmatter = {};
 	let name: string | undefined;
 	let description: string | undefined;
 	let metadata: Record<string, string> | undefined;

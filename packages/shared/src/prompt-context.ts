@@ -3,14 +3,14 @@ export type ThinkingLevel = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhi
 export interface PromptContext {
 	sessionId: string;
 	runId: string;
-	spaceId: string;
+	projectId: string;
 	cwd: string;
 
 	basePrompt: string;
 	contextFiles: Array<{
 		path: string;
 		content: string;
-		source: 'global' | 'ancestor' | 'space';
+		source: 'global' | 'ancestor' | 'project';
 	}>;
 	skills: Array<{
 		name: string;
@@ -31,7 +31,7 @@ export interface PromptContext {
 		events: string[];
 	}>;
 
-	spaceCode: {
+	projectCode: {
 		skills: Array<{
 			codeId: string;
 			name: string;

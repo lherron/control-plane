@@ -3,8 +3,8 @@
  *
  * Replaces RenderHub for the new event-stream-centric protocol.
  * Responsibilities:
- * - Manage subscriptions keyed by (gatewayId, spaceId, streamId)
- * - Maintain seq counters per (spaceId, streamId)
+ * - Manage subscriptions keyed by (gatewayId, projectId, streamId)
+ * - Maintain seq counters per (projectId, streamId)
  * - Cache events for snapshots/replay
  * - Emit cp.session.event to subscribers
  * - Send cp.session.subscribe.ack on subscription
@@ -17,7 +17,7 @@ import type {
 	Envelope,
 	GatewayId,
 	GatewaySessionSubscribe,
-	SpaceId,
+	ProjectId,
 	ReplayEntry,
 	ReplayInfo,
 	ReplayOnConnectOptions,
@@ -33,7 +33,7 @@ const log = createLogger({ component: 'control-plane' });
 
 interface Subscription {
 	gatewayId: GatewayId;
-	spaceId: SpaceId;
+	projectId: ProjectId;
 	mode: 'watch' | 'attach';
 	runId?: RunId;
 	streamId: string;
@@ -44,16 +44,16 @@ interface Subscription {
 interface EventCacheEntry {
 	seq: number;
 	event: RexSessionEvent;
-	spaceId: SpaceId;
+	projectId: ProjectId;
 	runId?: RunId;
 	timestamp: number;
 }
 
 type SendToGateway = (gatewayId: GatewayId, env: Envelope) => void;
-type GetRunSummaries = (spaceId: SpaceId) => RunSummary[];
-type GetLastCompletedRunId = (spaceId: SpaceId) => RunId | undefined;
+type GetRunSummaries = (projectId: ProjectId) => RunSummary[];
+type GetLastCompletedRunId = (projectId: ProjectId) => RunId | undefined;
 type OnRexEvent = (
-	spaceId: SpaceId,
+	projectId: ProjectId,
 	event: RexSessionEvent,
 	runId?: RunId,
 	sessionId?: SessionId,
@@ -66,8 +66,8 @@ const MAX_EVENT_AGE_MS = 10 * 60 * 1000;
 
 export class EventHub {
 	private readonly subscriptions = new Map<GatewayId, Subscription[]>();
-	private readonly eventCache = new Map<string, EventCacheEntry[]>(); // keyed by spaceId
-	private readonly seqCounters = new Map<string, number>(); // keyed by `${spaceId}:${streamId}`
+	private readonly eventCache = new Map<string, EventCacheEntry[]>(); // keyed by projectId
+	private readonly seqCounters = new Map<string, number>(); // keyed by `${projectId}:${streamId}`
 
 	constructor(
 		private readonly sendToGateway: SendToGateway,
@@ -76,20 +76,20 @@ export class EventHub {
 		private readonly onEvent?: OnRexEvent,
 	) {}
 
-	private seqKey(spaceId: SpaceId, streamId: string): string {
-		return `${spaceId}:${streamId}`;
+	private seqKey(projectId: ProjectId, streamId: string): string {
+		return `${projectId}:${streamId}`;
 	}
 
-	private getNextSeq(spaceId: SpaceId, streamId: string): number {
-		const key = this.seqKey(spaceId, streamId);
+	private getNextSeq(projectId: ProjectId, streamId: string): number {
+		const key = this.seqKey(projectId, streamId);
 		const current = this.seqCounters.get(key) ?? 0;
 		const next = current + 1;
 		this.seqCounters.set(key, next);
 		return next;
 	}
 
-	private getCurrentSeq(spaceId: SpaceId, streamId: string): number {
-		return this.seqCounters.get(this.seqKey(spaceId, streamId)) ?? 0;
+	private getCurrentSeq(projectId: ProjectId, streamId: string): number {
+		return this.seqCounters.get(this.seqKey(projectId, streamId)) ?? 0;
 	}
 
 	/**
@@ -99,7 +99,7 @@ export class EventHub {
 		const streamId = sub.streamId ?? 'main';
 		const subscription: Subscription = {
 			gatewayId,
-			spaceId: sub.spaceId,
+			projectId: sub.projectId,
 			mode: sub.mode,
 			runId: sub.runId,
 			streamId,
@@ -109,14 +109,14 @@ export class EventHub {
 		// Update or add subscription
 		const existing = this.subscriptions.get(gatewayId) ?? [];
 		const filtered = existing.filter(
-			(s) => !(s.spaceId === sub.spaceId && s.streamId === streamId),
+			(s) => !(s.projectId === sub.projectId && s.streamId === streamId),
 		);
 		filtered.push(subscription);
 		this.subscriptions.set(gatewayId, filtered);
 
 		log.info('event-hub.subscribe', {
-			message: `Gateway subscribed: ${gatewayId} -> ${sub.spaceId} (${sub.mode})`,
-			trace: { gatewayId, spaceId: sub.spaceId },
+			message: `Gateway subscribed: ${gatewayId} -> ${sub.projectId} (${sub.mode})`,
+			trace: { gatewayId, projectId: sub.projectId },
 			data: { mode: sub.mode, runId: sub.runId, streamId, replayOnConnect: sub.replayOnConnect },
 		});
 
@@ -124,7 +124,7 @@ export class EventHub {
 		let snapshot: SessionEventsSnapshot | undefined;
 		if (sub.wantSnapshot !== false) {
 			snapshot = this.buildSnapshot(
-				sub.spaceId,
+				sub.projectId,
 				streamId,
 				sub.mode,
 				sub.runId,
@@ -135,7 +135,7 @@ export class EventHub {
 
 		// Send ack
 		const ack: ControlPlaneSessionSubscribeAck = {
-			spaceId: sub.spaceId,
+			projectId: sub.projectId,
 			mode: sub.mode,
 			runId: sub.runId,
 			streamId,
@@ -147,7 +147,7 @@ export class EventHub {
 			id: randomUUID(),
 			ts: Date.now(),
 			type: 'cp.session.subscribe.ack',
-			trace: { gatewayId, spaceId: sub.spaceId },
+			trace: { gatewayId, projectId: sub.projectId },
 			payload: ack,
 		});
 	}
@@ -155,8 +155,8 @@ export class EventHub {
 	/**
 	 * Unsubscribe a gateway from all or specific space.
 	 */
-	unsubscribe(gatewayId: GatewayId, spaceId?: SpaceId): void {
-		if (!spaceId) {
+	unsubscribe(gatewayId: GatewayId, projectId?: ProjectId): void {
+		if (!projectId) {
 			this.subscriptions.delete(gatewayId);
 			log.debug('event-hub.unsubscribe', {
 				message: `Gateway unsubscribed from all: ${gatewayId}`,
@@ -166,15 +166,15 @@ export class EventHub {
 		}
 
 		const existing = this.subscriptions.get(gatewayId) ?? [];
-		const filtered = existing.filter((s) => s.spaceId !== spaceId);
+		const filtered = existing.filter((s) => s.projectId !== projectId);
 		if (filtered.length === 0) {
 			this.subscriptions.delete(gatewayId);
 		} else {
 			this.subscriptions.set(gatewayId, filtered);
 		}
 		log.debug('event-hub.unsubscribe', {
-			message: `Gateway unsubscribed: ${gatewayId} from ${spaceId}`,
-			trace: { gatewayId, spaceId },
+			message: `Gateway unsubscribed: ${gatewayId} from ${projectId}`,
+			trace: { gatewayId, projectId },
 		});
 	}
 
@@ -182,19 +182,19 @@ export class EventHub {
 	 * Emit an event to all subscribers for a space.
 	 * Supports dual-stream emission: always emits to 'main', and optionally to session stream.
 	 *
-	 * @param spaceId - Space ID
+	 * @param projectId - Space ID
 	 * @param event - The event to emit
 	 * @param runId - Optional run ID for filtering attach-mode subscribers
 	 * @param sessionId - Optional session ID for session-scoped stream emission
 	 */
-	emit(spaceId: SpaceId, event: RexSessionEvent, runId?: RunId, sessionId?: SessionId): void {
-		this.onEvent?.(spaceId, event, runId, sessionId);
+	emit(projectId: ProjectId, event: RexSessionEvent, runId?: RunId, sessionId?: SessionId): void {
+		this.onEvent?.(projectId, event, runId, sessionId);
 		// Emit to space-level 'main' stream
-		this.emitToStream(spaceId, 'main', event, runId);
+		this.emitToStream(projectId, 'main', event, runId);
 
 		// Also emit to session-specific stream if sessionId is provided
 		if (sessionId) {
-			this.emitToStream(spaceId, sessionId, event, runId);
+			this.emitToStream(projectId, sessionId, event, runId);
 		}
 	}
 
@@ -202,21 +202,21 @@ export class EventHub {
 	 * Emit an event to a specific stream.
 	 */
 	private emitToStream(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		streamId: string,
 		event: RexSessionEvent,
 		runId?: RunId,
 	): void {
-		const seq = this.getNextSeq(spaceId, streamId);
+		const seq = this.getNextSeq(projectId, streamId);
 
 		// Cache the event (only for main stream to avoid duplication)
 		if (streamId === 'main') {
-			this.cacheEvent(spaceId, seq, event, runId);
+			this.cacheEvent(projectId, seq, event, runId);
 		}
 
 		// Build the envelope payload
 		const payload: ControlPlaneSessionEvent = {
-			spaceId,
+			projectId,
 			runId,
 			streamId,
 			seq,
@@ -227,7 +227,7 @@ export class EventHub {
 		let subscriberCount = 0;
 		for (const subs of this.subscriptions.values()) {
 			subscriberCount += subs.filter(
-				(s) => s.spaceId === spaceId && s.streamId === streamId,
+				(s) => s.projectId === projectId && s.streamId === streamId,
 			).length;
 		}
 
@@ -235,7 +235,7 @@ export class EventHub {
 		if (streamId === 'main') {
 			log.info('event-hub.emit', {
 				message: `Event: ${event.type} (${subscriberCount} subscribers)`,
-				trace: { spaceId, runId },
+				trace: { projectId, runId },
 				data: { eventType: event.type, seq, subscriberCount },
 			});
 		}
@@ -243,7 +243,7 @@ export class EventHub {
 		// Broadcast to all matching subscribers
 		for (const [gatewayId, subs] of this.subscriptions.entries()) {
 			for (const sub of subs) {
-				if (sub.spaceId !== spaceId) continue;
+				if (sub.projectId !== projectId) continue;
 				if (sub.streamId !== streamId) continue;
 
 				// For attach mode, only deliver events for the subscribed run
@@ -264,7 +264,7 @@ export class EventHub {
 					type: 'cp.session.event',
 					trace: {
 						gatewayId,
-						spaceId,
+						projectId,
 						runId,
 						sessionId: streamId !== 'main' ? streamId : undefined,
 					},
@@ -273,7 +273,7 @@ export class EventHub {
 
 				log.debug('event-hub.emit', {
 					message: `Event sent: ${event.type}`,
-					trace: { gatewayId, spaceId, runId },
+					trace: { gatewayId, projectId, runId },
 					data: { eventType: event.type, seq, streamId },
 				});
 			}
@@ -284,24 +284,24 @@ export class EventHub {
 	 * Cache an event for later replay/snapshot.
 	 */
 	private cacheEvent(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		seq: number,
 		event: RexSessionEvent,
 		runId?: RunId,
 	): void {
-		const events = this.eventCache.get(spaceId) ?? [];
+		const events = this.eventCache.get(projectId) ?? [];
 		const now = Date.now();
 		events.push({
 			seq,
 			event,
-			spaceId,
+			projectId,
 			runId,
 			timestamp: now,
 		});
 
 		// Evict old events by age, then keep only the last N events by seq/order
 		const fresh = events.filter((e) => now - e.timestamp < MAX_EVENT_AGE_MS);
-		this.eventCache.set(spaceId, fresh.slice(-MAX_EVENTS_PER_SPACE));
+		this.eventCache.set(projectId, fresh.slice(-MAX_EVENTS_PER_SPACE));
 	}
 
 	/**
@@ -318,15 +318,15 @@ export class EventHub {
 	 * - If streamId is a sessionId, filter runs to only that session
 	 */
 	private buildSnapshot(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		streamId: string,
 		mode: 'watch' | 'attach',
 		runId?: RunId,
 		sinceSeq?: number,
 		replayOnConnect?: ReplayOnConnectOptions,
 	): SessionEventsSnapshot {
-		const currentSeq = this.getCurrentSeq(spaceId, streamId);
-		const allRuns = this.getRunSummaries(spaceId);
+		const currentSeq = this.getCurrentSeq(projectId, streamId);
+		const allRuns = this.getRunSummaries(projectId);
 
 		// Filter runs by session if streamId is a sessionId (not 'main')
 		const runs =
@@ -353,7 +353,7 @@ export class EventHub {
 
 		// Case 1: Reconnect with sinceSeq - replay missed events
 		if (sinceSeq !== undefined && sinceSeq < currentSeq) {
-			const result = this.buildReplayFromSeq(spaceId, sinceSeq, mode, runId, streamId);
+			const result = this.buildReplayFromSeq(projectId, sinceSeq, mode, runId, streamId);
 			replay = result.replay;
 			replayInfo = result.replayInfo;
 		}
@@ -363,7 +363,7 @@ export class EventHub {
 			const effectiveOptions = this.getEffectiveReplayOnConnect(mode, runId, replayOnConnect);
 
 			if (effectiveOptions && effectiveOptions.scope !== 'none') {
-				const result = this.buildReplayFromOptions(spaceId, effectiveOptions, focusedRunId);
+				const result = this.buildReplayFromOptions(projectId, effectiveOptions, focusedRunId);
 				replay = result.replay;
 				replayInfo = result.replayInfo;
 			}
@@ -404,13 +404,13 @@ export class EventHub {
 	 * Build replay from a since seq (reconnect scenario).
 	 */
 	private buildReplayFromSeq(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		sinceSeq: number,
 		mode: 'watch' | 'attach',
 		runId?: RunId,
 		streamId?: string,
 	): { replay?: ReplayEntry[]; replayInfo?: ReplayInfo } {
-		const cached = this.eventCache.get(spaceId) ?? [];
+		const cached = this.eventCache.get(projectId) ?? [];
 
 		const missed = cached.filter((e) => {
 			if (e.seq <= sinceSeq) return false;
@@ -458,11 +458,11 @@ export class EventHub {
 	 * Build replay from replayOnConnect options (initial connect scenario).
 	 */
 	private buildReplayFromOptions(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		options: ReplayOnConnectOptions,
 		focusedRunId?: RunId,
 	): { replay?: ReplayEntry[]; replayInfo?: ReplayInfo } {
-		const cached = this.eventCache.get(spaceId) ?? [];
+		const cached = this.eventCache.get(projectId) ?? [];
 		if (cached.length === 0) {
 			return {};
 		}
@@ -480,7 +480,7 @@ export class EventHub {
 				targetRunId = options.runId;
 				break;
 			case 'last_run_completed':
-				targetRunId = this.getLastCompletedRunId(spaceId);
+				targetRunId = this.getLastCompletedRunId(projectId);
 				break;
 			case 'focused_run': {
 				// Prefer the snapshot's focused run (computed once in buildSnapshot).
@@ -489,7 +489,7 @@ export class EventHub {
 					break;
 				}
 				// Fallback: compute a focused run from run summaries.
-				const runs = this.getRunSummaries(spaceId);
+				const runs = this.getRunSummaries(projectId);
 				const awaitingRun = runs.find((r) => r.status === 'awaiting_permission');
 				const runningRun = runs.find((r) => r.status === 'running');
 				const queuedRun = runs.find((r) => r.status === 'queued');
@@ -545,11 +545,11 @@ export class EventHub {
 	/**
 	 * Get all subscribers for a space.
 	 */
-	getSubscribersForSpace(spaceId: SpaceId): Subscription[] {
+	getSubscribersForSpace(projectId: ProjectId): Subscription[] {
 		const result: Subscription[] = [];
 		for (const subs of this.subscriptions.values()) {
 			for (const sub of subs) {
-				if (sub.spaceId === spaceId) {
+				if (sub.projectId === projectId) {
 					result.push(sub);
 				}
 			}
@@ -560,10 +560,10 @@ export class EventHub {
 	/**
 	 * Check if a space has any subscribers.
 	 */
-	hasSubscribers(spaceId: SpaceId): boolean {
+	hasSubscribers(projectId: ProjectId): boolean {
 		for (const subs of this.subscriptions.values()) {
 			for (const sub of subs) {
-				if (sub.spaceId === spaceId) {
+				if (sub.projectId === projectId) {
 					return true;
 				}
 			}

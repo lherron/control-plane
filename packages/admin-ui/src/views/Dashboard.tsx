@@ -19,7 +19,7 @@ import { DashboardSkeleton } from '@/components/ui/skeleton';
 import { InlineError } from '@/components/ErrorBoundary';
 import { useApiData } from '@/hooks';
 import { getDashboardData, type DashboardData } from '@/lib/api-client';
-import type { SessionRecord, SpaceConfig, Run } from '@/types/api';
+import type { SessionRecord, ProjectConfig, Run } from '@/types/api';
 import { cn } from '@/lib/utils';
 
 // Polling interval for dashboard data (10 seconds)
@@ -49,7 +49,7 @@ export function Dashboard() {
 		return null;
 	}
 
-	const { spaces, sessions, recentRuns, metrics } = data;
+	const { projects, sessions, recentRuns, metrics } = data;
 
 	return (
 		<div className="space-y-6 fade-in">
@@ -65,9 +65,9 @@ export function Dashboard() {
 				</div>
 				<div className="flex items-center gap-2">
 					<Button size="sm" variant="outline" asChild>
-						<Link to="/spaces?action=create">
+						<Link to="/projects?action=create">
 							<Plus className="w-4 h-4 mr-2" />
-							Add Space
+							Add Project
 						</Link>
 					</Button>
 					<Button size="sm" asChild>
@@ -82,10 +82,10 @@ export function Dashboard() {
 			{/* Metrics Grid */}
 			<div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
 				<MetricTile
-					label="Spaces"
-					value={metrics.totalSpaces}
+					label="Projects"
+					value={metrics.totalProjects}
 					icon={FolderKanban}
-					href="/spaces"
+					href="/projects"
 					status="neutral"
 				/>
 				<MetricTile
@@ -127,41 +127,41 @@ export function Dashboard() {
 
 			{/* Main Content Grid */}
 			<div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-				{/* Space Health Grid - 2 columns */}
+				{/* Project Health Grid - 2 columns */}
 				<div className="lg:col-span-2 space-y-4">
 					<SectionCard
-						title="Space Health"
+						title="Project Health"
 						icon={FolderKanban}
 						action={
 							<Link
-								to="/spaces"
+								to="/projects"
 								className="text-xs text-primary hover:underline flex items-center gap-1"
 							>
 								View All <ArrowRight className="w-3 h-3" />
 							</Link>
 						}
 					>
-						{spaces.length === 0 ? (
+						{projects.length === 0 ? (
 							<div className="text-center py-8">
 								<FolderKanban className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
 								<p className="text-sm text-muted-foreground mb-4">
-									No spaces configured
+									No projects configured
 								</p>
 								<Button size="sm" asChild>
-									<Link to="/spaces?action=create">
+									<Link to="/projects?action=create">
 										<Plus className="w-4 h-4 mr-2" />
-										Create Space
+										Create Project
 									</Link>
 								</Button>
 							</div>
 						) : (
 							<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-								{spaces.map((space) => (
-									<SpaceHealthCard
-										key={space.spaceId}
-										space={space}
+								{projects.map((project) => (
+									<ProjectHealthCard
+										key={project.projectId}
+										project={project}
 										sessions={sessions.filter(
-											(s) => s.spaceId === space.spaceId
+											(s) => s.projectId === project.projectId
 										)}
 									/>
 								))}
@@ -319,11 +319,11 @@ function calculateAvgDuration(runs: Run[]): string {
 	return `${avgMin.toFixed(1)}m`;
 }
 
-function SpaceHealthCard({
-	space,
+function ProjectHealthCard({
+	project,
 	sessions,
 }: {
-	space: SpaceConfig;
+	project: ProjectConfig;
 	sessions: SessionRecord[];
 }) {
 	const hasActiveSessions = sessions.some((s) => s.status === 'active');
@@ -332,17 +332,17 @@ function SpaceHealthCard({
 
 	return (
 		<Link
-			to={`/spaces/${space.spaceId}`}
+			to={`/projects/${project.projectId}`}
 			className="group block rounded-md border border-border bg-muted/20 p-3 hover:border-primary/40 hover:bg-accent/30 transition-all"
 		>
 			<div className="flex items-center justify-between mb-2">
 				<span className="font-mono text-sm font-medium group-hover:text-primary transition-colors">
-					{space.spaceId}
+					{project.projectId}
 				</span>
 				<StatusBadge status={status} showDot size="sm" />
 			</div>
 			<p className="text-xs text-muted-foreground truncate mb-2">
-				{space.rootDir}
+				{project.rootDir}
 			</p>
 			<div className="flex items-center gap-3 text-[10px] text-muted-foreground uppercase tracking-wider">
 				<span className="flex items-center gap-1">
@@ -351,7 +351,7 @@ function SpaceHealthCard({
 				</span>
 				<span className="flex items-center gap-1">
 					<Activity className="w-3 h-3" />
-					{space.sessionBackend?.kind || 'default'}
+					{project.sessionBackend?.kind || 'default'}
 				</span>
 			</div>
 		</Link>
@@ -389,7 +389,7 @@ function RunCard({ run }: { run: Run }) {
 			</div>
 			<div className="flex items-center gap-2 text-[10px] text-muted-foreground uppercase tracking-wider">
 				<span className="font-mono text-primary normal-case">
-					{run.spaceId}
+					{run.projectId}
 				</span>
 				<span>·</span>
 				<span className="flex items-center gap-1">

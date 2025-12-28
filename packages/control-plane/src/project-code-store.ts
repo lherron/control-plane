@@ -1,28 +1,28 @@
 import { randomUUID, createHash } from 'node:crypto';
 import ts from 'typescript';
 import type {
-	SpaceCode,
-	SpaceCodeResult,
-	SpaceHookCode,
-	SpaceSkillCode,
-	SpaceToolCode,
-	SpaceConfig,
-	SpaceId,
+	ProjectCode,
+	ProjectCodeResult,
+	ProjectHookCode,
+	ProjectSkillCode,
+	ProjectToolCode,
+	ProjectConfig,
+	ProjectId,
 } from '@lherron/shared';
 import { HookCatalogStore } from './catalog/hook-catalog-store.js';
 import { SkillCatalogStore } from './catalog/skill-catalog-store.js';
 import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
 import { parseSkillFrontmatter, validateSkillFrontmatter } from './skills/frontmatter.js';
-import type { SpaceRegistry } from './registry.js';
+import type { ProjectRegistry } from './registry.js';
 
-export type SpaceCodeCreateInput =
+export type ProjectCodeCreateInput =
 	| {
 			kind: 'skill';
 			name: string;
 			description: string;
 			markdown: string;
 			skillId?: string;
-			resources?: SpaceSkillCode['resources'];
+			resources?: ProjectSkillCode['resources'];
 			enabled?: boolean;
 			priority?: number;
 			actor?: string;
@@ -49,7 +49,7 @@ export type SpaceCodeCreateInput =
 			actor?: string;
 	  };
 
-export type SpaceCodeUpdateInput = Partial<
+export type ProjectCodeUpdateInput = Partial<
 	{
 		name: string;
 		description: string;
@@ -60,7 +60,7 @@ export type SpaceCodeUpdateInput = Partial<
 		skillId: string;
 		hookId: string;
 		toolId: string;
-		resources: SpaceSkillCode['resources'];
+		resources: ProjectSkillCode['resources'];
 		enabled: boolean;
 		priority: number;
 		actor: string;
@@ -97,9 +97,9 @@ function validateTypeScript(source: string): void {
 	throw new Error(`TypeScript error: ${message}`);
 }
 
-function ensureSpace(space?: SpaceConfig): SpaceConfig {
-	if (!space) throw new Error('space not found');
-	return space;
+function ensureProject(project?: ProjectConfig): ProjectConfig {
+	if (!project) throw new Error('project not found');
+	return project;
 }
 
 function normalizeName(name: string): string {
@@ -107,8 +107,8 @@ function normalizeName(name: string): string {
 }
 
 function ensureUniqueName(
-	space: SpaceConfig,
-	kind: SpaceCode['kind'],
+	project: ProjectConfig,
+	kind: ProjectCode['kind'],
 	name: string,
 	enabled: boolean,
 	codeId?: string,
@@ -116,7 +116,7 @@ function ensureUniqueName(
 	if (!enabled) return;
 	const normalized = normalizeName(name);
 	const candidates =
-		kind === 'skill' ? space.code.skills : kind === 'hook' ? space.code.hooks : space.code.tools;
+		kind === 'skill' ? project.code.skills : kind === 'hook' ? project.code.hooks : project.code.tools;
 	for (const existing of candidates) {
 		if (existing.codeId === codeId) continue;
 		if (!existing.enabled) continue;
@@ -126,35 +126,35 @@ function ensureUniqueName(
 	}
 }
 
-function updateSpaceCode(space: SpaceConfig, code: SpaceCode): SpaceConfig {
+function updateProjectCode(project: ProjectConfig, code: ProjectCode): ProjectConfig {
 	const next = {
 		skills:
 			code.kind === 'skill'
-				? space.code.skills.map((item) => (item.codeId === code.codeId ? code : item))
-				: space.code.skills,
+				? project.code.skills.map((item) => (item.codeId === code.codeId ? code : item))
+				: project.code.skills,
 		hooks:
 			code.kind === 'hook'
-				? space.code.hooks.map((item) => (item.codeId === code.codeId ? code : item))
-				: space.code.hooks,
+				? project.code.hooks.map((item) => (item.codeId === code.codeId ? code : item))
+				: project.code.hooks,
 		tools:
 			code.kind === 'tool'
-				? space.code.tools.map((item) => (item.codeId === code.codeId ? code : item))
-				: space.code.tools,
+				? project.code.tools.map((item) => (item.codeId === code.codeId ? code : item))
+				: project.code.tools,
 	};
-	return { ...space, code: next };
+	return { ...project, code: next };
 }
 
-function findCode(space: SpaceConfig, codeId: string): SpaceCode | undefined {
+function findCode(project: ProjectConfig, codeId: string): ProjectCode | undefined {
 	return (
-		space.code.skills.find((item) => item.codeId === codeId) ??
-		space.code.hooks.find((item) => item.codeId === codeId) ??
-		space.code.tools.find((item) => item.codeId === codeId)
+		project.code.skills.find((item) => item.codeId === codeId) ??
+		project.code.hooks.find((item) => item.codeId === codeId) ??
+		project.code.tools.find((item) => item.codeId === codeId)
 	);
 }
 
-export class SpaceCodeStore {
+export class ProjectCodeStore {
 	constructor(
-		private readonly registry: SpaceRegistry,
+		private readonly registry: ProjectRegistry,
 		private readonly catalogs: {
 			skills: SkillCatalogStore;
 			hooks: HookCatalogStore;
@@ -162,22 +162,22 @@ export class SpaceCodeStore {
 		},
 	) {}
 
-	list(spaceId: SpaceId): SpaceConfig['code'] {
-		const space = ensureSpace(this.registry.getSpace(spaceId));
-		return space.code;
+	list(projectId: ProjectId): ProjectConfig['code'] {
+		const project = ensureProject(this.registry.getProject(projectId));
+		return project.code;
 	}
 
-	get(spaceId: SpaceId, codeId: string): SpaceCode | undefined {
-		const space = ensureSpace(this.registry.getSpace(spaceId));
-		return findCode(space, codeId);
+	get(projectId: ProjectId, codeId: string): ProjectCode | undefined {
+		const project = ensureProject(this.registry.getProject(projectId));
+		return findCode(project, codeId);
 	}
 
-	async create(spaceId: SpaceId, input: SpaceCodeCreateInput): Promise<SpaceCodeResult> {
-		const space = ensureSpace(this.registry.getSpace(spaceId));
+	async create(projectId: ProjectId, input: ProjectCodeCreateInput): Promise<ProjectCodeResult> {
+		const project = ensureProject(this.registry.getProject(projectId));
 		const now = Date.now();
 		const actor = input.actor ?? 'system';
 
-		let code: SpaceCode;
+		let code: ProjectCode;
 		if (input.kind === 'skill') {
 			ensureNonEmpty(input.name, 'name');
 			ensureNonEmpty(input.description, 'description');
@@ -189,7 +189,7 @@ export class SpaceCodeStore {
 			}
 			const normalizedName = parsed.name ?? input.name;
 			const normalizedDescription = parsed.description ?? input.description;
-			ensureUniqueName(space, 'skill', normalizedName, input.enabled ?? true);
+			ensureUniqueName(project, 'skill', normalizedName, input.enabled ?? true);
 			code = {
 				kind: 'skill',
 				codeId: randomUUID(),
@@ -210,13 +210,13 @@ export class SpaceCodeStore {
 			if (code.skillId) {
 				await this.catalogs.skills.writeMarkdown(code.skillId, code.markdown);
 			}
-			space.code.skills.push(code);
+			project.code.skills.push(code);
 		} else if (input.kind === 'hook') {
 			ensureNonEmpty(input.name, 'name');
 			if (!input.events?.length) throw new Error('events are required');
 			ensureNonEmpty(input.typescript, 'typescript');
 			validateTypeScript(input.typescript);
-			ensureUniqueName(space, 'hook', input.name, input.enabled ?? true);
+			ensureUniqueName(project, 'hook', input.name, input.enabled ?? true);
 			code = {
 				kind: 'hook',
 				codeId: randomUUID(),
@@ -240,14 +240,14 @@ export class SpaceCodeStore {
 					typescript: code.typescript,
 				});
 			}
-			space.code.hooks.push(code);
+			project.code.hooks.push(code);
 		} else {
 			ensureNonEmpty(input.name, 'name');
 			ensureNonEmpty(input.description, 'description');
 			if (!input.schema) throw new Error('schema is required');
 			ensureNonEmpty(input.typescript, 'typescript');
 			validateTypeScript(input.typescript);
-			ensureUniqueName(space, 'tool', input.name, input.enabled ?? true);
+			ensureUniqueName(project, 'tool', input.name, input.enabled ?? true);
 			code = {
 				kind: 'tool',
 				codeId: randomUUID(),
@@ -273,10 +273,10 @@ export class SpaceCodeStore {
 					typescript: code.typescript,
 				});
 			}
-			space.code.tools.push(code);
+			project.code.tools.push(code);
 		}
 
-		this.registry.updateSpace(spaceId, { code: space.code });
+		this.registry.updateProject(projectId, { code: project.code });
 
 		return {
 			success: true,
@@ -287,17 +287,17 @@ export class SpaceCodeStore {
 	}
 
 	async update(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		codeId: string,
-		updates: SpaceCodeUpdateInput,
-	): Promise<SpaceCodeResult> {
-		const space = ensureSpace(this.registry.getSpace(spaceId));
-		const existing = findCode(space, codeId);
+		updates: ProjectCodeUpdateInput,
+	): Promise<ProjectCodeResult> {
+		const project = ensureProject(this.registry.getProject(projectId));
+		const existing = findCode(project, codeId);
 		if (!existing) throw new Error('code not found');
 		const now = Date.now();
 		const actor = updates.actor ?? 'system';
 
-		let updated: SpaceCode;
+		let updated: ProjectCode;
 		if (existing.kind === 'skill') {
 			const markdown = updates.markdown ?? existing.markdown;
 			ensureNonEmpty(markdown, 'markdown');
@@ -319,7 +319,7 @@ export class SpaceCodeStore {
 				// Allow promotion from inline to catalog-backed.
 			}
 			const skillId = updates.skillId ?? existing.skillId;
-			ensureUniqueName(space, 'skill', frontName, updates.enabled ?? existing.enabled, existing.codeId);
+			ensureUniqueName(project, 'skill', frontName, updates.enabled ?? existing.enabled, existing.codeId);
 			updated = {
 				...existing,
 				name: frontName,
@@ -347,7 +347,7 @@ export class SpaceCodeStore {
 				// Allow promotion from inline to catalog-backed.
 			}
 			const hookId = updates.hookId ?? existing.hookId;
-			ensureUniqueName(space, 'hook', updates.name ?? existing.name, updates.enabled ?? existing.enabled, existing.codeId);
+			ensureUniqueName(project, 'hook', updates.name ?? existing.name, updates.enabled ?? existing.enabled, existing.codeId);
 			updated = {
 				...existing,
 				name: updates.name ?? existing.name,
@@ -378,7 +378,7 @@ export class SpaceCodeStore {
 				// Allow promotion from inline to catalog-backed.
 			}
 			const toolId = updates.toolId ?? existing.toolId;
-			ensureUniqueName(space, 'tool', updates.name ?? existing.name, updates.enabled ?? existing.enabled, existing.codeId);
+			ensureUniqueName(project, 'tool', updates.name ?? existing.name, updates.enabled ?? existing.enabled, existing.codeId);
 			updated = {
 				...existing,
 				name: updates.name ?? existing.name,
@@ -403,8 +403,8 @@ export class SpaceCodeStore {
 			}
 		}
 
-		const updatedSpace = updateSpaceCode(space, updated);
-		this.registry.updateSpace(spaceId, { code: updatedSpace.code });
+		const updatedProject = updateProjectCode(project, updated);
+		this.registry.updateProject(projectId, { code: updatedProject.code });
 
 		return {
 			success: true,
@@ -414,9 +414,9 @@ export class SpaceCodeStore {
 		};
 	}
 
-	delete(spaceId: SpaceId, codeId: string): { success: boolean } {
-		const space = ensureSpace(this.registry.getSpace(spaceId));
-		const before = space.code;
+	delete(projectId: ProjectId, codeId: string): { success: boolean } {
+		const project = ensureProject(this.registry.getProject(projectId));
+		const before = project.code;
 		const next = {
 			skills: before.skills.filter((item) => item.codeId !== codeId),
 			hooks: before.hooks.filter((item) => item.codeId !== codeId),
@@ -429,18 +429,18 @@ export class SpaceCodeStore {
 		) {
 			throw new Error('code not found');
 		}
-		this.registry.updateSpace(spaceId, { code: next });
+		this.registry.updateProject(projectId, { code: next });
 		return { success: true };
 	}
 
-	setEnabled(spaceId: SpaceId, codeId: string, enabled: boolean): { success: boolean } {
-		const space = ensureSpace(this.registry.getSpace(spaceId));
-		const existing = findCode(space, codeId);
+	setEnabled(projectId: ProjectId, codeId: string, enabled: boolean): { success: boolean } {
+		const project = ensureProject(this.registry.getProject(projectId));
+		const existing = findCode(project, codeId);
 		if (!existing) throw new Error('code not found');
-		ensureUniqueName(space, existing.kind, existing.name, enabled, existing.codeId);
+		ensureUniqueName(project, existing.kind, existing.name, enabled, existing.codeId);
 		const updated = { ...existing, enabled, updatedAt: Date.now(), updatedBy: 'system' };
-		const updatedSpace = updateSpaceCode(space, updated);
-		this.registry.updateSpace(spaceId, { code: updatedSpace.code });
+		const updatedProject = updateProjectCode(project, updated);
+		this.registry.updateProject(projectId, { code: updatedProject.code });
 		return { success: true };
 	}
 }

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-	createSpaceCode,
-	dematerializeSpace,
-	getSpaceIntegrity,
-	listSpaces,
-	materializeSpace,
+	createProjectCode,
+	dematerializeProject,
+	getProjectIntegrity,
+	listProjects,
+	materializeProject,
 	previewSessionPrompt,
 	setAuthToken,
 } from './api-client';
@@ -31,9 +31,9 @@ describe('api-client', () => {
 
 	it('injects auth + content headers when token set', async () => {
 		setAuthToken('token-123');
-		fetchMock.mockResolvedValueOnce(jsonResponse({ spaces: [] }));
+		fetchMock.mockResolvedValueOnce(jsonResponse({ projects: [] }));
 
-		await listSpaces();
+		await listProjects();
 
 		const [, options] = fetchMock.mock.calls[0];
 		const headers = options?.headers as Headers;
@@ -43,22 +43,22 @@ describe('api-client', () => {
 
 	it('handles wrapped space list responses', async () => {
 		fetchMock.mockResolvedValueOnce(
-			jsonResponse({ spaces: [{ spaceId: 'p1', rootDir: '/tmp', createdAt: new Date().toISOString() }] })
+			jsonResponse({ projects: [{ projectId: 'p1', rootDir: '/tmp', createdAt: new Date().toISOString() }] })
 		);
 
-		const result = await listSpaces();
+		const result = await listProjects();
 
 		expect(result).toHaveLength(1);
-		expect(result[0]?.spaceId).toBe('p1');
+		expect(result[0]?.projectId).toBe('p1');
 	});
 
 	it('sends materialize options payload', async () => {
 		fetchMock.mockResolvedValueOnce(jsonResponse({ outputDir: '/tmp/materialized' }));
 
-		await materializeSpace('proj-1', { outputDir: '/tmp/materialized' });
+		await materializeProject('proj-1', { outputDir: '/tmp/materialized' });
 
 		const [url, options] = fetchMock.mock.calls[0];
-		expect(url).toBe('/admin/spaces/proj-1/materialize');
+		expect(url).toBe('/admin/projects/proj-1/materialize');
 		expect(options?.method).toBe('POST');
 		expect(options?.body).toBe(JSON.stringify({ outputDir: '/tmp/materialized' }));
 	});
@@ -66,21 +66,21 @@ describe('api-client', () => {
 	it('sends dematerialize options payload', async () => {
 		fetchMock.mockResolvedValueOnce(jsonResponse({ inputDir: '/tmp/materialized' }));
 
-		await dematerializeSpace('proj-2', { inputDir: '/tmp/materialized', deleteMissing: true });
+		await dematerializeProject('proj-2', { inputDir: '/tmp/materialized', deleteMissing: true });
 
 		const [url, options] = fetchMock.mock.calls[0];
-		expect(url).toBe('/admin/spaces/proj-2/dematerialize');
+		expect(url).toBe('/admin/projects/proj-2/dematerialize');
 		expect(options?.method).toBe('POST');
 		expect(options?.body).toBe(JSON.stringify({ inputDir: '/tmp/materialized', deleteMissing: true }));
 	});
 
 	it('hits integrity endpoint', async () => {
-		fetchMock.mockResolvedValueOnce(jsonResponse({ spaceId: 'proj-3', issues: [] }));
+		fetchMock.mockResolvedValueOnce(jsonResponse({ projectId: 'proj-3', issues: [] }));
 
-		await getSpaceIntegrity('proj-3');
+		await getProjectIntegrity('proj-3');
 
 		const [url, options] = fetchMock.mock.calls[0];
-		expect(url).toBe('/admin/spaces/proj-3/integrity');
+		expect(url).toBe('/admin/projects/proj-3/integrity');
 		expect(options?.method).toBeUndefined();
 	});
 
@@ -95,17 +95,16 @@ describe('api-client', () => {
 			})
 		);
 
-		await createSpaceCode('proj-4', {
+		await createProjectCode('proj-4', {
 			kind: 'skill',
 			name: 'skill-a',
-			description: 'Skill A',
 			markdown: '---\nname: skill-a\ndescription: Skill A\n---\n',
 			enabled: true,
 			priority: 0,
-		});
+		} as Parameters<typeof createProjectCode>[1]);
 
 		const [url, options] = fetchMock.mock.calls[0];
-		expect(url).toBe('/admin/spaces/proj-4/code');
+		expect(url).toBe('/admin/projects/proj-4/code');
 		expect(options?.method).toBe('POST');
 		expect(options?.body).toContain('"kind":"skill"');
 	});
@@ -113,11 +112,11 @@ describe('api-client', () => {
 	it('previews session prompt via POST', async () => {
 		fetchMock.mockResolvedValueOnce(jsonResponse({ composedPrompt: 'Hello' }));
 
-		await previewSessionPrompt('sess-1', { includeTools: true });
+		await previewSessionPrompt('sess-1', { userPrompt: 'test prompt' });
 
 		const [url, options] = fetchMock.mock.calls[0];
 		expect(url).toBe('/admin/sessions/sess-1/prompt/preview');
 		expect(options?.method).toBe('POST');
-		expect(options?.body).toBe(JSON.stringify({ includeTools: true }));
+		expect(options?.body).toBe(JSON.stringify({ userPrompt: 'test prompt' }));
 	});
 });

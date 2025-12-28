@@ -5,7 +5,7 @@ import type {
 	HookPermissionResponse,
 	LedgerEvent,
 	PermissionAction,
-	SpaceId,
+	ProjectId,
 	RexSessionEvent,
 	Run,
 	RunId,
@@ -13,11 +13,11 @@ import type {
 	UiHandle,
 } from '@lherron/shared';
 import type { Ledger } from './ledger.js';
-import type { SpaceRegistry } from './registry.js';
+import type { ProjectRegistry } from './registry.js';
 
 type SendDelete = (ui: UiHandle) => void;
 type EmitEvent = (
-	spaceId: SpaceId,
+	projectId: ProjectId,
 	event: RexSessionEvent,
 	runId?: RunId,
 	sessionId?: SessionId,
@@ -25,7 +25,7 @@ type EmitEvent = (
 
 interface PendingPermission {
 	requestId: string;
-	spaceId: SpaceId;
+	projectId: ProjectId;
 	runId: RunId;
 	sessionId?: SessionId;
 	toolName?: string;
@@ -40,13 +40,13 @@ export class PermissionManager {
 
 	constructor(
 		private readonly deps: {
-			registry: SpaceRegistry;
+			registry: ProjectRegistry;
 			ledger: Ledger;
 			sendDelete: SendDelete;
 			permissionTimeoutMs: number;
-			getActiveRun: (spaceId: SpaceId) => Run | undefined;
-			getActiveRunForSession: (spaceId: SpaceId, sessionId?: SessionId) => Run | undefined;
-			setRunStatus: (spaceId: SpaceId, runId: RunId, status: Run['status']) => void;
+			getActiveRun: (projectId: ProjectId) => Run | undefined;
+			getActiveRunForSession: (projectId: ProjectId, sessionId?: SessionId) => Run | undefined;
+			setRunStatus: (projectId: ProjectId, runId: RunId, status: Run['status']) => void;
 			isGatewayConnected: (gatewayId: GatewayId) => boolean;
 			recordApproval: (toolUseId: string, approved: boolean, source: string) => void;
 			emitEvent: EmitEvent;
@@ -54,14 +54,14 @@ export class PermissionManager {
 	) {}
 
 	async requestDecision(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		hook: Record<string, unknown>,
 		sessionId?: SessionId,
 	): Promise<HookPermissionResponse> {
 		// Use session-scoped lookup if sessionId is provided
 		const run = sessionId
-			? this.deps.getActiveRunForSession(spaceId, sessionId)
-			: this.deps.getActiveRun(spaceId);
+			? this.deps.getActiveRunForSession(projectId, sessionId)
+			: this.deps.getActiveRun(projectId);
 		if (!run) {
 			return { decision: 'deny', message: 'No active run for space', interrupt: true };
 		}
@@ -79,12 +79,12 @@ export class PermissionManager {
 		this.deps.ledger.append({
 			t: Date.now(),
 			k: 'perm.request',
-			spaceId,
+			projectId,
 			runId: run.runId,
 			toolUseId,
 		} satisfies LedgerEvent);
 
-		const policy = this.deps.registry.getSpace(spaceId)?.permissionPolicy;
+		const policy = this.deps.registry.getProject(projectId)?.permissionPolicy;
 		const allowList = policy?.alwaysAllowTools;
 		const autoAllow =
 			!allowList || allowList.includes('*') || (toolName ? allowList.includes(toolName) : false);
@@ -92,7 +92,7 @@ export class PermissionManager {
 			this.deps.ledger.append({
 				t: Date.now(),
 				k: 'perm.decision',
-				spaceId,
+				projectId,
 				runId: run.runId,
 				decision: 'allow',
 			});
@@ -100,12 +100,12 @@ export class PermissionManager {
 				this.deps.recordApproval(toolUseId, true, 'policy');
 				// Emit permission_decision event for policy auto-allow (with session scope)
 				this.deps.emitEvent(
-					spaceId,
+					projectId,
 					{
 						type: 'permission_decision',
 						requestId: `policy-${toolUseId}`,
 						runId: run.runId,
-						spaceId,
+						projectId,
 						toolUseId,
 						decision: 'allow',
 						source: 'policy',
@@ -135,17 +135,17 @@ export class PermissionManager {
 			},
 		];
 
-		this.deps.setRunStatus(spaceId, run.runId, 'awaiting_permission');
+		this.deps.setRunStatus(projectId, run.runId, 'awaiting_permission');
 
 		// Emit permission_request event (with session scope)
 		if (toolUseId) {
 			this.deps.emitEvent(
-				spaceId,
+				projectId,
 				{
 					type: 'permission_request',
 					requestId,
 					runId: run.runId,
-					spaceId,
+					projectId,
 					toolUseId,
 					toolName: toolName ?? 'unknown',
 					toolInput: toolInput ?? {},
@@ -164,19 +164,19 @@ export class PermissionManager {
 				this.deps.ledger.append({
 					t: now,
 					k: 'perm.decision',
-					spaceId,
+					projectId,
 					runId: run.runId,
 					decision: 'deny',
 				});
 				// Emit permission_decision event for timeout (with session scope)
 				if (toolUseId) {
 					this.deps.emitEvent(
-						spaceId,
+						projectId,
 						{
 							type: 'permission_decision',
 							requestId,
 							runId: run.runId,
-							spaceId,
+							projectId,
 							toolUseId,
 							decision: 'deny',
 							source: 'timeout',
@@ -186,13 +186,13 @@ export class PermissionManager {
 						resolvedSessionId,
 					);
 				}
-				this.deps.setRunStatus(spaceId, run.runId, 'running');
+				this.deps.setRunStatus(projectId, run.runId, 'running');
 				resolve({ decision: 'deny', message: 'Timed out waiting for approval', interrupt: true });
 			}, this.deps.permissionTimeoutMs);
 
 			this.pending.set(requestId, {
 				requestId,
-				spaceId,
+				projectId,
 				runId: run.runId,
 				sessionId: resolvedSessionId,
 				toolName,
@@ -205,11 +205,11 @@ export class PermissionManager {
 	}
 
 	async requestPermission(
-		spaceId: SpaceId,
+		projectId: ProjectId,
 		hook: Record<string, unknown>,
 		sessionId?: SessionId,
 	): Promise<{ approved: boolean; reason?: string }> {
-		const response = await this.requestDecision(spaceId, hook, sessionId);
+		const response = await this.requestDecision(projectId, hook, sessionId);
 		return {
 			approved: response.decision === 'allow',
 			reason: response.message,
@@ -229,12 +229,12 @@ export class PermissionManager {
 		const eventDecision = decisionKind === 'always' ? 'always_allow' : decision;
 
 		if (decisionKind === 'always' && pending.toolName) {
-			const space = this.deps.registry.getSpace(pending.spaceId);
+			const space = this.deps.registry.getProject(pending.projectId);
 			const allow = new Set(space?.permissionPolicy?.alwaysAllowTools ?? ['*']);
 			if (!allow.has('*')) {
 				allow.add(pending.toolName);
 			}
-			this.deps.registry.updateSpace(pending.spaceId, {
+			this.deps.registry.updateProject(pending.projectId, {
 				permissionPolicy: {
 					...(space?.permissionPolicy ?? {}),
 					alwaysAllowTools: [...allow.values()],
@@ -246,7 +246,7 @@ export class PermissionManager {
 		this.deps.ledger.append({
 			t: now,
 			k: 'perm.decision',
-			spaceId: pending.spaceId,
+			projectId: pending.projectId,
 			runId: pending.runId,
 			decision,
 		});
@@ -256,12 +256,12 @@ export class PermissionManager {
 			this.deps.recordApproval(pending.toolUseId, decision === 'allow', 'PermissionRequest');
 			// Emit permission_decision event (with session scope)
 			this.deps.emitEvent(
-				pending.spaceId,
+				pending.projectId,
 				{
 					type: 'permission_decision',
 					requestId: pending.requestId,
 					runId: pending.runId,
-					spaceId: pending.spaceId,
+					projectId: pending.projectId,
 					toolUseId: pending.toolUseId,
 					decision: eventDecision,
 					source: 'user',
@@ -272,7 +272,7 @@ export class PermissionManager {
 			);
 		}
 
-		this.deps.setRunStatus(pending.spaceId, pending.runId, 'running');
+		this.deps.setRunStatus(pending.projectId, pending.runId, 'running');
 
 		// Delete the permission dialog message (action.ui is the actual message from Discord)
 		this.deps.sendDelete(action.ui);

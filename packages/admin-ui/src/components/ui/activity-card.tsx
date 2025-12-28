@@ -48,7 +48,7 @@ export function ActivityCard({ activity, className }: ActivityCardProps) {
       <div className="flex-1 min-w-0">
         <p className="text-sm text-foreground truncate">{activity.description}</p>
         <div className="flex items-center gap-2 mt-1">
-          <span className="text-xs font-mono text-primary">{activity.spaceId}</span>
+          <span className="text-xs font-mono text-primary">{activity.projectId}</span>
           <span className="text-xs text-muted-foreground">{formatRelativeTime(activity.timestamp)}</span>
         </div>
       </div>

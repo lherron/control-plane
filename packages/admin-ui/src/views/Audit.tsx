@@ -9,9 +9,9 @@ import type { AuditLogEntry } from '@/types/api';
 import { cn } from '@/lib/utils';
 
 export function Audit() {
-  const [spaceId, setSpaceId] = useState('');
+  const [projectId, setSpaceId] = useState('');
   const { data, isLoading, error, refetch, isRefetching } = useApiData(
-    () => listAuditLog(spaceId ? { spaceId } : {}),
+    () => listAuditLog(projectId ? { projectId } : {}),
     { immediate: true }
   );
 
@@ -34,7 +34,7 @@ export function Audit() {
       render: (entry) => (
         <div className="space-y-1">
           <div className="font-mono text-xs">{entry.kind}</div>
-          {entry.spaceId && <div className="text-[10px] text-muted-foreground">{entry.spaceId}</div>}
+          {entry.projectId && <div className="text-[10px] text-muted-foreground">{entry.projectId}</div>}
         </div>
       ),
     },
@@ -60,9 +60,9 @@ export function Audit() {
             <span className="text-xs uppercase tracking-wider">Audit Log</span>
           </div>
           <input
-            value={spaceId}
+            value={projectId}
             onChange={(e) => setSpaceId(e.target.value)}
-            placeholder="Filter by spaceId"
+            placeholder="Filter by projectId"
             className="px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
           />
         </div>
