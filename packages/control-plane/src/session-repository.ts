@@ -43,10 +43,21 @@ export interface UpdateSessionOptions {
 	lastActivityAt?: number;
 }
 
+export interface SessionRepositoryCallbacks {
+	/** Called when a session is archived or deleted */
+	onSessionRemoved?: (sessionId: SessionId) => void;
+}
+
 export class SessionRepository {
 	private sessions = new Map<SessionId, SessionRecord>();
+	private callbacks: SessionRepositoryCallbacks = {};
 
 	constructor(private readonly stateDir: string) {}
+
+	/** Set callbacks for session lifecycle events */
+	setCallbacks(callbacks: SessionRepositoryCallbacks): void {
+		this.callbacks = callbacks;
+	}
 
 	private indexPath(): string {
 		return join(this.stateDir, 'sessions', 'index.json');
@@ -172,6 +183,9 @@ export class SessionRepository {
 		this.sessions.set(sessionId, updated);
 		this.persist();
 
+		// Notify observers to clean up
+		this.callbacks.onSessionRemoved?.(sessionId);
+
 		return updated;
 	}
 
@@ -180,6 +194,8 @@ export class SessionRepository {
 		const existed = this.sessions.delete(sessionId);
 		if (existed) {
 			this.persist();
+			// Notify observers to clean up
+			this.callbacks.onSessionRemoved?.(sessionId);
 		}
 		return existed;
 	}

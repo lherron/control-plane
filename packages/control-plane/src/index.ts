@@ -20,32 +20,32 @@ import express from 'express';
 const log = createLogger({ component: 'control-plane' });
 import { createAdminRouter } from './admin-router.js';
 import { CatalogIntegrityChecker } from './catalog-integrity.js';
+import { HookCatalogStore } from './catalog/hook-catalog-store.js';
+import { SkillCatalogStore } from './catalog/skill-catalog-store.js';
+import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
 import { loadConfig } from './config.js';
 import { createDebugRouter } from './debug-router.js';
 import { EventHub } from './event-hub.js';
 import { GatewayServer } from './gateway-server.js';
 import { HookEventBus } from './hook-event-bus.js';
 import { createHooksRouter } from './hooks-router.js';
+import { InjectionRegistry } from './injection-registry.js';
 import { Ledger } from './ledger.js';
 import { createMediaRouter } from './media-router.js';
 import { PermissionManager } from './permission-manager.js';
-import { HookCatalogStore } from './catalog/hook-catalog-store.js';
-import { SkillCatalogStore } from './catalog/skill-catalog-store.js';
-import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
-import { ProjectCodeStore } from './project-code-store.js';
 import { ProjectCodeMaterializer } from './project-code-materializer.js';
-import { RuntimePatchStore } from './runtime-patch-store.js';
-import { InjectionRegistry } from './injection-registry.js';
+import { ProjectCodeStore } from './project-code-store.js';
 import { RecordingsManager } from './recordings/manager.js';
 import { RecordingsRepository } from './recordings/repository.js';
 import { ProjectRegistry } from './registry.js';
-import { RunManager } from './run-manager.js';
 import { RunHistoryRepository } from './run-history-repository.js';
-import { SessionRepository } from './session-repository.js';
+import { RunManager } from './run-manager.js';
+import { RuntimePatchStore } from './runtime-patch-store.js';
 import { type SessionBackendFactory, SessionBackendRouter } from './session-backend-router.js';
 import { MockSessionBackend } from './session-backends/mock.js';
 import { PlaybackSessionBackend } from './session-backends/playback.js';
 import { SessionObserver } from './session-observer.js';
+import { SessionRepository } from './session-repository.js';
 
 async function main(): Promise<void> {
 	const cfg = loadConfig();
@@ -90,13 +90,22 @@ async function main(): Promise<void> {
 	const sessionRepo = new SessionRepository(cfg.stateDir);
 	await sessionRepo.load();
 
+	// SessionObserver for tracking session-to-project mappings
+	const sessions = new SessionObserver();
+
+	// Wire up cleanup callback to prevent unbounded memory growth
+	sessionRepo.setCallbacks({
+		onSessionRemoved: (sessionId) => {
+			sessions.remove(sessionId);
+		},
+	});
+
 	const runHistory = cfg.runHistoryEnabled
 		? new RunHistoryRepository(cfg.stateDir, { maxRuns: cfg.runHistoryMaxRuns })
 		: null;
 	if (runHistory) await runHistory.load();
 
 	const ledger = new Ledger(cfg.ledgerSize);
-	const sessions = new SessionObserver();
 	const recordingsRepo = new RecordingsRepository(cfg.stateDir);
 	const recordings = new RecordingsManager(recordingsRepo);
 	await recordings.load();
@@ -478,12 +487,82 @@ async function main(): Promise<void> {
 
 	app.get('/health', (_req, res) => res.json({ ok: true }));
 
+	// Global error handler - catches unhandled errors in route handlers
+	// Must be defined after all other middleware/routes
+	app.use(
+		(err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+			log.error('http.error', {
+				message: 'Unhandled error in request handler',
+				err: {
+					message: err.message,
+					stack: err.stack,
+					name: err.name,
+				},
+			});
+			// Don't leak internal error details to clients
+			res.status(500).json({ error: 'Internal server error' });
+		},
+	);
+
 	server.listen(cfg.port, cfg.host, () => {
 		log.info('cp.listening', {
 			message: `Listening on http://${cfg.host}:${cfg.port}`,
 			data: { host: cfg.host, port: cfg.port, wsPath: '/ws' },
 		});
 	});
+
+	// Graceful shutdown handling
+	let isShuttingDown = false;
+
+	const shutdown = async (signal: string) => {
+		if (isShuttingDown) {
+			log.warn('cp.shutdown.duplicate', { message: 'Shutdown already in progress' });
+			return;
+		}
+		isShuttingDown = true;
+
+		log.info('cp.shutdown.start', {
+			message: `Received ${signal}, starting graceful shutdown`,
+			data: { signal },
+		});
+
+		// Stop accepting new connections
+		server.close(() => {
+			log.info('cp.shutdown.server-closed', { message: 'HTTP server closed' });
+		});
+
+		// Close all WebSocket connections gracefully
+		gatewayServer.closeAll();
+
+		// Give active operations time to complete (max 10 seconds)
+		const shutdownTimeout = setTimeout(() => {
+			log.warn('cp.shutdown.timeout', {
+				message: 'Shutdown timeout reached, forcing exit',
+			});
+			process.exit(1);
+		}, 10000);
+
+		try {
+			// Wait a bit for in-flight requests to complete
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+
+			log.info('cp.shutdown.complete', { message: 'Graceful shutdown complete' });
+			clearTimeout(shutdownTimeout);
+			process.exit(0);
+		} catch (error) {
+			log.error('cp.shutdown.error', {
+				message: 'Error during shutdown',
+				err: {
+					message: error instanceof Error ? error.message : String(error),
+				},
+			});
+			clearTimeout(shutdownTimeout);
+			process.exit(1);
+		}
+	};
+
+	process.on('SIGTERM', () => shutdown('SIGTERM'));
+	process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 main().catch((error) => {

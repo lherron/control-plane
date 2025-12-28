@@ -5,7 +5,7 @@
  * - Loads spaces from the catalog
  * - Materializes single and composed spaces
  * - Caches materialized spaces with TTL
- * - Handles binding model (legacy projectId and new spaces array)
+ * - Handles project-based materialization with agentSpaces array
  */
 
 import { describe, it, before, after, beforeEach, afterEach } from 'node:test';
@@ -14,7 +14,7 @@ import { mkdtemp, rm, stat, readFile, mkdir, writeFile, readdir } from 'node:fs/
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Catalog, SpaceStore } from '@lherron/agent-spaces';
-import type { Binding } from '@lherron/shared';
+import type { ProjectConfig } from '@lherron/shared';
 import { AgentSpacesService, type AgentSpacesConfig } from '../src/agent-spaces-integration.js';
 
 describe('AgentSpacesService', () => {
@@ -187,19 +187,19 @@ export default async function hook(input: any) {
 		});
 	});
 
-	describe('materializeForBinding', () => {
-		it('should materialize for new spaces array binding', async () => {
+	describe('materializeForProject', () => {
+		it('should materialize for project with agentSpaces array', async () => {
 			const service = new AgentSpacesService(config);
 
-			const binding: Binding = {
-				bindingId: 'test-binding',
-				gatewayId: 'test-gateway',
-				conversation: { kind: 'discord', workspaceId: 'guild', channelId: 'chan' },
-				spaces: ['space-1', 'space-2'],
+			const project: ProjectConfig = {
+				projectId: 'test-project',
+				rootDir: '/tmp/test-project',
 				createdAt: Date.now(),
+				agentSpaces: ['space-1', 'space-2'],
+				code: { skills: [], hooks: [], tools: [] },
 			};
 
-			const result = await service.materializeForBinding(binding);
+			const result = await service.materializeForProject(project);
 
 			assert.ok(result);
 			assert.deepStrictEqual(result!.spaces, ['space-1', 'space-2']);
@@ -209,18 +209,18 @@ export default async function hook(input: any) {
 			await rm(result!.outputDir, { recursive: true, force: true });
 		});
 
-		it('should materialize for legacy projectId binding', async () => {
+		it('should materialize using projectId as space name fallback', async () => {
 			const service = new AgentSpacesService(config);
 
-			const binding: Binding = {
-				bindingId: 'test-binding',
-				gatewayId: 'test-gateway',
-				conversation: { kind: 'discord', workspaceId: 'guild', channelId: 'chan' },
-				projectId: 'space-1', // Legacy model
+			const project: ProjectConfig = {
+				projectId: 'space-1', // Same name as a space in catalog
+				rootDir: '/tmp/test-project',
 				createdAt: Date.now(),
+				// No agentSpaces - should fall back to using projectId
+				code: { skills: [], hooks: [], tools: [] },
 			};
 
-			const result = await service.materializeForBinding(binding);
+			const result = await service.materializeForProject(project);
 
 			assert.ok(result);
 			assert.deepStrictEqual(result!.spaces, ['space-1']);
@@ -229,18 +229,17 @@ export default async function hook(input: any) {
 			await rm(result!.outputDir, { recursive: true, force: true });
 		});
 
-		it('should return null for binding without spaces', async () => {
+		it('should return null for project without agentSpaces', async () => {
 			const service = new AgentSpacesService(config);
 
-			const binding: Binding = {
-				bindingId: 'test-binding',
-				gatewayId: 'test-gateway',
-				conversation: { kind: 'discord', workspaceId: 'guild', channelId: 'chan' },
+			const project: ProjectConfig = {
 				projectId: 'nonexistent-space', // Not in spaces dir
+				rootDir: '/tmp/test-project',
 				createdAt: Date.now(),
+				code: { skills: [], hooks: [], tools: [] },
 			};
 
-			const result = await service.materializeForBinding(binding);
+			const result = await service.materializeForProject(project);
 
 			assert.strictEqual(result, null);
 		});

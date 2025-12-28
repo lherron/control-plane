@@ -64,6 +64,29 @@ export class GatewayServer {
 		return [...this.connections.values()];
 	}
 
+	/**
+	 * Close all WebSocket connections gracefully.
+	 * Used during server shutdown.
+	 */
+	closeAll(): void {
+		log.info('cp.ws.closeAll', {
+			message: `Closing ${this.connections.size} gateway connections`,
+			data: { count: this.connections.size },
+		});
+		for (const conn of this.connections.values()) {
+			try {
+				conn.ws.close(1001, 'server shutdown');
+			} catch (error) {
+				log.warn('cp.ws.closeAll.error', {
+					message: 'Error closing gateway connection',
+					trace: { gatewayId: conn.gatewayId },
+					err: { message: error instanceof Error ? error.message : String(error) },
+				});
+			}
+		}
+		this.connections.clear();
+	}
+
 	sendToGateway(gatewayId: GatewayId, env: Envelope): void {
 		const conn = this.connections.get(gatewayId);
 		if (!conn) return;

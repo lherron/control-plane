@@ -6,6 +6,11 @@ export interface ProjectConfig {
   createdAt: string | number;
   sessionBackend?: SessionBackendConfig;
   permissionPolicy?: PermissionPolicy;
+  /**
+   * Composable space names. When multiple spaces are specified, they are
+   * merged at runtime with later spaces taking precedence for conflicts.
+   */
+  agentSpaces?: string[];
   code?: ProjectCodeRegistry;
 }
 
@@ -45,13 +50,23 @@ export interface PermissionPolicy {
   alwaysAllowTools?: string[];
 }
 
+/**
+ * Binding links a gateway conversation to a project.
+ *
+ * Bindings are simple routing rules - they just point to a projectId.
+ * All session configuration (agentSpaces, rootDir, sessionBackend) lives on the Project.
+ */
 export interface Binding {
   bindingId: string;
   gatewayId: string;
   conversation: ConversationRef;
+  /** Project this binding routes to. Required. */
   projectId: string;
-  createdAt: string | number;
+  /** Session backend configuration. Overrides project-level defaults. */
+  sessionBackend?: SessionBackendConfig;
+  /** Optional sessionId for threaded sessions. */
   sessionId?: string;
+  createdAt: string | number;
 }
 
 export interface ConversationRef {

@@ -79,15 +79,9 @@ export const BindingSchema = z.object({
 	bindingId: z.string(),
 	gatewayId: z.string(),
 	conversation: ConversationRefSchema,
-	/** @deprecated Use `spaces` array for composable spaces. */
-	projectId: z.string().optional(),
-	/** @deprecated Legacy field name. Use `projectId` instead. */
-	spaceId: z.string().optional(),
-	/** Composable space names. */
-	spaces: z.array(z.string()).optional(),
-	/** Working directory for sessions. Required when using `spaces`. */
-	rootDir: z.string().optional(),
-	/** Session backend configuration. */
+	/** Project this binding routes to. Required. */
+	projectId: z.string(),
+	/** Session backend configuration. Overrides project-level defaults. */
 	sessionBackend: SessionBackendConfigSchema.optional(),
 	/** Optional sessionId for threaded sessions. */
 	sessionId: z.string().optional(),

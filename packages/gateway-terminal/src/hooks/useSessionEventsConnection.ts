@@ -582,14 +582,9 @@ export function useSessionEventsConnection(
 				});
 			});
 
-			// Also handle legacy protocol for backward compatibility during transition
-			client.on('cp.subscribe.ack', () => {
-				// Ignore - we're using the new protocol
-			});
-
-			client.on('cp.render', () => {
-				// Ignore - we're using the new protocol
-			});
+			// Ignore deprecated protocol events
+			client.on('cp.subscribe.ack', () => {});
+			client.on('cp.render', () => {});
 
 			client.on('close', () => {
 				if (!mountedRef.current) return;
