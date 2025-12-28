@@ -5,5 +5,5 @@
 		"rootDir": "./src"
 	},
 	"include": ["src/**/*"],
-	"references": [{ "path": "../shared" }, { "path": "../protocol" }, { "path": "../gateway-core" }]
+	"references": [{ "path": "../shared" }, { "path": "../gateway-core" }]
 }

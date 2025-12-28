@@ -16,7 +16,6 @@
 	"files": [],
 	"references": [
 		{ "path": "./packages/shared" },
-		{ "path": "./packages/protocol" },
 		{ "path": "./packages/session-agent-sdk" },
 		{ "path": "./packages/session-pi" },
 		{ "path": "./packages/sidecar" },

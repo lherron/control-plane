@@ -15,7 +15,6 @@
 		"dev": "tsc --build --watch"
 	},
 	"dependencies": {
-		"@lherron/protocol": "*",
 		"@lherron/shared": "*",
 		"ws": "^8.18.0"
 	}

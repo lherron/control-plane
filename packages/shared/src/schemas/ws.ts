@@ -1,4 +1,4 @@
-import type { Envelope } from '@lherron/shared';
+import type { Envelope } from '../types.js';
 import { z } from 'zod';
 
 export const GatewayCapabilitiesSchema = z.object({

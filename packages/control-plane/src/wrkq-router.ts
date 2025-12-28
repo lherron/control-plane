@@ -38,7 +38,7 @@ import {
 	type TaskComment,
 	type Section,
 	type TaskRelationWithTasks,
-} from '@lherron/protocol';
+} from '@lherron/shared';
 import type { ProjectRegistry } from './registry.js';
 import {
 	withWrkqDb,

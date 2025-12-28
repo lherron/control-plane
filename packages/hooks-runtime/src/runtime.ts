@@ -5,8 +5,9 @@ import {
 	HookIngressBodySchema,
 	HookPermissionResponseSchema,
 	HookStdinBaseSchema,
-} from '@lherron/protocol';
-import type { HookIngressBody, HookPermissionResponse } from '@lherron/shared';
+	type HookIngressBody,
+	type HookPermissionResponse,
+} from '@lherron/shared';
 
 export function readStdinJson(): unknown {
 	const stdin = readFileSync(0, 'utf-8');

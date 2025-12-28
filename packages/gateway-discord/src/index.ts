@@ -6,18 +6,16 @@ import {
 	BindingsSnapshotSchema,
 	ControlPlaneDeleteSchema,
 	ControlPlaneSendSchema,
-} from '@lherron/protocol';
-import type {
-	Binding,
-	BindingsSnapshot,
-	ControlPlaneDelete,
-	ControlPlaneSend,
-	Envelope,
-	GatewayCapabilities,
-	RenderFrame,
-	UiHandle,
+	createLogger,
+	type Binding,
+	type BindingsSnapshot,
+	type ControlPlaneDelete,
+	type ControlPlaneSend,
+	type Envelope,
+	type GatewayCapabilities,
+	type RenderFrame,
+	type UiHandle,
 } from '@lherron/shared';
-import { createLogger } from '@lherron/shared';
 import {
 	ActionRowBuilder,
 	AttachmentBuilder,

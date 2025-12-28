@@ -7,7 +7,6 @@
 	"include": ["src/**/*", "tests/**/*"],
 	"references": [
 		{ "path": "../shared" },
-		{ "path": "../protocol" },
 		{ "path": "../session-agent-sdk" },
 		{ "path": "../session-pi" },
 		{ "path": "../sidecar" }

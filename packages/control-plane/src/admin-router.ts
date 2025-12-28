@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { BindingSchema } from '@lherron/protocol';
-import type { Binding, ProjectConfig, RunStatus, SessionRecord } from '@lherron/shared';
-import { createLogger } from '@lherron/shared';
+import {
+	BindingSchema,
+	createLogger,
+	type Binding,
+	type ProjectConfig,
+	type RunStatus,
+	type SessionRecord,
+} from '@lherron/shared';
 import express from 'express';
 import { type ZodError, z } from 'zod';
 

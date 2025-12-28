@@ -1,7 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { parseEnvelope } from '@lherron/protocol';
-import type { Envelope, GatewayHello } from '@lherron/shared';
-import { createLogger } from '@lherron/shared';
+import { parseEnvelope, createLogger, type Envelope, type GatewayHello } from '@lherron/shared';
 import WebSocket from 'ws';
 import { makeEnvelope } from './envelope.js';
 

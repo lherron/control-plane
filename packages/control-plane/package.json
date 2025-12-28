@@ -33,7 +33,6 @@
 	},
 	"dependencies": {
 		"@lherron/agent-spaces": "^0.0.3",
-		"@lherron/protocol": "*",
 		"@lherron/session-agent-sdk": "*",
 		"@lherron/session-pi": "*",
 		"@lherron/shared": "*",

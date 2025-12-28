@@ -8,22 +8,20 @@ import {
 	GatewaySessionInputSchema,
 	GatewaySessionSubscribeSchema,
 	parseEnvelope,
-} from '@lherron/protocol';
-import type {
-	BindingUpsert,
-	ControlPlaneDelete,
-	ControlPlaneError,
-	ControlPlaneHello,
-	ControlPlaneSend,
-	Envelope,
-	GatewayHello,
-	GatewayId,
-	GatewaySessionAction,
-	GatewaySessionInput,
-	GatewaySessionSubscribe,
-	UiHandle,
+	createLogger,
+	type BindingUpsert,
+	type ControlPlaneDelete,
+	type ControlPlaneError,
+	type ControlPlaneHello,
+	type ControlPlaneSend,
+	type Envelope,
+	type GatewayHello,
+	type GatewayId,
+	type GatewaySessionAction,
+	type GatewaySessionInput,
+	type GatewaySessionSubscribe,
+	type UiHandle,
 } from '@lherron/shared';
-import { createLogger } from '@lherron/shared';
 import WebSocket, { WebSocketServer } from 'ws';
 import type { ProjectRegistry } from './registry.js';
 
