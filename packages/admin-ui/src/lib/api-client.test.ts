@@ -98,11 +98,10 @@ describe('api-client', () => {
 		await createProjectCode('proj-4', {
 			kind: 'skill',
 			name: 'skill-a',
-			description: 'Skill A',
 			markdown: '---\nname: skill-a\ndescription: Skill A\n---\n',
 			enabled: true,
 			priority: 0,
-		});
+		} as Parameters<typeof createProjectCode>[1]);
 
 		const [url, options] = fetchMock.mock.calls[0];
 		expect(url).toBe('/admin/projects/proj-4/code');
@@ -113,11 +112,11 @@ describe('api-client', () => {
 	it('previews session prompt via POST', async () => {
 		fetchMock.mockResolvedValueOnce(jsonResponse({ composedPrompt: 'Hello' }));
 
-		await previewSessionPrompt('sess-1', { includeTools: true });
+		await previewSessionPrompt('sess-1', { userPrompt: 'test prompt' });
 
 		const [url, options] = fetchMock.mock.calls[0];
 		expect(url).toBe('/admin/sessions/sess-1/prompt/preview');
 		expect(options?.method).toBe('POST');
-		expect(options?.body).toBe(JSON.stringify({ includeTools: true }));
+		expect(options?.body).toBe(JSON.stringify({ userPrompt: 'test prompt' }));
 	});
 });

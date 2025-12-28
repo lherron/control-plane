@@ -104,7 +104,7 @@ export function ProjectDetail() {
     systemPrompt: '',
     codeSource: 'injected' as 'injected' | 'materialized',
     materializedDir: '',
-    materializedCwd: 'space' as 'space' | 'materialized',
+    materializedCwd: 'project' as 'project' | 'materialized',
     playbackRecordingId: '',
     playbackSpeed: '',
     playbackMaxDelayMs: '',
@@ -159,8 +159,8 @@ export function ProjectDetail() {
         ? space.sessionBackend.materializedDir || ''
         : '',
       materializedCwd: space.sessionBackend?.kind === 'pi'
-        ? space.sessionBackend.materializedCwd || 'space'
-        : 'space',
+        ? space.sessionBackend.materializedCwd || 'project'
+        : 'project',
       playbackRecordingId: space.sessionBackend?.kind === 'playback'
         ? space.sessionBackend.recordingId
         : '',
@@ -702,11 +702,11 @@ export function ProjectDetail() {
                   <label className="block text-sm font-medium mb-2">Materialized CWD</label>
                   <select
                     value={editForm.materializedCwd}
-                    onChange={(e) => setEditForm({ ...editForm, materializedCwd: e.target.value as 'space' | 'materialized' })}
+                    onChange={(e) => setEditForm({ ...editForm, materializedCwd: e.target.value as 'project' | 'materialized' })}
                     className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
                     disabled={!isEditing}
                   >
-                    <option value="space">space</option>
+                    <option value="project">project</option>
                     <option value="materialized">materialized</option>
                   </select>
                 </div>

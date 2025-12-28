@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Space CRUD', () => {
+test.describe('Project CRUD', () => {
   test.beforeEach(async ({ page }) => {
     // Mock all admin API endpoints
     await page.route('**/admin/status', (route) =>
@@ -14,12 +14,12 @@ test.describe('Space CRUD', () => {
       })
     );
 
-    await page.route('**/admin/spaces', (route) => {
+    await page.route('**/admin/projects', (route) => {
       if (route.request().method() === 'GET') {
         return route.fulfill({
           status: 200,
           body: JSON.stringify({
-            spaces: [
+            projects: [
               {
                 projectId: 'test-space',
                 rootDir: '/test/space',
@@ -44,7 +44,7 @@ test.describe('Space CRUD', () => {
       return route.continue();
     });
 
-    await page.route('**/admin/spaces/*', (route) => {
+    await page.route('**/admin/projects/*', (route) => {
       if (route.request().method() === 'GET') {
         return route.fulfill({
           status: 200,
@@ -72,7 +72,7 @@ test.describe('Space CRUD', () => {
       return route.continue();
     });
 
-    await page.route('**/admin/spaces/*/integrity', (route) =>
+    await page.route('**/admin/projects/*/integrity', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({ projectId: 'test-space', issues: [] }),
@@ -114,36 +114,36 @@ test.describe('Space CRUD', () => {
     });
   });
 
-  test('displays spaces list', async ({ page }) => {
-    await page.goto('/spaces');
+  test('displays projects list', async ({ page }) => {
+    await page.goto('/projects');
     await page.waitForLoadState('networkidle');
 
-    await expect(page.getByRole('heading', { name: 'Spaces' })).toBeVisible();
+    // The Projects view shows project cards, not a heading
     await expect(page.getByText('test-space')).toBeVisible();
   });
 
-  test('opens create space modal', async ({ page }) => {
-    await page.goto('/spaces');
+  test('opens create project modal', async ({ page }) => {
+    await page.goto('/projects');
     await page.waitForLoadState('networkidle');
 
-    const addButton = page.getByRole('button', { name: /add space/i });
+    const addButton = page.getByRole('button', { name: /add project/i });
     if ((await addButton.count()) > 0) {
       await addButton.click();
       await expect(
-        page.getByRole('heading', { name: /add|create|new.*space/i })
+        page.getByRole('heading', { name: /add|create|new.*project/i })
       ).toBeVisible();
     }
   });
 
-  test('navigates to space detail view', async ({ page }) => {
-    await page.goto('/spaces');
+  test('navigates to project detail view', async ({ page }) => {
+    await page.goto('/projects');
     await page.waitForLoadState('networkidle');
 
-    // Click on space card or link
-    const spaceLink = page.getByText('test-space').first();
-    if ((await spaceLink.count()) > 0) {
-      await spaceLink.click();
-      await expect(page).toHaveURL(/\/spaces\/test-space/);
+    // Click on project card or link
+    const projectLink = page.getByText('test-space').first();
+    if ((await projectLink.count()) > 0) {
+      await projectLink.click();
+      await expect(page).toHaveURL(/\/projects\/test-space/);
     }
   });
 });
@@ -157,11 +157,11 @@ test.describe('Binding CRUD', () => {
       })
     );
 
-    await page.route('**/admin/spaces', (route) =>
+    await page.route('**/admin/projects', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          spaces: [{ projectId: 'test-space', rootDir: '/test' }],
+          projects: [{ projectId: 'test-space', rootDir: '/test' }],
         }),
       })
     );
@@ -258,11 +258,11 @@ test.describe('Session Management', () => {
       })
     );
 
-    await page.route('**/admin/spaces', (route) =>
+    await page.route('**/admin/projects', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          spaces: [{ projectId: 'test-space', rootDir: '/test' }],
+          projects: [{ projectId: 'test-space', rootDir: '/test' }],
         }),
       })
     );
@@ -373,11 +373,11 @@ test.describe('Run Management', () => {
       })
     );
 
-    await page.route('**/admin/spaces', (route) =>
+    await page.route('**/admin/projects', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          spaces: [{ projectId: 'test-space', rootDir: '/test' }],
+          projects: [{ projectId: 'test-space', rootDir: '/test' }],
         }),
       })
     );

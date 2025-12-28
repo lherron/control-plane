@@ -57,7 +57,7 @@ export function Bindings() {
     if (binding.conversation.channelId) parts.push(`channel:${binding.conversation.channelId}`);
     if (binding.conversation.threadId) parts.push(`thread:${binding.conversation.threadId}`);
     if (binding.conversation.userId) parts.push(`user:${binding.conversation.userId}`);
-    if (binding.conversation.workprojectId) parts.push(`workspace:${binding.conversation.workprojectId}`);
+    if (binding.conversation.workspaceId) parts.push(`workspace:${binding.conversation.workspaceId}`);
     return parts.join(' · ');
   };
 

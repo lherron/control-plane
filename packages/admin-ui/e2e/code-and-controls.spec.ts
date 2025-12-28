@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Space Code + Dev Loop', () => {
+test.describe('Project Code + Dev Loop', () => {
   test.beforeEach(async ({ page }) => {
     await page.route('**/admin/status', (route) =>
       route.fulfill({
@@ -9,11 +9,11 @@ test.describe('Space Code + Dev Loop', () => {
       })
     );
 
-    await page.route('**/admin/spaces', (route) =>
+    await page.route('**/admin/projects', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          spaces: [
+          projects: [
             {
               projectId: 'test-space',
               rootDir: '/test/space',
@@ -26,7 +26,7 @@ test.describe('Space Code + Dev Loop', () => {
       })
     );
 
-    await page.route('**/admin/spaces/test-space', (route) =>
+    await page.route('**/admin/projects/test-space', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
@@ -40,7 +40,7 @@ test.describe('Space Code + Dev Loop', () => {
       })
     );
 
-    await page.route('**/admin/spaces/test-space/code', (route) =>
+    await page.route('**/admin/projects/test-space/code', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
@@ -75,7 +75,7 @@ test.describe('Space Code + Dev Loop', () => {
       })
     );
 
-    await page.route('**/admin/spaces/test-space/materialize', (route) =>
+    await page.route('**/admin/projects/test-space/materialize', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
@@ -89,7 +89,7 @@ test.describe('Space Code + Dev Loop', () => {
       })
     );
 
-    await page.route('**/admin/spaces/test-space/dematerialize', (route) =>
+    await page.route('**/admin/projects/test-space/dematerialize', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
@@ -104,7 +104,7 @@ test.describe('Space Code + Dev Loop', () => {
       })
     );
 
-    await page.route('**/admin/spaces/*/integrity', (route) =>
+    await page.route('**/admin/projects/*/integrity', (route) =>
       route.fulfill({ status: 200, body: JSON.stringify({ projectId: 'test-space', issues: [] }) })
     );
 
@@ -124,7 +124,7 @@ test.describe('Space Code + Dev Loop', () => {
   });
 
   test('shows code tab and dev loop controls', async ({ page }) => {
-    await page.goto('/spaces/test-space');
+    await page.goto('/projects/test-space');
     await page.waitForLoadState('networkidle');
 
     await page.getByRole('button', { name: /code/i }).click();
@@ -147,11 +147,11 @@ test.describe('Session control panels', () => {
       route.fulfill({ status: 200, body: JSON.stringify({ serverTime: new Date().toISOString() }) })
     );
 
-    await page.route('**/admin/spaces', (route) =>
+    await page.route('**/admin/projects', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({
-          spaces: [
+          projects: [
             {
               projectId: 'test-space',
               rootDir: '/test/space',
@@ -164,7 +164,7 @@ test.describe('Session control panels', () => {
       })
     );
 
-    await page.route('**/admin/spaces/test-space', (route) =>
+    await page.route('**/admin/projects/test-space', (route) =>
       route.fulfill({
         status: 200,
         body: JSON.stringify({

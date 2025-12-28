@@ -168,7 +168,7 @@ export const mockBindings: Binding[] = [
   {
     bindingId: 'bind-004',
     gatewayId: 'discord-secondary',
-    conversation: { kind: 'discord', channelId: '444555666', workprojectId: 'workspace-2' },
+    conversation: { kind: 'discord', channelId: '444555666', workspaceId: 'workspace-2' },
     projectId: 'data-pipeline',
     createdAt: '2024-12-18T11:00:00Z',
   },
@@ -208,7 +208,7 @@ export const mockGateways: Gateway[] = [
 
 // Mock dashboard metrics
 export const mockDashboardMetrics: DashboardMetrics = {
-  totalSpaces: 4,
+  totalProjects: 4,
   activeSessions: 2,
   queuedRuns: 1,
   runningRuns: 1,
