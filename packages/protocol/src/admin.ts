@@ -153,3 +153,25 @@ export const InjectionCreateSchema = z.discriminatedUnion('kind', [
 		actor: z.string(),
 	}),
 ]);
+
+// ============================================================================
+// WRKQ Workspace Schemas
+// ============================================================================
+
+/** WRKQ workspace in webwrkq-compatible format */
+export const WrkqWorkspaceSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+	root: z.string(),
+	dbPath: z.string(),
+	enabled: z.boolean().default(true),
+});
+
+export type WrkqWorkspace = z.infer<typeof WrkqWorkspaceSchema>;
+
+/** Response from GET /admin/projects/wrkq */
+export const WrkqWorkspaceListResponseSchema = z.object({
+	workspaces: z.array(WrkqWorkspaceSchema),
+});
+
+export type WrkqWorkspaceListResponse = z.infer<typeof WrkqWorkspaceListResponseSchema>;

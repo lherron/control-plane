@@ -21,7 +21,9 @@
       "Bash(xargs -I {} sh -c 'echo \"\"\"\"=== {} ===\"\"\"\" && jq -r \"\"\"\".dependencies, .devDependencies | to_entries[] | select\\(.key | startswith\\(\\\\\"\"\"\"@lherron\\\\\"\"\"\"\\)\\) | .key\"\"\"\" {} 2>/dev/null')",
       "Skill(debug-rex)",
       "Bash(./scripts/virtu-send.sh:*)",
-      "Bash(jq:*)"
+      "Bash(jq:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)"
     ]
   }
 }

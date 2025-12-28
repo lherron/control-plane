@@ -32,6 +32,10 @@ const CreateSpaceSchema = z.object({
 	sessionBackend: SessionBackendConfigSchema,
 	permissionPolicy: PermissionPolicySchema,
 	agentSpaces: z.array(z.string()).optional(),
+	// WRKQ workspace fields
+	wrkqDbPath: z.string().optional(),
+	wrkqEnabled: z.boolean().optional(),
+	wrkqDisplayName: z.string().optional(),
 });
 
 const UpdateSpaceSchema = z.object({
@@ -39,6 +43,10 @@ const UpdateSpaceSchema = z.object({
 	sessionBackend: SessionBackendConfigSchema,
 	permissionPolicy: PermissionPolicySchema,
 	agentSpaces: z.array(z.string()).optional(),
+	// WRKQ workspace fields
+	wrkqDbPath: z.string().optional(),
+	wrkqEnabled: z.boolean().optional(),
+	wrkqDisplayName: z.string().optional(),
 });
 
 const CreateBindingSchema = z.object({
@@ -160,13 +168,30 @@ export function createAdminRouter(deps: {
 		return res.json(deps.registry.listProjects());
 	});
 
+	// GET /projects/wrkq - List WRKQ-enabled projects in webwrkq-compatible format
+	router.get('/projects/wrkq', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const wrkqProjects = deps.registry.listProjects().filter(
+			(p) => p.wrkqDbPath && p.wrkqEnabled !== false,
+		);
+		const workspaces = wrkqProjects.map((p) => ({
+			id: p.projectId,
+			name: p.wrkqDisplayName || p.projectId,
+			root: p.rootDir,
+			dbPath: p.wrkqDbPath,
+			enabled: p.wrkqEnabled ?? true,
+		}));
+		return res.json({ workspaces });
+	});
+
 	router.post('/projects', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const parseResult = CreateSpaceSchema.safeParse(req.body);
 		if (!parseResult.success) {
 			return handleValidationError(res, parseResult.error);
 		}
-		const { projectId, rootDir, agentSpaces } = parseResult.data;
+		const { projectId, rootDir, agentSpaces, wrkqDbPath, wrkqEnabled, wrkqDisplayName } =
+			parseResult.data;
 		// Pass through sessionBackend and permissionPolicy with full types from req.body
 		const space = deps.registry.upsertProject({
 			projectId,
@@ -174,6 +199,9 @@ export function createAdminRouter(deps: {
 			sessionBackend: req.body?.sessionBackend,
 			permissionPolicy: req.body?.permissionPolicy,
 			agentSpaces,
+			wrkqDbPath,
+			wrkqEnabled,
+			wrkqDisplayName,
 		});
 		return res.json(space);
 	});
@@ -214,7 +242,7 @@ export function createAdminRouter(deps: {
 		if (!parseResult.success) {
 			return handleValidationError(res, parseResult.error);
 		}
-		const { rootDir, agentSpaces } = parseResult.data;
+		const { rootDir, agentSpaces, wrkqDbPath, wrkqEnabled, wrkqDisplayName } = parseResult.data;
 		try {
 			// Pass through sessionBackend and permissionPolicy with full types from req.body
 			const updated = deps.registry.updateProject(projectId, {
@@ -222,6 +250,9 @@ export function createAdminRouter(deps: {
 				...(req.body?.sessionBackend ? { sessionBackend: req.body.sessionBackend } : {}),
 				...(req.body?.permissionPolicy ? { permissionPolicy: req.body.permissionPolicy } : {}),
 				...(agentSpaces ? { agentSpaces } : {}),
+				...(wrkqDbPath !== undefined ? { wrkqDbPath } : {}),
+				...(wrkqEnabled !== undefined ? { wrkqEnabled } : {}),
+				...(wrkqDisplayName !== undefined ? { wrkqDisplayName } : {}),
 			});
 			return res.json(updated);
 		} catch (error) {

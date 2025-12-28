@@ -47,6 +47,7 @@ import { MockSessionBackend } from './session-backends/mock.js';
 import { PlaybackSessionBackend } from './session-backends/playback.js';
 import { SessionObserver } from './session-observer.js';
 import { SessionRepository } from './session-repository.js';
+import { createWrkqRouter } from './wrkq-router.js';
 
 async function main(): Promise<void> {
 	const cfg = loadConfig();
@@ -477,6 +478,13 @@ async function main(): Promise<void> {
 			injectionRegistry,
 			projectMaterializer,
 			integrityChecker,
+		}),
+	);
+	app.use(
+		'/admin/wrkq',
+		createWrkqRouter({
+			registry,
+			authToken: cfg.authToken,
 		}),
 	);
 	app.use(

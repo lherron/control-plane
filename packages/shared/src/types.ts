@@ -400,6 +400,14 @@ export interface ProjectConfig {
 		hooks: ProjectHookCode[];
 		tools: ProjectToolCode[];
 	};
+
+	// WRKQ workspace fields (optional)
+	/** Path to wrkq SQLite database (e.g., /path/to/project/.wrkq/wrkq.db) */
+	wrkqDbPath?: string;
+	/** Whether this workspace is enabled for wrkq operations (default: true) */
+	wrkqEnabled?: boolean;
+	/** Display name for wrkq UI (defaults to projectId if not set) */
+	wrkqDisplayName?: string;
 }
 
 /**

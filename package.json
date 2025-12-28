@@ -19,6 +19,7 @@
 	"devDependencies": {
 		"@biomejs/biome": "^1.9.0",
 		"@types/node": "^20.0.0",
+		"@types/sql.js": "^1.4.9",
 		"concurrently": "^9.2.1",
 		"typescript": "^5.6.0"
 	}

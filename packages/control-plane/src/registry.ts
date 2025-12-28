@@ -116,6 +116,10 @@ export class ProjectRegistry {
 			// Include optional fields if provided
 			...(input.sessionBackend ? { sessionBackend: input.sessionBackend } : {}),
 			...(input.agentSpaces ? { agentSpaces: input.agentSpaces } : {}),
+			// WRKQ workspace fields
+			...(input.wrkqDbPath ? { wrkqDbPath: input.wrkqDbPath } : {}),
+			...(input.wrkqEnabled !== undefined ? { wrkqEnabled: input.wrkqEnabled } : {}),
+			...(input.wrkqDisplayName ? { wrkqDisplayName: input.wrkqDisplayName } : {}),
 			permissionPolicy: normalizePermissionPolicy(input.permissionPolicy),
 			code: normalizeProjectCode(input.code),
 		};

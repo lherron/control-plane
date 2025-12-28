@@ -153,6 +153,12 @@ REX_CP_WS_URL=ws://127.0.0.1:7420/ws    # CP WebSocket URL
 - Line width: 100 characters
 - TypeScript strict mode with NodeNext module resolution
 
+## Git Commits
+
+- Do NOT add "Generated with Claude Code" footers to commit messages
+- Do NOT add "Co-Authored-By: Claude" lines to commit messages
+- Keep commit messages clean and focused on describing the changes
+
 ## Debugging
 
 ### Control Plane Crashes
