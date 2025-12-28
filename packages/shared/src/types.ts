@@ -374,13 +374,13 @@ export type SessionBackendConfig =
 	  };
 
 /**
- * Legacy project configuration with embedded code.
+ * Project configuration.
  *
- * @deprecated For new implementations, use @lherron/agent-spaces SpaceStore
- * with Binding.spaces for composable spaces instead of embedded code.
- *
- * The embedded code model (ProjectConfig.code) will be removed in a future version.
- * New bindings should use `spaces: string[]` to reference spaces from the catalog.
+ * Projects own:
+ * - rootDir: working directory for sessions
+ * - agentSpaces: composable expertise modules to merge at runtime
+ * - sessionBackend: default backend configuration
+ * - code: inline skills/hooks/tools (for advanced use cases)
  */
 export interface ProjectConfig {
 	projectId: ProjectId;
@@ -388,12 +388,13 @@ export interface ProjectConfig {
 	createdAt: number;
 	permissionPolicy?: PermissionPolicy;
 	sessionBackend?: SessionBackendConfig;
-	/** Legacy: tmux session name for pi backend */
-	tmuxSession?: string;
 	/**
-	 * @deprecated Use @lherron/agent-spaces catalog/spaces instead.
-	 * Embedded code will be removed in a future version.
+	 * Composable space names. When multiple spaces are specified, they are
+	 * merged at runtime with later spaces taking precedence for conflicts.
+	 * Example: ["coding", "dnd", "imagegen"]
 	 */
+	agentSpaces?: string[];
+	/** Inline code: skills, hooks, and tools embedded in the project. */
 	code: {
 		skills: ProjectSkillCode[];
 		hooks: ProjectHookCode[];
@@ -401,33 +402,21 @@ export interface ProjectConfig {
 	};
 }
 
+/**
+ * Binding links a gateway conversation to a project.
+ *
+ * Bindings are simple routing rules - they just point to a projectId.
+ * All session configuration (agentSpaces, rootDir, sessionBackend) lives on the Project.
+ */
 export interface Binding {
 	bindingId: string;
 	gatewayId: GatewayId;
 	conversation: ConversationRef;
-	/**
-	 * Legacy: Single project reference.
-	 * @deprecated Use `spaces` array for composable spaces.
-	 */
-	projectId?: ProjectId;
-	/**
-	 * Legacy field name for projectId.
-	 * @deprecated Use `projectId` instead.
-	 */
-	spaceId?: ProjectId;
-	/**
-	 * Composable space names. When multiple spaces are specified, they are
-	 * merged at runtime with later spaces taking precedence for conflicts.
-	 * Example: ["coding", "dnd", "imagegen"]
-	 */
-	spaces?: string[];
-	/**
-	 * Working directory for sessions. Required when using `spaces`.
-	 * For legacy `projectId` bindings, derived from ProjectConfig.rootDir.
-	 */
-	rootDir?: string;
+	/** Project this binding routes to. Required. */
+	projectId: ProjectId;
 	/**
 	 * Session backend configuration. Overrides project-level defaults.
+	 * Useful for per-channel backend overrides.
 	 */
 	sessionBackend?: SessionBackendConfig;
 	/** Optional sessionId for threaded sessions. When present, binds conversation to specific session. */
@@ -435,18 +424,6 @@ export interface Binding {
 	createdAt: number;
 }
 
-/**
- * Helper to get the effective projectId from a Binding.
- * For legacy bindings, returns projectId directly.
- * For spaces bindings, returns the first space in the array.
- */
-export function getEffectiveProjectId(binding: Binding): ProjectId | undefined {
-	if (binding.projectId) return binding.projectId;
-	// Backward compat: check for legacy spaceId field
-	if (binding.spaceId) return binding.spaceId;
-	if (binding.spaces && binding.spaces.length > 0) return binding.spaces[0];
-	return undefined;
-}
 
 export interface BindingUpsert {
 	binding: Binding;

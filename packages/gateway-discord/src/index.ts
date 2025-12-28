@@ -17,7 +17,7 @@ import type {
 	RenderFrame,
 	UiHandle,
 } from '@lherron/shared';
-import { createLogger, getEffectiveProjectId } from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 import {
 	ActionRowBuilder,
 	AttachmentBuilder,
@@ -211,7 +211,7 @@ class BindingIndex {
 		threadId?: string;
 	}): string | undefined {
 		const binding = this.byKey.get(conversationKey(conversation));
-		if (binding) return getEffectiveProjectId(binding);
+		if (binding) return binding.projectId;
 		if (!conversation.threadId) return undefined;
 		// Try matching without threadId (channel-level binding)
 		const channelBinding = this.byKey.get(
@@ -220,7 +220,7 @@ class BindingIndex {
 				threadId: undefined,
 			}),
 		);
-		return channelBinding ? getEffectiveProjectId(channelBinding) : undefined;
+		return channelBinding?.projectId;
 	}
 
 	getBoundChannelIds(): Set<string> {
@@ -235,7 +235,7 @@ class BindingIndex {
 
 	getChannelForProject(projectId: string): string | undefined {
 		for (const binding of this.byKey.values()) {
-			if (getEffectiveProjectId(binding) === projectId && binding.conversation.channelId) {
+			if (binding.projectId === projectId && binding.conversation.channelId) {
 				return binding.conversation.channelId;
 			}
 		}
@@ -627,9 +627,7 @@ async function main(): Promise<void> {
 		});
 
 		// Subscribe to session events for each bound project
-		const projectIds = new Set(
-			payload.bindings.map((b) => getEffectiveProjectId(b)).filter((id): id is string => !!id),
-		);
+		const projectIds = new Set(payload.bindings.map((b) => b.projectId));
 		for (const projectId of projectIds) {
 			sessionEventsManager.subscribe(projectId);
 		}

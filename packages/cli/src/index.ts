@@ -56,6 +56,7 @@ space
 	.option('--backend <kind>', 'Session backend: agent-sdk, playback, mock, or pi')
 	.option('--model <model>', 'Model for agent-sdk backend: haiku, sonnet, opus (default: opus)')
 	.option('--recording <recordingId>', 'Recording id for playback backend')
+	.option('--agent-spaces <spaces>', 'Comma-separated list of agent spaces to compose (e.g., coding,dnd,imagegen)')
 	.action(async (rootDir, options) => {
 		const sessionBackend = buildSessionBackend(options.backend, options.model, options.recording);
 
@@ -65,6 +66,9 @@ space
 		};
 
 		if (sessionBackend) body.sessionBackend = sessionBackend;
+		if (options.agentSpaces) {
+			body.agentSpaces = options.agentSpaces.split(',').map((s: string) => s.trim());
+		}
 
 		const created = await rexFetchJson<ProjectConfig>('/admin/projects', {
 			method: 'POST',
@@ -90,19 +94,10 @@ space.command('remove <projectId>').action(async (projectId) => {
 const bind = program.command('bind').description('Manage bindings');
 
 bind
-	.command('discord <guildId> <channelId> [projectId]')
+	.command('discord <guildId> <channelId> <projectId>')
 	.option('--thread <threadId>', 'Thread id')
 	.option('--gateway <gatewayId>', 'Gateway id (default: discord-main)', 'discord-main')
-	.option('--projects <projects>', 'Comma-separated list of projects for composition (e.g., coding,dnd,imagegen)')
-	.option('--root <rootDir>', 'Working directory for the session (required when using --projects)')
 	.action(async (guildId, channelId, projectId, options) => {
-		// Validate: must have either projectId or --projects
-		if (!projectId && !options.projects) {
-			console.error('Error: Either <projectId> or --projects must be specified');
-			process.exit(1);
-		}
-
-		// Build the binding based on legacy or new model
 		const binding: Binding = {
 			bindingId: randomUUID(),
 			gatewayId: options.gateway,
@@ -112,22 +107,9 @@ bind
 				channelId,
 				threadId: options.thread || undefined,
 			},
+			projectId,
 			createdAt: Date.now(),
 		};
-
-		if (options.projects) {
-			// New composable projects model
-			const projects = options.projects.split(',').map((s: string) => s.trim());
-			if (!options.root) {
-				console.error('Error: --root is required when using --projects');
-				process.exit(1);
-			}
-			binding.spaces = projects;
-			binding.rootDir = options.root;
-		} else {
-			// Legacy single project model
-			binding.projectId = projectId;
-		}
 
 		const created = await rexFetchJson<Binding>('/admin/bindings', {
 			method: 'POST',

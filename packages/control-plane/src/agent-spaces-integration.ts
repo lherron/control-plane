@@ -3,6 +3,8 @@
  *
  * Provides integration between control-plane and @lherron/agent-spaces
  * for composable space management.
+ *
+ * Projects own the agentSpaces array which lists the spaces to merge at runtime.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -11,8 +13,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { rm, mkdir } from 'node:fs/promises';
 import { Catalog, SpaceStore, Materializer, type MaterializeManifest } from '@lherron/agent-spaces';
-import type { Binding, ProjectConfig, ProjectId } from '@lherron/shared';
-import { getEffectiveProjectId } from '@lherron/shared';
+import type { ProjectConfig, ProjectId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 
 const log = createLogger({ component: 'control-plane' });
@@ -120,13 +121,13 @@ export class AgentSpacesService {
 	}
 
 	/**
-	 * Get or create a materialized space for a binding.
+	 * Get or create a materialized space for a project.
 	 * If the spaces are already materialized and not expired, returns cached version.
 	 */
-	async materializeForBinding(binding: Binding): Promise<MaterializedSpace | null> {
-		const spaceNames = this.getProjectNamesFromBinding(binding);
+	async materializeForProject(project: ProjectConfig): Promise<MaterializedSpace | null> {
+		const spaceNames = this.getAgentSpacesFromProject(project);
 		if (spaceNames.length === 0) {
-			return null; // Legacy binding without spaces
+			return null; // Project has no agentSpaces configured
 		}
 
 		// Check cache
@@ -216,17 +217,16 @@ export class AgentSpacesService {
 	}
 
 	/**
-	 * Get space names from a binding.
-	 * Handles both legacy projectId and new spaces array.
+	 * Get agent space names from a project.
+	 * Returns the agentSpaces array if present, or tries to use projectId as a space name.
 	 */
-	private getProjectNamesFromBinding(binding: Binding): string[] {
-		if (binding.spaces && binding.spaces.length > 0) {
-			return binding.spaces;
+	private getAgentSpacesFromProject(project: ProjectConfig): string[] {
+		if (project.agentSpaces && project.agentSpaces.length > 0) {
+			return project.agentSpaces;
 		}
-		// Legacy: try to use projectId as space name
-		const projectId = getEffectiveProjectId(binding);
-		if (projectId && this.hasSpace(projectId)) {
-			return [projectId];
+		// Fallback: try to use projectId as space name if it exists in catalog
+		if (this.hasSpace(project.projectId)) {
+			return [project.projectId];
 		}
 		return [];
 	}

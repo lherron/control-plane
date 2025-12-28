@@ -25,7 +25,21 @@ export function createHooksRouter(deps: {
 
 	router.post('/event', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const body = HookIngressBodySchema.parse(req.body);
+		const parseResult = HookIngressBodySchema.safeParse(req.body);
+		if (!parseResult.success) {
+			log.warn('hook.event.validation-error', {
+				message: 'Invalid hook event payload',
+				data: { errors: parseResult.error.errors },
+			});
+			return res.status(400).json({
+				error: 'Invalid hook event payload',
+				details: parseResult.error.errors.map((e) => ({
+					path: e.path.join('.'),
+					message: e.message,
+				})),
+			});
+		}
+		const body = parseResult.data;
 		const hook = body.hook;
 		if (!hook || typeof hook !== 'object') return res.status(204).end();
 
@@ -47,7 +61,21 @@ export function createHooksRouter(deps: {
 	router.post('/permission', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const capturedAt = Date.now();
-		const body = HookIngressBodySchema.parse(req.body);
+		const parseResult = HookIngressBodySchema.safeParse(req.body);
+		if (!parseResult.success) {
+			log.warn('hook.permission.validation-error', {
+				message: 'Invalid permission request payload',
+				data: { errors: parseResult.error.errors },
+			});
+			return res.status(400).json({
+				error: 'Invalid permission request payload',
+				details: parseResult.error.errors.map((e) => ({
+					path: e.path.join('.'),
+					message: e.message,
+				})),
+			});
+		}
+		const body = parseResult.data;
 		const hook = body.hook;
 
 		// Allow pass-through for invalid payloads (log but don't block)

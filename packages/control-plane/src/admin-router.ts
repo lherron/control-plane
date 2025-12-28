@@ -1,21 +1,134 @@
 import { randomUUID } from 'node:crypto';
 import { BindingSchema } from '@lherron/protocol';
 import type { Binding, ProjectConfig, RunStatus, SessionRecord } from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 import express from 'express';
-import type { EventHub } from './event-hub.js';
-import type { GatewayServer, GatewayConnection } from './gateway-server.js';
-import type { Ledger } from './ledger.js';
-import type { ProjectCodeStore } from './project-code-store.js';
-import type { RunHistoryRepository } from './run-history-repository.js';
-import type { ProjectRegistry } from './registry.js';
-import type { RunManager } from './run-manager.js';
-import type { SessionRepository } from './session-repository.js';
-import type { SessionBackendRouter } from './session-backend-router.js';
-import type { RuntimePatchStore } from './runtime-patch-store.js';
-import { applyPromptPatches } from './prompt-patches.js';
-import type { InjectionRegistry } from './injection-registry.js';
-import type { ProjectCodeMaterializer } from './project-code-materializer.js';
+import { type ZodError, z } from 'zod';
+
+const log = createLogger({ component: 'control-plane' });
+
+// ============================================================================
+// Request Body Schemas
+// ============================================================================
+
+// Use passthrough() to allow additional fields that TypeScript will validate
+const SessionBackendConfigSchema = z
+	.object({
+		kind: z.enum(['mock', 'pi', 'agent-sdk', 'playback']),
+	})
+	.passthrough()
+	.optional();
+
+const PermissionPolicySchema = z
+	.object({
+		mode: z.enum(['ask', 'auto-allow', 'acceptlist']).optional(),
+	})
+	.passthrough()
+	.optional();
+
+const CreateSpaceSchema = z.object({
+	projectId: z.string().optional(),
+	rootDir: z.string({ required_error: 'rootDir is required' }),
+	sessionBackend: SessionBackendConfigSchema,
+	permissionPolicy: PermissionPolicySchema,
+	agentSpaces: z.array(z.string()).optional(),
+});
+
+const UpdateSpaceSchema = z.object({
+	rootDir: z.string().optional(),
+	sessionBackend: SessionBackendConfigSchema,
+	permissionPolicy: PermissionPolicySchema,
+	agentSpaces: z.array(z.string()).optional(),
+});
+
+const CreateBindingSchema = z.object({
+	binding: z
+		.object({
+			bindingId: z.string().optional(),
+			gatewayId: z.string(),
+			projectId: z.string(),
+			conversation: z
+				.object({
+					kind: z.string(),
+				})
+				.passthrough(),
+		})
+		.passthrough(),
+});
+
+const MaterializeSchema = z.object({
+	outputDir: z.string().optional(),
+});
+
+const DematerializeSchema = z.object({
+	inputDir: z.string().optional(),
+	deleteMissing: z.boolean().optional(),
+	actor: z.string().optional(),
+});
+
+const SendMessageSchema = z.object({
+	gatewayId: z.string({ required_error: 'gatewayId required' }),
+	channelId: z.string({ required_error: 'channelId required' }),
+	threadId: z.string().optional(),
+	content: z.string({ required_error: 'content required' }),
+});
+
+// Injection schemas - validate required fields, passthrough extras for TypeScript validation
+const SkillInjectionSchema = z.object({
+	name: z.string(),
+	description: z.string(),
+	markdown: z.string(),
+	scope: z.enum(['session', 'run']),
+	reason: z.string(),
+	actor: z.string(),
+	ttl: z.number().optional(),
+});
+
+const HookInjectionSchema = z.object({
+	name: z.string(),
+	events: z.array(z.string()),
+	typescript: z.string(),
+	scope: z.enum(['session', 'run']),
+	reason: z.string(),
+	actor: z.string(),
+	ttl: z.number().optional(),
+});
+
+const ToolInjectionSchema = z.object({
+	name: z.string(),
+	description: z.string(),
+	schema: z.record(z.unknown()),
+	typescript: z.string(),
+	scope: z.enum(['session', 'run']),
+	reason: z.string(),
+	actor: z.string(),
+	ttl: z.number().optional(),
+});
+
+// Helper to handle Zod validation errors
+function handleValidationError(res: express.Response, error: ZodError): express.Response {
+	return res.status(400).json({
+		error: 'Validation error',
+		details: error.errors.map((e) => ({
+			path: e.path.join('.'),
+			message: e.message,
+		})),
+	});
+}
 import type { CatalogIntegrityChecker } from './catalog-integrity.js';
+import type { EventHub } from './event-hub.js';
+import type { GatewayConnection, GatewayServer } from './gateway-server.js';
+import type { InjectionRegistry } from './injection-registry.js';
+import type { Ledger } from './ledger.js';
+import type { ProjectCodeMaterializer } from './project-code-materializer.js';
+import type { ProjectCodeStore } from './project-code-store.js';
+import { applyPromptPatches } from './prompt-patches.js';
+import type { ProjectRegistry } from './registry.js';
+import type { RunHistoryRepository } from './run-history-repository.js';
+import type { RunManager } from './run-manager.js';
+import type { RuntimePatchStore } from './runtime-patch-store.js';
+import type { SessionBackendRouter } from './session-backend-router.js';
+import type { SessionRepository } from './session-repository.js';
 
 function tokenOk(req: express.Request, expected: string): boolean {
 	const token = req.header('x-rex-token');
@@ -49,16 +162,18 @@ export function createAdminRouter(deps: {
 
 	router.post('/spaces', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const { projectId, rootDir, sessionBackend, permissionPolicy } = (req.body ??
-			{}) as Partial<ProjectConfig> & {
-			rootDir?: string;
-		};
-		if (!rootDir) return res.status(400).json({ error: 'rootDir required' });
+		const parseResult = CreateSpaceSchema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+		const { projectId, rootDir, agentSpaces } = parseResult.data;
+		// Pass through sessionBackend and permissionPolicy with full types from req.body
 		const space = deps.registry.upsertProject({
 			projectId,
 			rootDir,
-			sessionBackend,
-			permissionPolicy,
+			sessionBackend: req.body?.sessionBackend,
+			permissionPolicy: req.body?.permissionPolicy,
+			agentSpaces,
 		});
 		return res.json(space);
 	});
@@ -95,12 +210,18 @@ export function createAdminRouter(deps: {
 		const existing = deps.registry.getProject(projectId);
 		if (!existing) return res.status(404).json({ error: 'space not found' });
 
-		const { rootDir, sessionBackend, permissionPolicy } = req.body as Partial<ProjectConfig>;
+		const parseResult = UpdateSpaceSchema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+		const { rootDir, agentSpaces } = parseResult.data;
 		try {
+			// Pass through sessionBackend and permissionPolicy with full types from req.body
 			const updated = deps.registry.updateProject(projectId, {
 				...(rootDir ? { rootDir } : {}),
-				...(sessionBackend ? { sessionBackend } : {}),
-				...(permissionPolicy ? { permissionPolicy } : {}),
+				...(req.body?.sessionBackend ? { sessionBackend: req.body.sessionBackend } : {}),
+				...(req.body?.permissionPolicy ? { permissionPolicy: req.body.permissionPolicy } : {}),
+				...(agentSpaces ? { agentSpaces } : {}),
 			});
 			return res.json(updated);
 		} catch (error) {
@@ -235,9 +356,13 @@ export function createAdminRouter(deps: {
 
 	router.post('/spaces/:projectId/materialize', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const parseResult = MaterializeSchema.safeParse(req.body ?? {});
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
 		try {
 			const manifest = await deps.projectMaterializer.materialize(req.params.projectId, {
-				outputDir: req.body?.outputDir,
+				outputDir: parseResult.data.outputDir,
 			});
 			return res.json({ manifest });
 		} catch (error) {
@@ -249,11 +374,15 @@ export function createAdminRouter(deps: {
 
 	router.post('/spaces/:projectId/dematerialize', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const parseResult = DematerializeSchema.safeParse(req.body ?? {});
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
 		try {
 			const result = await deps.projectMaterializer.dematerialize(req.params.projectId, {
-				inputDir: req.body?.inputDir,
-				deleteMissing: req.body?.deleteMissing,
-				actor: req.body?.actor,
+				inputDir: parseResult.data.inputDir,
+				deleteMissing: parseResult.data.deleteMissing,
+				actor: parseResult.data.actor,
 			});
 			return res.json(result);
 		} catch (error) {
@@ -270,14 +399,21 @@ export function createAdminRouter(deps: {
 
 	router.post('/bindings', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const { binding } = (req.body ?? {}) as { binding?: Partial<Binding> };
+		const bodyResult = CreateBindingSchema.safeParse(req.body);
+		if (!bodyResult.success) {
+			return handleValidationError(res, bodyResult.error);
+		}
+		const { binding } = bodyResult.data;
 		const withDefaults = {
-			bindingId: randomUUID(),
-			createdAt: Date.now(),
+			bindingId: binding.bindingId ?? randomUUID(),
+			createdAt: binding.createdAt ?? Date.now(),
 			...binding,
 		};
-		const parsed = BindingSchema.parse(withDefaults);
-		const stored = deps.registry.upsertBinding(parsed);
+		const parseResult = BindingSchema.safeParse(withDefaults);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+		const stored = deps.registry.upsertBinding(parseResult.data);
 		return res.json(stored);
 	});
 
@@ -417,14 +553,15 @@ export function createAdminRouter(deps: {
 				await deps.sessionBackends.ensureStarted(space, session);
 				const backend = deps.sessionBackends.getBackendForProjectId(session.projectId);
 				if ('previewPrompt' in backend) {
-					const userPrompt = typeof req.body?.userPrompt === 'string' ? req.body.userPrompt : undefined;
+					const userPrompt =
+						typeof req.body?.userPrompt === 'string' ? req.body.userPrompt : undefined;
 					const preview = await (backend as { previewPrompt: Function }).previewPrompt(
 						session.projectId,
 						session.sessionId,
 						userPrompt,
 					);
 					const baseText =
-						target === 'userPrompt' ? preview.userPrompt ?? '' : preview.composedPrompt;
+						target === 'userPrompt' ? (preview.userPrompt ?? '') : preview.composedPrompt;
 					const applied = applyPromptPatches(baseText, [patch]);
 					promptBefore = applied.before;
 					promptAfter = applied.after;
@@ -466,10 +603,21 @@ export function createAdminRouter(deps: {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const session = deps.sessionRepo.getSession(req.params.sessionId);
 		if (!session) return res.status(404).json({ error: 'session not found' });
+		const parseResult = SkillInjectionSchema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
 		try {
+			const data = parseResult.data;
 			const result = deps.injectionRegistry.create(session.sessionId, {
-				...req.body,
 				kind: 'skill',
+				name: data.name,
+				description: data.description,
+				markdown: data.markdown,
+				scope: data.scope,
+				reason: data.reason,
+				actor: data.actor,
+				ttl: data.ttl,
 			});
 			return res.json(result);
 		} catch (error) {
@@ -483,10 +631,21 @@ export function createAdminRouter(deps: {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const session = deps.sessionRepo.getSession(req.params.sessionId);
 		if (!session) return res.status(404).json({ error: 'session not found' });
+		const parseResult = HookInjectionSchema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
 		try {
+			const data = parseResult.data;
 			const result = deps.injectionRegistry.create(session.sessionId, {
-				...req.body,
 				kind: 'hook',
+				name: data.name,
+				events: data.events,
+				typescript: data.typescript,
+				scope: data.scope,
+				reason: data.reason,
+				actor: data.actor,
+				ttl: data.ttl,
 			});
 			return res.json(result);
 		} catch (error) {
@@ -500,10 +659,22 @@ export function createAdminRouter(deps: {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const session = deps.sessionRepo.getSession(req.params.sessionId);
 		if (!session) return res.status(404).json({ error: 'session not found' });
+		const parseResult = ToolInjectionSchema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
 		try {
+			const data = parseResult.data;
 			const result = deps.injectionRegistry.create(session.sessionId, {
-				...req.body,
 				kind: 'tool',
+				name: data.name,
+				description: data.description,
+				schema: data.schema,
+				typescript: data.typescript,
+				scope: data.scope,
+				reason: data.reason,
+				actor: data.actor,
+				ttl: data.ttl,
 			});
 			return res.json(result);
 		} catch (error) {
@@ -546,15 +717,18 @@ export function createAdminRouter(deps: {
 		const sessionId = req.params.sessionId;
 
 		// Collect runs from live manager + persisted history
-		const runMap = new Map<string, {
-			runId: string;
-			projectId: string;
-			sessionId?: string;
-			status: string;
-			createdAt: number;
-			completedAt?: number;
-			inputPreview?: string;
-		}>();
+		const runMap = new Map<
+			string,
+			{
+				runId: string;
+				projectId: string;
+				sessionId?: string;
+				status: string;
+				createdAt: number;
+				completedAt?: number;
+				inputPreview?: string;
+			}
+		>();
 
 		// Get live runs
 		const runSummaries = deps.runs.getRunSummaries(session.projectId);
@@ -604,7 +778,9 @@ export function createAdminRouter(deps: {
 		// Get events from ledger filtered by session
 		const allEvents = deps.ledger.tail(500);
 		const sessionEvents = allEvents.filter(
-			(e) => e.projectId === session.projectId && (e as { sessionId?: string }).sessionId === req.params.sessionId,
+			(e) =>
+				e.projectId === session.projectId &&
+				(e as { sessionId?: string }).sessionId === req.params.sessionId,
 		);
 
 		return res.json({ events: sessionEvents });
@@ -683,15 +859,18 @@ export function createAdminRouter(deps: {
 		};
 
 		// Collect runs from live manager + persisted history (if available)
-		const runMap = new Map<string, {
-			runId: string;
-			projectId: string;
-			sessionId?: string;
-			status: string;
-			createdAt: number;
-			completedAt?: number;
-			inputPreview?: string;
-		}>();
+		const runMap = new Map<
+			string,
+			{
+				runId: string;
+				projectId: string;
+				sessionId?: string;
+				status: string;
+				createdAt: number;
+				completedAt?: number;
+				inputPreview?: string;
+			}
+		>();
 
 		const projects = deps.registry.listProjects();
 		for (const project of projects) {
@@ -747,7 +926,7 @@ export function createAdminRouter(deps: {
 
 		// Apply limit
 		if (limit) {
-			const limitNum = parseInt(limit, 10);
+			const limitNum = Number.parseInt(limit, 10);
 			if (!isNaN(limitNum) && limitNum > 0) {
 				allRuns = allRuns.slice(0, limitNum);
 			}
@@ -759,7 +938,8 @@ export function createAdminRouter(deps: {
 	// GET /runs/:runId - Get single run
 	router.get('/runs/:runId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const runDetail = deps.runs.getRunDetail(req.params.runId) ?? deps.runHistory?.getRunDetail(req.params.runId);
+		const runDetail =
+			deps.runs.getRunDetail(req.params.runId) ?? deps.runHistory?.getRunDetail(req.params.runId);
 		if (!runDetail) return res.status(404).json({ error: 'run not found' });
 
 		return res.json(runDetail);
@@ -794,15 +974,11 @@ export function createAdminRouter(deps: {
 
 	router.post('/send', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		const { gatewayId, channelId, threadId, content } = req.body as {
-			gatewayId?: string;
-			channelId?: string;
-			threadId?: string;
-			content?: string;
-		};
-		if (!gatewayId) return res.status(400).json({ error: 'gatewayId required' });
-		if (!channelId) return res.status(400).json({ error: 'channelId required' });
-		if (!content) return res.status(400).json({ error: 'content required' });
+		const parseResult = SendMessageSchema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+		const { gatewayId, channelId, threadId, content } = parseResult.data;
 
 		const sent = deps.gatewayServer.sendMessage(gatewayId, channelId, content, threadId);
 		if (!sent) {

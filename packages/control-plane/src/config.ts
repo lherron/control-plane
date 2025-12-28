@@ -13,7 +13,7 @@ export interface ControlPlaneConfig {
 	runHistoryMaxRuns: number;
 	// Agent Spaces configuration
 	agentSpaces: {
-		/** Enable agent-spaces integration. Default: false (use legacy ProjectConfig.code) */
+		/** Enable agent-spaces integration for composable expertise modules. */
 		enabled: boolean;
 		/** Catalog root directory. Default: ~/.asp/catalog */
 		catalogDir: string;

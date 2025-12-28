@@ -60,18 +60,12 @@ export class SessionBackendRouter implements SessionBackend {
 	}
 
 	/**
-	 * Determine the backend kind for a space using the following precedence:
-	 * 1. If sessionBackend exists, use its kind
-	 * 2. If tmuxSession is set (legacy config), use 'pi' backend
-	 * 3. Else use the default kind
+	 * Determine the backend kind for a project.
+	 * Returns sessionBackend.kind if set, otherwise the default kind.
 	 */
 	private resolveBackendKind(space: ProjectConfig): SessionBackendKind {
 		if (space.sessionBackend) {
 			return space.sessionBackend.kind;
-		}
-		// Legacy: spaces with tmuxSession configured should use pi backend
-		if (space.tmuxSession) {
-			return 'pi';
 		}
 		return this.defaultKind;
 	}

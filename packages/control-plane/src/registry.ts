@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath } from 'node:path';
 import type { Binding, ConversationRef, GatewayId, ProjectConfig, ProjectId } from '@lherron/shared';
-import { getEffectiveProjectId } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from './fs.js';
 
 function conversationKey(conversation: ConversationRef): string {
@@ -104,26 +103,7 @@ export class ProjectRegistry {
 	}
 
 	getProject(projectId: ProjectId): ProjectConfig | undefined {
-		// First check legacy projects
-		const existing = this.projects.get(projectId);
-		if (existing) return existing;
-
-		// For bindings with spaces array, create an ephemeral ProjectConfig
-		// when the effective projectId matches
-		for (const binding of this.bindings.values()) {
-			const effectiveId = getEffectiveProjectId(binding);
-			if (effectiveId === projectId && binding.rootDir && binding.spaces) {
-				return {
-					projectId,
-					rootDir: canonicalPath(binding.rootDir),
-					createdAt: binding.createdAt,
-					permissionPolicy: normalizePermissionPolicy(),
-					sessionBackend: binding.sessionBackend,
-					code: normalizeProjectCode(),
-				};
-			}
-		}
-		return undefined;
+		return this.projects.get(projectId);
 	}
 
 	upsertProject(input: Partial<ProjectConfig> & { rootDir: string }): ProjectConfig {
@@ -135,6 +115,7 @@ export class ProjectRegistry {
 			createdAt: Date.now(),
 			// Include optional fields if provided
 			...(input.sessionBackend ? { sessionBackend: input.sessionBackend } : {}),
+			...(input.agentSpaces ? { agentSpaces: input.agentSpaces } : {}),
 			permissionPolicy: normalizePermissionPolicy(input.permissionPolicy),
 			code: normalizeProjectCode(input.code),
 		};
@@ -171,20 +152,10 @@ export class ProjectRegistry {
 	removeProject(projectId: ProjectId): boolean {
 		const existed = this.projects.delete(projectId);
 		if (existed) {
+			// Delete all bindings that reference this project
 			for (const [id, binding] of this.bindings) {
-				// Handle both legacy projectId and new spaces array
 				if (binding.projectId === projectId) {
 					this.bindings.delete(id);
-				} else if (binding.spaces?.includes(projectId)) {
-					// Remove projectId from the spaces array
-					const updatedSpaces = binding.spaces.filter((s) => s !== projectId);
-					if (updatedSpaces.length === 0) {
-						// No more spaces, delete the binding
-						this.bindings.delete(id);
-					} else {
-						// Update the binding with remaining spaces
-						this.bindings.set(id, { ...binding, spaces: updatedSpaces });
-					}
 				}
 			}
 			this.persistProjects();
@@ -194,21 +165,12 @@ export class ProjectRegistry {
 	}
 
 	/**
-	 * Get all bindings that reference a given project (either as projectId or in spaces array).
+	 * Get all bindings that reference a given project.
 	 */
 	listBindingsForProject(projectId: ProjectId): Binding[] {
-		return this.listBindings().filter(
-			(b) => b.projectId === projectId || b.spaces?.includes(projectId),
-		);
+		return this.listBindings().filter((b) => b.projectId === projectId);
 	}
 
-	/**
-	 * Get the effective project ID for a binding (for legacy compatibility).
-	 * Returns the first space from the spaces array or the legacy projectId.
-	 */
-	getEffectiveProjectId(binding: Binding): ProjectId | undefined {
-		return getEffectiveProjectId(binding);
-	}
 
 	listBindings(): Binding[] {
 		return [...this.bindings.values()].sort((a, b) => a.createdAt - b.createdAt);
