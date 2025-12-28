@@ -155,12 +155,12 @@ export function createAdminRouter(deps: {
 }): express.Router {
 	const router = express.Router();
 
-	router.get('/spaces', (req, res) => {
+	router.get('/projects', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		return res.json(deps.registry.listProjects());
 	});
 
-	router.post('/spaces', (req, res) => {
+	router.post('/projects', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const parseResult = CreateSpaceSchema.safeParse(req.body);
 		if (!parseResult.success) {
@@ -178,21 +178,21 @@ export function createAdminRouter(deps: {
 		return res.json(space);
 	});
 
-	router.delete('/spaces/:projectId', (req, res) => {
+	router.delete('/projects/:projectId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const ok = deps.registry.removeProject(req.params.projectId);
 		return res.status(ok ? 204 : 404).end();
 	});
 
-	// GET /spaces/:projectId - Get single space
-	router.get('/spaces/:projectId', (req, res) => {
+	// GET /projects/:projectId - Get single space
+	router.get('/projects/:projectId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const space = deps.registry.getProject(req.params.projectId);
 		if (!space) return res.status(404).json({ error: 'space not found' });
 		return res.json(space);
 	});
 
-	router.get('/spaces/:projectId/integrity', async (req, res) => {
+	router.get('/projects/:projectId/integrity', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
 			const result = await deps.integrityChecker.checkSpace(req.params.projectId);
@@ -203,8 +203,8 @@ export function createAdminRouter(deps: {
 		}
 	});
 
-	// PATCH /spaces/:projectId - Update space config
-	router.patch('/spaces/:projectId', (req, res) => {
+	// PATCH /projects/:projectId - Update space config
+	router.patch('/projects/:projectId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const { projectId } = req.params;
 		const existing = deps.registry.getProject(projectId);
@@ -237,7 +237,7 @@ export function createAdminRouter(deps: {
 		return res.status(status).json({ error: message });
 	};
 
-	router.post('/spaces/:projectId/code', async (req, res) => {
+	router.post('/projects/:projectId/code', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
 			const result = await deps.projectCodeStore.create(req.params.projectId, req.body);
@@ -254,7 +254,7 @@ export function createAdminRouter(deps: {
 		}
 	});
 
-	router.get('/spaces/:projectId/code', (req, res) => {
+	router.get('/projects/:projectId/code', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
 			return res.json(deps.projectCodeStore.list(req.params.projectId));
@@ -263,7 +263,7 @@ export function createAdminRouter(deps: {
 		}
 	});
 
-	router.get('/spaces/:projectId/code/:codeId', (req, res) => {
+	router.get('/projects/:projectId/code/:codeId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
 			const code = deps.projectCodeStore.get(req.params.projectId, req.params.codeId);
@@ -274,7 +274,7 @@ export function createAdminRouter(deps: {
 		}
 	});
 
-	router.put('/spaces/:projectId/code/:codeId', async (req, res) => {
+	router.put('/projects/:projectId/code/:codeId', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
 			const result = await deps.projectCodeStore.update(
@@ -295,7 +295,7 @@ export function createAdminRouter(deps: {
 		}
 	});
 
-	router.delete('/spaces/:projectId/code/:codeId', (req, res) => {
+	router.delete('/projects/:projectId/code/:codeId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
 			const result = deps.projectCodeStore.delete(req.params.projectId, req.params.codeId);
@@ -312,7 +312,7 @@ export function createAdminRouter(deps: {
 		}
 	});
 
-	router.post('/spaces/:projectId/code/:codeId/enable', (req, res) => {
+	router.post('/projects/:projectId/code/:codeId/enable', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
 			const result = deps.projectCodeStore.setEnabled(
@@ -333,7 +333,7 @@ export function createAdminRouter(deps: {
 		}
 	});
 
-	router.post('/spaces/:projectId/code/:codeId/disable', (req, res) => {
+	router.post('/projects/:projectId/code/:codeId/disable', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		try {
 			const result = deps.projectCodeStore.setEnabled(
@@ -354,7 +354,7 @@ export function createAdminRouter(deps: {
 		}
 	});
 
-	router.post('/spaces/:projectId/materialize', async (req, res) => {
+	router.post('/projects/:projectId/materialize', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const parseResult = MaterializeSchema.safeParse(req.body ?? {});
 		if (!parseResult.success) {
@@ -372,7 +372,7 @@ export function createAdminRouter(deps: {
 		}
 	});
 
-	router.post('/spaces/:projectId/dematerialize', async (req, res) => {
+	router.post('/projects/:projectId/dematerialize', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const parseResult = DematerializeSchema.safeParse(req.body ?? {});
 		if (!parseResult.success) {

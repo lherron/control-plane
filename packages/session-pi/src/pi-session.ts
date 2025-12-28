@@ -98,6 +98,7 @@ export class PiSession {
 	private sessionId: string;
 	private currentRunId?: string;
 	private materializedManifest?: ProjectMaterializedManifest | null;
+	private resolvedAgentDir?: string;
 
 	// Pi session components (set during start)
 	private agentSession: AgentSession | null = null;
@@ -110,6 +111,25 @@ export class PiSession {
 	) {
 		// Use CP-canonical sessionId if provided, otherwise generate one
 		this.sessionId = config.customSessionId ?? `pi-${config.projectId}-${Date.now()}`;
+	}
+
+	/**
+	 * Determine the agentDir to scope settings/skill discovery.
+	 * When using materialized code, use the materialized directory.
+	 * Otherwise, use a project-specific directory within stateDir.
+	 * This prevents discovering skills from user's global ~/.pi or ~/.claude.
+	 */
+	private getAgentDir(): string | undefined {
+		if (this.resolvedAgentDir !== undefined) return this.resolvedAgentDir;
+
+		const materializedDir = this.resolveMaterializedDir();
+		this.resolvedAgentDir = this.config.codeSource === 'materialized' && materializedDir
+			? materializedDir
+			: this.config.stateDir
+				? join(this.config.stateDir, 'projects', this.config.projectId, 'agent')
+				: undefined;
+
+		return this.resolvedAgentDir;
 	}
 
 	/**
@@ -156,8 +176,11 @@ export class PiSession {
 
 			// Create the agent session using the SDK factory
 			const appendPrompt = this.config.systemPrompt;
+			const agentDir = this.getAgentDir();
+
 			const { session } = await createAgentSession({
 				cwd: this.config.cwd,
+				agentDir,
 				model,
 				thinkingLevel: this.mapThinkingLevel(this.config.thinkingLevel),
 				getApiKey: defaultGetApiKey(),
@@ -246,8 +269,9 @@ export class PiSession {
 		if (this.config.codeSource === 'materialized') {
 			const manifest = await this.loadMaterializedManifest();
 			const materializedDir = this.resolveMaterializedDir();
+			const agentDir = this.getAgentDir();
 			if (!manifest || !materializedDir) {
-				return discoverSkills(this.config.cwd, undefined, loadSettings(this.config.cwd).skills);
+				return discoverSkills(this.config.cwd, agentDir, loadSettings(this.config.cwd).skills);
 			}
 			const settings = loadSettings(this.config.cwd);
 			const skillsSettings = settings.skills ?? {};
@@ -260,9 +284,12 @@ export class PiSession {
 					...skillsSettings,
 					enablePiSpace: false,
 					enableClaudeSpace: false,
+					enableCodexUser: false,
+					enableClaudeUser: false,
+					enablePiUser: false,
 					customDirectories,
 				} as Parameters<typeof discoverSkills>[2];
-			const discovered = discoverSkills(this.config.cwd, undefined, discoverySettings);
+			const discovered = discoverSkills(this.config.cwd, agentDir, discoverySettings);
 
 			const enabledPaths = new Set(
 				manifest.entries
@@ -278,7 +305,26 @@ export class PiSession {
 		}
 
 		const settings = loadSettings(this.config.cwd);
-		const discovered = discoverSkills(this.config.cwd, undefined, settings.skills);
+		const agentDir = this.getAgentDir();
+		// Disable all global/user skill discovery to only show project-specific skills
+		// Only enable project-local discovery for project's .pi/skills or .claude/skills
+		const skillsSettings = {
+			...settings.skills,
+			enablePiSpace: false,
+			enableClaudeSpace: false,
+			enableCodexUser: false,
+			enableClaudeUser: false,
+			enablePiUser: false,
+			enableClaudeProject: true,
+			enablePiProject: true,
+		} as Parameters<typeof discoverSkills>[2];
+		const discovered = discoverSkills(this.config.cwd, agentDir, skillsSettings);
+		console.log('[pi-session] Skill discovery:', {
+			cwd: this.config.cwd,
+			agentDir,
+			discoveredCount: discovered.length,
+			skills: discovered.map((s) => ({ name: s.name, source: s.source })),
+		});
 		const projectSkills = this.config.projectCode?.skills ?? [];
 		if (!this.config.stateDir || projectSkills.length === 0) {
 			return discovered;
@@ -526,7 +572,8 @@ export class PiSession {
 
 	async previewPrompt(userPrompt?: string): Promise<PromptContext> {
 		const settings = loadSettings(this.config.cwd);
-		const contextFiles = discoverContextFiles(this.config.cwd);
+		const agentDir = this.getAgentDir();
+		const contextFiles = discoverContextFiles(this.config.cwd, agentDir);
 		const skills = await this.buildProjectSkills();
 		const builtInTools = createCodingTools(this.config.cwd);
 		const materializedManifest =

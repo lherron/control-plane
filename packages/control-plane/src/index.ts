@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AgentSDKBackend } from '@lherron/session-agent-sdk';
 import { PiSessionBackend } from '@lherron/session-pi';
+import { AgentSpacesService } from './agent-spaces-integration.js';
 import type {
 	GatewayAction,
 	GatewaySessionAction,
@@ -85,6 +86,10 @@ async function main(): Promise<void> {
 	const injectionRegistry = new InjectionRegistry();
 	const integrityChecker = new CatalogIntegrityChecker(registry, catalogs);
 	await integrityChecker.logWarnings();
+
+	// Agent Spaces service for composable expertise modules
+	const agentSpaces = new AgentSpacesService();
+	agentSpaces.start();
 
 	// Session repository for threaded sessions
 	const sessionRepo = new SessionRepository(cfg.stateDir);
@@ -298,6 +303,7 @@ async function main(): Promise<void> {
 		runHistory: runHistory ?? undefined,
 		runtimePatches,
 		injections: injectionRegistry,
+		agentSpaces,
 		getGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		getProject: (projectId) => registry.getProject(projectId),
 		getSession: (sessionId) => sessionRepo.getSession(sessionId),

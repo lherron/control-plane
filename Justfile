@@ -16,8 +16,6 @@ cp_port := env_var_or_default("REX_CP_PORT", "7420")
 cp_host := env_var_or_default("REX_CP_HOST", "127.0.0.1")
 gateway_id := env_var_or_default("REX_GATEWAY_ID", "discord-main")
 use_blockquotes := env_var_or_default("REX_DISCORD_USE_BLOCKQUOTES", "1")
-spaces_api_port := env_var_or_default("SPACES_API_PORT", "7421")
-spaces_ui_port := env_var_or_default("SPACES_UI_PORT", "5174")
 
 # ─────────────────────────────────────────────────────────────
 # Build & Development
@@ -97,35 +95,6 @@ start-admin: ensure-logs
         "npm run dev --workspace=@rex/admin-ui 2>&1 | tee -a {{log_dir}}/admin.log"
     echo "Started rex-admin on http://localhost:5173 (logging to {{log_dir}}/admin.log)"
 
-# Start Spaces API in tmux session
-start-spaces-api: ensure-logs build
-    #!/usr/bin/env bash
-    if tmux has-session -t rex-spaces-api 2>/dev/null; then
-        echo "rex-spaces-api already running"
-        exit 0
-    fi
-    mkdir -p {{log_dir}}
-    tmux new-session -d -s rex-spaces-api \
-        "REX_TOKEN={{token}} SPACES_API_PORT={{spaces_api_port}} \
-         npm run start:spaces-api 2>&1 | tee -a {{log_dir}}/spaces-api.log"
-    echo \"Started spaces-api on http://{{cp_host}}:{{spaces_api_port}} (logging to {{log_dir}}/spaces-api.log)\"
-
-# Start Spaces UI in tmux session (Vite dev server)
-start-spaces-ui: ensure-logs
-    #!/usr/bin/env bash
-    if tmux has-session -t rex-spaces-ui 2>/dev/null; then
-        echo \"rex-spaces-ui already running\"
-        exit 0
-    fi
-    mkdir -p {{log_dir}}
-    tmux new-session -d -s rex-spaces-ui \
-        \"SPACES_UI_PORT={{spaces_ui_port}} npm run start:spaces-ui 2>&1 | tee -a {{log_dir}}/spaces-ui.log\"
-    echo \"Started spaces-ui on http://localhost:{{spaces_ui_port}} (logging to {{log_dir}}/spaces-ui.log)\"
-
-# Start Spaces API + UI
-start-spaces: start-spaces-api start-spaces-ui
-    @echo \"Spaces UI stack up\"
-
 # Start all infrastructure (CP + Gateway + Admin UI)
 up: start-cp start-gateway start-admin
     @echo "Infrastructure up"
@@ -160,28 +129,8 @@ stop-admin:
         echo "rex-admin not running"
     fi
 
-# Stop Spaces API
-stop-spaces-api:
-    #!/usr/bin/env bash
-    if tmux has-session -t rex-spaces-api 2>/dev/null; then
-        tmux kill-session -t rex-spaces-api
-        echo \"Stopped rex-spaces-api\"
-    else
-        echo \"rex-spaces-api not running\"
-    fi
-
-# Stop Spaces UI
-stop-spaces-ui:
-    #!/usr/bin/env bash
-    if tmux has-session -t rex-spaces-ui 2>/dev/null; then
-        tmux kill-session -t rex-spaces-ui
-        echo \"Stopped rex-spaces-ui\"
-    else
-        echo \"rex-spaces-ui not running\"
-    fi
-
 # Stop all infrastructure
-down: stop-spaces-ui stop-spaces-api stop-admin stop-gateway stop-cp
+down: stop-admin stop-gateway stop-cp
     @echo "Infrastructure down"
 
 # Restart all infrastructure
@@ -202,12 +151,6 @@ status:
     echo ""
     echo "=== Admin UI ==="
     curl -s http://localhost:5173 >/dev/null 2>&1 && echo "Admin UI: http://localhost:5173 ✓" || echo "Admin UI not responding"
-    echo ""
-    echo "=== Spaces UI ==="
-    curl -s http://localhost:{{spaces_ui_port}} >/dev/null 2>&1 && echo "Spaces UI: http://localhost:{{spaces_ui_port}} ✓" || echo "Spaces UI not responding"
-    echo ""
-    echo "=== Spaces API ==="
-    curl -s http://{{cp_host}}:{{spaces_api_port}}/health >/dev/null 2>&1 && echo "Spaces API: http://{{cp_host}}:{{spaces_api_port}} ✓" || echo "Spaces API not responding"
     echo ""
     echo "=== Active runs ==="
     curl -s -H "X-Rex-Token: {{token}}" http://{{cp_host}}:{{cp_port}}/admin/status 2>/dev/null | jq . || echo "Could not fetch status"

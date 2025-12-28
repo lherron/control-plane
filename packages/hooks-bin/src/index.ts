@@ -80,20 +80,17 @@ async function main(): Promise<void> {
 			console.log(JSON.stringify(asDecisionControlJson(decision)));
 			process.exit(0);
 		} catch (error) {
-			// Fail open: allow the action when control plane is unavailable
-			if (debug) console.error('[rex-hook] PermissionRequest failed, allowing:', error);
+			// Passthrough: exit 0 with no output to let Claude Code show normal permission prompt
+			if (debug) console.error('[rex-hook] PermissionRequest failed, passing through:', error);
 
 			log.error('hook.permission.error', {
-				message: 'Permission request failed, allowing pass-through',
+				message: 'Permission request failed, passing through to user',
 				trace,
 				data: { toolName: hook.tool_name },
 				err: { message: error instanceof Error ? error.message : 'unknown' },
 			});
 
-			const allow: HookPermissionResponse = {
-				decision: 'allow',
-			};
-			console.log(JSON.stringify(asDecisionControlJson(allow)));
+			// No JSON output = passthrough to normal permission prompt
 			process.exit(0);
 		}
 	}
@@ -122,11 +119,12 @@ async function main(): Promise<void> {
 const startupLog = createHookLogger();
 main().catch((error) => {
 	startupLog.error('hook.fatal', {
-		message: 'Fatal hook error',
+		message: 'Fatal hook error, passing through',
 		err: {
 			message: error instanceof Error ? error.message : String(error),
 			stack: error instanceof Error ? error.stack : undefined,
 		},
 	});
-	process.exit(1);
+	// Passthrough on fatal error: exit 0 with no output
+	process.exit(0);
 });

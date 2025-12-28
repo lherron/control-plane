@@ -22,10 +22,7 @@ import type {
   PromptPatchRecord,
   CodeInjection,
   InjectionResult,
-  CatalogEntry,
-  AuditLogEntry,
   PromptHistoryEntry,
-  GuardrailsConfig,
 } from '@/types/api';
 
 // API base URL - defaults to same origin in production, configurable for dev
@@ -605,71 +602,12 @@ export async function sendMessage(request: SendMessageRequest): Promise<void> {
 }
 
 // =============================================================================
-// Catalog + Audit (future endpoints)
+// Prompt History
 // =============================================================================
-
-export async function listCatalog(kind: 'skills' | 'hooks' | 'tools'): Promise<CatalogEntry[]> {
-  return fetchWithAuth<CatalogEntry[]>(`/admin/catalog/${kind}`);
-}
-
-export async function getCatalogEntry(
-  kind: 'skills' | 'hooks' | 'tools',
-  id: string
-): Promise<CatalogEntry> {
-  return fetchWithAuth<CatalogEntry>(`/admin/catalog/${kind}/${encodeURIComponent(id)}`);
-}
-
-export async function createCatalogEntry(
-  kind: 'skills' | 'hooks' | 'tools',
-  payload: Partial<CatalogEntry>
-): Promise<CatalogEntry> {
-  return fetchWithAuth<CatalogEntry>(`/admin/catalog/${kind}`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function updateCatalogEntry(
-  kind: 'skills' | 'hooks' | 'tools',
-  id: string,
-  payload: Partial<CatalogEntry>
-): Promise<CatalogEntry> {
-  return fetchWithAuth<CatalogEntry>(`/admin/catalog/${kind}/${encodeURIComponent(id)}`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function deleteCatalogEntry(kind: 'skills' | 'hooks' | 'tools', id: string): Promise<void> {
-  await fetchWithAuth<void>(`/admin/catalog/${kind}/${encodeURIComponent(id)}`, { method: 'DELETE' });
-}
-
-export async function listAuditLog(options: { projectId?: string } = {}): Promise<AuditLogEntry[]> {
-  const params = new URLSearchParams();
-  if (options.projectId) params.set('projectId', options.projectId);
-  const query = params.toString();
-  return fetchWithAuth<AuditLogEntry[]>(`/admin/audit${query ? `?${query}` : ''}`);
-}
 
 export async function getPromptHistory(sessionId: string): Promise<PromptHistoryEntry[]> {
   return fetchWithAuth<PromptHistoryEntry[]>(
     `/admin/sessions/${encodeURIComponent(sessionId)}/prompt/history`
-  );
-}
-
-export async function getGuardrails(projectId: string): Promise<GuardrailsConfig> {
-  return fetchWithAuth<GuardrailsConfig>(
-    `/admin/projects/${encodeURIComponent(projectId)}/guardrails`
-  );
-}
-
-export async function updateGuardrails(projectId: string, payload: GuardrailsConfig): Promise<GuardrailsConfig> {
-  return fetchWithAuth<GuardrailsConfig>(
-    `/admin/projects/${encodeURIComponent(projectId)}/guardrails`,
-    {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    }
   );
 }
 

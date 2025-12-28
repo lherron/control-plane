@@ -15,9 +15,6 @@ import {
   Gateways,
   System,
   Settings,
-  Catalog,
-  Audit,
-  Guardrails,
 } from '@/views';
 import { Loader2 } from 'lucide-react';
 
@@ -55,9 +52,6 @@ function AppContent() {
           <Route path="/runs/:runId" element={<RunDetail />} />
           <Route path="/bindings" element={<Bindings />} />
           <Route path="/gateways" element={<Gateways />} />
-          <Route path="/catalog" element={<Catalog />} />
-          <Route path="/audit" element={<Audit />} />
-          <Route path="/guardrails" element={<Guardrails />} />
           <Route path="/system" element={<System />} />
           <Route path="/settings" element={<Settings />} />
         </Route>

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type {
 	GatewayId,
 	LedgerEvent,
@@ -22,6 +24,7 @@ import type { RunHistoryRepository } from './run-history-repository.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
 import { applyPromptPatches } from './prompt-patches.js';
 import type { InjectionRegistry } from './injection-registry.js';
+import type { AgentSpacesService } from './agent-spaces-integration.js';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -319,6 +322,7 @@ export class RunManager {
 			runHistory?: RunHistoryRepository;
 			runtimePatches: RuntimePatchStore;
 			injections: InjectionRegistry;
+			agentSpaces?: AgentSpacesService;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
 			getSession: (sessionId: SessionId) => SessionRecord | undefined;
@@ -1088,6 +1092,54 @@ export class RunManager {
 		// Get session record for session-aware backend initialization
 		const sessionRecord = sessionId ? this.deps.getSession(sessionId) : undefined;
 
+		// Materialize agent spaces if configured
+		const agentSpaceSkills: Array<{ name: string; markdown: string }> = [];
+		if (this.deps.agentSpaces && space.agentSpaces && space.agentSpaces.length > 0) {
+			try {
+				const materialized = await this.deps.agentSpaces.materializeForProject(space);
+				if (materialized) {
+					log.info('run.agent-spaces.materialized', {
+						message: `Materialized ${materialized.spaces.length} agent spaces`,
+						trace: { projectId: run.projectId, runId: run.runId },
+						data: {
+							spaces: materialized.spaces,
+							skills: materialized.manifest.skills.length,
+							hooks: materialized.manifest.hooks.length,
+							tools: materialized.manifest.tools.length,
+						},
+					});
+
+					// Read skill files and prepare for injection
+					// Skills are directories with a SKILL.md file inside
+					for (const skill of materialized.manifest.skills) {
+						try {
+							const skillPath = join(skill.outputPath, 'SKILL.md');
+							const markdown = await readFile(skillPath, 'utf8');
+							agentSpaceSkills.push({ name: skill.name, markdown });
+							log.info('run.agent-spaces.skill-loaded', {
+								message: `Loaded agent space skill: ${skill.name}`,
+								trace: { projectId: run.projectId, runId: run.runId },
+								data: { name: skill.name, path: skillPath },
+							});
+						} catch (err) {
+							log.warn('run.agent-spaces.skill-read-failed', {
+								message: `Failed to read skill: ${skill.name}`,
+								trace: { projectId: run.projectId, runId: run.runId },
+								err: { message: err instanceof Error ? err.message : String(err) },
+							});
+						}
+					}
+				}
+			} catch (err) {
+				log.error('run.agent-spaces.materialize-failed', {
+					message: 'Failed to materialize agent spaces',
+					trace: { projectId: run.projectId, runId: run.runId },
+					err: { message: err instanceof Error ? err.message : String(err) },
+				});
+				// Continue without agent spaces - don't fail the run
+			}
+		}
+
 		try {
 			await this.deps.session.ensureStarted(space, sessionRecord);
 			this.deps.ledger.append({
@@ -1127,9 +1179,15 @@ export class RunManager {
 
 		const runInjections = sessionId ? this.deps.injections.consumeRunInjections(sessionId) : [];
 		const skillInjections = runInjections.filter((entry) => entry.kind === 'skill');
+
+		// Combine runtime injections with agent space skills
+		const allSkillMarkdown = [
+			...agentSpaceSkills.map((s) => s.markdown),
+			...skillInjections.map((entry) => entry.markdown),
+		];
 		const injectedPrompt =
-			skillInjections.length > 0
-				? `${patchedPrompt}\n\n${skillInjections.map((entry) => entry.markdown).join('\n\n')}`
+			allSkillMarkdown.length > 0
+				? `${patchedPrompt}\n\n${allSkillMarkdown.join('\n\n')}`
 				: patchedPrompt;
 
 		await this.deps.session.sendUserPrompt(run.projectId, injectedPrompt, {

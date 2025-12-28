@@ -99,9 +99,7 @@ packages/
 ├── session-agent-sdk/   # @lherron/session-agent-sdk - agent-sdk backend
 ├── session-pi/          # @lherron/session-pi - pi backend
 ├── sidecar/             # @lherron/sidecar - OOB orchestrator + worker + pi-agent adapter
-├── cli/                 # @lherron/cli - rex CLI (spaces/bindings/status/ledger)
-├── agent-spaces/        # @lherron/agent-spaces - Composable expertise modules library
-└── asp-cli/             # @lherron/asp-cli - Agent Spaces CLI (asp command)
+└── cli/                 # @lherron/cli - rex CLI (spaces/bindings/status/ledger)
 ```
 
 **Dependency flow:** `shared` ← `protocol` ← other packages; `control-plane` depends on `protocol`, session backends, `sidecar`
@@ -146,63 +144,6 @@ REX_HOOK_PERMISSION_TIMEOUT_MS=600000   # Permission long-poll timeout
 DISCORD_TOKEN=...                       # Discord bot token
 REX_GATEWAY_ID=discord-main             # Gateway identifier
 REX_CP_WS_URL=ws://127.0.0.1:7420/ws    # CP WebSocket URL
-
-# Agent Spaces
-ASP_ROOT_DIR=~/.asp                     # Agent spaces root directory
-ASP_CATALOG_DIR=~/.asp/catalog          # Catalog directory
-ASP_SPACES_DIR=~/.asp/spaces            # Spaces directory
-```
-
-## Agent Spaces
-
-Agent Spaces provides composable expertise modules for Claude Code. Spaces can be composed together when creating bindings.
-
-### CLI Commands (asp)
-
-```bash
-# Catalog management
-asp catalog list                        # List all catalog items
-asp catalog add skill my-skill ./skill.md
-asp catalog add hook my-hook ./hook.ts
-asp catalog remove skill:my-skill
-
-# Space management
-asp init my-space                       # Create a new space
-asp use skill:coding hook:format -s my-space
-asp drop skill:coding -s my-space
-asp list -s my-space
-asp spaces                              # List all spaces
-
-# Build and run
-asp build my-space -o ./dist            # Build to Claude Code plugin
-asp resolve coding debugging            # Preview merge
-asp run coding debugging                # Run Claude Code with spaces
-```
-
-### Composed Space Bindings
-
-Discord channels can be bound to multiple composed spaces:
-
-```bash
-# Bind with composed spaces (new model)
-REX_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId> \
-  --spaces coding,debugging --root /path/to/workdir --gateway discord-main
-
-# The effective spaceId is the first space in the array (e.g., "coding")
-```
-
-### File Structure
-
-```
-~/.asp/
-├── catalog/
-│   ├── skills/           # Markdown skill definitions
-│   ├── hooks/            # TypeScript hook implementations
-│   ├── tools/            # MCP tool configurations
-│   └── commands/         # Custom slash commands
-└── spaces/
-    └── my-space/
-        └── space.json    # Space configuration
 ```
 
 ## Code Style
@@ -212,7 +153,24 @@ REX_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId>
 - Line width: 100 characters
 - TypeScript strict mode with NodeNext module resolution
 
-## Discord + Pi-Session Debugging
+## Debugging
+
+### Control Plane Crashes
+
+**Always review logs before restarting the control-plane if it crashes.** This helps identify the root cause rather than just masking the issue.
+
+```bash
+# Check CP logs for crash reason
+tail -100 ~/.rex/logs/cp.log
+
+# Check gateway logs for related errors
+tail -100 ~/.rex/logs/gateway.log
+
+# Only restart after understanding the issue
+just restart
+```
+
+### Discord + Pi-Session Debugging
 
 For debugging the Discord gateway with pi-session backends, see [docs/DEBUG_DISCORD_PI.md](docs/DEBUG_DISCORD_PI.md).
 

@@ -6,15 +6,13 @@ import {
   CheckCircle,
   XCircle,
   MessageSquare,
-  AlertTriangle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { InlineError } from '@/components/ErrorBoundary';
 import { useApiData, useApiMutation } from '@/hooks';
-import { listBindings, sendMessage } from '@/lib/api-client';
-import { mockGateways } from '@/lib/mock-data';
+import { listBindings, listGateways, sendMessage } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/contexts/ToastContext';
 import type { Gateway, Binding } from '@/types/api';
@@ -23,11 +21,16 @@ export function Gateways() {
   const [showTestModal, setShowTestModal] = useState(false);
   const [selectedGateway, setSelectedGateway] = useState<Gateway | null>(null);
 
-  // Fetch bindings to show gateway-binding relationships
-  const { data: bindings, isLoading: bindingsLoading, error: bindingsError, refetch } = useApiData(listBindings);
+  // Fetch gateways from the API
+  const { data: gateways, isLoading: gatewaysLoading, error: gatewaysError, refetch: refetchGateways } = useApiData(listGateways);
 
-  // Note: Gateway list comes from mock data until /admin/gateways endpoint is implemented
-  // The bindings API is used to show which gateways have active bindings
+  // Fetch bindings to show gateway-binding relationships
+  const { data: bindings, isLoading: bindingsLoading, error: bindingsError, refetch: refetchBindings } = useApiData(listBindings);
+
+  const refetch = () => {
+    refetchGateways();
+    refetchBindings();
+  };
 
   const formatLastSeen = (timestamp: string) => {
     const date = new Date(timestamp);
@@ -47,10 +50,11 @@ export function Gateways() {
     return bindings.filter((b) => b.gatewayId === gatewayId);
   };
 
-  const onlineCount = mockGateways.filter((g) => g.status === 'online').length;
-  const offlineCount = mockGateways.filter((g) => g.status === 'offline').length;
+  const gatewayList = gateways || [];
+  const onlineCount = gatewayList.filter((g) => g.status === 'online').length;
+  const offlineCount = gatewayList.filter((g) => g.status === 'offline').length;
 
-  if (bindingsLoading && !bindings) {
+  if ((gatewaysLoading || bindingsLoading) && !gateways && !bindings) {
     return (
       <div className="space-y-6">
         <div className="grid grid-cols-3 gap-4 max-w-md">
@@ -63,11 +67,11 @@ export function Gateways() {
     );
   }
 
-  if (bindingsError) {
+  if (gatewaysError || bindingsError) {
     return (
       <InlineError
         title="Failed to load gateway data"
-        message={bindingsError.message}
+        message={gatewaysError?.message || bindingsError?.message || 'Unknown error'}
         onRetry={refetch}
       />
     );
@@ -75,21 +79,11 @@ export function Gateways() {
 
   return (
     <div className="space-y-6">
-      {/* API Notice */}
-      <div className="flex items-center gap-3 p-3 rounded-lg border border-status-warning/30 bg-status-warning/5 text-sm">
-        <AlertTriangle className="w-4 h-4 text-status-warning flex-shrink-0" />
-        <span className="text-muted-foreground">
-          Gateway list is showing mock data. Live gateway status will be available when the{' '}
-          <code className="font-mono text-xs bg-muted px-1 py-0.5 rounded">/admin/gateways</code>{' '}
-          endpoint is implemented.
-        </span>
-      </div>
-
       {/* Summary Stats */}
       <div className="grid grid-cols-3 gap-4 max-w-md">
         <div className="rounded-lg border border-border bg-card p-4 text-center">
           <p className="data-label mb-1">Total</p>
-          <p className="text-2xl font-bold font-mono">{mockGateways.length}</p>
+          <p className="text-2xl font-bold font-mono">{gatewayList.length}</p>
         </div>
         <div className="rounded-lg border border-status-healthy/30 bg-status-healthy/5 p-4 text-center">
           <p className="data-label mb-1">Online</p>
@@ -102,8 +96,17 @@ export function Gateways() {
       </div>
 
       {/* Gateway Cards */}
+      {gatewayList.length === 0 ? (
+        <div className="rounded-lg border border-border bg-card p-8 text-center">
+          <Router className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+          <p className="text-sm text-muted-foreground">No gateways connected</p>
+          <p className="text-xs text-muted-foreground mt-1">
+            Start a gateway to see it appear here
+          </p>
+        </div>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {mockGateways.map((gateway) => {
+        {gatewayList.map((gateway) => {
           const bindings = getGatewayBindings(gateway.gatewayId);
 
           return (
@@ -223,6 +226,7 @@ export function Gateways() {
           );
         })}
       </div>
+      )}
 
       {/* Test Message Modal */}
       {showTestModal && selectedGateway && (

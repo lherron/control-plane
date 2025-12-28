@@ -9,9 +9,6 @@ import {
 	Router,
 	Activity,
 	Settings,
-	BookOpen,
-	FileSearch,
-	Shield,
 	Hexagon,
 	ChevronRight,
 	CircleDot,
@@ -25,7 +22,6 @@ const navigationGroups = [
 			{ name: 'Projects', href: '/projects', icon: FolderKanban },
 			{ name: 'Sessions', href: '/sessions', icon: Radio },
 			{ name: 'Runs', href: '/runs', icon: Zap },
-			{ name: 'Catalog', href: '/catalog', icon: BookOpen },
 		],
 	},
 	{
@@ -39,8 +35,6 @@ const navigationGroups = [
 		label: 'System',
 		items: [
 			{ name: 'Health', href: '/system', icon: Activity },
-			{ name: 'Audit', href: '/audit', icon: FileSearch },
-			{ name: 'Guardrails', href: '/guardrails', icon: Shield },
 			{ name: 'Settings', href: '/settings', icon: Settings },
 		],
 	},
