@@ -10,7 +10,7 @@ import { z } from 'zod';
 // ENUMS
 // ============================================================================
 
-export const taskStateSchema = z.enum(['open', 'in_progress', 'completed', 'archived', 'blocked', 'cancelled']);
+export const taskStateSchema = z.enum(['draft', 'open', 'in_progress', 'completed', 'archived', 'blocked', 'cancelled']);
 export type TaskState = z.infer<typeof taskStateSchema>;
 
 export const taskKindSchema = z.enum(['task', 'subtask', 'spike', 'bug', 'chore']);

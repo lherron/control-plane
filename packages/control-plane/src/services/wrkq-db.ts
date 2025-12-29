@@ -50,8 +50,8 @@ async function getSqlJs(): Promise<SqlJsStatic> {
 	if (sqlJs) return sqlJs;
 
 	// In npm workspaces monorepo, sql.js is hoisted to root node_modules
-	// From dist/src/services/wrkq-db.js, go up to monorepo root
-	const monorepoRoot = path.resolve(__dirname, '../../../../../');
+	// From dist/services/wrkq-db.js, go up to monorepo root (4 levels)
+	const monorepoRoot = path.resolve(__dirname, '../../../../');
 	const wasmDir = path.join(monorepoRoot, 'node_modules/sql.js/dist');
 
 	sqlJs = await initSqlJs({

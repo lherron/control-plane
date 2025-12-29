@@ -606,7 +606,7 @@ async function updateTask(
 		if (data.state === 'completed') {
 			updates.push('completed_at = ?');
 			params.push(now);
-		} else if (data.state === 'open' || data.state === 'in_progress' || data.state === 'blocked') {
+		} else if (data.state === 'draft' || data.state === 'open' || data.state === 'in_progress' || data.state === 'blocked') {
 			updates.push('completed_at = NULL');
 			updates.push('archived_at = NULL');
 		} else if (data.state === 'archived') {
@@ -1048,7 +1048,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						totalOpenTasks += openCount[0]?.count ?? 0;
 					});
 				} catch (err) {
-					console.warn(`Failed to fetch tasks from project ${project.projectId}:`, err);
+					// Silently skip projects where DB hasn't been initialized yet
+					if (!(err instanceof WrkqDbUnavailableError)) {
+						console.warn(`Failed to fetch tasks from project ${project.projectId}:`, err);
+					}
 				}
 			}
 
