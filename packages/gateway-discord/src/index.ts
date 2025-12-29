@@ -314,13 +314,75 @@ async function main(): Promise<void> {
 			lastContent: string[]; // Content of each chunk (index 0 = primary, 1+ = extra)
 		}
 	>();
+	const runDeferred = new Map<
+		string,
+		{ channelId: string; uiId: string; inputContent: string }
+	>();
 
 	// Track pending messages per project (waiting for run_queued to assign run ID)
 	// Map: projectId -> array of { messageId, channelId, inputContent }
 	const pendingMessages = new Map<
 		string,
-		Array<{ messageId: string; channelId: string; inputContent: string }>
+		Array<{
+			messageId: string;
+			channelId: string;
+			inputContent: string;
+			deleteTimer?: NodeJS.Timeout;
+		}>
 	>();
+	// Sidecar -> blaster ordering: hold blaster renders until sidecar message is sent.
+	const SIDECAR_WAIT_TIMEOUT_MS = 3000;
+	const PENDING_PLACEHOLDER_TTL_MS = 3000;
+	const sidecarWaits = new Map<
+		string,
+		{ promise: Promise<void>; resolve: () => void; timeout: NodeJS.Timeout }
+	>();
+	const ensureSidecarWait = (messageId: string): void => {
+		if (sidecarWaits.has(messageId)) return;
+		let resolve!: () => void;
+		const promise = new Promise<void>((res) => {
+			resolve = res;
+		});
+		const timeout = setTimeout(() => {
+			sidecarWaits.delete(messageId);
+			resolve();
+		}, SIDECAR_WAIT_TIMEOUT_MS);
+		sidecarWaits.set(messageId, {
+			promise,
+			resolve: () => {
+				clearTimeout(timeout);
+				sidecarWaits.delete(messageId);
+				resolve();
+			},
+			timeout,
+		});
+	};
+	const resolveSidecarWait = (messageId: string): void => {
+		const wait = sidecarWaits.get(messageId);
+		if (!wait) return;
+		wait.resolve();
+	};
+	const waitForSidecarSend = async (messageId?: string): Promise<void> => {
+		if (!messageId) return;
+		const wait = sidecarWaits.get(messageId);
+		if (wait) await wait.promise;
+	};
+	const schedulePendingCleanup = (
+		projectId: string,
+		entry: { messageId: string; deleteTimer?: NodeJS.Timeout },
+	): void => {
+		if (entry.deleteTimer) return;
+		entry.deleteTimer = setTimeout(() => {
+			void (async () => {
+				const pending = pendingMessages.get(projectId);
+				if (!pending) return;
+				const idx = pending.findIndex((p) => p.messageId === entry.messageId);
+				if (idx < 0) return;
+				pending.splice(idx, 1);
+				if (pending.length === 0) pendingMessages.delete(projectId);
+			})();
+		}, PENDING_PLACEHOLDER_TTL_MS);
+	};
 
 	// Throttle Discord edits to avoid rate limiting (min 5s between edits per run)
 	const lastRenderTime = new Map<string, number>();
@@ -379,6 +441,9 @@ async function main(): Promise<void> {
 
 			// Queue the render to serialize per-run and avoid race conditions
 			queueRender(runId, async () => {
+				const runMessage = runMessages.get(runId);
+				const deferred = runDeferred.get(runId);
+				await waitForSidecarSend(runMessage?.messageId ?? deferred?.uiId);
 				// Render callback: update Discord with the new frame
 				log.info('gw.session.render', {
 					message: `Render: ${frame.phase}`,
@@ -393,7 +458,47 @@ async function main(): Promise<void> {
 							.join(','),
 					},
 				});
-				let existing = runMessages.get(runId);
+				let existing = runMessage;
+				if (!existing && deferred) {
+					try {
+						const channel = await blaster.channels.fetch(deferred.channelId);
+						if (!channel?.isTextBased() || !('send' in channel)) {
+							log.warn('gw.session.render.channel_not_sendable', {
+								message: `Channel ${deferred.channelId} not sendable`,
+								trace: { gatewayId, projectId, runId },
+							});
+							return;
+						}
+
+						const truncatedInput =
+							deferred.inputContent.length > 80
+								? `${deferred.inputContent.slice(0, 80)}…`
+								: deferred.inputContent;
+						const initialMsg = await channel.send(`⚡ **Working:** ${truncatedInput}`);
+
+						existing = {
+							channelId: deferred.channelId,
+							messageId: initialMsg.id,
+							extraMessageIds: [],
+							lastContent: [],
+						};
+						runMessages.set(runId, existing);
+						runDeferred.delete(runId);
+
+						log.info('gw.session.render.created_deferred', {
+							message: `Created message for deferred run ${runId}`,
+							trace: { gatewayId, projectId, runId },
+							data: { channelId: deferred.channelId, messageId: initialMsg.id },
+						});
+					} catch (error) {
+						log.error('gw.session.render.create_failed', {
+							message: `Failed to create message for deferred run ${runId}`,
+							trace: { gatewayId, projectId, runId },
+							err: { message: error instanceof Error ? error.message : String(error) },
+						});
+						return;
+					}
+				}
 				if (!existing) {
 					// No message yet - this run was started from another gateway
 					// Create a new message in the bound channel
@@ -607,11 +712,11 @@ async function main(): Promise<void> {
 			const matchIdx = pending.findIndex((p) => p.inputContent === inputContent);
 			if (matchIdx >= 0) {
 				const matched = pending.splice(matchIdx, 1)[0];
-				runMessages.set(runId, {
+				if (matched.deleteTimer) clearTimeout(matched.deleteTimer);
+				runDeferred.set(runId, {
 					channelId: matched.channelId,
-					messageId: matched.messageId,
-					extraMessageIds: [],
-					lastContent: [],
+					uiId: matched.messageId,
+					inputContent,
 				});
 				log.info('gw.session.run_queued.matched', {
 					message: `Associated run ${runId} with message ${matched.messageId}`,
@@ -622,11 +727,11 @@ async function main(): Promise<void> {
 				// No exact match - take the oldest pending message (FIFO)
 				const oldest = pending.shift();
 				if (!oldest) return; // Guard for TypeScript (pending.length > 0 checked above)
-				runMessages.set(runId, {
+				if (oldest.deleteTimer) clearTimeout(oldest.deleteTimer);
+				runDeferred.set(runId, {
 					channelId: oldest.channelId,
-					messageId: oldest.messageId,
-					extraMessageIds: [],
-					lastContent: [],
+					uiId: oldest.messageId,
+					inputContent,
 				});
 				log.info('gw.session.run_queued.fifo', {
 					message: `FIFO associated run ${runId} with message ${oldest.messageId}`,
@@ -710,16 +815,15 @@ async function main(): Promise<void> {
 		const payload = ControlPlaneSidecarResponseSchema.parse(env.payload) as SidecarResponse;
 		const { ui, content, actions, projectId } = payload;
 		if (ui.kind !== 'message' || !ui.channelId) return;
+		ensureSidecarWait(ui.id);
 
-		// Remove pending placeholder tracking for this message (sidecar responses won't enqueue runs)
+		// Keep pending placeholder briefly in case a blaster run is enqueued.
 		const pending = pendingMessages.get(projectId);
-		if (pending) {
-			const idx = pending.findIndex((p) => p.messageId === ui.id);
-			if (idx >= 0) {
-				pending.splice(idx, 1);
-				if (pending.length === 0) pendingMessages.delete(projectId);
-			}
+		const pendingEntry = pending?.find((p) => p.messageId === ui.id);
+		if (pendingEntry) {
+			schedulePendingCleanup(projectId, pendingEntry);
 		}
+		const shouldDeletePlaceholder = !pendingEntry;
 
 		try {
 			const channel = await master.channels.fetch(ui.channelId);
@@ -742,8 +846,24 @@ async function main(): Promise<void> {
 						]
 					: [];
 
-			await channel.send({ content, components });
-			await deleteMessageWithAnyClient(ui);
+			let edited = false;
+			if ('messages' in channel) {
+				try {
+					const message = await channel.messages.fetch(ui.id);
+					if (message) {
+						await message.edit({ content, components });
+						edited = true;
+					}
+				} catch {
+					// fall through to send
+				}
+			}
+			if (!edited) {
+				await channel.send({ content, components });
+				if (shouldDeletePlaceholder) {
+					await deleteMessageWithAnyClient(ui);
+				}
+			}
 
 			log.info('gw.discord.sidecar.sent', {
 				message: 'Sidecar response sent',
@@ -758,6 +878,8 @@ async function main(): Promise<void> {
 				err: { message: error instanceof Error ? error.message : String(error) },
 			});
 			classifyDiscordError(error, 'send', { channelId: ui.channelId, uiId: ui.id });
+		} finally {
+			resolveSidecarWait(ui.id);
 		}
 	});
 
@@ -930,10 +1052,10 @@ async function main(): Promise<void> {
 			message.content.length > 100 ? `${message.content.slice(0, 100)}…` : message.content;
 		let ui: UiHandle | undefined;
 		try {
-			const channel = await blaster.channels.fetch(message.channelId);
+			const channel = await master.channels.fetch(message.channelId);
 			if (!channel?.isTextBased() || !('send' in channel)) {
 				log.warn('gw.discord.placeholder.unavailable', {
-					message: 'Blaster channel not sendable for placeholder',
+					message: 'Master channel not sendable for placeholder',
 					trace: { gatewayId, projectId },
 					data: { channelId: message.channelId },
 				});
@@ -969,6 +1091,7 @@ async function main(): Promise<void> {
 				pending = [];
 				pendingMessages.set(projectId, pending);
 			}
+			ensureSidecarWait(ui.id);
 			pending.push({
 				messageId: ui.id,
 				channelId: ui.channelId ?? message.channelId,

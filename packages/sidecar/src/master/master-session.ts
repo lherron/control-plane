@@ -33,6 +33,7 @@ const log = createLogger({ component: 'sidecar' });
 const DEFAULT_MODEL = 'claude-3-haiku-20240307';
 const DEFAULT_PROVIDER = 'anthropic';
 const DEFAULT_DECISION_TIMEOUT_MS = 5000;
+const SLOW_MODEL_DECISION_TIMEOUT_MS = 15000;
 
 export interface MasterSessionConfig {
 	projectId: ProjectId;
@@ -98,6 +99,8 @@ export class MasterSession {
 		try {
 			const modelId = this.config.master?.model ?? DEFAULT_MODEL;
 			const provider = this.config.master?.provider ?? DEFAULT_PROVIDER;
+			this.decisionTimeoutMs =
+				modelId === DEFAULT_MODEL ? DEFAULT_DECISION_TIMEOUT_MS : SLOW_MODEL_DECISION_TIMEOUT_MS;
 
 			const modelResult = findModel(provider, modelId);
 			if (modelResult.error) {
