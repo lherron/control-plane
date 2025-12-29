@@ -282,7 +282,7 @@ playback space recording speed="4" max_delay="1500" loop="0":
     #!/usr/bin/env bash
     set -euo pipefail
 
-    space_cfg=$(curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/spaces" | \
+    space_cfg=$(curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | \
         jq -c '.[] | select(.spaceId == "{{space}}")')
     if [ -z "$space_cfg" ]; then
         echo "Unknown space: {{space}}"
@@ -308,7 +308,7 @@ playback space recording speed="4" max_delay="1500" loop="0":
         }')
 
     echo "$body" | curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
-        -d @- "http://{{cp_host}}:{{cp_port}}/admin/spaces" | jq .
+        -d @- "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
 
 # Run terminal gateway for a space in a clean tmux session (usage: just terminal myspace)
 terminal space:
@@ -350,11 +350,14 @@ attach-admin:
 # Space & Binding Management (via CLI)
 # ─────────────────────────────────────────────────────────────
 
+# Alias for spaces
+alias projects := spaces
+
 # List spaces and sessions
 spaces:
     #!/usr/bin/env bash
-    echo "=== Spaces ==="
-    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/spaces" | jq .
+    echo "=== Projects ==="
+    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
     echo ""
     echo "=== Sessions ==="
     curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/sessions" | jq .
@@ -369,7 +372,7 @@ bindings:
 
 # Remove a space (usage: just remove-space spaceId)
 remove-space id:
-    curl -s -X DELETE -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/spaces/{{id}}" && echo "Removed space: {{id}}"
+    curl -s -X DELETE -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects/{{id}}" && echo "Removed space: {{id}}"
 
 # Remove a binding (usage: just remove-binding bindingId)
 remove-binding id:
@@ -390,21 +393,21 @@ add-space path id:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{\"rootDir\": \"{{path}}\", \"spaceId\": \"{{id}}\"}" \
-        "http://{{cp_host}}:{{cp_port}}/admin/spaces" | jq .
+        "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
 
 # Materialize space code to <rootDir>/materialized (usage: just unpack myspace)
 unpack space:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{}" \
-        "http://{{cp_host}}:{{cp_port}}/admin/spaces/{{space}}/materialize" | jq .
+        "http://{{cp_host}}:{{cp_port}}/admin/projects/{{space}}/materialize" | jq .
 
 # Sync materialized changes back into space code (usage: just pack myspace)
 pack space:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{}" \
-        "http://{{cp_host}}:{{cp_port}}/admin/spaces/{{space}}/dematerialize" | jq .
+        "http://{{cp_host}}:{{cp_port}}/admin/projects/{{space}}/dematerialize" | jq .
 
 # Bind Discord channel to space (usage: just bind-discord guildId channelId spaceId)
 bind-discord guild channel space:

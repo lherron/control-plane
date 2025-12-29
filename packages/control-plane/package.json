@@ -2,33 +2,33 @@
 	"name": "@lherron/control-plane",
 	"version": "0.2.0",
 	"type": "module",
-	"main": "./dist/src/index.js",
-	"types": "./dist/src/index.d.ts",
+	"main": "./dist/index.js",
+	"types": "./dist/index.d.ts",
 	"bin": {
-		"rex-control-plane": "./dist/src/index.js"
+		"rex-control-plane": "./dist/index.js"
 	},
 	"exports": {
 		".": {
-			"import": "./dist/src/index.js",
-			"types": "./dist/src/index.d.ts"
+			"import": "./dist/index.js",
+			"types": "./dist/index.d.ts"
 		},
 		"./backfill": {
-			"import": "./dist/src/backfill/index.js",
-			"types": "./dist/src/backfill/index.d.ts"
+			"import": "./dist/backfill/index.js",
+			"types": "./dist/backfill/index.d.ts"
 		},
 		"./recordings/repository": {
-			"import": "./dist/src/recordings/repository.js",
-			"types": "./dist/src/recordings/repository.d.ts"
+			"import": "./dist/recordings/repository.js",
+			"types": "./dist/recordings/repository.d.ts"
 		},
 		"./run-history-repository": {
-			"import": "./dist/src/run-history-repository.js",
-			"types": "./dist/src/run-history-repository.d.ts"
+			"import": "./dist/run-history-repository.js",
+			"types": "./dist/run-history-repository.d.ts"
 		}
 	},
 	"scripts": {
 		"build": "tsc --build",
 		"dev": "tsc --build --watch",
-		"start": "node dist/src/index.js",
+		"start": "node dist/index.js",
 		"test": "tsc --build && node --test --test-reporter spec dist/tests/*.test.js"
 	},
 	"dependencies": {

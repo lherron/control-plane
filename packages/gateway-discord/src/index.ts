@@ -6,6 +6,7 @@ import {
 	BindingsSnapshotSchema,
 	ControlPlaneDeleteSchema,
 	ControlPlaneSendSchema,
+	ControlPlaneSidecarResponseSchema,
 	createLogger,
 	type Binding,
 	type BindingsSnapshot,
@@ -14,6 +15,7 @@ import {
 	type Envelope,
 	type GatewayCapabilities,
 	type RenderFrame,
+	type SidecarResponse,
 	type UiHandle,
 } from '@lherron/shared';
 import {
@@ -35,6 +37,7 @@ import {
 	extractImagesFromFrame,
 	extractMediaRefsFromFrame,
 	renderActionsToCustomIds,
+	renderSidecarActionsToCustomIds,
 	renderFrameToDiscordContent,
 	splitIntoChunks,
 } from './render.js';
@@ -186,6 +189,10 @@ function requiredConfig(consulKey: string, envFallback: string): string {
 	return value;
 }
 
+function optionalConfig(consulKey: string, envFallback: string): string | undefined {
+	return getConsulValue(consulKey) ?? process.env[envFallback];
+}
+
 function conversationKey(b: {
 	kind: string;
 	workspaceId?: string;
@@ -242,7 +249,14 @@ class BindingIndex {
 }
 
 async function main(): Promise<void> {
-	const discordToken = requiredConfig('discord/token', 'DISCORD_TOKEN');
+	const masterToken = optionalConfig('discord/master_token', 'DISCORD_MASTER_TOKEN');
+	const blasterToken =
+		optionalConfig('discord/blaster_token', 'DISCORD_BLASTER_TOKEN') ??
+		optionalConfig('discord/token', 'DISCORD_TOKEN');
+	if (!blasterToken) {
+		throw new Error('Missing config: blaster token not set (DISCORD_BLASTER_TOKEN or DISCORD_TOKEN)');
+	}
+	const useDualBot = Boolean(masterToken);
 	const cpWsUrl = requiredEnv('REX_CP_WS_URL');
 	const authToken = process.env.REX_TOKEN;
 	const gatewayId = process.env.REX_GATEWAY_ID ?? `discord-${randomUUID().slice(0, 8)}`;
@@ -270,18 +284,24 @@ async function main(): Promise<void> {
 		hello: { gatewayId, kind: 'discord', capabilities, authToken },
 	});
 
-	const client = new Client({
+	const master = new Client({
 		intents: [
 			GatewayIntentBits.Guilds,
 			GatewayIntentBits.GuildMessages,
 			GatewayIntentBits.MessageContent,
 		],
 	});
+	const blaster = useDualBot
+		? new Client({
+				intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages],
+			})
+		: master;
 
 	const bindings = new BindingIndex();
 	let sentOnlineMessage = false;
 	let bindingsReceived = false;
-	let discordReady = false;
+	let masterReady = false;
+	let blasterReady = false;
 
 	// Track run-to-Discord-message mapping for session events mode
 	// Includes primary message, extra messages for overflow chunks, and last sent content per chunk
@@ -318,6 +338,25 @@ async function main(): Promise<void> {
 			});
 		});
 		renderQueues.set(runId, next);
+	};
+
+	const clientsForOps = master === blaster ? [master] : [blaster, master];
+
+	const deleteMessageWithAnyClient = async (ui: UiHandle): Promise<boolean> => {
+		if (ui.kind !== 'message' || !ui.channelId) return false;
+		for (const client of clientsForOps) {
+			try {
+				const channel = await client.channels.fetch(ui.channelId);
+				if (!channel?.isTextBased() || !('messages' in channel)) continue;
+				const message = await channel.messages.fetch(ui.id);
+				if (!message) continue;
+				await message.delete();
+				return true;
+			} catch {
+				// Try the next client
+			}
+		}
+		return false;
 	};
 
 	// Session events manager for handling session events
@@ -368,7 +407,7 @@ async function main(): Promise<void> {
 					}
 
 					try {
-						const channel = await client.channels.fetch(channelId);
+						const channel = await blaster.channels.fetch(channelId);
 						if (!channel?.isTextBased() || !('send' in channel)) {
 							log.warn('gw.session.render.channel_not_sendable', {
 								message: `Channel ${channelId} not sendable`,
@@ -408,13 +447,15 @@ async function main(): Promise<void> {
 				}
 
 				try {
-					const channel = await client.channels.fetch(existing.channelId);
+					const channel = await blaster.channels.fetch(existing.channelId);
 					if (!channel?.isTextBased() || !('messages' in channel) || !('send' in channel)) return;
 
 					const message = await channel.messages.fetch(existing.messageId);
 					if (!message) return;
 
-					const actions = renderActionsToCustomIds(projectId, runId, frame.actions);
+					const actions = renderActionsToCustomIds(projectId, runId, frame.actions, {
+						prefix: 'blaster',
+					});
 					const fullContent = renderFrameToDiscordContent(frame, capabilities.maxMessageChars);
 					const chunks = splitIntoChunks(fullContent, capabilities.maxMessageChars, renderOptions);
 
@@ -597,12 +638,12 @@ async function main(): Promise<void> {
 	);
 
 	async function maybeSendOnlineMessage(): Promise<void> {
-		if (sentOnlineMessage || !bindingsReceived || !discordReady) return;
+		if (sentOnlineMessage || !bindingsReceived || !masterReady) return;
 		sentOnlineMessage = true;
 		const boundChannelIds = bindings.getBoundChannelIds();
 		for (const channelId of boundChannelIds) {
 			try {
-				const channel = await client.channels.fetch(channelId);
+				const channel = await master.channels.fetch(channelId);
 				if (channel?.isTextBased() && 'send' in channel) {
 					await channel.send('Coming online');
 				}
@@ -639,7 +680,7 @@ async function main(): Promise<void> {
 		const { channelId, threadId, content } = payload;
 		const targetId = threadId ?? channelId;
 		try {
-			const channel = await client.channels.fetch(targetId);
+			const channel = await master.channels.fetch(targetId);
 			if (channel?.isTextBased() && 'send' in channel) {
 				await channel.send(content);
 				log.info('gw.discord.send.ok', {
@@ -665,32 +706,78 @@ async function main(): Promise<void> {
 		}
 	});
 
-	ws.on('cp.delete', async (env: Envelope) => {
-		const payload = ControlPlaneDeleteSchema.parse(env.payload) as ControlPlaneDelete;
-		const { ui } = payload;
+	ws.on('cp.sidecar.response', async (env: Envelope) => {
+		const payload = ControlPlaneSidecarResponseSchema.parse(env.payload) as SidecarResponse;
+		const { ui, content, actions, projectId } = payload;
 		if (ui.kind !== 'message' || !ui.channelId) return;
-		try {
-			const channel = await client.channels.fetch(ui.channelId);
-			if (channel?.isTextBased() && 'messages' in channel) {
-				const message = await channel.messages.fetch(ui.id);
-				if (message) {
-					await message.delete();
-					log.info('gw.discord.delete.ok', {
-						message: `Deleted message ${ui.id}`,
-						trace: { gatewayId },
-						data: { channelId: ui.channelId, uiId: ui.id },
-					});
-				}
+
+		// Remove pending placeholder tracking for this message (sidecar responses won't enqueue runs)
+		const pending = pendingMessages.get(projectId);
+		if (pending) {
+			const idx = pending.findIndex((p) => p.messageId === ui.id);
+			if (idx >= 0) {
+				pending.splice(idx, 1);
+				if (pending.length === 0) pendingMessages.delete(projectId);
 			}
+		}
+
+		try {
+			const channel = await master.channels.fetch(ui.channelId);
+			if (!channel?.isTextBased() || !('send' in channel)) return;
+
+			const buttonActions = renderSidecarActionsToCustomIds(projectId, actions);
+			const components =
+				buttonActions.length > 0
+					? [
+							new ActionRowBuilder<ButtonBuilder>().addComponents(
+								buttonActions.map(({ action, customId }) => {
+									const style =
+										action.kind === 'deny' ? ButtonStyle.Danger : ButtonStyle.Primary;
+									return new ButtonBuilder()
+										.setCustomId(customId)
+										.setLabel(action.label)
+										.setStyle(style);
+								}),
+							),
+						]
+					: [];
+
+			await channel.send({ content, components });
+			await deleteMessageWithAnyClient(ui);
+
+			log.info('gw.discord.sidecar.sent', {
+				message: 'Sidecar response sent',
+				trace: { gatewayId, projectId },
+				data: { channelId: ui.channelId, uiId: ui.id, len: content.length },
+			});
 		} catch (error) {
-			log.error('gw.discord.delete.fail', {
-				message: 'Delete failed',
-				trace: { gatewayId },
+			log.error('gw.discord.sidecar.fail', {
+				message: 'Sidecar response failed',
+				trace: { gatewayId, projectId },
 				data: { channelId: ui.channelId, uiId: ui.id },
 				err: { message: error instanceof Error ? error.message : String(error) },
 			});
-			classifyDiscordError(error, 'delete', { channelId: ui.channelId, uiId: ui.id });
+			classifyDiscordError(error, 'send', { channelId: ui.channelId, uiId: ui.id });
 		}
+	});
+
+	ws.on('cp.delete', async (env: Envelope) => {
+		const payload = ControlPlaneDeleteSchema.parse(env.payload) as ControlPlaneDelete;
+		const { ui } = payload;
+		const deleted = await deleteMessageWithAnyClient(ui);
+		if (deleted) {
+			log.info('gw.discord.delete.ok', {
+				message: `Deleted message ${ui.id}`,
+				trace: { gatewayId },
+				data: { channelId: ui.kind === 'message' ? ui.channelId : undefined, uiId: ui.id },
+			});
+			return;
+		}
+		log.warn('gw.discord.delete.fail', {
+			message: 'Delete failed',
+			trace: { gatewayId },
+			data: { channelId: ui.kind === 'message' ? ui.channelId : undefined, uiId: ui.id },
+		});
 	});
 
 	ws.on('open', () => {
@@ -724,17 +811,37 @@ async function main(): Promise<void> {
 	});
 	await ws.connect();
 
-	client.once(Events.ClientReady, async () => {
+	const onMasterReady = async (label: string, userTag?: string) => {
 		log.info('gw.ready', {
-			message: `Discord ready as ${client.user?.tag}`,
+			message: `${label} ready as ${userTag ?? 'unknown'}`,
 			trace: { gatewayId },
-			data: { discordUserTag: client.user?.tag },
+			data: { discordUserTag: userTag },
 		});
-		discordReady = true;
+		masterReady = true;
 		await maybeSendOnlineMessage();
-	});
+	};
 
-	client.on(Events.MessageCreate, async (message) => {
+	const onBlasterReady = (label: string, userTag?: string) => {
+		log.info('gw.ready', {
+			message: `${label} ready as ${userTag ?? 'unknown'}`,
+			trace: { gatewayId },
+			data: { discordUserTag: userTag },
+		});
+		blasterReady = true;
+	};
+
+	if (master === blaster) {
+		master.once(Events.ClientReady, async () => onMasterReady('Discord'));
+	} else {
+		master.once(Events.ClientReady, async () =>
+			onMasterReady('Master', master.user?.tag),
+		);
+		blaster.once(Events.ClientReady, async () =>
+			onBlasterReady('Blaster', blaster.user?.tag),
+		);
+	}
+
+	master.on(Events.MessageCreate, async (message) => {
 		if (!message.guildId) {
 			log.debug('gw.discord.msg.ignored', {
 				message: 'Ignored DM message',
@@ -748,7 +855,10 @@ async function main(): Promise<void> {
 		if (message.author.bot) {
 			if (message.author.id === VIRTU_BOT_ID) {
 				// Allow virtu test bot through
-			} else if (message.author.id === client.user?.id) {
+			} else if (
+				message.author.id === master.user?.id ||
+				message.author.id === blaster.user?.id
+			) {
 				return; // Never process our own messages
 			} else {
 				return; // Ignore other bots
@@ -818,55 +928,104 @@ async function main(): Promise<void> {
 		// Truncate prompt for display
 		const promptPreview =
 			message.content.length > 100 ? `${message.content.slice(0, 100)}…` : message.content;
-		const channel = message.channel;
-		const initialMsg = await channel.send(`⏳ **Processing:** ${promptPreview}`);
-		const ui: UiHandle = {
-			gatewayId,
-			kind: 'message',
-			id: initialMsg.id,
-			channelId: initialMsg.channelId,
-			threadId: message.channel.isThread() ? message.channelId : undefined,
-		};
+		let ui: UiHandle | undefined;
+		try {
+			const channel = await blaster.channels.fetch(message.channelId);
+			if (!channel?.isTextBased() || !('send' in channel)) {
+				log.warn('gw.discord.placeholder.unavailable', {
+					message: 'Blaster channel not sendable for placeholder',
+					trace: { gatewayId, projectId },
+					data: { channelId: message.channelId },
+				});
+			} else {
+				const initialMsg = await channel.send(`⏳ **Processing:** ${promptPreview}`);
+				ui = {
+					gatewayId,
+					kind: 'message',
+					id: initialMsg.id,
+					channelId: initialMsg.channelId,
+					threadId: message.channel.isThread() ? message.channelId : undefined,
+				};
 
-		log.debug('gw.discord.msg.placeholder_sent', {
-			message: 'Placeholder message sent',
-			trace: { gatewayId, projectId },
-			data: { uiId: ui.id, channelId: ui.channelId, threadId: ui.threadId },
-		});
+				log.debug('gw.discord.msg.placeholder_sent', {
+					message: 'Placeholder message sent',
+					trace: { gatewayId, projectId },
+					data: { uiId: initialMsg.id, channelId: initialMsg.channelId, threadId: ui.threadId },
+				});
+			}
+		} catch (error) {
+			log.warn('gw.discord.placeholder.failed', {
+				message: 'Failed to send placeholder',
+				trace: { gatewayId, projectId },
+				data: { channelId: message.channelId },
+				err: { message: error instanceof Error ? error.message : String(error) },
+			});
+		}
 
 		// Track this message as pending (waiting for run_queued to assign run ID)
-		let pending = pendingMessages.get(projectId);
-		if (!pending) {
-			pending = [];
-			pendingMessages.set(projectId, pending);
+		if (ui?.kind === 'message') {
+			let pending = pendingMessages.get(projectId);
+			if (!pending) {
+				pending = [];
+				pendingMessages.set(projectId, pending);
+			}
+			pending.push({
+				messageId: ui.id,
+				channelId: ui.channelId ?? message.channelId,
+				inputContent: message.content,
+			});
 		}
-		pending.push({
-			messageId: initialMsg.id,
-			channelId: initialMsg.channelId,
-			inputContent: message.content,
-		});
 
 		// Send input via session events protocol with conversation metadata for session resolution
-		sessionEventsManager.sendInput(projectId, message.content, convo);
+		sessionEventsManager.sendInput(projectId, message.content, convo, ui);
 		log.info('gw.session.input.sent', {
 			message: 'Session input sent to control plane',
 			trace: { gatewayId, projectId },
 			data: {
-				messageId: initialMsg.id,
+				messageId: ui?.kind === 'message' ? ui.id : undefined,
 				len: message.content.length,
 				threadId: convo.threadId,
 			},
 		});
 	});
 
-	client.on(Events.InteractionCreate, async (interaction) => {
-		if (!interaction.isButton()) return;
-		const button = interaction as ButtonInteraction;
-		if (!button.customId.startsWith('rex:')) return;
+	const handleMasterInteraction = async (interaction: ButtonInteraction) => {
+		if (!interaction.customId.startsWith('master:')) return false;
+		const parts = interaction.customId.split(':');
+		if (parts.length < 3) return false;
+		const projectId = parts[1];
+		const actionId = parts.slice(2).join(':');
 
-		const parts = button.customId.split(':');
-		if (parts.length < 4) return;
+		const ui: UiHandle = {
+			gatewayId,
+			kind: 'message',
+			id: interaction.message.id,
+			channelId: interaction.channelId,
+		};
 
+		ws.send('gateway.session.action', {
+			projectId,
+			actionId,
+			source: 'sidecar',
+			ui,
+			at: Date.now(),
+		});
+
+		log.info('gw.sidecar.action.sent', {
+			message: `Sidecar action sent: ${actionId}`,
+			trace: { gatewayId, projectId },
+			data: { actionId },
+		});
+
+		return true;
+	};
+
+	const handleBlasterInteraction = async (interaction: ButtonInteraction) => {
+		if (!interaction.customId.startsWith('blaster:') && !interaction.customId.startsWith('rex:')) {
+			return false;
+		}
+		const parts = interaction.customId.split(':');
+		if (parts.length < 4) return false;
 		const projectId = parts[1];
 		const runId = parts[2];
 		const actionId = parts.slice(3).join(':');
@@ -874,17 +1033,16 @@ async function main(): Promise<void> {
 		const ui: UiHandle = {
 			gatewayId,
 			kind: 'message',
-			id: button.message.id,
-			channelId: button.channelId,
+			id: interaction.message.id,
+			channelId: interaction.channelId,
 		};
 
 		log.debug('gw.discord.action.received', {
 			message: `Button action: ${actionId}`,
 			trace: { gatewayId, projectId, runId, uiId: ui.id },
-			data: { customId: button.customId, userId: button.user.id },
+			data: { customId: interaction.customId, userId: interaction.user.id },
 		});
 
-		// Send action via session events protocol
 		sessionEventsManager.sendAction(projectId, runId, actionId);
 		log.info('gw.session.action.sent', {
 			message: `Session action sent: ${actionId}`,
@@ -892,22 +1050,53 @@ async function main(): Promise<void> {
 			data: { actionId },
 		});
 
+		return true;
+	};
+
+	const onInteraction = async (interaction: ButtonInteraction) => {
+		const handled = (await handleMasterInteraction(interaction)) || (await handleBlasterInteraction(interaction));
+		if (!handled) return;
+
 		try {
-			await button.deferUpdate();
-			log.debug('gw.discord.action.defer_ok', {
-				message: 'Deferred button update',
-				trace: { gatewayId, projectId, runId },
-			});
+			await interaction.deferUpdate();
 		} catch (error) {
 			log.warn('gw.discord.action.defer_fail', {
 				message: 'Failed to defer button update',
-				trace: { gatewayId, projectId, runId },
+				trace: { gatewayId },
 				err: { message: error instanceof Error ? error.message : String(error) },
 			});
 		}
-	});
+	};
 
-	await client.login(discordToken);
+	if (master === blaster) {
+		master.on(Events.InteractionCreate, async (interaction) => {
+			if (!interaction.isButton()) return;
+			await onInteraction(interaction as ButtonInteraction);
+		});
+	} else {
+		master.on(Events.InteractionCreate, async (interaction) => {
+			if (!interaction.isButton()) return;
+			await onInteraction(interaction as ButtonInteraction);
+		});
+		blaster.on(Events.InteractionCreate, async (interaction) => {
+			if (!interaction.isButton()) return;
+			await onInteraction(interaction as ButtonInteraction);
+		});
+	}
+
+	if (useDualBot) {
+		log.info('gw.discord.mode', {
+			message: 'Starting dual-bot gateway',
+			trace: { gatewayId },
+		});
+		await Promise.all([master.login(masterToken as string), blaster.login(blasterToken)]);
+	} else {
+		log.warn('gw.discord.mode.single_bot', {
+			message: 'Master token missing; falling back to single-bot mode',
+			trace: { gatewayId },
+		});
+		await master.login(blasterToken);
+	}
 }
 
 interface RenderResult {
@@ -938,7 +1127,9 @@ async function renderToDiscord(
 		// Message doesn't exist (e.g., test/injected run) - we'll send new messages instead
 	}
 
-	const actions = renderActionsToCustomIds(frame.projectId, frame.runId, frame.actions);
+	const actions = renderActionsToCustomIds(frame.projectId, frame.runId, frame.actions, {
+		prefix: 'blaster',
+	});
 
 	// Helper to build button components
 	const buildComponents = () =>

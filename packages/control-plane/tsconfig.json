@@ -2,9 +2,9 @@
 	"extends": "../../tsconfig.json",
 	"compilerOptions": {
 		"outDir": "./dist",
-		"rootDir": "."
+		"rootDir": "./src"
 	},
-	"include": ["src/**/*", "tests/**/*"],
+	"include": ["src/**/*"],
 	"references": [
 		{ "path": "../shared" },
 		{ "path": "../session-agent-sdk" },

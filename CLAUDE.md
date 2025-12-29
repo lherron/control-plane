@@ -18,7 +18,7 @@ Rex vNext bridges interactive frontends (Discord today; Slack/terminal later) to
 - **Control Plane** - Frontend-agnostic orchestration: routing, run queue/state, session lifecycle, hook ingestion, permission workflow, and rendering
 - **Hooks Runtime + `rex-hook`** - Optional binary for external Claude Code hooks; parses stdin JSON, posts events to CP over HTTP, blocks on PermissionRequest until decision
 - **Session Backend** - agent-sdk, pi, playback, or mock behind a `SessionBackend` interface
-- **Sidecar** - Out-of-band worker for restart/status/expand/summarize (pi-agent adapter stubbed)
+- **Sidecar (Master/Blaster)** - Preprocessing router that triages incoming messages; simple queries handled by Master (fast, cheap), complex tasks routed to Blaster (full agent)
 
 ## Build and Development
 
@@ -38,7 +38,7 @@ npm run test                    # Build then run integration tests
 REX_TOKEN=dev REX_CP_PORT=7420 npm run start:cp
 
 # Start Discord Gateway (requires CP running)
-DISCORD_TOKEN=... REX_TOKEN=dev REX_GATEWAY_ID=discord-main REX_CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
+DISCORD_MASTER_TOKEN=... DISCORD_BLASTER_TOKEN=... REX_TOKEN=dev REX_GATEWAY_ID=discord-main REX_CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
 
 # CLI operations (spaces/bindings)
 REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js space add /path/to/space --id myspace
@@ -93,12 +93,12 @@ packages/
 ├── protocol/            # @lherron/protocol - Zod schemas for WS/HTTP payloads
 ├── control-plane/       # @lherron/control-plane - WS + HTTP server + core services
 ├── gateway-core/        # @lherron/gateway-core - WS client + envelope helpers
-├── gateway-discord/     # @lherron/gateway-discord - Discord gateway implementation
+├── gateway-discord/     # @lherron/gateway-discord - Discord gateway with dual-bot (Master/Blaster) support
 ├── hooks-runtime/       # @lherron/hooks-runtime - Hook stdin parsing + HTTP client helpers
 ├── hooks-bin/           # @lherron/hooks-bin - rex-hook binary (Claude Code hooks entrypoint)
 ├── session-agent-sdk/   # @lherron/session-agent-sdk - agent-sdk backend
 ├── session-pi/          # @lherron/session-pi - pi backend
-├── sidecar/             # @lherron/sidecar - OOB orchestrator + worker + pi-agent adapter
+├── sidecar/             # @lherron/sidecar - Master/Blaster triage + responder (HybridTriageService, BasicSidecarResponder)
 └── cli/                 # @lherron/cli - rex CLI (spaces/bindings/status/ledger)
 ```
 
@@ -126,6 +126,41 @@ packages/
 ### Render Pipeline
 CP emits UI-agnostic `RenderFrame` objects; gateways render them appropriately. Frame phases: `queued`, `progress`, `permission`, `final`, `error`.
 
+### Master/Blaster Model (Sidecar)
+
+From Mad Max: Beyond Thunderdome - "Master Blaster runs Bartertown."
+
+```
+        ┌─────────────┐
+        │   MASTER    │  ← Small, smart, makes decisions
+        │  (Sidecar)  │     Handles simple queries directly
+        └──────┬──────┘
+               │ routes complex work to
+        ┌──────▼──────┐
+        │   BLASTER   │  ← Big, powerful, does heavy work
+        │   (Agent)   │     Full pi-session runs
+        └─────────────┘
+```
+
+**Master** triages every incoming message:
+- Commands (`/status`, `/help`, `/restart`) → Master responds directly
+- Simple queries (greetings, time, "what are you working on?") → Master responds
+- Code tasks, debugging, multi-step work → Routed to Blaster
+
+**Discord dual-bot architecture:** Master and Blaster are separate Discord bots so both can have interactive buttons. Set `DISCORD_MASTER_TOKEN` and `DISCORD_BLASTER_TOKEN`.
+
+**Enabling sidecar:** Add to space config (`~/.rex/state/spaces/<id>/space.json`):
+```json
+{
+  "sidecar": {
+    "enabled": true,
+    "mode": "rules"
+  }
+}
+```
+
+Modes: `rules` (pattern matching only), `llm` (classifier), `hybrid` (rules first, then LLM)
+
 ## Environment Variables
 
 ```bash
@@ -140,8 +175,10 @@ REX_CP_URL=http://127.0.0.1:7420        # CP URL for hooks
 REX_HOOK_EVENT_TIMEOUT_MS=1000          # Best-effort event timeout
 REX_HOOK_PERMISSION_TIMEOUT_MS=600000   # Permission long-poll timeout
 
-# Discord Gateway
-DISCORD_TOKEN=...                       # Discord bot token
+# Discord Gateway (Master/Blaster dual-bot)
+DISCORD_MASTER_TOKEN=...                # Master bot - receives messages, handles sidecar responses
+DISCORD_BLASTER_TOKEN=...               # Blaster bot - renders agent responses
+DISCORD_TOKEN=...                       # Legacy single-bot fallback (if BLASTER not set)
 REX_GATEWAY_ID=discord-main             # Gateway identifier
 REX_CP_WS_URL=ws://127.0.0.1:7420/ws    # CP WebSocket URL
 ```

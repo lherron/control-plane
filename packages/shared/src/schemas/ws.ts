@@ -46,6 +46,19 @@ export const UiHandleSchema = z.discriminatedUnion('kind', [
 	}),
 ]);
 
+export const PersonaSchema = z.object({
+	id: z.string(),
+	displayName: z.string(),
+	avatarUrl: z.string().optional(),
+});
+
+export const RenderActionSchema = z.object({
+	id: z.string(),
+	kind: z.enum(['approve', 'deny', 'always_allow']),
+	label: z.string(),
+	style: z.enum(['primary', 'danger']).optional(),
+});
+
 export const SessionBackendConfigSchema = z.discriminatedUnion('kind', [
 	z.object({
 		kind: z.literal('agent-sdk'),
@@ -129,6 +142,15 @@ export const ControlPlaneSendSchema = z.object({
 
 export const ControlPlaneDeleteSchema = z.object({
 	ui: UiHandleSchema,
+});
+
+export const ControlPlaneSidecarResponseSchema = z.object({
+	projectId: z.string(),
+	ui: UiHandleSchema,
+	content: z.string(),
+	persona: PersonaSchema,
+	actions: z.array(RenderActionSchema).optional(),
+	inReplyTo: z.string().optional(),
 });
 
 export const ControlPlaneToastSchema = z.object({

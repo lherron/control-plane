@@ -12,6 +12,16 @@ import { type ZodError, z } from 'zod';
 
 const log = createLogger({ component: 'control-plane' });
 
+const withSpaceId = <T extends { projectId: string }>(item: T) => ({
+	...item,
+	spaceId: item.projectId,
+});
+
+const normalizeSpaceBody = (body: Record<string, unknown>) => {
+	const projectId = (body.projectId as string | undefined) ?? (body.spaceId as string | undefined);
+	return projectId ? { ...body, projectId } : body;
+};
+
 // ============================================================================
 // Request Body Schemas
 // ============================================================================
@@ -31,12 +41,46 @@ const PermissionPolicySchema = z
 	.passthrough()
 	.optional();
 
+const PersonaSchema = z.object({
+	id: z.string(),
+	displayName: z.string(),
+	avatarUrl: z.string().optional(),
+});
+
+const PersonaConfigSchema = z
+	.object({
+		master: PersonaSchema.optional(),
+		blaster: PersonaSchema.optional(),
+	})
+	.optional();
+
+const MasterConfigSchema = z
+	.object({
+		model: z.string().optional(),
+		provider: z.string().optional(),
+		maxTokens: z.number().optional(),
+	})
+	.optional();
+
+const SidecarConfigSchema = z
+	.object({
+		enabled: z.boolean(),
+		mode: z.enum(['rules', 'llm', 'hybrid']),
+		triageModel: z.string().optional(),
+		alwaysHandlePatterns: z.array(z.string()).optional(),
+		neverHandlePatterns: z.array(z.string()).optional(),
+		master: MasterConfigSchema.optional(),
+	})
+	.optional();
+
 const CreateSpaceSchema = z.object({
 	projectId: z.string().optional(),
 	rootDir: z.string({ required_error: 'rootDir is required' }),
 	sessionBackend: SessionBackendConfigSchema,
 	permissionPolicy: PermissionPolicySchema,
 	agentSpaces: z.array(z.string()).optional(),
+	personas: PersonaConfigSchema,
+	sidecar: SidecarConfigSchema,
 	// WRKQ workspace fields
 	wrkqDbPath: z.string().optional(),
 	wrkqEnabled: z.boolean().optional(),
@@ -48,6 +92,8 @@ const UpdateSpaceSchema = z.object({
 	sessionBackend: SessionBackendConfigSchema,
 	permissionPolicy: PermissionPolicySchema,
 	agentSpaces: z.array(z.string()).optional(),
+	personas: PersonaConfigSchema,
+	sidecar: SidecarConfigSchema,
 	// WRKQ workspace fields
 	wrkqDbPath: z.string().optional(),
 	wrkqEnabled: z.boolean().optional(),
@@ -59,14 +105,19 @@ const CreateBindingSchema = z.object({
 		.object({
 			bindingId: z.string().optional(),
 			gatewayId: z.string(),
-			projectId: z.string(),
+			projectId: z.string().optional(),
+			spaceId: z.string().optional(),
 			conversation: z
 				.object({
 					kind: z.string(),
 				})
 				.passthrough(),
 		})
-		.passthrough(),
+		.passthrough()
+		.refine((binding) => Boolean(binding.projectId || binding.spaceId), {
+			message: 'projectId or spaceId is required',
+			path: ['projectId'],
+		}),
 });
 
 const MaterializeSchema = z.object({
@@ -170,7 +221,7 @@ export function createAdminRouter(deps: {
 
 	router.get('/projects', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		return res.json(deps.registry.listProjects());
+		return res.json(deps.registry.listProjects().map(withSpaceId));
 	});
 
 	// GET /projects/wrkq - List WRKQ-enabled projects in webwrkq-compatible format
@@ -195,8 +246,16 @@ export function createAdminRouter(deps: {
 		if (!parseResult.success) {
 			return handleValidationError(res, parseResult.error);
 		}
-		const { projectId, rootDir, agentSpaces, wrkqDbPath, wrkqEnabled, wrkqDisplayName } =
-			parseResult.data;
+		const {
+			projectId,
+			rootDir,
+			agentSpaces,
+			personas,
+			sidecar,
+			wrkqDbPath,
+			wrkqEnabled,
+			wrkqDisplayName,
+		} = parseResult.data;
 		// Pass through sessionBackend and permissionPolicy with full types from req.body
 		const space = deps.registry.upsertProject({
 			projectId,
@@ -204,11 +263,13 @@ export function createAdminRouter(deps: {
 			sessionBackend: req.body?.sessionBackend,
 			permissionPolicy: req.body?.permissionPolicy,
 			agentSpaces,
+			personas,
+			sidecar,
 			wrkqDbPath,
 			wrkqEnabled,
 			wrkqDisplayName,
 		});
-		return res.json(space);
+		return res.json(withSpaceId(space));
 	});
 
 	router.delete('/projects/:projectId', (req, res) => {
@@ -222,7 +283,94 @@ export function createAdminRouter(deps: {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const space = deps.registry.getProject(req.params.projectId);
 		if (!space) return res.status(404).json({ error: 'space not found' });
-		return res.json(space);
+		return res.json(withSpaceId(space));
+	});
+
+	// Legacy alias: /spaces -> /projects
+	router.get('/spaces', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		return res.json(deps.registry.listProjects().map(withSpaceId));
+	});
+
+	router.post('/spaces', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const body = normalizeSpaceBody(req.body ?? {});
+		const parseResult = CreateSpaceSchema.safeParse(body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+		const {
+			projectId,
+			rootDir,
+			agentSpaces,
+			personas,
+			sidecar,
+			wrkqDbPath,
+			wrkqEnabled,
+			wrkqDisplayName,
+		} = parseResult.data;
+		const sessionBackend = (body as { sessionBackend?: ProjectConfig['sessionBackend'] })
+			.sessionBackend;
+		const permissionPolicy = (body as { permissionPolicy?: ProjectConfig['permissionPolicy'] })
+			.permissionPolicy;
+		const space = deps.registry.upsertProject({
+			projectId,
+			rootDir,
+			sessionBackend,
+			permissionPolicy,
+			agentSpaces,
+			personas,
+			sidecar,
+			wrkqDbPath,
+			wrkqEnabled,
+			wrkqDisplayName,
+		});
+		return res.json(withSpaceId(space));
+	});
+
+	router.get('/spaces/:spaceId', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const space = deps.registry.getProject(req.params.spaceId);
+		if (!space) return res.status(404).json({ error: 'space not found' });
+		return res.json(withSpaceId(space));
+	});
+
+	router.patch('/spaces/:spaceId', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const { spaceId } = req.params;
+		const existing = deps.registry.getProject(spaceId);
+		if (!existing) return res.status(404).json({ error: 'space not found' });
+
+		const parseResult = UpdateSpaceSchema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+		const { rootDir, agentSpaces, personas, sidecar, wrkqDbPath, wrkqEnabled, wrkqDisplayName } =
+			parseResult.data;
+		try {
+			const updated = deps.registry.updateProject(spaceId, {
+				...(rootDir ? { rootDir } : {}),
+				...(req.body?.sessionBackend ? { sessionBackend: req.body.sessionBackend } : {}),
+				...(req.body?.permissionPolicy ? { permissionPolicy: req.body.permissionPolicy } : {}),
+				...(agentSpaces ? { agentSpaces } : {}),
+				...(personas ? { personas } : {}),
+				...(sidecar ? { sidecar } : {}),
+				...(wrkqDbPath !== undefined ? { wrkqDbPath } : {}),
+				...(wrkqEnabled !== undefined ? { wrkqEnabled } : {}),
+				...(wrkqDisplayName !== undefined ? { wrkqDisplayName } : {}),
+			});
+			return res.json(withSpaceId(updated));
+		} catch (error) {
+			return res.status(400).json({
+				error: error instanceof Error ? error.message : 'Failed to update space',
+			});
+		}
+	});
+
+	router.delete('/spaces/:spaceId', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const ok = deps.registry.removeProject(req.params.spaceId);
+		return res.status(ok ? 204 : 404).end();
 	});
 
 	router.get('/projects/:projectId/integrity', async (req, res) => {
@@ -247,7 +395,8 @@ export function createAdminRouter(deps: {
 		if (!parseResult.success) {
 			return handleValidationError(res, parseResult.error);
 		}
-		const { rootDir, agentSpaces, wrkqDbPath, wrkqEnabled, wrkqDisplayName } = parseResult.data;
+		const { rootDir, agentSpaces, personas, sidecar, wrkqDbPath, wrkqEnabled, wrkqDisplayName } =
+			parseResult.data;
 		try {
 			// Pass through sessionBackend and permissionPolicy with full types from req.body
 			const updated = deps.registry.updateProject(projectId, {
@@ -255,11 +404,13 @@ export function createAdminRouter(deps: {
 				...(req.body?.sessionBackend ? { sessionBackend: req.body.sessionBackend } : {}),
 				...(req.body?.permissionPolicy ? { permissionPolicy: req.body.permissionPolicy } : {}),
 				...(agentSpaces ? { agentSpaces } : {}),
+				...(personas ? { personas } : {}),
+				...(sidecar ? { sidecar } : {}),
 				...(wrkqDbPath !== undefined ? { wrkqDbPath } : {}),
 				...(wrkqEnabled !== undefined ? { wrkqEnabled } : {}),
 				...(wrkqDisplayName !== undefined ? { wrkqDisplayName } : {}),
 			});
-			return res.json(updated);
+			return res.json(withSpaceId(updated));
 		} catch (error) {
 			return res.status(400).json({
 				error: error instanceof Error ? error.message : 'Failed to update space',
@@ -430,7 +581,7 @@ export function createAdminRouter(deps: {
 
 	router.get('/bindings', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
-		return res.json(deps.registry.listBindings());
+		return res.json(deps.registry.listBindings().map(withSpaceId));
 	});
 
 	router.post('/bindings', (req, res) => {
@@ -440,17 +591,18 @@ export function createAdminRouter(deps: {
 			return handleValidationError(res, bodyResult.error);
 		}
 		const { binding } = bodyResult.data;
+		const normalized = normalizeSpaceBody(binding as Record<string, unknown>);
 		const withDefaults = {
 			bindingId: binding.bindingId ?? randomUUID(),
 			createdAt: binding.createdAt ?? Date.now(),
-			...binding,
+			...normalized,
 		};
 		const parseResult = BindingSchema.safeParse(withDefaults);
 		if (!parseResult.success) {
 			return handleValidationError(res, parseResult.error);
 		}
 		const stored = deps.registry.upsertBinding(parseResult.data);
-		return res.json(stored);
+		return res.json(withSpaceId(stored));
 	});
 
 	router.delete('/bindings/:bindingId', (req, res) => {
@@ -1005,7 +1157,7 @@ export function createAdminRouter(deps: {
 			rootDir: project.rootDir,
 			activeRun: deps.runs.getActiveRun(project.projectId) ?? null,
 		}));
-		return res.json({ serverTime: Date.now(), projects });
+		return res.json({ serverTime: Date.now(), projects, spaces: projects.map(withSpaceId) });
 	});
 
 	router.post('/send', (req, res) => {

@@ -397,13 +397,22 @@ export function renderActionsToCustomIds(
 	projectId: string,
 	runId: string,
 	actions?: RenderAction[],
+	opts?: { prefix?: 'rex' | 'blaster' },
 ) {
 	// Discord customIds are limited to 100 chars, so use short versions
 	const shortRunId = runId.slice(0, 8);
+	const prefix = opts?.prefix ?? 'rex';
 	return (actions ?? []).map((a) => ({
 		action: a,
-		// Format: rex:{projectId}:{shortRunId}:{actionId}
+		// Format: {prefix}:{projectId}:{shortRunId}:{actionId}
 		// Keep under 100 chars total
-		customId: `rex:${projectId}:${shortRunId}:${a.id}`.slice(0, 100),
+		customId: `${prefix}:${projectId}:${shortRunId}:${a.id}`.slice(0, 100),
+	}));
+}
+
+export function renderSidecarActionsToCustomIds(projectId: string, actions?: RenderAction[]) {
+	return (actions ?? []).map((a) => ({
+		action: a,
+		customId: `master:${projectId}:${a.id}`.slice(0, 100),
 	}));
 }

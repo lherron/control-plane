@@ -431,7 +431,12 @@ REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev \
 
 ### 5. Start Discord Gateway
 ```bash
-DISCORD_TOKEN=... REX_TOKEN=dev REX_GATEWAY_ID=discord-main \
+DISCORD_MASTER_TOKEN=... DISCORD_BLASTER_TOKEN=... REX_TOKEN=dev REX_GATEWAY_ID=discord-main \
+  REX_CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
+```
+Single-bot fallback (no master token):
+```bash
+DISCORD_BLASTER_TOKEN=... REX_TOKEN=dev REX_GATEWAY_ID=discord-main \
   REX_CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
 ```
 
@@ -526,7 +531,9 @@ REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev \
 | `REX_STATE_DIR` | State/data directory | `~/.rex/state` |
 | `REX_LOG_DIR` | Log directory | `~/.rex/logs` |
 | `REX_GATEWAY_ID` | Gateway identifier | `discord-main` |
-| `DISCORD_TOKEN` | Discord bot token | — |
+| `DISCORD_MASTER_TOKEN` | Discord master bot token (receives messages) | — |
+| `DISCORD_BLASTER_TOKEN` | Discord blaster bot token (renders agent output) | — |
+| `DISCORD_TOKEN` | Legacy single-bot token (fallback) | — |
 | `REX_HOOK_EVENT_TIMEOUT_MS` | Hook event timeout | `1000` |
 | `REX_HOOK_PERMISSION_TIMEOUT_MS` | Permission request timeout | `600000` |
 | `REX_AGENT_SPACES_ENABLED` | Enable agent-spaces integration | `0` |

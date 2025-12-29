@@ -279,7 +279,7 @@ export const RexSessionEventSchema = z.union([
 	RunLifecycleEventSchema,
 	PermissionEventSchema,
 	NoticeEventSchema,
-]);
+]).and(z.object({ spaceId: z.string().optional() }));
 
 // ============================================================================
 // Snapshot Schemas
@@ -325,7 +325,8 @@ export const ReplayOnConnectOptionsSchema = z.object({
 
 /** Gateway -> CP: Subscribe to session events */
 export const GatewaySessionSubscribeSchema = z.object({
-	projectId: z.string(),
+	projectId: z.string().optional(),
+	spaceId: z.string().optional(),
 	mode: z.enum(['watch', 'attach']),
 	runId: z.string().optional(),
 	streamId: z.string().optional(),
@@ -336,11 +337,14 @@ export const GatewaySessionSubscribeSchema = z.object({
 		})
 		.optional(),
 	replayOnConnect: ReplayOnConnectOptionsSchema.optional(),
+}).refine((data) => data.projectId || data.spaceId, {
+	message: 'projectId or spaceId required',
 });
 
 /** CP -> Gateway: Subscribe acknowledgment */
 export const ControlPlaneSessionSubscribeAckSchema = z.object({
 	projectId: z.string(),
+	spaceId: z.string().optional(),
 	mode: z.enum(['watch', 'attach']),
 	runId: z.string().optional(),
 	streamId: z.string(),
@@ -350,6 +354,7 @@ export const ControlPlaneSessionSubscribeAckSchema = z.object({
 /** CP -> Gateway: Session event delivery */
 export const ControlPlaneSessionEventSchema = z.object({
 	projectId: z.string(),
+	spaceId: z.string().optional(),
 	runId: z.string().optional(),
 	streamId: z.string(),
 	seq: z.number(),
@@ -358,7 +363,8 @@ export const ControlPlaneSessionEventSchema = z.object({
 
 /** Gateway -> CP: User input for session */
 export const GatewaySessionInputSchema = z.object({
-	projectId: z.string(),
+	projectId: z.string().optional(),
+	spaceId: z.string().optional(),
 	conversation: z
 		.object({
 			kind: z.enum(['discord', 'slack', 'terminal', 'macos']),
@@ -407,16 +413,20 @@ export const GatewaySessionInputSchema = z.object({
 				kind: z.literal('stream'),
 				id: z.string(),
 			}),
-		])
+	])
 		.optional(),
 	metadata: z.record(z.string()).optional(),
+}).refine((data) => data.projectId || data.spaceId, {
+	message: 'projectId or spaceId required',
 });
 
 /** Gateway -> CP: Action (permission decision, etc.) */
 export const GatewaySessionActionSchema = z.object({
-	projectId: z.string(),
-	runId: z.string(),
+	projectId: z.string().optional(),
+	spaceId: z.string().optional(),
+	runId: z.string().optional(),
 	actionId: z.string(),
+	source: z.enum(['agent', 'sidecar']).optional(),
 	actor: z
 		.object({
 			userId: z.string().optional(),
@@ -443,7 +453,9 @@ export const GatewaySessionActionSchema = z.object({
 				kind: z.literal('stream'),
 				id: z.string(),
 			}),
-		])
+	])
 		.optional(),
 	at: z.number(),
+}).refine((data) => data.projectId || data.spaceId, {
+	message: 'projectId or spaceId required',
 });

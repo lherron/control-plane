@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AgentSDKBackend } from '@lherron/session-agent-sdk';
 import { PiSessionBackend } from '@lherron/session-pi';
+import { BasicSidecarResponder } from '@lherron/sidecar';
 import { AgentSpacesService } from './agent-spaces-integration.js';
 import type {
 	GatewayAction,
@@ -31,7 +32,9 @@ import { GatewayServer } from './gateway-server.js';
 import { HookEventBus } from './hook-event-bus.js';
 import { createHooksRouter } from './hooks-router.js';
 import { InjectionRegistry } from './injection-registry.js';
+import { InputRouter } from './input-router.js';
 import { Ledger } from './ledger.js';
+import { MasterRouter } from './master-router.js';
 import { createMediaRouter } from './media-router.js';
 import { PermissionManager } from './permission-manager.js';
 import { ProjectCodeMaterializer } from './project-code-materializer.js';
@@ -39,6 +42,7 @@ import { ProjectCodeStore } from './project-code-store.js';
 import { RecordingsManager } from './recordings/manager.js';
 import { RecordingsRepository } from './recordings/repository.js';
 import { ProjectRegistry } from './registry.js';
+import { PreferenceStore } from './preference-store.js';
 import { RunHistoryRepository } from './run-history-repository.js';
 import { RunManager } from './run-manager.js';
 import { RuntimePatchStore } from './runtime-patch-store.js';
@@ -313,6 +317,57 @@ async function main(): Promise<void> {
 	});
 	runsRef = runs;
 
+	// User preference store (in-memory, per-project)
+	const preferences = new PreferenceStore();
+
+	// Basic responder for command fast-path
+	const commandResponder = new BasicSidecarResponder({
+		getSessionStatus: (projectId, sessionId) => sessionBackend.status(projectId, sessionId),
+		restartSession: (projectId, sessionId, reason) =>
+			sessionBackend.restart(projectId, reason, sessionId),
+	});
+
+	const masterRouter = new MasterRouter(
+		{ stateDir: cfg.stateDir },
+		{
+			getProjectCwd: (projectId) => registry.getProject(projectId)?.rootDir,
+			getMasterConfig: (projectId) => registry.getProject(projectId)?.sidecar?.master,
+			// Status & context tools
+			getBlasterStatus: async (projectId) => runs.getBlasterStatus(projectId),
+			getProjectInfo: async (projectId) => {
+				const project = registry.getProject(projectId);
+				const bindings = registry.listBindingsForProject(projectId);
+				return {
+					projectId,
+					name: projectId, // Project name is the projectId
+					rootDir: project?.rootDir,
+					backend: project?.sessionBackend?.kind,
+					sidecarEnabled: project?.sidecar?.enabled ?? false,
+					bindings: bindings.map((b) => ({
+						gatewayId: b.gatewayId,
+						channelId: b.conversation?.channelId,
+					})),
+				};
+			},
+			// Control tools
+			cancelRun: async (projectId, runId) => runs.cancelRun(projectId, runId),
+			// Preference tools
+			getPreference: async (projectId, key) => preferences.get(projectId, key),
+			setPreference: async (projectId, key, value) => preferences.set(projectId, key, value),
+			listPreferences: async (projectId) => preferences.list(projectId),
+		},
+	);
+
+	const inputRouter = new InputRouter({
+		commandResponder,
+		master: masterRouter,
+		runs,
+		registry,
+		ledger,
+		sendToGateway: (gatewayId, env) => gatewayServer.sendToGateway(gatewayId, env),
+	});
+	runs.setOnRunCompleted((projectId) => inputRouter.onRunCompleted(projectId));
+
 	const perms = new PermissionManager({
 		registry,
 		ledger,
@@ -440,10 +495,35 @@ async function main(): Promise<void> {
 			inputKind: input.inputKind,
 			command: input.command,
 		};
-		runs.enqueue(normalizedInput);
+		void inputRouter.routeInput(gatewayId, normalizedInput).catch((error) => {
+			log.error('cp.sidecar.route_failed', {
+				message: 'Input routing failed, falling back to agent run',
+				trace: { projectId: input.projectId, gatewayId },
+				err: { message: error instanceof Error ? error.message : String(error) },
+			});
+			runs.enqueue(normalizedInput);
+		});
 	};
 
 	gatewayHandlers.onSessionAction = (gatewayId, action) => {
+		if (action.source === 'sidecar') {
+			log.info('cp.sidecar.action', {
+				message: 'Received sidecar action (no-op)',
+				trace: { projectId: action.projectId, gatewayId },
+				data: { actionId: action.actionId },
+			});
+			return;
+		}
+
+		if (!action.runId) {
+			log.warn('cp.session.action.missing_run', {
+				message: 'Session action missing runId',
+				trace: { projectId: action.projectId, gatewayId },
+				data: { actionId: action.actionId },
+			});
+			return;
+		}
+
 		// Convert session action to GatewayAction and handle
 		const gatewayAction: GatewayAction = {
 			gatewayId,

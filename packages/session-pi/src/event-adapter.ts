@@ -159,6 +159,8 @@ interface PiAssistantMessageEvent {
 		| 'toolcall_delta'
 		| 'toolcall_end';
 	text?: string;
+	delta?: string;
+	content?: string;
 	thinking?: string;
 	toolCallId?: string;
 	toolName?: string;
@@ -311,11 +313,17 @@ function mapMessageUpdate(piEvent: PiMessageUpdateEvent): MessageUpdateEvent {
 		type: 'message_update',
 	};
 
-	// Handle streaming text deltas
+	// Handle streaming text deltas (pi-coding-agent uses "delta")
 	if (piEvent.assistantMessageEvent) {
 		const ame = piEvent.assistantMessageEvent;
-		if (ame.type === 'text_delta' && ame.text) {
-			event.textDelta = ame.text;
+		if (ame.type === 'text_delta') {
+			const delta = ame.delta ?? ame.text;
+			if (delta) {
+				event.textDelta = delta;
+			}
+		} else if (ame.type === 'text_end' && ame.content) {
+			// Some runtimes provide full content at end instead of deltas
+			event.contentBlocks = [{ type: 'text', text: ame.content }];
 		}
 	}
 

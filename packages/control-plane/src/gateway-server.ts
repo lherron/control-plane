@@ -239,22 +239,50 @@ export class GatewayServer {
 
 				// Session event protocol handlers
 				if (env.type === 'gateway.session.subscribe') {
-					const subscribe = GatewaySessionSubscribeSchema.parse(
+					const payload = GatewaySessionSubscribeSchema.parse(
 						env.payload,
-					) as GatewaySessionSubscribe;
-					this.deps.onSessionSubscribe(authedGatewayId, subscribe);
+					) as GatewaySessionSubscribe & { spaceId?: string };
+					const projectId = payload.projectId ?? payload.spaceId;
+					if (!projectId) {
+						log.warn('cp.ws.subscribe.missing_project', {
+							message: 'gateway.session.subscribe missing projectId/spaceId',
+							trace: { gatewayId: authedGatewayId },
+						});
+						return;
+					}
+					this.deps.onSessionSubscribe(authedGatewayId, { ...payload, projectId });
 					return;
 				}
 
 				if (env.type === 'gateway.session.input') {
-					const input = GatewaySessionInputSchema.parse(env.payload) as GatewaySessionInput;
-					this.deps.onSessionInput(authedGatewayId, input);
+					const payload = GatewaySessionInputSchema.parse(env.payload) as GatewaySessionInput & {
+						spaceId?: string;
+					};
+					const projectId = payload.projectId ?? payload.spaceId;
+					if (!projectId) {
+						log.warn('cp.ws.input.missing_project', {
+							message: 'gateway.session.input missing projectId/spaceId',
+							trace: { gatewayId: authedGatewayId },
+						});
+						return;
+					}
+					this.deps.onSessionInput(authedGatewayId, { ...payload, projectId });
 					return;
 				}
 
 				if (env.type === 'gateway.session.action') {
-					const action = GatewaySessionActionSchema.parse(env.payload) as GatewaySessionAction;
-					this.deps.onSessionAction(authedGatewayId, action);
+					const payload = GatewaySessionActionSchema.parse(env.payload) as GatewaySessionAction & {
+						spaceId?: string;
+					};
+					const projectId = payload.projectId ?? payload.spaceId;
+					if (!projectId) {
+						log.warn('cp.ws.action.missing_project', {
+							message: 'gateway.session.action missing projectId/spaceId',
+							trace: { gatewayId: authedGatewayId },
+						});
+						return;
+					}
+					this.deps.onSessionAction(authedGatewayId, { ...payload, projectId });
 					return;
 				}
 			} catch (error) {

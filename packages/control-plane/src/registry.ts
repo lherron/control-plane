@@ -102,19 +102,32 @@ export class ProjectRegistry {
 		return [...this.projects.values()].sort((a, b) => a.projectId.localeCompare(b.projectId));
 	}
 
+	/** @deprecated use listProjects */
+	listSpaces(): ProjectConfig[] {
+		return this.listProjects();
+	}
+
 	getProject(projectId: ProjectId): ProjectConfig | undefined {
 		return this.projects.get(projectId);
 	}
 
+	/** @deprecated use getProject */
+	getSpace(spaceId: ProjectId): ProjectConfig | undefined {
+		return this.getProject(spaceId);
+	}
+
 	upsertProject(input: Partial<ProjectConfig> & { rootDir: string }): ProjectConfig {
 		const rootDir = canonicalPath(input.rootDir);
-		const projectId = input.projectId || projectIdFromRoot(rootDir);
+		const aliasId = (input as { spaceId?: string }).spaceId;
+		const projectId = input.projectId || aliasId || projectIdFromRoot(rootDir);
 		const project: ProjectConfig = {
 			projectId,
 			rootDir,
 			createdAt: Date.now(),
 			// Include optional fields if provided
 			...(input.sessionBackend ? { sessionBackend: input.sessionBackend } : {}),
+			...(input.personas ? { personas: input.personas } : {}),
+			...(input.sidecar ? { sidecar: input.sidecar } : {}),
 			...(input.agentSpaces ? { agentSpaces: input.agentSpaces } : {}),
 			// WRKQ workspace fields
 			...(input.wrkqDbPath ? { wrkqDbPath: input.wrkqDbPath } : {}),
@@ -127,6 +140,11 @@ export class ProjectRegistry {
 		this.projects.set(projectId, project);
 		this.persistProjects();
 		return project;
+	}
+
+	/** @deprecated use upsertProject */
+	upsertSpace(input: Partial<ProjectConfig> & { rootDir: string }): ProjectConfig {
+		return this.upsertProject(input);
 	}
 
 	updateProject(projectId: ProjectId, patch: Partial<ProjectConfig>): ProjectConfig {
@@ -153,6 +171,11 @@ export class ProjectRegistry {
 		return updated;
 	}
 
+	/** @deprecated use updateProject */
+	updateSpace(spaceId: ProjectId, patch: Partial<ProjectConfig>): ProjectConfig {
+		return this.updateProject(spaceId, patch);
+	}
+
 	removeProject(projectId: ProjectId): boolean {
 		const existed = this.projects.delete(projectId);
 		if (existed) {
@@ -166,6 +189,11 @@ export class ProjectRegistry {
 			this.persistBindings();
 		}
 		return existed;
+	}
+
+	/** @deprecated use removeProject */
+	removeSpace(spaceId: ProjectId): boolean {
+		return this.removeProject(spaceId);
 	}
 
 	/**
@@ -233,3 +261,6 @@ export class ProjectRegistry {
 		atomicWriteJson(this.bindingsPath(), { bindings: this.listBindings() } satisfies BindingsFile);
 	}
 }
+
+// Backwards-compatible alias
+export { ProjectRegistry as SpaceRegistry };

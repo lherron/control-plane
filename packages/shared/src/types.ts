@@ -60,6 +60,18 @@ export interface NormalizedInput {
 	command?: { name: string; args?: string };
 }
 
+export interface Persona {
+	id: string;
+	displayName: string;
+	avatarUrl?: string;
+}
+
+export interface TriageResult {
+	handler: 'sidecar' | 'agent';
+	reason?: string;
+	confidence?: number;
+}
+
 /**
  * RenderFrame is used for UI state representation in gateways.
  * This is a gateway-side type derived from session events.
@@ -73,6 +85,7 @@ export interface RenderFrame {
 	actions?: RenderAction[];
 	statusLine?: string;
 	updatedAt: number;
+	persona?: Persona;
 }
 
 /**
@@ -109,6 +122,15 @@ export type RenderAction = {
 	style?: 'primary' | 'danger';
 };
 
+export interface SidecarResponse {
+	projectId: ProjectId;
+	ui: UiHandle;
+	content: string;
+	persona: Persona;
+	actions?: RenderAction[];
+	inReplyTo?: string;
+}
+
 export interface GatewayHello {
 	gatewayId: GatewayId;
 	kind: 'discord' | 'slack' | 'terminal' | 'macos';
@@ -119,7 +141,7 @@ export interface GatewayHello {
 export interface GatewayAction {
 	gatewayId: GatewayId;
 	projectId: ProjectId;
-	runId: RunId;
+	runId?: RunId;
 	ui: UiHandle;
 	actionId: string;
 	actor?: { userId?: string; display?: string };
@@ -283,6 +305,7 @@ export type MaterializedManifestEntry =
 export interface ProjectMaterializedManifest {
 	version: 1;
 	projectId: ProjectId;
+	spaceId?: ProjectId;
 	generatedAt: number;
 	entries: MaterializedManifestEntry[];
 	systemPromptHash?: string;
@@ -373,6 +396,42 @@ export type SessionBackendConfig =
 			materializedCwd?: 'project' | 'materialized';
 	  };
 
+export interface MasterConfig {
+	/** Model for Master pi-session. Default: claude-3-haiku-20240307 */
+	model?: string;
+	/** Provider for Master model. Default: anthropic */
+	provider?: string;
+	/** Max tokens for Master responses. Default: 1024 */
+	maxTokens?: number;
+}
+
+export type MasterAction = 'respond' | 'escalate' | 'mixed';
+
+export interface MasterDecision {
+	action: MasterAction;
+	message: string;
+	escalation?: {
+		prompt: string;
+		conversationContext?: string;
+	};
+	handledIndices?: number[];
+}
+
+export interface SidecarConfig {
+	enabled: boolean;
+	mode: 'rules' | 'llm' | 'hybrid';
+	triageModel?: string;
+	alwaysHandlePatterns?: string[];
+	neverHandlePatterns?: string[];
+	/** Configuration for Master pi-session (Phase 1+) */
+	master?: MasterConfig;
+}
+
+export interface PersonaConfig {
+	master?: Persona;
+	blaster?: Persona;
+}
+
 /**
  * Project configuration.
  *
@@ -388,6 +447,8 @@ export interface ProjectConfig {
 	createdAt: number;
 	permissionPolicy?: PermissionPolicy;
 	sessionBackend?: SessionBackendConfig;
+	personas?: PersonaConfig;
+	sidecar?: SidecarConfig;
 	/**
 	 * Composable space names. When multiple spaces are specified, they are
 	 * merged at runtime with later spaces taking precedence for conflicts.
@@ -590,6 +651,42 @@ export interface SessionStatus {
 	claudeSessionId?: string;
 }
 
+/**
+ * Status of Blaster (the full agent) for Master's awareness.
+ * Used by Master to answer "what are you working on?" questions.
+ */
+export interface BlasterStatus {
+	/** Session health info */
+	session: {
+		healthy: boolean;
+		projectId: ProjectId;
+	};
+	/** Active run info (if any) */
+	activeRun?: {
+		runId: RunId;
+		state: RunStatus;
+		/** Original user prompt that started this run */
+		prompt: string;
+		startedAt: number;
+		/** How long the run has been active */
+		durationMs: number;
+		/** Tools used so far in this run */
+		toolsUsed: string[];
+		/** Latest assistant message preview */
+		lastMessage?: string;
+	};
+	/** Recent completed runs (last 5) */
+	recentRuns: Array<{
+		runId: RunId;
+		/** Original prompt */
+		prompt: string;
+		/** Final outcome */
+		outcome: 'completed' | 'failed' | 'cancelled';
+		completedAt: number;
+		durationMs: number;
+	}>;
+}
+
 export interface SessionBackend {
 	/**
 	 * Ensure the backend is started for a project.
@@ -659,7 +756,9 @@ export type SideEffect =
 	| { t: 'session.restart'; projectId: ProjectId; reason?: string }
 	| { t: 'run.cancel'; projectId: ProjectId; runId: RunId; reason?: string };
 
-export type LedgerEvent =
+export type LedgerEvent = {
+	spaceId?: ProjectId;
+} & (
 	| {
 			t: number;
 			k: 'gateway.input';
@@ -700,4 +799,18 @@ export type LedgerEvent =
 			projectId: ProjectId;
 			action: 'create' | 'update' | 'delete' | 'enable' | 'disable';
 			codeId: string;
-	  };
+	  }
+	| {
+			t: number;
+			k: 'master.decision';
+			projectId: ProjectId;
+			action: MasterAction;
+			inputLength: number;
+			hasEscalation: boolean;
+			batchMode?: boolean;
+			batchSize?: number;
+			latencyMs?: number;
+	  }
+	| { t: number; k: 'master.hold'; projectId: ProjectId; queueLength: number }
+	| { t: number; k: 'master.batch'; projectId: ProjectId; batchSize: number; combinedEscalation: boolean }
+);

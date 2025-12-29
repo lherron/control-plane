@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
+	BlasterStatus,
 	GatewayId,
 	LedgerEvent,
 	Message,
@@ -314,6 +315,7 @@ export class RunManager {
 	// Bounded history of completed runs per session (most recent first)
 	private readonly completedBySession = new Map<string, Run[]>();
 	private readonly assistantDrafts = new Map<RunId, string>();
+	private onRunCompletedCallback?: (projectId: ProjectId) => Promise<void>;
 
 	constructor(
 		private readonly deps: {
@@ -358,6 +360,112 @@ export class RunManager {
 		const run = this.byRunId.get(runId);
 		if (!run) return undefined;
 		return this.buildRunDetail(run);
+	}
+
+	setOnRunCompleted(callback: (projectId: ProjectId) => Promise<void>): void {
+		this.onRunCompletedCallback = callback;
+	}
+
+	/**
+	 * Get Blaster status for a project, including active run and recent history.
+	 * Used by Master to answer "what are you working on?" questions.
+	 */
+	getBlasterStatus(projectId: ProjectId): BlasterStatus {
+		const now = Date.now();
+		const activeRun = this.getActiveRun(projectId);
+
+		// Build active run info
+		let activeRunInfo: BlasterStatus['activeRun'];
+		if (activeRun) {
+			activeRunInfo = {
+				runId: activeRun.runId,
+				state: activeRun.status,
+				prompt: activeRun.input.content.slice(0, 200),
+				startedAt: activeRun.createdAt,
+				durationMs: now - activeRun.createdAt,
+				toolsUsed: (activeRun.toolHistory ?? []).map((t) => t.toolName),
+				lastMessage: activeRun.progress?.lastMessage,
+			};
+		}
+
+		// Collect recent completed runs across all sessions for this project
+		const recentRuns: BlasterStatus['recentRuns'] = [];
+		for (const completed of this.completedBySession.values()) {
+			for (const run of completed) {
+				if (run.projectId === projectId && run.status !== 'running') {
+					recentRuns.push({
+						runId: run.runId,
+						prompt: run.input.content.slice(0, 200),
+						outcome: run.status as 'completed' | 'failed' | 'cancelled',
+						completedAt: run.completedAt ?? run.createdAt,
+						durationMs: (run.completedAt ?? now) - run.createdAt,
+					});
+				}
+			}
+		}
+
+		// Sort by completedAt descending and take top 5
+		recentRuns.sort((a, b) => b.completedAt - a.completedAt);
+		const topRecent = recentRuns.slice(0, 5);
+
+		return {
+			session: {
+				healthy: true, // TODO: integrate with session backend health check
+				projectId,
+			},
+			activeRun: activeRunInfo,
+			recentRuns: topRecent,
+		};
+	}
+
+	/**
+	 * Cancel an active or queued run.
+	 * If no runId is provided, cancels the currently active run for the project.
+	 */
+	cancelRun(
+		projectId: ProjectId,
+		runId?: RunId,
+	): { success: boolean; runId?: RunId; message: string } {
+		// If no runId provided, find the active run
+		let targetRun: Run | undefined;
+		if (runId) {
+			targetRun = this.byRunId.get(runId);
+			if (!targetRun || targetRun.projectId !== projectId) {
+				return { success: false, message: `Run ${runId} not found for this project.` };
+			}
+		} else {
+			targetRun = this.getActiveRun(projectId);
+			if (!targetRun) {
+				return { success: false, message: 'No active run to cancel.' };
+			}
+		}
+
+		// Check if run can be cancelled
+		if (targetRun.status === 'completed' || targetRun.status === 'failed' || targetRun.status === 'cancelled') {
+			return {
+				success: false,
+				runId: targetRun.runId,
+				message: `Run already ${targetRun.status}.`,
+			};
+		}
+
+		// Cancel the run
+		targetRun.status = 'cancelled';
+		targetRun.completedAt = Date.now();
+
+		log.info('run.cancelled', {
+			message: 'Run cancelled by user',
+			trace: { projectId, runId: targetRun.runId },
+		});
+
+		// Emit cancellation event if we have ledger access
+		// (The actual abort signal is handled by the session backend)
+
+		return {
+			success: true,
+			runId: targetRun.runId,
+			message: `Cancelled run: "${targetRun.input.content.slice(0, 50)}..."`,
+		};
 	}
 
 	onSessionEvent(
@@ -1037,6 +1145,7 @@ export class RunManager {
 			);
 			this.activeBySession.delete(key);
 			this.maybeStartNext(projectId, sessionId);
+			this.notifyRunCompleted(projectId);
 		});
 	}
 
@@ -1064,6 +1173,7 @@ export class RunManager {
 			);
 			this.activeBySession.delete(key);
 			this.maybeStartNext(run.projectId, sessionId);
+			this.notifyRunCompleted(run.projectId);
 			return;
 		}
 
@@ -1086,6 +1196,7 @@ export class RunManager {
 			);
 			this.activeBySession.delete(key);
 			this.maybeStartNext(run.projectId, sessionId);
+			this.notifyRunCompleted(run.projectId);
 			return;
 		}
 
@@ -1265,6 +1376,17 @@ export class RunManager {
 		);
 	}
 
+	private notifyRunCompleted(projectId: ProjectId): void {
+		if (!this.onRunCompletedCallback) return;
+		this.onRunCompletedCallback(projectId).catch((error) => {
+			log.warn('run.onRunCompleted.failed', {
+				message: 'Run completion callback failed',
+				trace: { projectId },
+				err: { message: error instanceof Error ? error.message : String(error) },
+			});
+		});
+	}
+
 	private completeRun(projectId: ProjectId, run: Run, hook: Record<string, unknown>): void {
 		const sessionId = getSessionIdFromRun(run);
 		const key = sessionKey(projectId, sessionId);
@@ -1377,5 +1499,6 @@ export class RunManager {
 		this.activeBySession.delete(key);
 		this.persistRun(run);
 		this.maybeStartNext(projectId, sessionId);
+		this.notifyRunCompleted(projectId);
 	}
 }
