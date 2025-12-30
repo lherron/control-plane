@@ -23,7 +23,10 @@
       "Bash(./scripts/virtu-send.sh:*)",
       "Bash(jq:*)",
       "Bash(git add:*)",
-      "Bash(git commit:*)"
+      "Bash(git commit:*)",
+      "Bash(timeout 5 npm run start:cp)",
+      "Bash(just add-project:*)",
+      "Bash(just bind-discord:*)"
     ]
   }
 }

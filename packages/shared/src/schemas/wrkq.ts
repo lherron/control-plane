@@ -268,8 +268,31 @@ export const updateTaskRequestSchema = z.object({
 
 export type UpdateTaskRequest = z.infer<typeof updateTaskRequestSchema>;
 
+// Filter aliases for backward compatibility and convenience
+const FILTER_ALIASES: Record<string, TaskState[]> = {
+	all: [], // empty means no filter
+	active: ['open', 'in_progress', 'blocked'],
+	open: ['open', 'in_progress', 'blocked'], // backward compat: 'open' means active tasks
+};
+
+// Parse filter string into array of states
+const parseFilterStates = (filter: string): TaskState[] => {
+	// Check for aliases first
+	if (filter in FILTER_ALIASES) {
+		return FILTER_ALIASES[filter];
+	}
+	// Parse comma-separated states
+	const states = filter.split(',').map((s) => s.trim()).filter(Boolean);
+	// Validate each state
+	const validStates = taskStateSchema.options;
+	return states.filter((s): s is TaskState => validStates.includes(s as TaskState));
+};
+
 export const taskListQuerySchema = z.object({
-	filter: z.enum(['open', 'all']).default('open'),
+	filter: z
+		.string()
+		.default('active')
+		.transform((val) => parseFilterStates(val)),
 	sort: z.enum(['priority', 'due', 'updated_at']).default('priority'),
 	direction: z.enum(['asc', 'desc']).optional(),
 	limit: z.coerce.number().min(1).max(500).default(200),

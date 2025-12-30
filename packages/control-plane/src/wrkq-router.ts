@@ -225,9 +225,15 @@ function orderByClause(sort: TaskListQuery['sort'], direction?: string, prefix =
 	}
 }
 
+function buildStateFilterClause(states: string[], prefix = 't'): string {
+	if (states.length === 0) return '';
+	const quoted = states.map((s) => `'${s}'`).join(',');
+	return `AND ${prefix}.state IN (${quoted})`;
+}
+
 function fetchTasksForContainer(db: SqlJsDatabase, containerUuid: string, query: TaskListQuery): TaskListItem[] {
 	const orderClause = orderByClause(query.sort, query.direction, 't');
-	const filterClause = query.filter === 'open' ? "AND t.state IN ('open','in_progress','blocked')" : '';
+	const filterClause = buildStateFilterClause(query.filter, 't');
 
 	const rows = runAll<{
 		uuid: string;
@@ -285,7 +291,7 @@ function fetchTasksForContainer(db: SqlJsDatabase, containerUuid: string, query:
 
 function fetchAllProjectTasks(db: SqlJsDatabase, query: TaskListQuery): ProjectTaskListItem[] {
 	const orderClause = orderByClause(query.sort, query.direction, 't');
-	const filterClause = query.filter === 'open' ? "AND t.state IN ('open','in_progress','blocked')" : '';
+	const filterClause = buildStateFilterClause(query.filter, 't');
 
 	const rows = runAll<{
 		uuid: string;
@@ -1007,7 +1013,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 	);
 
 	// ============================================================================
-	// TASK ENDPOINTS (7 routes)
+	// TASK ENDPOINTS (8 routes)
 	// ============================================================================
 
 	// GET /admin/wrkq/:projectId/tasks - List tasks for a project
@@ -1160,6 +1166,31 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			});
 
 			res.json(taskDetailResponseSchema.parse({ task }));
+		})
+	);
+
+	// DELETE /admin/wrkq/:projectId/tasks/:taskId - Delete task permanently
+	router.delete(
+		'/:projectId/tasks/:taskId',
+		asyncHandler(async (req, res) => {
+			await withWrkqDbWrite(registry, req.params.projectId, async (db) => {
+				const taskIdentity = findTaskIdentity(db, req.params.taskId);
+				if (!taskIdentity) {
+					throw new WrkqNotFoundError('Task not found');
+				}
+
+				// Delete related records first (comments, relations)
+				db.run(`DELETE FROM comments WHERE task_uuid = ?`, [taskIdentity.uuid]);
+				db.run(`DELETE FROM task_relations WHERE from_task_uuid = ? OR to_task_uuid = ?`, [
+					taskIdentity.uuid,
+					taskIdentity.uuid,
+				]);
+
+				// Delete the task
+				db.run(`DELETE FROM tasks WHERE uuid = ?`, [taskIdentity.uuid]);
+			});
+
+			res.status(204).send();
 		})
 	);
 

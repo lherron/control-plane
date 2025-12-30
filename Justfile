@@ -65,7 +65,7 @@ start-cp: ensure-logs build
     tmux new-session -d -s rex-cp \
         "REX_TOKEN={{token}} REX_CP_PORT={{cp_port}} REX_CP_HOST={{cp_host}} \
          npm run start:cp 2>&1 | tee -a {{log_dir}}/cp.log"
-    echo "Started rex-cp (logging to {{log_dir}}/cp.log)"
+    echo "Started rex-cp on http://{{cp_host}}:{{cp_port}} (logging to {{log_dir}}/cp.log)"
 
 # Start Discord Gateway in tmux session with logging
 # Discord token is read from Consul at cfg/dev/_global/discord/token
@@ -81,7 +81,7 @@ start-gateway: ensure-logs build
          REX_CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws \
          REX_DISCORD_USE_BLOCKQUOTES={{use_blockquotes}} \
          npm run start:discord 2>&1 | tee -a {{log_dir}}/gateway.log"
-    echo "Started rex-gateway (logging to {{log_dir}}/gateway.log)"
+    echo "Started rex-gateway connected to ws://{{cp_host}}:{{cp_port}}/ws (logging to {{log_dir}}/gateway.log)"
 
 # Start Admin UI in tmux session (Vite dev server)
 start-admin: ensure-logs
@@ -156,8 +156,8 @@ status:
     curl -s -H "X-Rex-Token: {{token}}" http://{{cp_host}}:{{cp_port}}/admin/status 2>/dev/null | jq . || echo "Could not fetch status"
 
 # Tail all logs with a human-readable viewer (Ctrl+C to exit)
-# Args (optional): n=<lines> component=<substr> space=<id> run=<id> event=<substr> level=debug|info|warn|error
-watch-logs n="200" component="" space="" run="" event="" level="":
+# Args (optional): n=<lines> component=<substr> project=<id> run=<id> event=<substr> level=debug|info|warn|error
+watch-logs n="200" component="" project="" run="" event="" level="":
     #!/usr/bin/env bash
     set -euo pipefail
 
@@ -178,7 +178,7 @@ watch-logs n="200" component="" space="" run="" event="" level="":
     fi
 
     export REX_WATCH_COMPONENT="{{component}}"
-    export REX_WATCH_SPACE="{{space}}"
+    export REX_WATCH_SPACE="{{project}}"
     export REX_WATCH_RUN="{{run}}"
     export REX_WATCH_EVENT="{{event}}"
     export REX_WATCH_LEVEL="{{level}}"
@@ -262,34 +262,34 @@ ledger-dump:
 recordings:
     curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/recordings" | jq .
 
-# Start recording hooks for a space (usage: just record-start myspace "ui-pass-1")
-record-start space name:
+# Start recording hooks for a project (usage: just record-start myproject "ui-pass-1")
+record-start project name:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
-        -d "{\"spaceId\": \"{{space}}\", \"name\": \"{{name}}\"}" \
+        -d "{\"spaceId\": \"{{project}}\", \"name\": \"{{name}}\"}" \
         "http://{{cp_host}}:{{cp_port}}/debug/recordings/start" | jq .
 
-# Stop recording hooks for a space (usage: just record-stop myspace)
-record-stop space:
+# Stop recording hooks for a project (usage: just record-stop myproject)
+record-stop project:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
-        -d "{\"spaceId\": \"{{space}}\"}" \
+        -d "{\"spaceId\": \"{{project}}\"}" \
         "http://{{cp_host}}:{{cp_port}}/debug/recordings/stop" | jq .
 
-# Switch a space to playback backend (replays next recorded segment per prompt)
-# usage: just playback myspace <recordingId> speed=4 max_delay=1500 loop=0
-playback space recording speed="4" max_delay="1500" loop="0":
+# Switch a project to playback backend (replays next recorded segment per prompt)
+# usage: just playback myproject <recordingId> speed=4 max_delay=1500 loop=0
+playback project recording speed="4" max_delay="1500" loop="0":
     #!/usr/bin/env bash
     set -euo pipefail
 
-    space_cfg=$(curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | \
-        jq -c '.[] | select(.spaceId == "{{space}}")')
-    if [ -z "$space_cfg" ]; then
-        echo "Unknown space: {{space}}"
+    project_cfg=$(curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | \
+        jq -c '.[] | select(.spaceId == "{{project}}")')
+    if [ -z "$project_cfg" ]; then
+        echo "Unknown project: {{project}}"
         exit 1
     fi
 
-    body=$(echo "$space_cfg" | jq -c \
+    body=$(echo "$project_cfg" | jq -c \
         --arg rid "{{recording}}" \
         --argjson speed {{speed}} \
         --argjson maxDelay {{max_delay}} \
@@ -310,21 +310,21 @@ playback space recording speed="4" max_delay="1500" loop="0":
     echo "$body" | curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
         -d @- "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
 
-# Run terminal gateway for a space in a clean tmux session (usage: just terminal myspace)
-terminal space:
+# Run terminal gateway for a project in a clean tmux session (usage: just terminal myproject)
+terminal project:
     #!/usr/bin/env bash
-    tmux new-session -s "rex-term-{{space}}" \
-        "REX_TOKEN={{token}} REX_CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --space {{space}}" \; \
+    tmux new-session -s "rex-term-{{project}}" \
+        "REX_TOKEN={{token}} REX_CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --space {{project}}" \; \
         set-option status off
 
-# Run text-viewer for a space (usage: just viewer myspace)
-# With prompt: just viewer myspace "what is 2+2"
+# Run text-viewer for a project (usage: just viewer myproject)
+# With prompt: just viewer myproject "what is 2+2"
 # Multiple viewers can subscribe to the same session simultaneously
-viewer space prompt='':
+viewer project prompt='':
     #!/usr/bin/env bash
     set -euo pipefail
     args=(
-        --space "{{space}}"
+        --space "{{project}}"
         --ws "ws://{{cp_host}}:{{cp_port}}/ws"
         --replay-last-run
         --interactive
@@ -347,14 +347,16 @@ attach-admin:
     tmux attach -t rex-admin
 
 # ─────────────────────────────────────────────────────────────
-# Space & Binding Management (via CLI)
+# Project & Binding Management (via CLI)
 # ─────────────────────────────────────────────────────────────
 
-# Alias for spaces
-alias projects := spaces
+# Backward-compatible aliases
+alias spaces := projects
+alias remove-space := remove-project
+alias add-space := add-project
 
-# List spaces and sessions
-spaces:
+# List projects and sessions
+projects:
     #!/usr/bin/env bash
     echo "=== Projects ==="
     curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
@@ -370,9 +372,9 @@ sessions:
 bindings:
     curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | jq .
 
-# Remove a space (usage: just remove-space spaceId)
-remove-space id:
-    curl -s -X DELETE -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects/{{id}}" && echo "Removed space: {{id}}"
+# Remove a project (usage: just remove-project projectId)
+remove-project id:
+    curl -s -X DELETE -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects/{{id}}" && echo "Removed project: {{id}}"
 
 # Remove a binding (usage: just remove-binding bindingId)
 remove-binding id:
@@ -382,48 +384,65 @@ remove-binding id:
 health:
     @curl -sf http://{{cp_host}}:{{cp_port}}/health | jq -r '"CP: " + (if .ok then "✓" else "✗" end)'
 
-# Show space<->channel mappings in a friendly format
+# Show project<->channel mappings in a friendly format
 mappings:
     #!/usr/bin/env bash
     curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | \
         jq -r '.[] | "\(.spaceId) → \(.conversation.channelId)"'
 
-# Add a space (usage: just add-space /path/to/space myspaceid)
-add-space path id:
+# Add a project (usage: just add-project /path/to/project myprojectid)
+add-project path id:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{\"rootDir\": \"{{path}}\", \"spaceId\": \"{{id}}\"}" \
         "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
 
-# Materialize space code to <rootDir>/materialized (usage: just unpack myspace)
-unpack space:
+# Materialize project code to <rootDir>/materialized (usage: just unpack myproject)
+unpack project:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{}" \
-        "http://{{cp_host}}:{{cp_port}}/admin/projects/{{space}}/materialize" | jq .
+        "http://{{cp_host}}:{{cp_port}}/admin/projects/{{project}}/materialize" | jq .
 
-# Sync materialized changes back into space code (usage: just pack myspace)
-pack space:
+# Sync materialized changes back into project code (usage: just pack myproject)
+pack project:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{}" \
-        "http://{{cp_host}}:{{cp_port}}/admin/projects/{{space}}/dematerialize" | jq .
+        "http://{{cp_host}}:{{cp_port}}/admin/projects/{{project}}/dematerialize" | jq .
 
-# Bind Discord channel to space (usage: just bind-discord guildId channelId spaceId)
-bind-discord guild channel space:
+# Bind Discord channel to project (usage: just bind-discord guildId channelId projectId)
+bind-discord guild channel project:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
-        -d "{\"binding\": {\"gatewayId\": \"{{gateway_id}}\", \"spaceId\": \"{{space}}\", \"conversation\": {\"kind\": \"discord\", \"workspaceId\": \"{{guild}}\", \"channelId\": \"{{channel}}\"}}}" \
+        -d "{\"binding\": {\"gatewayId\": \"{{gateway_id}}\", \"spaceId\": \"{{project}}\", \"conversation\": {\"kind\": \"discord\", \"workspaceId\": \"{{guild}}\", \"channelId\": \"{{channel}}\"}}}" \
         "http://{{cp_host}}:{{cp_port}}/admin/bindings" | jq .
 
-# Send a message to a space's bound Discord channel via virtu bot (usage: just send spaceId "message")
+# Enable WRKQ for a project (usage: just enable-wrkq myproject)
+enable-wrkq project:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    project_cfg=$(curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | \
+        jq -c '.[] | select(.spaceId == "{{project}}")')
+    if [ -z "$project_cfg" ]; then
+        echo "Unknown project: {{project}}"
+        exit 1
+    fi
+    root_dir=$(echo "$project_cfg" | jq -r '.rootDir')
+    body=$(echo "$project_cfg" | jq -c \
+        --arg dbPath "${root_dir}/.wrkq/wrkq.db" \
+        '. + {wrkqEnabled: true, wrkqDbPath: $dbPath, wrkqDisplayName: .spaceId}')
+    echo "$body" | curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+        -d @- "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
+
+# Send a message to a project's bound Discord channel via virtu bot (usage: just send projectId "message")
 # This sends through Discord properly, triggering the full message flow
-send space message:
+send project message:
     #!/usr/bin/env bash
     channel=$(curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | \
-        jq -r '.[] | select(.spaceId == "{{space}}") | .conversation.channelId' | head -1)
+        jq -r '.[] | select(.spaceId == "{{project}}") | .conversation.channelId' | head -1)
     if [ -z "$channel" ] || [ "$channel" = "null" ]; then
-        echo "No binding found for space: {{space}}"
+        echo "No binding found for project: {{project}}"
         exit 1
     fi
     echo "Sending to channel $channel via virtu bot..."
