@@ -304,7 +304,7 @@ Fields:
 - Surface token/auth errors with remediation guidance.
 
 ## Security
-- MVP: x-rex-token header in the admin UI (stored in memory, not persisted).
+- MVP: x-cp-token header in the admin UI (stored in memory, not persisted).
 - Future: SSO / OAuth, per-user audit trails, and fine-grained permissions.
 - Always warn when the console is exposed beyond localhost.
 
@@ -370,7 +370,7 @@ and ready for integration testing with the backend.
 
 6. **API Integration** ✓
    - [x] Create API client with fetch wrapper (`/src/lib/api-client.ts`)
-   - [x] Implement x-rex-token header injection
+   - [x] Implement x-cp-token header injection
    - [x] Add token entry modal on 401 (`LoginScreen`)
    - [x] `AuthContext` for auth state management
    - [x] `useApiData` hook with polling support
@@ -1037,7 +1037,7 @@ npx playwright show-report
 
 ### Backend Integration
 - **API**: REST via fetch
-- **Auth**: x-rex-token header
+- **Auth**: x-cp-token header
 - **Real-time** (Phase 1+): WebSocket or SSE for live updates
 
 ---

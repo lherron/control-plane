@@ -26,7 +26,7 @@ Source JSONL → Parser → Normalizer → Segmenter →
 ## Source Formats
 
 ### pi JSONL
-- Location (default): `REX_STATE_DIR/pi/<spaceId>.jsonl`
+- Location (default): `CP_STATE_DIR/pi/<spaceId>.jsonl`
 - Stream contains agent session events in pi format.
 
 ### agent-sdk JSONL / transcript
@@ -87,7 +87,7 @@ Playback backend can already consume these recordings.
 ## Idempotency & Resume
 
 Maintain a backfill index at:
-`REX_STATE_DIR/backfill/index.json`
+`CP_STATE_DIR/backfill/index.json`
 
 Suggested fields:
 
@@ -111,7 +111,7 @@ Suggested fields:
 rex backfill \
   --backend pi \
   --space rex-rearch \
-  --source ~/.rex/state/pi/rex-rearch.jsonl \
+  --source ~/.control-plane/state/pi/rex-rearch.jsonl \
   --write-runs \
   --write-recording \
   --recording-name "pi import 2025-12-22" \

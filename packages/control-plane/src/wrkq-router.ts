@@ -78,7 +78,7 @@ const ACTOR_CACHE_TTL_MS = 30_000;
 const execFileAsync = promisify(execFile);
 
 function tokenOk(req: Request, authToken: string): boolean {
-	const token = req.headers['x-rex-token'];
+	const token = req.headers['x-cp-token'];
 	return token === authToken;
 }
 

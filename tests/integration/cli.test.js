@@ -67,11 +67,11 @@ before(async () => {
 		stdio: ['ignore', 'ignore', 'pipe'],
 		env: {
 			...process.env,
-			REX_TOKEN: token,
-			REX_CP_PORT: String(port),
-			REX_CP_HOST: '127.0.0.1',
-			REX_STATE_DIR: stateDir,
-			REX_SESSION_BACKEND: 'mock',
+			CP_TOKEN: token,
+			CP_PORT: String(port),
+			CP_HOST: '127.0.0.1',
+			CP_STATE_DIR: stateDir,
+			CP_SESSION_BACKEND: 'mock',
 		},
 	});
 
@@ -90,7 +90,7 @@ after(async () => {
 });
 
 test('cli can add/list/bind spaces against control plane', async () => {
-	const env = { ...process.env, REX_CP_URL: baseUrl, REX_TOKEN: token };
+	const env = { ...process.env, CP_URL: baseUrl, CP_TOKEN: token };
 
 	const add = await runCli(['space', 'add', '/tmp/rexspace-cli', '--id', 'cli-proj'], env);
 	assert.equal(add.code, 0, add.stderr);

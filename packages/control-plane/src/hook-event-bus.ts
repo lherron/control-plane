@@ -92,13 +92,13 @@ export class HookEventBus {
 	}
 
 	private getDefaultBackendKind(): 'mock' | 'agent-sdk' | 'playback' | 'pi' {
-		return process.env.REX_SESSION_BACKEND === 'mock'
+		return process.env.CP_SESSION_BACKEND === 'mock'
 			? 'mock'
-			: process.env.REX_SESSION_BACKEND === 'agent-sdk'
+			: process.env.CP_SESSION_BACKEND === 'agent-sdk'
 				? 'agent-sdk'
-				: process.env.REX_SESSION_BACKEND === 'playback'
+				: process.env.CP_SESSION_BACKEND === 'playback'
 					? 'playback'
-					: process.env.REX_SESSION_BACKEND === 'pi'
+					: process.env.CP_SESSION_BACKEND === 'pi'
 						? 'pi'
 						: 'agent-sdk';
 	}

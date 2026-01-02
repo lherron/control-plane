@@ -45,8 +45,8 @@ program
 	.version(VERSION)
 	.option('--project <id>', 'Project ID to observe')
 	.option('--space <id>', 'Space ID to observe (deprecated)')
-	.option('--ws <url>', 'WebSocket URL', process.env.REX_CP_WS_URL || 'ws://localhost:5150')
-	.option('--token <token>', 'Auth token', process.env.REX_TOKEN)
+	.option('--ws <url>', 'WebSocket URL', process.env.CP_WS_URL || 'ws://localhost:5150')
+	.option('--token <token>', 'Auth token', process.env.CP_TOKEN)
 	.option('--attach <runId>', 'Attach to a specific run instead of watching')
 	.option('--gateway-id <id>', 'Custom gateway ID')
 	.option('--no-timestamps', 'Disable timestamps')
@@ -113,13 +113,13 @@ async function main(opts: Options): Promise<void> {
 
 	// P1: Fail fast on missing auth
 	if (!opts.token) {
-		console.error('[text-viewer] ERROR: --token or REX_TOKEN is required');
+		console.error('[text-viewer] ERROR: --token or CP_TOKEN is required');
 		process.exit(1);
 	}
 
 	// P1: Validate WebSocket URL
 	if (!opts.ws) {
-		console.error('[text-viewer] ERROR: --ws or REX_CP_WS_URL is required');
+		console.error('[text-viewer] ERROR: --ws or CP_WS_URL is required');
 		process.exit(1);
 	}
 

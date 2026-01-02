@@ -54,11 +54,11 @@ before(async () => {
 		stdio: ['ignore', 'ignore', 'pipe'],
 		env: {
 			...process.env,
-			REX_TOKEN: token,
-			REX_CP_PORT: String(port),
-			REX_CP_HOST: '127.0.0.1',
-			REX_STATE_DIR: stateDir,
-			REX_SESSION_BACKEND: 'mock',
+			CP_TOKEN: token,
+			CP_PORT: String(port),
+			CP_HOST: '127.0.0.1',
+			CP_STATE_DIR: stateDir,
+			CP_SESSION_BACKEND: 'mock',
 		},
 	});
 	cpProc.stderr.on('data', (d) => process.stderr.write(d));
@@ -83,7 +83,7 @@ async function createSpace() {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 		},
 		body: JSON.stringify({ spaceId, rootDir }),
 	});

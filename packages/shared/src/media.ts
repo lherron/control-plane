@@ -17,7 +17,7 @@ export interface StoredMediaRecord extends StoredMediaMeta {
 }
 
 export function getDefaultStateDir(): string {
-	return process.env.REX_STATE_DIR || join(os.homedir(), '.rex', 'state');
+	return process.env.CP_STATE_DIR || join(os.homedir(), '.control-plane', 'state');
 }
 
 export function getMediaDir(stateDir = getDefaultStateDir()): string {

@@ -16,7 +16,7 @@ import { rexFetchJson } from './http.js';
 const program = new Command();
 program.name('rex').description('Rex vNext CLI').version('0.2.0');
 
-const token = process.env.REX_TOKEN;
+const token = process.env.CP_TOKEN;
 
 const space = program.command('space').description('Manage spaces');
 
@@ -192,7 +192,7 @@ backfill
 	.option('--recording-name <name>', 'Name for the recording')
 	.option('--since <timestamp>', 'Only process events after this timestamp (ms)')
 	.option('--dry-run', 'Show what would be done without writing', false)
-	.option('--state-dir <path>', 'Rex state directory', join(homedir(), '.rex', 'state'))
+	.option('--state-dir <path>', 'Control plane state directory', join(homedir(), '.control-plane', 'state'))
 	.action(async (options) => {
 		const stateDir = options.stateDir;
 		const backend = options.backend as BackfillBackend;

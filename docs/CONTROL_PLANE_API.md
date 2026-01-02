@@ -12,12 +12,12 @@ The Control Plane exposes a REST API for:
 - Terminal control (Ghostty)
 - Debug and diagnostics
 
-**Base URL:** `http://localhost:7420` (configurable via `REX_CP_PORT`)
+**Base URL:** `http://localhost:7420` (configurable via `CP_PORT`)
 
-**Authentication:** All endpoints require the `x-rex-token` header matching `REX_TOKEN`.
+**Authentication:** All endpoints require the `x-cp-token` header matching `CP_TOKEN`.
 
 ```bash
-curl -H "x-rex-token: dev" http://localhost:7420/admin/projects
+curl -H "x-cp-token: dev" http://localhost:7420/admin/projects
 ```
 
 ---
@@ -546,7 +546,7 @@ Or if no selection:
 
 ## WRKQ API (`/admin/wrkq`)
 
-Task management API. Requires `x-rex-token` header.
+Task management API. Requires `x-cp-token` header.
 
 ### Containers
 

@@ -56,11 +56,11 @@ function usage() {
 		'wrkq move round-trip repro',
 		'',
 		'Usage:',
-		'  node scripts/wrkq-move-roundtrip.mjs --token $REX_TOKEN',
+		'  node scripts/wrkq-move-roundtrip.mjs --token $CP_TOKEN',
 		'',
 		'Options:',
 		'  --base-url   Control-plane base URL (default http://127.0.0.1:7420)',
-		'  --token      REX token (or set REX_TOKEN)',
+		'  --token      REX token (or set CP_TOKEN)',
 		'  --source     Source project id (default dnd-friends)',
 		'  --dest       Destination project id (default agent-spaces)',
 		'  --actor      Actor slug for WRKQ (default move-repro)',
@@ -125,16 +125,16 @@ async function main() {
 	}
 
 	const baseUrl = normalizeBaseUrl(
-		args.baseUrl || process.env.REX_CP_URL || process.env.REX_CP_BASE_URL || DEFAULT_BASE_URL
+		args.baseUrl || process.env.CP_URL || process.env.CP_BASE_URL || DEFAULT_BASE_URL
 	);
-	const token = args.token || process.env.REX_TOKEN;
+	const token = args.token || process.env.CP_TOKEN;
 	const sourceProjectId = args.sourceProjectId || DEFAULT_SOURCE_PROJECT;
 	const destProjectId = args.destProjectId || DEFAULT_DEST_PROJECT;
 	const actorSlug = args.actorSlug || process.env.WRKQ_ACTOR || DEFAULT_ACTOR;
 	const containerSlug = args.containerSlug || DEFAULT_CONTAINER_SLUG;
 
 	if (!token) {
-		console.error('Missing REX token. Pass --token or set REX_TOKEN.');
+		console.error('Missing REX token. Pass --token or set CP_TOKEN.');
 		process.exitCode = 1;
 		return;
 	}
@@ -152,7 +152,7 @@ async function main() {
 	const title = `Move repro ${runStamp}`;
 
 	const baseHeaders = {
-		'x-rex-token': token,
+		'x-cp-token': token,
 		'content-type': 'application/json',
 	};
 	const actorHeaders = {

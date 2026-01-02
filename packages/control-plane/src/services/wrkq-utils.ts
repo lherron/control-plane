@@ -24,7 +24,7 @@ export class WrkqNotSupportedError extends Error {
 }
 
 export function getCanonicalWrkqDbPath(): string | null {
-	return process.env.REX_WRKQ_DB_PATH || process.env.WRKQ_DB_PATH || null;
+	return process.env.CP_WRKQ_DB_PATH || process.env.WRKQ_DB_PATH || null;
 }
 
 export function resolveWrkqDbPath(project: ProjectConfig): string {

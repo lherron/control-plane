@@ -6,7 +6,7 @@ import { Client, Events, GatewayIntentBits } from 'discord.js';
 import { getDiscordConfigFromConsul } from '../helpers/consul.js';
 
 const { token, rexChannelId } = getDiscordConfigFromConsul();
-const shouldSend = process.env.REX_ITEST_SEND_DISCORD_MESSAGE === '1';
+const shouldSend = process.env.CP_ITEST_SEND_DISCORD_MESSAGE === '1';
 
 test(
 	'discord can send an integration-test message to rex channel',

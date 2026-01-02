@@ -7,7 +7,7 @@ This plan implements the shared catalog model for skills/hooks/tools described i
 
 ## Goals
 - Full Agent Skills spec support (skill directories with `SKILL.md` + resources).
-- Shared catalogs for skills/hooks/tools under `REX_STATE_DIR` with stable IDs.
+- Shared catalogs for skills/hooks/tools under `CP_STATE_DIR` with stable IDs.
 - Space config references catalog entries via `skillId` / `hookId` / `toolId`.
 - Pack/unpack updates catalogs for catalog-backed entries.
 - Add foundational integrity checks (dangling refs + same-name duplicates).
@@ -22,7 +22,7 @@ This plan implements the shared catalog model for skills/hooks/tools described i
 - Skills stored inline in `spaces.json` as `SpaceSkillCode` with `markdown` only.
 - Hooks/tools stored inline as TypeScript strings in `spaces.json`.
 - Materialize/dematerialize supports only SKILL.md (skills) and TS files (hooks/tools).
-- Session-pi materializes skills/tools to `REX_STATE_DIR/spaces/<spaceId>/...`.
+- Session-pi materializes skills/tools to `CP_STATE_DIR/spaces/<spaceId>/...`.
 
 ## Decisions (final)
 - Catalog IDs are **stable** and are the primary reference.
@@ -37,18 +37,18 @@ This plan implements the shared catalog model for skills/hooks/tools described i
 
 ### Shared catalogs (state dir)
 ```
-REX_STATE_DIR/skills/<skillId>/
+CP_STATE_DIR/skills/<skillId>/
   SKILL.md
   scripts/
   references/
   assets/
   ... (arbitrary subdirs)
 
-REX_STATE_DIR/hooks/<hookId>/
+CP_STATE_DIR/hooks/<hookId>/
   hook.ts
   meta.json
 
-REX_STATE_DIR/tools/<toolId>/
+CP_STATE_DIR/tools/<toolId>/
   tool.ts
   meta.json
 ```
@@ -77,7 +77,7 @@ Catalog-backed entries keep minimal metadata in space config (name, description/
 
 ### Phase 1 — Catalog Storage Layer
 3) **Catalog storage helpers** (control-plane)
-   - `SkillCatalogStore`: read/write SKILL.md + resource files under `REX_STATE_DIR/skills/<skillId>`.
+   - `SkillCatalogStore`: read/write SKILL.md + resource files under `CP_STATE_DIR/skills/<skillId>`.
    - `HookCatalogStore`: read/write `hook.ts` + `meta.json`.
    - `ToolCatalogStore`: read/write `tool.ts` + `meta.json`.
    - Compute content hashes from raw bytes (no compression).
@@ -100,7 +100,7 @@ Catalog-backed entries keep minimal metadata in space config (name, description/
 ### Phase 3 — Session Runtime Materialization
 7) **session-pi**
    - Update skill materializer to fetch full skill directories from catalog store.
-   - Continue to write runtime copies into `REX_STATE_DIR/spaces/<spaceId>/skills/<name>`.
+   - Continue to write runtime copies into `CP_STATE_DIR/spaces/<spaceId>/skills/<name>`.
 
 ### Phase 4 — Integrity Checks (Foundational Lint)
 8) **Integrity checker**

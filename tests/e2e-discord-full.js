@@ -9,7 +9,7 @@
  * 4. Gateway renders chunks and sends to Discord
  *
  * Prerequisites:
- * - Control plane running (just start-cp or REX_CP_URL)
+ * - Control plane running (just start-cp or CP_URL)
  * - Discord gateway connected (just start-gateway)
  * - Gateway ID and channel ID (from just bindings)
  *
@@ -18,16 +18,16 @@
  *   just test-e2e-discord <gateway-id> <channel-id>
  *
  * Environment:
- *   REX_CP_URL    - Control plane URL (default: http://127.0.0.1:7420)
- *   REX_TOKEN     - Auth token (default: dev)
+ *   CP_URL    - Control plane URL (default: http://127.0.0.1:7420)
+ *   CP_TOKEN     - Auth token (default: dev)
  */
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..');
-const CP_URL = process.env.REX_CP_URL || 'http://127.0.0.1:7420';
-const TOKEN = process.env.REX_TOKEN || 'dev';
+const CP_URL = process.env.CP_URL || 'http://127.0.0.1:7420';
+const TOKEN = process.env.CP_TOKEN || 'dev';
 const GATEWAY_ID = process.argv[2];
 const CHANNEL_ID = process.argv[3];
 const TRANSCRIPT_PATH = process.argv[4] || join(__dirname, 'fixtures', 'transcript-with-code.jsonl');
@@ -59,7 +59,7 @@ async function main() {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'x-rex-token': TOKEN,
+            'x-cp-token': TOKEN,
         },
         body: JSON.stringify({
             spaceId: SPACE_ID,
@@ -82,7 +82,7 @@ async function main() {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'x-rex-token': TOKEN,
+            'x-cp-token': TOKEN,
         },
         body: JSON.stringify({
             hook: {
@@ -107,7 +107,7 @@ async function main() {
     console.log('Step 4: Waiting for render to complete...');
     await new Promise((r) => setTimeout(r, 2000));
     const statusRes = await fetch(`${CP_URL}/admin/status`, {
-        headers: { 'x-rex-token': TOKEN },
+        headers: { 'x-cp-token': TOKEN },
     });
     const status = (await statusRes.json());
     const spaceStatus = status.spaces?.find((p) => p.spaceId === SPACE_ID);

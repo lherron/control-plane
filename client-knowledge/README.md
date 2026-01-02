@@ -10,7 +10,7 @@ Start here:
 - **debugging.md** -- practical triage steps + commands.
 
 Quick triage checklist (fast path):
-1) Confirm CP is reachable: `GET /admin/status` (auth header `x-rex-token`).
+1) Confirm CP is reachable: `GET /admin/status` (auth header `x-cp-token`).
 2) Confirm WS handshake + subscribe: look for `cp.ws.conn.*` and `event-hub.subscribe` in CP logs.
 3) Find runId + status: `GET /admin/runs?spaceId=...`.
 4) If event flow is unclear: `GET /debug/ledger?tail=200` or `rex tail-ledger`.

@@ -4,7 +4,7 @@ Steps to add a new project to the Rex control plane with wrkq task tracking.
 
 ## Prerequisites
 
-- Control plane running (`just up` or `REX_TOKEN=dev REX_CP_PORT=7420 npm run start:cp`)
+- Control plane running (`just up` or `CP_TOKEN=dev CP_PORT=7420 npm run start:cp`)
 - Project directory exists (e.g., `/Users/lherron/projects/<project-name>`)
 
 ## Steps
@@ -12,7 +12,7 @@ Steps to add a new project to the Rex control plane with wrkq task tracking.
 ### 1. Add Project to Control Plane
 
 ```bash
-just add-project <project-id> /Users/lherron/projects/<project-name>
+just add-project /Users/lherron/projects/<project-name> <project-id>
 ```
 
 ### 2. Configure Canonical wrkq Database
@@ -21,22 +21,22 @@ Update the project to use the shared wrkq database:
 
 ```bash
 curl -s -X PATCH "http://localhost:7420/admin/projects/<project-id>" \
-  -H "x-rex-token: dev" \
+  -H "X-CP-Token: dev" \
   -H "Content-Type: application/json" \
   -d '{
     "wrkqEnabled": true,
-    "wrkqDbPath": "/Users/lherron/.rex/projects-wrkq.db",
+    "wrkqDbPath": "/Users/lherron/.control-plane/projects-wrkq.db",
     "wrkqDisplayName": "<project-id>"
   }' | jq .
 ```
 
 ### 3. Configure Project .env.local
 
-Create or update `.env.local` in the project directory:
+Create or update `.env.local` in the project directory (and ensure these vars are exported in your shell before running `wrkq` commands):
 
 ```bash
 cat > /Users/lherron/projects/<project-name>/.env.local << 'EOF'
-WRKQ_DB_PATH=/Users/lherron/.rex/projects-wrkq.db
+WRKQ_DB_PATH=/Users/lherron/.control-plane/projects-wrkq.db
 WRKQ_PROJECT_ROOT=<project-id>
 WRKQ_ACTOR=claude-code-agent
 EOF

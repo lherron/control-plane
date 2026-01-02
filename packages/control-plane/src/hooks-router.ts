@@ -6,7 +6,7 @@ import type { RecordingsManager } from './recordings/manager.js';
 const log = createLogger({ component: 'control-plane' });
 
 function tokenOk(req: express.Request, expected: string): boolean {
-	const token = req.header('x-rex-token');
+	const token = req.header('x-cp-token');
 	return Boolean(token && token === expected);
 }
 

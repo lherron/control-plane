@@ -37,6 +37,7 @@ export class AgentSession {
 	private lastActivityAt: number = Date.now();
 	private pid?: number;
 	private lastResponse = '';
+	private sdkSessionId?: string;
 
 	constructor(
 		private readonly config: AgentSessionConfig,
@@ -116,6 +117,14 @@ export class AgentSession {
 	}
 
 	/**
+	 * Get the SDK session ID (for session resume via `claude -r`).
+	 * This is captured from the SDK's system/init message.
+	 */
+	getSdkSessionId(): string | undefined {
+		return this.sdkSessionId;
+	}
+
+	/**
 	 * Get the last activity timestamp.
 	 */
 	getLastActivityAt(): number {
@@ -158,6 +167,11 @@ export class AgentSession {
 
 				const msg = value as Record<string, unknown>;
 				const msgType = msg?.type;
+
+				// Capture SDK session ID from system/init message
+				if (msgType === 'system' && msg.subtype === 'init' && typeof msg.session_id === 'string') {
+					this.sdkSessionId = msg.session_id;
+				}
 
 				// Extract assistant response text from SDK messages
 				const responseText = this.extractResponseText(value);

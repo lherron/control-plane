@@ -73,7 +73,7 @@ export function LoginScreen() {
 											setToken(e.target.value);
 											if (error) clearError();
 										}}
-										placeholder="Enter x-rex-token"
+										placeholder="Enter x-cp-token"
 										autoComplete="off"
 										className={cn(
 											'w-full pl-10 pr-4 py-3 text-sm bg-muted/50 border rounded-lg font-mono',

@@ -20,7 +20,7 @@ Migrate existing per-project wrkq SQLite databases into a single canonical DB us
 - **wrkqadm merge** (landed in wrkq).
   - Command: `wrkqadm merge --source <src.db> --dest <dest.db> --project <selector> [--path-prefix <prefix>] [--report <path>]`
   - Supports path prefixing under `<projectId>/...` and conflict reporting.
-- CP build includes `REX_WRKQ_DB_PATH` canonical DB support.
+- CP build includes `CP_WRKQ_DB_PATH` canonical DB support.
 
 ## Assumptions
 
@@ -39,7 +39,7 @@ Migrate existing per-project wrkq SQLite databases into a single canonical DB us
 
 ## Artifacts & Paths
 
-- Canonical DB path: `REX_WRKQ_DB_PATH`
+- Canonical DB path: `CP_WRKQ_DB_PATH`
 - Migration reports: `/var/tmp/rex-migration/reports/` (or equivalent)
 - Backups: `/var/tmp/rex-migration/backups/` (DBs only; attachments excluded)
 
@@ -77,7 +77,7 @@ Migrate existing per-project wrkq SQLite databases into a single canonical DB us
 
 1. Disable task writes in CP (maintenance mode):
    - Option A: disable write routes at gateway/CP.
-   - Option B: block writes at LB or set `REX_WRKQ_WRITE_DISABLED=true` (if implemented).
+   - Option B: block writes at LB or set `CP_WRKQ_WRITE_DISABLED=true` (if implemented).
 2. Re-run imports for each project into the same canonical DB:
    - `wrkqadm merge --source <project.db> --dest <canonical.db> --project <selector> --path-prefix <projectId> --report <report.json> --source-attach-dir <empty_attach_dir> --dest-attach-dir <empty_attach_dir>`
 3. Repeat validations.
@@ -85,7 +85,7 @@ Migrate existing per-project wrkq SQLite databases into a single canonical DB us
 ### 4) Cutover
 
 1. Update CP to use canonical DB:
-   - Set `REX_WRKQ_DB_PATH=<canonical.db>`.
+   - Set `CP_WRKQ_DB_PATH=<canonical.db>`.
 2. Restart CP.
 3. Run smoke checks:
    - `/admin/tasks/projects`
@@ -117,7 +117,7 @@ Cross-project:
 
 If issues occur:
 1. Stop CP.
-2. Unset `REX_WRKQ_DB_PATH` or revert to per-project DB config.
+2. Unset `CP_WRKQ_DB_PATH` or revert to per-project DB config.
 3. Restart CP and verify project task lists.
 4. Investigate and re-run migration after fixes.
 
@@ -141,7 +141,7 @@ If issues occur:
 
 ## Current Production Inventory (This Machine)
 
-Source: `~/.rex/state/projects.json` on this machine.
+Source: `~/.control-plane/state/projects.json` on this machine.
 
 - `rex-rearch` → `/Users/lherron/projects/rex-rearch/.wrkq/wrkq.db`
 - `evaiskills` → `/Users/lherron/projects/evaiskills/.wrkq/wrkq.db`
@@ -155,7 +155,7 @@ Source: `~/.rex/state/projects.json` on this machine.
 - `rex` → `/Users/lherron/projects/rex/.wrkq/wrkq.db`
 - `agent-spaces` → `/Users/lherron/projects/agent-spaces/.wrkq/wrkq.db`
 
-No canonical DB is present under `~/.rex/state/` currently; we will create a new canonical DB for migration.
+No canonical DB is present under `~/.control-plane/state/` currently; we will create a new canonical DB for migration.
 
 ### Root Container Summary (This Machine)
 

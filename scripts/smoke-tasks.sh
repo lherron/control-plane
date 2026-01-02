@@ -22,7 +22,7 @@ if [ ! -f "$ROOT_DIR/packages/control-plane/dist/index.js" ]; then
 	exit 1
 fi
 
-PORT="${REX_CP_PORT:-$(
+PORT="${CP_PORT:-$(
 	python3 - <<'PY'
 import socket
 s = socket.socket()
@@ -31,7 +31,7 @@ print(s.getsockname()[1])
 s.close()
 PY
 )}"
-TOKEN="${REX_TOKEN:-$(
+TOKEN="${CP_TOKEN:-$(
 	python3 - <<'PY'
 import uuid
 print(uuid.uuid4())
@@ -85,12 +85,12 @@ ALPHA_ROOT="$PROJECT_BASE/smoke-alpha"
 BETA_ROOT="$PROJECT_BASE/smoke-beta"
 mkdir -p "$ALPHA_ROOT" "$BETA_ROOT"
 
-REX_TOKEN="$TOKEN" \
-REX_CP_PORT="$PORT" \
-REX_CP_HOST="127.0.0.1" \
-REX_STATE_DIR="$STATE_DIR" \
-REX_WRKQ_DB_PATH="$DB_PATH" \
-REX_SESSION_BACKEND="mock" \
+CP_TOKEN="$TOKEN" \
+CP_PORT="$PORT" \
+CP_HOST="127.0.0.1" \
+CP_STATE_DIR="$STATE_DIR" \
+CP_WRKQ_DB_PATH="$DB_PATH" \
+CP_SESSION_BACKEND="mock" \
 WRKQ_BIN="wrkq" \
 WRKQADM_BIN="wrkqadm" \
 node "$ROOT_DIR/packages/control-plane/dist/index.js" >"$LOG_PATH" 2>&1 &
@@ -112,7 +112,7 @@ register_project() {
 	local project_id=$1
 	local root_dir=$2
 	curl -sf "http://127.0.0.1:$PORT/admin/projects" \
-		-H "x-rex-token: $TOKEN" \
+		-H "x-cp-token: $TOKEN" \
 		-H "content-type: application/json" \
 		-d "{\"projectId\":\"$project_id\",\"rootDir\":\"$root_dir\",\"wrkqDbPath\":\"$DB_PATH\",\"wrkqEnabled\":true,\"wrkqDisplayName\":\"$project_id\"}" \
 		>/dev/null
@@ -121,7 +121,7 @@ register_project() {
 register_project "smoke-alpha" "$ALPHA_ROOT"
 register_project "smoke-beta" "$BETA_ROOT"
 
-projects_json=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/projects" -H "x-rex-token: $TOKEN")
+projects_json=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/projects" -H "x-cp-token: $TOKEN")
 PROJECTS="$projects_json" python3 - <<'PY'
 import json, os
 projects = json.loads(os.environ['PROJECTS'])['projects']
@@ -130,8 +130,8 @@ assert 'smoke-alpha' in ids and 'smoke-beta' in ids
 print('projects_ok')
 PY
 
-alpha_tree=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/smoke-alpha/containers/tree" -H "x-rex-token: $TOKEN")
-beta_tree=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/smoke-beta/containers/tree" -H "x-rex-token: $TOKEN")
+alpha_tree=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/smoke-alpha/containers/tree" -H "x-cp-token: $TOKEN")
+beta_tree=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/smoke-beta/containers/tree" -H "x-cp-token: $TOKEN")
 
 alpha_inbox=$(TREE="$alpha_tree" python3 - <<'PY'
 import json, os
@@ -169,13 +169,13 @@ if [ -z "$alpha_inbox" ] || [ -z "$beta_inbox" ]; then
 fi
 
 alpha_task=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/smoke-alpha/containers/$alpha_inbox/tasks" \
-	-H "x-rex-token: $TOKEN" \
+	-H "x-cp-token: $TOKEN" \
 	-H "x-wrkq-actor: smoke-agent" \
 	-H "content-type: application/json" \
 	-d '{"title":"Alpha task","description":"Alpha smoke"}')
 
 beta_task=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/smoke-beta/containers/$beta_inbox/tasks" \
-	-H "x-rex-token: $TOKEN" \
+	-H "x-cp-token: $TOKEN" \
 	-H "x-wrkq-actor: smoke-agent" \
 	-H "content-type: application/json" \
 	-d '{"title":"Beta task","description":"Beta smoke"}')
@@ -192,8 +192,8 @@ print(json.loads(os.environ['TASK'])['task']['slug'])
 PY
 )
 
-alpha_list=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/smoke-alpha/tasks?filter=all" -H "x-rex-token: $TOKEN")
-beta_list=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/smoke-beta/tasks?filter=all" -H "x-rex-token: $TOKEN")
+alpha_list=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/smoke-alpha/tasks?filter=all" -H "x-cp-token: $TOKEN")
+beta_list=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/smoke-beta/tasks?filter=all" -H "x-cp-token: $TOKEN")
 
 ALPHA="$alpha_list" BETA="$beta_list" ALPHA_SLUG="$alpha_slug" BETA_SLUG="$beta_slug" python3 - <<'PY'
 import json, os
@@ -208,7 +208,7 @@ assert os.environ['ALPHA_SLUG'] not in beta_slugs
 print('project_list_ok')
 PY
 
-cross_list=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/tasks?filter=all" -H "x-rex-token: $TOKEN")
+cross_list=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/tasks?filter=all" -H "x-cp-token: $TOKEN")
 CROSS="$cross_list" python3 - <<'PY'
 import json, os
 cross = json.loads(os.environ['CROSS'])
@@ -217,7 +217,7 @@ assert 'smoke-alpha' in projects and 'smoke-beta' in projects
 print('cross_list_ok')
 PY
 
-wrkq_projects=$(curl -sf "http://127.0.0.1:$PORT/admin/projects/wrkq" -H "x-rex-token: $TOKEN")
+wrkq_projects=$(curl -sf "http://127.0.0.1:$PORT/admin/projects/wrkq" -H "x-cp-token: $TOKEN")
 PROJECTS="$wrkq_projects" python3 - <<'PY'
 import json, os
 projects = json.loads(os.environ['PROJECTS'])['workspaces']
@@ -228,7 +228,7 @@ PY
 
 export_archive="$STATE_DIR/export.tar.gz"
 curl -sf "http://127.0.0.1:$PORT/admin/tasks/sync/export" \
-	-H "x-rex-token: $TOKEN" \
+	-H "x-cp-token: $TOKEN" \
 	-H "content-type: application/json" \
 	-d '{"projectId":"smoke-alpha","scope":"project","includeAttachments":false,"includeEvents":false,"includeRefs":false}' \
 	--output "$export_archive"
@@ -252,11 +252,11 @@ IMPORT_ARCHIVE="$OFFLINE_DIR/bundle.tar.gz"
 tar -czf "$IMPORT_ARCHIVE" -C "$IMPORT_ROOT" .
 
 curl -sf "http://127.0.0.1:$PORT/admin/tasks/sync/import" \
-	-H "x-rex-token: $TOKEN" \
+	-H "x-cp-token: $TOKEN" \
 	-H "content-type: application/gzip" \
 	--data-binary "@$IMPORT_ARCHIVE" >/dev/null
 
-post_list=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/smoke-alpha/tasks?filter=all" -H "x-rex-token: $TOKEN")
+post_list=$(curl -sf "http://127.0.0.1:$PORT/admin/tasks/smoke-alpha/tasks?filter=all" -H "x-cp-token: $TOKEN")
 POST="$post_list" python3 - <<'PY'
 import json, os
 post = json.loads(os.environ['POST'])

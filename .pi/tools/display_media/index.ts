@@ -24,10 +24,10 @@ function resolveMimeType(filename: string | undefined, hint?: string): string | 
 }
 
 function getBaseUrl(): string {
-	const envUrl = process.env.REX_CP_HTTP_URL;
+	const envUrl = process.env.CP_HTTP_URL;
 	if (envUrl) return envUrl.replace(/\/+$/, '');
-	const host = process.env.REX_CP_HOST || '127.0.0.1';
-	const port = process.env.REX_CP_PORT || '7420';
+	const host = process.env.CP_HOST || '127.0.0.1';
+	const port = process.env.CP_PORT || '7420';
 	return `http://${host}:${port}`;
 }
 
@@ -57,7 +57,7 @@ const factory: CustomToolFactory = (pi) => ({
 		}
 
 		const maxBytes =
-			Number.parseInt(process.env.REX_MEDIA_MAX_BYTES || '', 10) || 25 * 1024 * 1024;
+			Number.parseInt(process.env.CP_MEDIA_MAX_BYTES || '', 10) || 25 * 1024 * 1024;
 
 		let buffer: Buffer;
 		let filename: string | undefined = params.filename;
@@ -105,7 +105,7 @@ const factory: CustomToolFactory = (pi) => ({
 		const record = storeMediaBuffer(buffer, {
 			filename,
 			mimeType,
-			stateDir: process.env.REX_STATE_DIR,
+			stateDir: process.env.CP_STATE_DIR,
 		});
 
 		const baseUrl = getBaseUrl();

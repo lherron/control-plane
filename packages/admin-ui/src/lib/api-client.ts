@@ -76,7 +76,7 @@ async function fetchWithAuth<T>(
   const headers = new Headers(options.headers);
 
   if (authToken) {
-    headers.set('x-rex-token', authToken);
+    headers.set('x-cp-token', authToken);
   }
 
   headers.set('Content-Type', 'application/json');

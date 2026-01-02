@@ -20,7 +20,7 @@ Options:
   --thinking <none|low|medium|high>
   --session-id <id>          Session id to scope to
   --run-id <id>              Run id to tag events
-  --state-dir <path>         Rex state dir (default: ~/.rex/state or REX_STATE_DIR)
+  --state-dir <path>         Rex state dir (default: ~/.control-plane/state or CP_STATE_DIR)
   --wait-ms <n>              Wait before shutdown (default: 15000)
   --no-persist               Disable session persistence (session mode only)
   -h, --help                 Show this help
@@ -132,7 +132,7 @@ async function main() {
 		process.exit(1);
 	}
 
-	const stateDir = args.stateDir ?? process.env.REX_STATE_DIR ?? join(homedir(), '.rex', 'state');
+	const stateDir = args.stateDir ?? process.env.CP_STATE_DIR ?? join(homedir(), '.rex', 'state');
 	const oauthPath = join(homedir(), '.pi', 'agent', 'oauth.json');
 	if (!existsSync(oauthPath)) {
 		console.warn(`[pi-direct] Warning: missing OAuth file at ${oauthPath}`);

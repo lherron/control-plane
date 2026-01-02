@@ -94,7 +94,7 @@ function classifyDiscordError(
 }
 
 function getConsulValue(key: string): string | undefined {
-	const prefix = process.env.REX_CONSUL_PREFIX ?? DEFAULT_CONSUL_PREFIX;
+	const prefix = process.env.CP_CONSUL_PREFIX ?? DEFAULT_CONSUL_PREFIX;
 	try {
 		const value = execSync(`consul kv get ${prefix}/${key}`, {
 			encoding: 'utf-8',
@@ -149,13 +149,13 @@ async function fetchMediaAttachments(
 ): Promise<AttachmentBuilder[]> {
 	if (mediaRefs.length === 0) return [];
 	const maxBytes =
-		Number.parseInt(process.env.REX_DISCORD_MEDIA_MAX_BYTES || '', 10) || DEFAULT_MEDIA_MAX_BYTES;
+		Number.parseInt(process.env.CP_DISCORD_MEDIA_MAX_BYTES || '', 10) || DEFAULT_MEDIA_MAX_BYTES;
 
 	const results = await Promise.all(
 		mediaRefs.map(async (ref, index) => {
 			try {
 				const res = await fetch(ref.url, {
-					headers: authToken ? { 'x-rex-token': authToken } : undefined,
+					headers: authToken ? { 'x-cp-token': authToken } : undefined,
 				});
 				if (!res.ok) return null;
 
@@ -257,9 +257,9 @@ async function main(): Promise<void> {
 		throw new Error('Missing config: blaster token not set (DISCORD_BLASTER_TOKEN or DISCORD_TOKEN)');
 	}
 	const useDualBot = Boolean(masterToken);
-	const cpWsUrl = requiredEnv('REX_CP_WS_URL');
-	const authToken = process.env.REX_TOKEN;
-	const gatewayId = process.env.REX_GATEWAY_ID ?? `discord-${randomUUID().slice(0, 8)}`;
+	const cpWsUrl = requiredEnv('CP_WS_URL');
+	const authToken = process.env.CP_TOKEN;
+	const gatewayId = process.env.CP_GATEWAY_ID ?? `discord-${randomUUID().slice(0, 8)}`;
 
 	log.info('gw.start', {
 		message: `Starting gateway ${gatewayId}`,
@@ -269,7 +269,7 @@ async function main(): Promise<void> {
 
 	// Feature flag: use block-quotes instead of code blocks for prose
 	const renderOptions: RenderOptions = {
-		useBlockQuotes: process.env.REX_DISCORD_USE_BLOCKQUOTES === '1',
+		useBlockQuotes: process.env.CP_DISCORD_USE_BLOCKQUOTES === '1',
 	};
 
 	const capabilities: GatewayCapabilities = {

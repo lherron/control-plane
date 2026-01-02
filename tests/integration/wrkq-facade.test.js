@@ -113,12 +113,12 @@ before(async () => {
 		stdio: ['ignore', 'ignore', 'pipe'],
 		env: {
 			...process.env,
-			REX_TOKEN: token,
-			REX_CP_PORT: String(port),
-			REX_CP_HOST: '127.0.0.1',
-			REX_STATE_DIR: stateDir,
-			REX_WRKQ_DB_PATH: canonicalDbPath,
-			REX_SESSION_BACKEND: 'mock',
+			CP_TOKEN: token,
+			CP_PORT: String(port),
+			CP_HOST: '127.0.0.1',
+			CP_STATE_DIR: stateDir,
+			CP_WRKQ_DB_PATH: canonicalDbPath,
+			CP_SESSION_BACKEND: 'mock',
 			WRKQ_BIN: 'wrkq',
 			WRKQADM_BIN: 'wrkqadm',
 		},
@@ -156,7 +156,7 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',
-				'x-rex-token': token,
+				'x-cp-token': token,
 			},
 			body: JSON.stringify({
 				projectId,
@@ -176,14 +176,14 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 		},
 		body: JSON.stringify({ slug: 'test-agent', display_name: 'Test Agent', role: 'agent' }),
 	});
 	assert.equal(actorRes.status, 201);
 
 	const listActors = await fetch(`${baseUrl}/admin/wrkq/actors`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(listActors.status, 200);
 	const actorJson = await listActors.json();
@@ -191,14 +191,14 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 	assert.equal(actorJson.actors.some((actor) => actor.slug === 'test-agent'), true);
 
 	const treeRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-src/containers/tree`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(treeRes.status, 200);
 	const treeJson = await treeRes.json();
 	const inbox = findContainer(treeJson.containers, 'inbox');
 	assert.ok(inbox, 'expected inbox container');
 	const destTreeRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-dest/containers/tree`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(destTreeRes.status, 200);
 	const destTreeJson = await destTreeRes.json();
@@ -211,7 +211,7 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',
-				'x-rex-token': token,
+				'x-cp-token': token,
 				'x-wrkq-actor': 'test-agent',
 			},
 			body: JSON.stringify({
@@ -229,7 +229,7 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 			'x-wrkq-actor': 'test-agent',
 		},
 		body: JSON.stringify({ body: 'Copy me too' }),
@@ -257,7 +257,7 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 			'x-wrkq-actor': 'test-agent',
 		},
 		body: JSON.stringify({
@@ -272,7 +272,7 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 
 	const destCommentsRes = await fetch(
 		`${baseUrl}/admin/wrkq/wrkq-dest/tasks/${copied.destination.id}/comments`,
-		{ headers: { 'x-rex-token': token } }
+		{ headers: { 'x-cp-token': token } }
 	);
 	assert.equal(destCommentsRes.status, 200);
 	const destCommentsJson = await destCommentsRes.json();
@@ -287,7 +287,7 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 		method: 'PATCH',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 			'x-wrkq-actor': 'test-agent',
 		},
 		body: JSON.stringify({ title: 'Move me (updated)' }),
@@ -301,7 +301,7 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 	assert.equal(cliResult.code, 0, cliResult.stderr);
 
 	const listLive = await fetch(`${baseUrl}/admin/wrkq/wrkq-src/tasks?source=live`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(listLive.status, 200);
 	const listLiveJson = await listLive.json();
@@ -311,7 +311,7 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 			'x-wrkq-actor': 'test-agent',
 		},
 		body: JSON.stringify({
@@ -325,13 +325,13 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 	assert.equal(moved.source.state, 'deleted');
 
 	await delay(200);
-	const indexRes = await fetch(`${baseUrl}/admin/wrkq/tasks`, { headers: { 'x-rex-token': token } });
+	const indexRes = await fetch(`${baseUrl}/admin/wrkq/tasks`, { headers: { 'x-cp-token': token } });
 	assert.equal(indexRes.status, 200);
 	const indexJson = await indexRes.json();
 	assert.equal(indexJson.tasks.length >= 1, true);
 
 	const inboxLive = await fetch(`${baseUrl}/admin/wrkq/inbox?source=live`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(inboxLive.status, 200);
 	const inboxJson = await inboxLive.json();
@@ -340,7 +340,7 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 	assert.equal(inboxProjects.has('wrkq-dest'), true);
 
 	const metricsRes = await fetch(`${baseUrl}/admin/wrkq/metrics`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(metricsRes.status, 200);
 	const metricsJson = await metricsRes.json();
@@ -364,7 +364,7 @@ test('wrkq cross-project move round-trip restores slug without conflict', async 
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',
-				'x-rex-token': token,
+				'x-cp-token': token,
 			},
 			body: JSON.stringify({
 				projectId,
@@ -384,13 +384,13 @@ test('wrkq cross-project move round-trip restores slug without conflict', async 
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 		},
 		body: JSON.stringify({ slug: 'rt-agent', display_name: 'Round Trip Agent', role: 'agent' }),
 	});
 
 	const srcTreeRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-rt-src/containers/tree`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(srcTreeRes.status, 200);
 	const srcTreeJson = await srcTreeRes.json();
@@ -398,7 +398,7 @@ test('wrkq cross-project move round-trip restores slug without conflict', async 
 	assert.ok(srcInbox, 'expected src inbox');
 
 	const destTreeRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-rt-dest/containers/tree`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(destTreeRes.status, 200);
 	const destTreeJson = await destTreeRes.json();
@@ -412,7 +412,7 @@ test('wrkq cross-project move round-trip restores slug without conflict', async 
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',
-				'x-rex-token': token,
+				'x-cp-token': token,
 				'x-wrkq-actor': 'rt-agent',
 			},
 			body: JSON.stringify({
@@ -430,7 +430,7 @@ test('wrkq cross-project move round-trip restores slug without conflict', async 
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 			'x-wrkq-actor': 'rt-agent',
 		},
 		body: JSON.stringify({
@@ -448,7 +448,7 @@ test('wrkq cross-project move round-trip restores slug without conflict', async 
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 			'x-wrkq-actor': 'rt-agent',
 		},
 		body: JSON.stringify({
@@ -466,7 +466,7 @@ test('wrkq cross-project move round-trip restores slug without conflict', async 
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 			'x-wrkq-actor': 'rt-agent',
 		},
 		body: JSON.stringify({

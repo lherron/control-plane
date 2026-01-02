@@ -2,8 +2,8 @@
  * SessionRepository manages canonical session records for threaded sessions.
  *
  * Storage structure:
- *   REX_STATE_DIR/sessions/index.json - Master session index
- *   REX_STATE_DIR/sessions/<sessionId>/events.jsonl - Per-session event log
+ *   CP_STATE_DIR/sessions/index.json - Master session index
+ *   CP_STATE_DIR/sessions/<sessionId>/events.jsonl - Per-session event log
  */
 
 import { randomUUID } from 'node:crypto';

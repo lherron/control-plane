@@ -190,7 +190,7 @@ Goal: every SDK option and settings path can be controlled via CP-configurable i
 ### Phase 3: Settings storage strategy
 6) **Settings storage modes**
 	- **Mode A (pi-default):** use global `~/.pi/agent/settings.json` and `<cwd>/.pi/settings.json`.
-	- **Mode B (CP-managed):** relocate `agentDir` under `REX_STATE_DIR/pi/<spaceId>` to isolate
+	- **Mode B (CP-managed):** relocate `agentDir` under `CP_STATE_DIR/pi/<spaceId>` to isolate
 	  per-space settings and avoid cross-space bleed.
 	- **Mode C (in-memory):** `SettingsManager.inMemory({ ...overrides })` for tests or ephemeral runs.
 

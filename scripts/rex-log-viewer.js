@@ -41,7 +41,7 @@ function usage() {
 		'  --no-color            Disable ANSI color',
 		'',
 		'Env vars (alternative to flags):',
-		'  REX_WATCH_COMPONENT / REX_WATCH_SPACE / REX_WATCH_RUN / REX_WATCH_EVENT / REX_WATCH_LEVEL',
+		'  CP_WATCH_COMPONENT / CP_WATCH_SPACE / CP_WATCH_RUN / CP_WATCH_EVENT / CP_WATCH_LEVEL',
 	].join('\n');
 }
 
@@ -257,11 +257,11 @@ if (args.help) {
 }
 
 const filters = {
-	component: args.component ?? process.env.REX_WATCH_COMPONENT ?? '',
-	space: args.space ?? process.env.REX_WATCH_SPACE ?? '',
-	run: args.run ?? process.env.REX_WATCH_RUN ?? '',
-	event: args.event ?? process.env.REX_WATCH_EVENT ?? '',
-	minLevel: minLevelFrom(args.level ?? process.env.REX_WATCH_LEVEL ?? ''),
+	component: args.component ?? process.env.CP_WATCH_COMPONENT ?? '',
+	space: args.space ?? process.env.CP_WATCH_SPACE ?? '',
+	run: args.run ?? process.env.CP_WATCH_RUN ?? '',
+	event: args.event ?? process.env.CP_WATCH_EVENT ?? '',
+	minLevel: minLevelFrom(args.level ?? process.env.CP_WATCH_LEVEL ?? ''),
 	raw: Boolean(args.raw),
 };
 

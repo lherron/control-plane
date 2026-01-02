@@ -7,32 +7,32 @@ This is the authoritative list of log outputs, log dirs, and state dirs used by
 
 ### Where logs go
 - **STDOUT** by default (JSON lines or pretty text).
-- **File logs** only if `REX_LOG_DIR` is set.
-  - Files are JSONL with daily rotation: `REX_LOG_DIR/<component>/YYYY-MM-DD.jsonl`.
+- **File logs** only if `CP_LOG_DIR` is set.
+  - Files are JSONL with daily rotation: `CP_LOG_DIR/<component>/YYYY-MM-DD.jsonl`.
   - Components include: `control-plane`, `gateway-core`, `gateway-discord`, `hooks-bin`,
     `hooks-runtime`, `session-agent-sdk`, `sidecar`, `cli`.
-  - If you want the default path, set `REX_LOG_DIR=~/.rex/logs` explicitly.
+  - If you want the default path, set `CP_LOG_DIR=~/.control-plane/logs` explicitly.
 
 ### Log-related env vars
-- `REX_LOG_DIR` -- enable file logs (see above).
-- `REX_LOG_LEVEL` -- `debug|info|warn|error` (default: `info`).
-- `REX_LOG_PRETTY=1` -- pretty stdout logs (file logs stay JSONL).
-- `REX_LOG_SENSITIVE=1` -- log full payloads (still redacts secrets).
-- `REX_LOG_MAX_CHARS` -- truncation limit for string fields (default 2000).
-- `REX_LOG_RETENTION_DAYS` -- JSONL retention for file sink (default 7).
+- `CP_LOG_DIR` -- enable file logs (see above).
+- `CP_LOG_LEVEL` -- `debug|info|warn|error` (default: `info`).
+- `CP_LOG_PRETTY=1` -- pretty stdout logs (file logs stay JSONL).
+- `CP_LOG_SENSITIVE=1` -- log full payloads (still redacts secrets).
+- `CP_LOG_MAX_CHARS` -- truncation limit for string fields (default 2000).
+- `CP_LOG_RETENTION_DAYS` -- JSONL retention for file sink (default 7).
 
 ### CP auth + host
-- `REX_CP_HOST` / `REX_CP_PORT` -- CP bind host/port (defaults `127.0.0.1:7420`).
-- `REX_TOKEN` -- auth token for WS + REST (header `x-rex-token`).
+- `CP_HOST` / `CP_PORT` -- CP bind host/port (defaults `127.0.0.1:7420`).
+- `CP_TOKEN` -- auth token for WS + REST (header `x-cp-token`).
 
 ### In-memory ledger (recent activity)
-- Ring buffer of recent events (`REX_LEDGER_SIZE`, default 2000).
+- Ring buffer of recent events (`CP_LEDGER_SIZE`, default 2000).
 - Read via `GET /debug/ledger?tail=200` or `rex tail-ledger`.
-- Dump to file via `POST /debug/ledger/dump` -> writes `REX_STATE_DIR/ledger-<ts>.jsonl`.
+- Dump to file via `POST /debug/ledger/dump` -> writes `CP_STATE_DIR/ledger-<ts>.jsonl`.
 
 ## 2) Control Plane state directory
 
-`REX_STATE_DIR` default: `~/.rex/state`
+`CP_STATE_DIR` default: `~/.control-plane/state`
 
 Files/subdirs used today:
 - `spaces.json` -- space configs.
@@ -42,8 +42,8 @@ Files/subdirs used today:
 - `media/<id>.bin` + `media/<id>.json` -- stored media blobs.
 
 Notes:
-- **Run history** can be disabled: `REX_RUN_HISTORY_ENABLED=0`.
-- `REX_RUN_HISTORY_MAX_RUNS` caps persisted runs (default 5000).
+- **Run history** can be disabled: `CP_RUN_HISTORY_ENABLED=0`.
+- `CP_RUN_HISTORY_MAX_RUNS` caps persisted runs (default 5000).
 - Session metadata is persisted in `sessions/index.json`.
   - A per-session `events.jsonl` is **not currently written** by CP.
 
@@ -51,7 +51,7 @@ Notes:
 
 `hooks-bin` must not write to stdout (stdout is reserved for decision output).
 It writes file logs **only if** one of these is set:
-- `REX_LOG_DIR` or `REX_HOOK_LOG_DIR`.
+- `CP_LOG_DIR` or `CP_HOOK_LOG_DIR`.
 
 ## 4) pi backend persistence + logs
 
@@ -65,7 +65,7 @@ Default locations (pi-coding-agent):
 
 How CP influences pi session file paths:
 - When CP has a `SessionRecord`, it passes a **custom session path**:
-  `REX_STATE_DIR/pi/<spaceId>/<sessionId>`.
+  `CP_STATE_DIR/pi/<spaceId>/<sessionId>`.
 - That path is used as the **"cwd" key** by SessionManager (not as a direct file path),
   so the JSONL file still lands under `<agentDir>/sessions/--...--/`.
 

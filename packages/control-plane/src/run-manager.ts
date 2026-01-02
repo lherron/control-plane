@@ -29,10 +29,10 @@ import type { AgentSpacesService } from './agent-spaces-integration.js';
 
 const log = createLogger({ component: 'control-plane' });
 
-const MAX_REQUEST_BYTES = Number.parseInt(process.env.REX_RUN_REQUEST_MAX_BYTES || '16384', 10);
-const MAX_TOOL_INPUT_BYTES = Number.parseInt(process.env.REX_TOOL_INPUT_MAX_BYTES || '16384', 10);
-const MAX_TOOL_OUTPUT_BYTES = Number.parseInt(process.env.REX_TOOL_OUTPUT_MAX_BYTES || '65536', 10);
-const MAX_RESPONSE_BYTES = Number.parseInt(process.env.REX_RUN_RESPONSE_MAX_BYTES || '131072', 10);
+const MAX_REQUEST_BYTES = Number.parseInt(process.env.CP_RUN_REQUEST_MAX_BYTES || '16384', 10);
+const MAX_TOOL_INPUT_BYTES = Number.parseInt(process.env.CP_TOOL_INPUT_MAX_BYTES || '16384', 10);
+const MAX_TOOL_OUTPUT_BYTES = Number.parseInt(process.env.CP_TOOL_OUTPUT_MAX_BYTES || '65536', 10);
+const MAX_RESPONSE_BYTES = Number.parseInt(process.env.CP_RUN_RESPONSE_MAX_BYTES || '131072', 10);
 const TRUNCATION_SUFFIX = '\n…(truncated)';
 
 function truncateText(value: string, maxBytes: number): { value: string; truncated: boolean } {
@@ -979,7 +979,13 @@ export class RunManager {
 		}
 
 		if (hookName === 'Stop' || hookName === 'SessionEnd' || hookName === 'SubagentStop') {
-			this.completeRun(projectId, run, hook);
+			// Fire and forget - completeRun is async but we don't need to block
+			this.completeRun(projectId, run, hook).catch((e) => {
+				log.warn('completeRun failed', {
+					trace: { projectId, runId: run.runId },
+					err: { message: e instanceof Error ? e.message : String(e) },
+				});
+			});
 			return;
 		}
 	}
@@ -1387,12 +1393,21 @@ export class RunManager {
 		});
 	}
 
-	private completeRun(projectId: ProjectId, run: Run, hook: Record<string, unknown>): void {
+	private async completeRun(projectId: ProjectId, run: Run, hook: Record<string, unknown>): Promise<void> {
 		const sessionId = getSessionIdFromRun(run);
 		const key = sessionKey(projectId, sessionId);
 		const transcriptPath =
 			typeof hook.transcript_path === 'string' ? hook.transcript_path : undefined;
 		const lastResponse = typeof hook.last_response === 'string' ? hook.last_response : undefined;
+
+		// Fetch SDK session ID from backend (for claude -r resume support)
+		let sdkSessionId: string | undefined;
+		try {
+			const status = await this.deps.session.status(projectId, sessionId);
+			sdkSessionId = status.sdkSessionId;
+		} catch {
+			// Ignore - sdkSessionId will be undefined
+		}
 
 		// Try transcript path first (when provided), then last_response, then fallback
 		let output: string;
@@ -1459,12 +1474,13 @@ export class RunManager {
 			sessionId,
 		);
 
-		// Emit agent_end (use CP sessionId)
+		// Emit agent_end (use CP sessionId, include SDK session ID for resume)
 		this.deps.emitEvent(
 			projectId,
 			{
 				type: 'agent_end',
 				sessionId: sessionId ?? run.runId,
+				sdkSessionId,
 				reason: 'completed',
 			},
 			run.runId,

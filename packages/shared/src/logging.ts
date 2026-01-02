@@ -119,7 +119,7 @@ const SENSITIVE_PATTERNS = [
 
 /** Environment variables to always redact */
 const REDACTED_ENV_VARS = [
-	'REX_TOKEN',
+	'CP_TOKEN',
 	'DISCORD_TOKEN',
 	'DISCORD_MASTER_TOKEN',
 	'DISCORD_BLASTER_TOKEN',
@@ -247,7 +247,7 @@ export class StdoutSink implements LogSink {
 	private pretty: boolean;
 
 	constructor(options: { pretty?: boolean } = {}) {
-		this.pretty = options.pretty ?? process.env.REX_LOG_PRETTY === '1';
+		this.pretty = options.pretty ?? process.env.CP_LOG_PRETTY === '1';
 	}
 
 	write(event: LogEvent): void {
@@ -404,10 +404,10 @@ class LoggerImpl implements Logger {
 
 	constructor(config: LoggerConfig, baseTrace: Partial<LogTrace> = {}) {
 		this.component = config.component;
-		this.level = config.level ?? parseLogLevel(process.env.REX_LOG_LEVEL);
+		this.level = config.level ?? parseLogLevel(process.env.CP_LOG_LEVEL);
 		this.sinks = config.sinks ?? [];
-		this.maxChars = config.maxChars ?? Number.parseInt(process.env.REX_LOG_MAX_CHARS ?? '2000', 10);
-		this.sensitive = config.sensitive ?? process.env.REX_LOG_SENSITIVE === '1';
+		this.maxChars = config.maxChars ?? Number.parseInt(process.env.CP_LOG_MAX_CHARS ?? '2000', 10);
+		this.sensitive = config.sensitive ?? process.env.CP_LOG_SENSITIVE === '1';
 		this.baseTrace = baseTrace;
 	}
 
@@ -480,14 +480,14 @@ export function createLogger(config: LoggerConfig): Logger {
 	}
 
 	// Add file sink if logDir is configured
-	const logDir = config.logDir ?? process.env.REX_LOG_DIR;
+	const logDir = config.logDir ?? process.env.CP_LOG_DIR;
 	if (logDir) {
 		sinks.push(
 			new FileSink({
 				component: config.component,
 				logDir,
 				retentionDays:
-					config.retentionDays ?? Number.parseInt(process.env.REX_LOG_RETENTION_DAYS ?? '7', 10),
+					config.retentionDays ?? Number.parseInt(process.env.CP_LOG_RETENTION_DAYS ?? '7', 10),
 			}),
 		);
 	}

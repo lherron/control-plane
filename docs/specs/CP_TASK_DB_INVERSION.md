@@ -114,7 +114,7 @@ Default scope: **project-only**, plus optional lightweight stubs for referenced 
 
 ### Headers and Auth
 
-- `x-rex-token`: existing CP auth token.
+- `x-cp-token`: existing CP auth token.
 - `x-wrkq-actor`: actor slug for attribution (kept for compatibility).
 - `If-Match`: optional etag for optimistic concurrency.
 
@@ -440,7 +440,7 @@ export.tar.gz
 
 ## Security and Access
 
-- Export/import endpoints require `x-rex-token` authorization.
+- Export/import endpoints require `x-cp-token` authorization.
 - Export scope must be explicit (`project` or `full`), with `full` restricted to admin tokens.
 - Bundles and snapshots should be signed or stored in private object storage for offline agents.
 

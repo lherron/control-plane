@@ -57,7 +57,7 @@ Persist full skill contents in a shared skill container under the state dir (out
 
 **State directory layout** (new shared skill catalog):
 ```
-REX_STATE_DIR/skills/
+CP_STATE_DIR/skills/
   <skillId>/
       SKILL.md
       scripts/
@@ -67,12 +67,12 @@ REX_STATE_DIR/skills/
 
 **Shared hook/tool catalogs**:
 ```
-REX_STATE_DIR/hooks/
+CP_STATE_DIR/hooks/
   <hookId>/
     hook.ts
     meta.json
 
-REX_STATE_DIR/tools/
+CP_STATE_DIR/tools/
   <toolId>/
     tool.ts
     meta.json
@@ -170,7 +170,7 @@ Update `packages/session-pi/src/skills/materializer.ts`:
 We should move skills/hooks/tools into shared containers outside any space so they can be referenced and reused across spaces.
 
 Recommended approach:
-- Introduce catalogs under `REX_STATE_DIR/skills/<skillId>`, `REX_STATE_DIR/hooks/<hookId>`, `REX_STATE_DIR/tools/<toolId>`.
+- Introduce catalogs under `CP_STATE_DIR/skills/<skillId>`, `CP_STATE_DIR/hooks/<hookId>`, `CP_STATE_DIR/tools/<toolId>`.
 - Space code entries store catalog IDs plus per-space overrides (enabled, priority). Optionally allow per-space name/description overrides for skills.
 - Provide a space-level “link/import” operation that attaches a catalog entry to a space without copying files.
 - Support optional GC of unused catalog entries (not referenced by any space) as a maintenance task.

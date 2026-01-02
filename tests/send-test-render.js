@@ -8,8 +8,8 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const WS_URL = process.env.REX_CP_WS_URL || 'ws://127.0.0.1:7420/ws';
-const TOKEN = process.env.REX_TOKEN || 'dev';
+const WS_URL = process.env.CP_WS_URL || 'ws://127.0.0.1:7420/ws';
+const TOKEN = process.env.CP_TOKEN || 'dev';
 const GATEWAY_ID = process.argv[2] || 'discord-795e8a21';
 const CHANNEL_ID = process.argv[3] || '1450887352795795526';
 // Load test transcript
@@ -66,7 +66,7 @@ for (let i = 0; i < chunks.length; i++) {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'x-rex-token': TOKEN,
+            'x-cp-token': TOKEN,
         },
         body: JSON.stringify({
             gatewayId: GATEWAY_ID,

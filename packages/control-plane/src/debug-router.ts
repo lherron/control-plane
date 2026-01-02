@@ -7,7 +7,7 @@ import type { RecordingsManager } from './recordings/manager.js';
 import type { RunManager } from './run-manager.js';
 
 function tokenOk(req: express.Request, expected: string): boolean {
-	const token = req.header('x-rex-token');
+	const token = req.header('x-cp-token');
 	return Boolean(token && token === expected);
 }
 

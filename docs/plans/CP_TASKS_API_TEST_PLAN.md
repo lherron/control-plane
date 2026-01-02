@@ -16,8 +16,8 @@
 
 - `wrkq` and `wrkqadm` CLIs available in `PATH`
 - `tar` available for bundle archive creation
-- Canonical DB set with `REX_WRKQ_DB_PATH` (or `WRKQ_DB_PATH`)
-- CP token set (`REX_TOKEN`) and passed via `x-rex-token`
+- Canonical DB set with `CP_WRKQ_DB_PATH` (or `WRKQ_DB_PATH`)
+- CP token set (`CP_TOKEN`) and passed via `x-cp-token`
 
 ## Test Data Setup
 
@@ -44,7 +44,7 @@
 ## Manual Smoke Tests
 
 1. Start CP:
-   - `REX_WRKQ_DB_PATH=<db> REX_TOKEN=<token> node packages/control-plane/dist/index.js`
+   - `CP_WRKQ_DB_PATH=<db> CP_TOKEN=<token> node packages/control-plane/dist/index.js`
 2. Register a project:
    - `POST /admin/projects` with `projectId` and `rootDir`
 3. Create and list tasks:

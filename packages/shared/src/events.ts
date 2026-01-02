@@ -44,12 +44,16 @@ export interface AgentStartEvent {
 	type: 'agent_start';
 	/** Session identifier (correlates events within a session) */
 	sessionId?: string;
+	/** SDK session ID (can be used with `claude -r` to resume) */
+	sdkSessionId?: string;
 }
 
 /** Emitted when an agent session ends */
 export interface AgentEndEvent {
 	type: 'agent_end';
 	sessionId?: string;
+	/** SDK session ID (can be used with `claude -r` to resume) */
+	sdkSessionId?: string;
 	/** Reason for ending (e.g., 'completed', 'error', 'cancelled') */
 	reason?: string;
 }

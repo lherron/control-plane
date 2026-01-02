@@ -9,15 +9,15 @@ import type { HookPermissionResponse } from '@lherron/shared';
 import { FileSink, type Logger, NoopSink, createLogger } from '@lherron/shared';
 
 function getCpUrl(): string {
-	return process.env.REX_CP_URL || 'http://127.0.0.1:7420';
+	return process.env.CP_URL || 'http://127.0.0.1:7420';
 }
 
 function getToken(): string | undefined {
-	return process.env.REX_TOKEN;
+	return process.env.CP_TOKEN;
 }
 
 function createHookLogger(): Logger {
-	const logDir = process.env.REX_LOG_DIR || process.env.REX_HOOK_LOG_DIR;
+	const logDir = process.env.CP_LOG_DIR || process.env.CP_HOOK_LOG_DIR;
 
 	// For hooks-bin, we MUST NOT write to stdout since that's reserved for
 	// the decision-control JSON. Use file sink if logDir is set, otherwise no-op.
@@ -42,7 +42,7 @@ function asDecisionControlJson(resp: HookPermissionResponse): unknown {
 }
 
 async function main(): Promise<void> {
-	const debug = process.env.REX_HOOK_DEBUG === '1';
+	const debug = process.env.CP_HOOK_DEBUG === '1';
 	const cpUrl = getCpUrl();
 	const token = getToken();
 	const log = createHookLogger();
@@ -68,7 +68,7 @@ async function main(): Promise<void> {
 		try {
 			const decision = await requestPermissionDecision(cpUrl, token, raw, {
 				timeoutMs:
-					Number.parseInt(process.env.REX_HOOK_PERMISSION_TIMEOUT_MS || '', 10) || 10 * 60 * 1000,
+					Number.parseInt(process.env.CP_HOOK_PERMISSION_TIMEOUT_MS || '', 10) || 10 * 60 * 1000,
 			});
 
 			log.info('hook.permission.decision', {
@@ -108,8 +108,8 @@ async function main(): Promise<void> {
 	});
 
 	await postEventBestEffort(cpUrl, token, raw, {
-		timeoutMs: Number.parseInt(process.env.REX_HOOK_EVENT_TIMEOUT_MS || '', 10) || 1000,
-		retries: Number.parseInt(process.env.REX_HOOK_EVENT_RETRIES || '', 10) || 1,
+		timeoutMs: Number.parseInt(process.env.CP_HOOK_EVENT_TIMEOUT_MS || '', 10) || 1000,
+		retries: Number.parseInt(process.env.CP_HOOK_EVENT_RETRIES || '', 10) || 1,
 		debug,
 	});
 

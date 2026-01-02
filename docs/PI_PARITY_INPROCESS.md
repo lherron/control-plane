@@ -182,7 +182,7 @@ These tools extend the preprocess tools with session lifecycle and observability
 
 ## 4. API Endpoints
 
-All endpoints live under the existing `/admin` router and are authenticated by `x-rex-token`.
+All endpoints live under the existing `/admin` router and are authenticated by `x-cp-token`.
 
 ### 4.1 Session control
 - `GET /admin/sessions/:id/state` → SessionStateInfo
@@ -454,8 +454,8 @@ export interface AuditQueryFilters {
 
 ### 7.3 Storage location
 
-- Append-only log per session: `REX_STATE_DIR/audit/<spaceId>/<sessionId>.jsonl`
-- Index for cross-session queries (optional): `REX_STATE_DIR/audit/index.db` (SQLite)
+- Append-only log per session: `CP_STATE_DIR/audit/<spaceId>/<sessionId>.jsonl`
+- Index for cross-session queries (optional): `CP_STATE_DIR/audit/index.db` (SQLite)
 
 ---
 

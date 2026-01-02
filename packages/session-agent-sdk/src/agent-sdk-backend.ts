@@ -103,7 +103,7 @@ export class AgentSDKBackend implements SessionBackend {
 			healthy: session.isHealthy(),
 			backendKind: 'agent-sdk',
 			pid: session.getPid(),
-			sdkSessionId: `sdk-${projectId}`,
+			sdkSessionId: session.getSdkSessionId(),
 			lastSeenAt: session.getLastActivityAt(),
 		};
 	}

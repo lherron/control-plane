@@ -45,7 +45,7 @@ export interface PiSessionBackendOptions {
 	defaultProvider?: string;
 	/** Default thinking level */
 	defaultThinkingLevel?: 'none' | 'low' | 'medium' | 'high';
-	/** State directory for pi sessions (default: REX_STATE_DIR/pi) */
+	/** State directory for pi sessions (default: CP_STATE_DIR/pi) */
 	stateDir?: string;
 	/** Optional injection provider for runtime code injections */
 	injectionProvider?: {

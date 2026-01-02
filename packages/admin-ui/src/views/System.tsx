@@ -203,7 +203,7 @@ export function System() {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Token Type</span>
-                <span className="font-mono text-xs">x-rex-token</span>
+                <span className="font-mono text-xs">x-cp-token</span>
               </div>
             </div>
           </div>

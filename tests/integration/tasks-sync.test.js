@@ -106,12 +106,12 @@ before(async () => {
 		stdio: ['ignore', 'ignore', 'pipe'],
 		env: {
 			...process.env,
-			REX_TOKEN: token,
-			REX_CP_PORT: String(port),
-			REX_CP_HOST: '127.0.0.1',
-			REX_STATE_DIR: stateDir,
-			REX_WRKQ_DB_PATH: canonicalDbPath,
-			REX_SESSION_BACKEND: 'mock',
+			CP_TOKEN: token,
+			CP_PORT: String(port),
+			CP_HOST: '127.0.0.1',
+			CP_STATE_DIR: stateDir,
+			CP_WRKQ_DB_PATH: canonicalDbPath,
+			CP_SESSION_BACKEND: 'mock',
 			WRKQ_BIN: 'wrkq',
 			WRKQADM_BIN: 'wrkqadm',
 		},
@@ -138,7 +138,7 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',
-				'x-rex-token': token,
+				'x-cp-token': token,
 			},
 			body: JSON.stringify({
 				projectId,
@@ -166,7 +166,7 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 	await addProject('tasks-beta', beta.rootDir);
 
 	const projectsRes = await fetch(`${baseUrl}/admin/tasks/projects`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(projectsRes.status, 200);
 	const projectsJson = await projectsRes.json();
@@ -177,7 +177,7 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 	assert.equal(alphaProject.path, 'tasks-alpha');
 
 	const alphaTree = await fetch(`${baseUrl}/admin/tasks/tasks-alpha/containers/tree`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(alphaTree.status, 200);
 	const alphaTreeJson = await alphaTree.json();
@@ -185,7 +185,7 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 	assert.ok(alphaInbox, 'expected alpha inbox');
 
 	const betaTree = await fetch(`${baseUrl}/admin/tasks/tasks-beta/containers/tree`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(betaTree.status, 200);
 	const betaTreeJson = await betaTree.json();
@@ -198,7 +198,7 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',
-				'x-rex-token': token,
+				'x-cp-token': token,
 				'x-wrkq-actor': 'alpha-agent',
 			},
 			body: JSON.stringify({ title: 'Alpha task', description: 'Alpha test task' }),
@@ -216,7 +216,7 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',
-				'x-rex-token': token,
+				'x-cp-token': token,
 				'x-wrkq-actor': 'alpha-agent',
 			},
 			body: JSON.stringify({ title: 'Alpha root task', description: 'Alpha root task' }),
@@ -233,7 +233,7 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',
-				'x-rex-token': token,
+				'x-cp-token': token,
 				'x-wrkq-actor': 'beta-agent',
 			},
 			body: JSON.stringify({ title: 'Beta task', description: 'Beta test task' }),
@@ -246,7 +246,7 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 	assert.equal(betaTask.project.path.includes('tasks-beta'), false);
 
 	const alphaList = await fetch(`${baseUrl}/admin/tasks/tasks-alpha/tasks?filter=all`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(alphaList.status, 200);
 	const alphaListJson = await alphaList.json();
@@ -254,7 +254,7 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 	assert.equal(alphaListJson.tasks.some((task) => task.slug === betaTask.slug), false);
 
 	const crossList = await fetch(`${baseUrl}/admin/tasks/tasks?filter=all`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(crossList.status, 200);
 	const crossListJson = await crossList.json();
@@ -271,7 +271,7 @@ test('admin/tasks auto-creates project root containers when missing', async () =
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 		},
 		body: JSON.stringify({
 			projectId,
@@ -284,7 +284,7 @@ test('admin/tasks auto-creates project root containers when missing', async () =
 	assert.equal(res.status, 200);
 
 	const treeRes = await fetch(`${baseUrl}/admin/tasks/${projectId}/containers/tree`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(treeRes.status, 200);
 	const treeJson = await treeRes.json();
@@ -304,7 +304,7 @@ test('admin/tasks sync export/import handles bundles', async () => {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 		},
 		body: JSON.stringify({
 			projectId,
@@ -317,7 +317,7 @@ test('admin/tasks sync export/import handles bundles', async () => {
 	assert.equal(addProjectRes.status, 200);
 
 	const treeRes = await fetch(`${baseUrl}/admin/tasks/${projectId}/containers/tree`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(treeRes.status, 200);
 	const treeJson = await treeRes.json();
@@ -328,7 +328,7 @@ test('admin/tasks sync export/import handles bundles', async () => {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 			'x-wrkq-actor': 'sync-agent',
 		},
 		body: JSON.stringify({ title: 'Sync seed task' }),
@@ -339,7 +339,7 @@ test('admin/tasks sync export/import handles bundles', async () => {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
-			'x-rex-token': token,
+			'x-cp-token': token,
 		},
 		body: JSON.stringify({
 			projectId,
@@ -399,7 +399,7 @@ test('admin/tasks sync export/import handles bundles', async () => {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/gzip',
-			'x-rex-token': token,
+			'x-cp-token': token,
 		},
 		body: await fs.readFile(importArchive),
 	});
@@ -409,7 +409,7 @@ test('admin/tasks sync export/import handles bundles', async () => {
 	assert.equal(importJson.applied >= 1, true);
 
 	const listRes = await fetch(`${baseUrl}/admin/tasks/${projectId}/tasks?filter=all`, {
-		headers: { 'x-rex-token': token },
+		headers: { 'x-cp-token': token },
 	});
 	assert.equal(listRes.status, 200);
 	const listJson = await listRes.json();

@@ -34,8 +34,8 @@ export function defaultAgentSpacesConfig(): AgentSpacesConfig {
 	return {
 		catalogDir: process.env.ASP_CATALOG_DIR || join(aspRoot, 'catalog'),
 		spacesDir: process.env.ASP_SPACES_DIR || join(aspRoot, 'spaces'),
-		tempDir: process.env.REX_SPACES_TEMP_DIR || join('/tmp', 'rex-spaces'),
-		materializeTtlMs: Number(process.env.REX_SPACES_MATERIALIZE_TTL_MS) || 3600000, // 1 hour
+		tempDir: process.env.CP_SPACES_TEMP_DIR || join('/tmp', 'rex-spaces'),
+		materializeTtlMs: Number(process.env.CP_SPACES_MATERIALIZE_TTL_MS) || 3600000, // 1 hour
 	};
 }
 

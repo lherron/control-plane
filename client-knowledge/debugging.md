@@ -14,10 +14,10 @@ Most CP logs include these in `trace`.
 ## 1) CP health + connectivity
 ```bash
 # CP health + active run summary
-curl -s -H "x-rex-token: $REX_TOKEN" http://127.0.0.1:7420/admin/status
+curl -s -H "x-cp-token: $CP_TOKEN" http://127.0.0.1:7420/admin/status
 
 # Connected gateways
-curl -s -H "x-rex-token: $REX_TOKEN" http://127.0.0.1:7420/admin/gateways
+curl -s -H "x-cp-token: $CP_TOKEN" http://127.0.0.1:7420/admin/gateways
 ```
 
 Look for CP log events:
@@ -26,11 +26,11 @@ Look for CP log events:
 ## 2) Subscription + event flow
 ```bash
 # Confirm session streams and run summary
-curl -s -H "x-rex-token: $REX_TOKEN" \
+curl -s -H "x-cp-token: $CP_TOKEN" \
   "http://127.0.0.1:7420/admin/runs?spaceId=<spaceId>"
 
 # Session-scoped SSE stream (EventSource-style)
-curl -N "http://127.0.0.1:7420/admin/sessions/<sessionId>/events/stream?token=$REX_TOKEN"
+curl -N "http://127.0.0.1:7420/admin/sessions/<sessionId>/events/stream?token=$CP_TOKEN"
 ```
 
 CP log signals:
@@ -42,7 +42,7 @@ Common cause: wrong `streamId` or no subscribe.
 ## 3) Run-level inspection
 ```bash
 # Single run detail
-curl -s -H "x-rex-token: $REX_TOKEN" \
+curl -s -H "x-cp-token: $CP_TOKEN" \
   http://127.0.0.1:7420/admin/runs/<runId>
 ```
 
@@ -56,7 +56,7 @@ Key statuses:
 ## 4) Ledger (recent actions)
 ```bash
 # Recent ledger entries
-curl -s -H "x-rex-token: $REX_TOKEN" \
+curl -s -H "x-cp-token: $CP_TOKEN" \
   "http://127.0.0.1:7420/debug/ledger?tail=200"
 
 # Or via CLI
@@ -68,20 +68,20 @@ Ledger events are **not full session events**; they show only core CP actions.
 ## 5) Recordings (for reproducible debugging)
 ```bash
 # Start recording hooks for a space
-curl -s -H "x-rex-token: $REX_TOKEN" -X POST \
+curl -s -H "x-cp-token: $CP_TOKEN" -X POST \
   http://127.0.0.1:7420/debug/recordings/start \
   -d '{"spaceId":"<spaceId>","name":"debug-<timestamp>"}'
 
 # Stop recording
-curl -s -H "x-rex-token: $REX_TOKEN" -X POST \
+curl -s -H "x-cp-token: $CP_TOKEN" -X POST \
   http://127.0.0.1:7420/debug/recordings/stop \
   -d '{"spaceId":"<spaceId>"}'
 
 # List recordings
-curl -s -H "x-rex-token: $REX_TOKEN" http://127.0.0.1:7420/debug/recordings
+curl -s -H "x-cp-token: $CP_TOKEN" http://127.0.0.1:7420/debug/recordings
 ```
 
-Recordings write to `REX_STATE_DIR/recordings/<recordingId>/events.jsonl`.
+Recordings write to `CP_STATE_DIR/recordings/<recordingId>/events.jsonl`.
 
 ## 6) Common symptoms -> likely causes
 
@@ -98,7 +98,7 @@ Recordings write to `REX_STATE_DIR/recordings/<recordingId>/events.jsonl`.
 - Check for `permission_request` events + `perm.decision` ledger entries.
 
 **Input ignored or routed to wrong space**
-- Check `bindings` (`GET /admin/bindings` or `REX_STATE_DIR/bindings.json`).
+- Check `bindings` (`GET /admin/bindings` or `CP_STATE_DIR/bindings.json`).
 - Confirm `conversation` fields (workspace/channel/thread) match the binding.
 
 **Missing tool output**
@@ -109,8 +109,8 @@ Recordings write to `REX_STATE_DIR/recordings/<recordingId>/events.jsonl`.
 - Likely resubscribe replay or duplicate render pass; verify `seq` ordering and idempotent handling.
 
 ## 7) Log grep hints (when file logs enabled)
-If `REX_LOG_DIR` is set:
-- `control-plane` logs: `REX_LOG_DIR/control-plane/YYYY-MM-DD.jsonl`
+If `CP_LOG_DIR` is set:
+- `control-plane` logs: `CP_LOG_DIR/control-plane/YYYY-MM-DD.jsonl`
 - Useful event names to grep:
   - `cp.ws.conn.*`
   - `event-hub.subscribe`, `event-hub.emit`

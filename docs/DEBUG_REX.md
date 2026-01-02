@@ -49,9 +49,9 @@ Pi session events are missing `message_update` (text deltas) and `message_end` c
 ## Commands used
 - `just restart`
 - `./scripts/virtu-send.sh --channel 1452036862813409310 "Use shell to read ..."`
-- `curl -s -H "x-rex-token: dev" http://127.0.0.1:7420/debug/ledger?tail=...`
+- `curl -s -H "x-cp-token: dev" http://127.0.0.1:7420/debug/ledger?tail=...`
 - `curl -s -H "Authorization: Bot $MASTER_TOKEN" https://discord.com/api/v10/channels/.../messages?limit=...`
-- `curl -s -H "x-rex-token: dev" http://127.0.0.1:7420/admin/runs/<runId>`
+- `curl -s -H "x-cp-token: dev" http://127.0.0.1:7420/admin/runs/<runId>`
 
 ## Open questions / next steps
 - Why are pi AgentSession `message_update` events not emitted at all for dnd-friends runs (post-fix)?

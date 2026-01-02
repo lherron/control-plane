@@ -35,14 +35,14 @@ npm run test                    # Build then run integration tests
 
 ```bash
 # Start Control Plane
-REX_TOKEN=dev REX_CP_PORT=7420 npm run start:cp
+CP_TOKEN=dev CP_PORT=7420 npm run start:cp
 
 # Start Discord Gateway (requires CP running)
-DISCORD_MASTER_TOKEN=... DISCORD_BLASTER_TOKEN=... REX_TOKEN=dev REX_GATEWAY_ID=discord-main REX_CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
+DISCORD_MASTER_TOKEN=... DISCORD_BLASTER_TOKEN=... CP_TOKEN=dev CP_GATEWAY_ID=discord-main CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
 
 # CLI operations (spaces/bindings)
-REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js space add /path/to/space --id myspace
-REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId> myspace --gateway discord-main
+CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev node packages/cli/dist/index.js space add /path/to/space --id myspace
+CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId> myspace --gateway discord-main
 ```
 
 ### Running Tests
@@ -149,7 +149,7 @@ From Mad Max: Beyond Thunderdome - "Master Blaster runs Bartertown."
 
 **Discord dual-bot architecture:** Master and Blaster are separate Discord bots so both can have interactive buttons. Set `DISCORD_MASTER_TOKEN` and `DISCORD_BLASTER_TOKEN`.
 
-**Enabling sidecar:** Add to space config (`~/.rex/state/spaces/<id>/space.json`):
+**Enabling sidecar:** Add to space config (`~/.control-plane/state/spaces/<id>/space.json`):
 ```json
 {
   "sidecar": {
@@ -165,22 +165,22 @@ Modes: `rules` (pattern matching only), `llm` (classifier), `hybrid` (rules firs
 
 ```bash
 # Control Plane
-REX_TOKEN=dev                           # Auth token for gateways/hooks
-REX_CP_HOST=127.0.0.1                   # CP bind address
-REX_CP_PORT=7420                        # CP port
-REX_STATE_DIR=~/.rex/state              # Space/binding persistence
+CP_TOKEN=dev                            # Auth token for gateways/hooks
+CP_HOST=127.0.0.1                       # CP bind address
+CP_PORT=7420                            # CP port
+CP_STATE_DIR=~/.control-plane/state     # Space/binding persistence
 
 # Hooks
-REX_CP_URL=http://127.0.0.1:7420        # CP URL for hooks
-REX_HOOK_EVENT_TIMEOUT_MS=1000          # Best-effort event timeout
-REX_HOOK_PERMISSION_TIMEOUT_MS=600000   # Permission long-poll timeout
+CP_URL=http://127.0.0.1:7420            # CP URL for hooks
+CP_HOOK_EVENT_TIMEOUT_MS=1000           # Best-effort event timeout
+CP_HOOK_PERMISSION_TIMEOUT_MS=600000    # Permission long-poll timeout
 
 # Discord Gateway (Master/Blaster dual-bot)
 DISCORD_MASTER_TOKEN=...                # Master bot - receives messages, handles sidecar responses
 DISCORD_BLASTER_TOKEN=...               # Blaster bot - renders agent responses
 DISCORD_TOKEN=...                       # Legacy single-bot fallback (if BLASTER not set)
-REX_GATEWAY_ID=discord-main             # Gateway identifier
-REX_CP_WS_URL=ws://127.0.0.1:7420/ws    # CP WebSocket URL
+CP_GATEWAY_ID=discord-main              # Gateway identifier
+CP_WS_URL=ws://127.0.0.1:7420/ws        # CP WebSocket URL
 ```
 
 ## Code Style
@@ -204,10 +204,10 @@ REX_CP_WS_URL=ws://127.0.0.1:7420/ws    # CP WebSocket URL
 
 ```bash
 # Check CP logs for crash reason
-tail -100 ~/.rex/logs/cp.log
+tail -100 ~/.control-plane/logs/cp.log
 
 # Check gateway logs for related errors
-tail -100 ~/.rex/logs/gateway.log
+tail -100 ~/.control-plane/logs/gateway.log
 
 # Only restart after understanding the issue
 just restart
@@ -223,7 +223,7 @@ Quick reference:
 ./scripts/virtu-send.sh --channel <channel-id> "Test prompt"
 
 # Check gateway render logs
-grep "gw.session.render" ~/.rex/logs/gateway.log | tail -10
+grep "gw.session.render" ~/.control-plane/logs/gateway.log | tail -10
 
 # Screenshot Discord window (get coords first via osascript)
 screencapture -x -R <x>,<y>,<w>,<h> /tmp/discord.png

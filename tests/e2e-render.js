@@ -13,7 +13,7 @@
  *
  * Usage:
  *   npx tsx tests/e2e-render.ts                    # Start fresh control plane
- *   REX_CP_URL=http://localhost:7420 npx tsx tests/e2e-render.ts  # Use existing
+ *   CP_URL=http://localhost:7420 npx tsx tests/e2e-render.ts  # Use existing
  */
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -25,7 +25,7 @@ import { renderFrameToDiscordContent, splitIntoChunks, } from '../packages/gatew
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..');
 // Test configuration
-const TEST_TOKEN = process.env.REX_TOKEN || 'test-token-e2e';
+const TEST_TOKEN = process.env.CP_TOKEN || 'test-token-e2e';
 const TEST_SPACE_ID = 'e2e-test-space';
 const TEST_GATEWAY_ID = `e2e-gateway-${randomUUID().slice(0, 8)}`;
 const TEST_CHANNEL_ID = '123456789';
@@ -148,7 +148,7 @@ async function registerSpace(cpUrl, token) {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'x-rex-token': token,
+            'x-cp-token': token,
         },
         body: JSON.stringify({
             spaceId: TEST_SPACE_ID,
@@ -165,7 +165,7 @@ async function registerBinding(cpUrl, token, gatewayId) {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'x-rex-token': token,
+            'x-cp-token': token,
         },
         body: JSON.stringify({
             binding: {
@@ -196,7 +196,7 @@ async function sendStopHook(cpUrl, token, transcriptPath) {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
-            'x-rex-token': token,
+            'x-cp-token': token,
         },
         body: JSON.stringify({
             hook: hookPayload,
@@ -246,10 +246,10 @@ async function startControlPlane() {
         cwd: REPO_ROOT,
         env: {
             ...process.env,
-            REX_CP_PORT: String(port),
-            REX_TOKEN: TEST_TOKEN,
-            REX_STATE_DIR: join(REPO_ROOT, 'tests', 'fixtures', 'e2e-data'),
-            REX_SESSION_BACKEND: 'mock',
+            CP_PORT: String(port),
+            CP_TOKEN: TEST_TOKEN,
+            CP_STATE_DIR: join(REPO_ROOT, 'tests', 'fixtures', 'e2e-data'),
+            CP_SESSION_BACKEND: 'mock',
         },
         stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -287,7 +287,7 @@ async function startControlPlane() {
 async function main() {
     console.log('=== E2E Render Test ===\n');
     let cpProc = null;
-    let cpUrl = process.env.REX_CP_URL;
+    let cpUrl = process.env.CP_URL;
     let gateway = null;
     try {
         // Start or use existing control plane

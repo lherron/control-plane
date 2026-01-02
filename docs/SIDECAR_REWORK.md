@@ -586,9 +586,9 @@ DISCORD_MASTER_TOKEN=...     # Sidecar bot (receives messages, handles simple qu
 DISCORD_BLASTER_TOKEN=...    # Agent bot (renders agent responses)
 
 # Existing variables unchanged
-REX_TOKEN=dev
-REX_CP_WS_URL=ws://127.0.0.1:7420/ws
-REX_GATEWAY_ID=discord-main
+CP_TOKEN=dev
+CP_WS_URL=ws://127.0.0.1:7420/ws
+CP_GATEWAY_ID=discord-main
 ```
 
 ### Space Configuration

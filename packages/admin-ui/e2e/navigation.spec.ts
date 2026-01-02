@@ -9,7 +9,7 @@ test.describe('Authentication', () => {
     await expect(page.getByText('Rex Control')).toBeVisible();
     await expect(page.getByText('Mission Control Console')).toBeVisible();
     await expect(page.getByText('Authentication Required')).toBeVisible();
-    await expect(page.getByPlaceholder('Enter x-rex-token')).toBeVisible();
+    await expect(page.getByPlaceholder('Enter x-cp-token')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Connect to Control Plane' })).toBeVisible();
 
     await page.screenshot({ path: 'e2e/screenshots/login-screen.png', fullPage: true });
@@ -27,7 +27,7 @@ test.describe('Authentication', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    await page.fill('[placeholder="Enter x-rex-token"]', 'test-token');
+    await page.fill('[placeholder="Enter x-cp-token"]', 'test-token');
     const connectButton = page.getByRole('button', { name: 'Connect to Control Plane' });
     await expect(connectButton).toBeEnabled();
   });
@@ -41,7 +41,7 @@ test.describe('Authentication', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    await page.fill('[placeholder="Enter x-rex-token"]', 'invalid-token');
+    await page.fill('[placeholder="Enter x-cp-token"]', 'invalid-token');
     await page.click('button:has-text("Connect to Control Plane")');
 
     // Should show error message

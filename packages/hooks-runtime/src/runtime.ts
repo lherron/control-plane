@@ -43,7 +43,7 @@ async function fetchJson(
 			method: 'POST',
 			headers: {
 				'content-type': 'application/json',
-				...(opts.token ? { 'x-rex-token': opts.token } : {}),
+				...(opts.token ? { 'x-cp-token': opts.token } : {}),
 			},
 			body: JSON.stringify(opts.body),
 			signal: controller.signal,

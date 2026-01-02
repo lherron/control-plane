@@ -22,7 +22,7 @@ When the gateway sends `gateway.session.input`:
 2) If the conversation is a Discord thread, CP uses (or creates) a **thread session**.
 3) Otherwise CP uses (or creates) the **default session** for the space.
 
-Session metadata is persisted in `REX_STATE_DIR/sessions/index.json`.
+Session metadata is persisted in `CP_STATE_DIR/sessions/index.json`.
 
 ## 3) Run lifecycle (CP-owned)
 - Input -> `run_queued` event.

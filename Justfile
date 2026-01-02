@@ -1,4 +1,4 @@
-# Rex vNext Development Justfile
+# Control Plane Development Justfile
 
 set dotenv-load := true
 
@@ -7,15 +7,16 @@ default:
     @just --list
 
 # Directories
-log_dir := env_var_or_default("REX_LOG_DIR", "~/.rex/logs")
-state_dir := env_var_or_default("REX_STATE_DIR", "~/.rex/state")
+log_dir := env_var_or_default("CP_LOG_DIR", "~/.control-plane/logs")
+state_dir := env_var_or_default("CP_STATE_DIR", "~/.control-plane/state")
+wrkq_db := env_var_or_default("CP_WRKQ_DB_PATH", "~/.control-plane/projects-wrkq.db")
 
 # Default tokens/ports (override via .env or environment)
-token := env_var_or_default("REX_TOKEN", "dev")
-cp_port := env_var_or_default("REX_CP_PORT", "7420")
-cp_host := env_var_or_default("REX_CP_HOST", "127.0.0.1")
-gateway_id := env_var_or_default("REX_GATEWAY_ID", "discord-main")
-use_blockquotes := env_var_or_default("REX_DISCORD_USE_BLOCKQUOTES", "1")
+token := env_var_or_default("CP_TOKEN", "dev")
+cp_port := env_var_or_default("CP_PORT", "7420")
+cp_host := env_var_or_default("CP_HOST", "127.0.0.1")
+gateway_id := env_var_or_default("CP_GATEWAY_ID", "discord-main")
+use_blockquotes := env_var_or_default("CP_DISCORD_USE_BLOCKQUOTES", "1")
 
 # ─────────────────────────────────────────────────────────────
 # Build & Development
@@ -63,7 +64,7 @@ start-cp: ensure-logs build
     fi
     mkdir -p {{log_dir}}
     tmux new-session -d -s rex-cp \
-        "REX_TOKEN={{token}} REX_CP_PORT={{cp_port}} REX_CP_HOST={{cp_host}} \
+        "CP_TOKEN={{token}} CP_PORT={{cp_port}} CP_HOST={{cp_host}} \
          npm run start:cp 2>&1 | tee -a {{log_dir}}/cp.log"
     echo "Started rex-cp on http://{{cp_host}}:{{cp_port}} (logging to {{log_dir}}/cp.log)"
 
@@ -77,9 +78,9 @@ start-gateway: ensure-logs build
     fi
     mkdir -p {{log_dir}}
     tmux new-session -d -s rex-gateway \
-        "REX_TOKEN={{token}} REX_GATEWAY_ID={{gateway_id}} \
-         REX_CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws \
-         REX_DISCORD_USE_BLOCKQUOTES={{use_blockquotes}} \
+        "CP_TOKEN={{token}} CP_GATEWAY_ID={{gateway_id}} \
+         CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws \
+         CP_DISCORD_USE_BLOCKQUOTES={{use_blockquotes}} \
          npm run start:discord 2>&1 | tee -a {{log_dir}}/gateway.log"
     echo "Started rex-gateway connected to ws://{{cp_host}}:{{cp_port}}/ws (logging to {{log_dir}}/gateway.log)"
 
@@ -153,7 +154,7 @@ status:
     curl -s http://localhost:5173 >/dev/null 2>&1 && echo "Admin UI: http://localhost:5173 ✓" || echo "Admin UI not responding"
     echo ""
     echo "=== Active runs ==="
-    curl -s -H "X-Rex-Token: {{token}}" http://{{cp_host}}:{{cp_port}}/admin/status 2>/dev/null | jq . || echo "Could not fetch status"
+    curl -s -H "X-CP-Token: {{token}}" http://{{cp_host}}:{{cp_port}}/admin/status 2>/dev/null | jq . || echo "Could not fetch status"
 
 # Tail all logs with a human-readable viewer (Ctrl+C to exit)
 # Args (optional): n=<lines> component=<substr> project=<id> run=<id> event=<substr> level=debug|info|warn|error
@@ -177,11 +178,11 @@ watch-logs n="200" component="" project="" run="" event="" level="":
         exit 1
     fi
 
-    export REX_WATCH_COMPONENT="{{component}}"
-    export REX_WATCH_SPACE="{{project}}"
-    export REX_WATCH_RUN="{{run}}"
-    export REX_WATCH_EVENT="{{event}}"
-    export REX_WATCH_LEVEL="{{level}}"
+    export CP_WATCH_COMPONENT="{{component}}"
+    export CP_WATCH_SPACE="{{project}}"
+    export CP_WATCH_RUN="{{run}}"
+    export CP_WATCH_EVENT="{{event}}"
+    export CP_WATCH_LEVEL="{{level}}"
 
     tail -n {{n}} -F "${files[@]}" | node scripts/rex-log-viewer.js
 
@@ -248,11 +249,11 @@ watch-hooks-pretty:
 
 # View recent ledger events
 ledger count="50":
-    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/ledger?tail={{count}}" | jq .
+    curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/ledger?tail={{count}}" | jq .
 
 # Dump ledger to file
 ledger-dump:
-    curl -s -X POST -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/ledger/dump" | jq .
+    curl -s -X POST -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/ledger/dump" | jq .
 
 # ─────────────────────────────────────────────────────────────
 # Recording & Playback (hooks)
@@ -260,19 +261,19 @@ ledger-dump:
 
 # List recordings
 recordings:
-    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/recordings" | jq .
+    curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/recordings" | jq .
 
 # Start recording hooks for a project (usage: just record-start myproject "ui-pass-1")
 record-start project name:
     #!/usr/bin/env bash
-    curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{\"spaceId\": \"{{project}}\", \"name\": \"{{name}}\"}" \
         "http://{{cp_host}}:{{cp_port}}/debug/recordings/start" | jq .
 
 # Stop recording hooks for a project (usage: just record-stop myproject)
 record-stop project:
     #!/usr/bin/env bash
-    curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{\"spaceId\": \"{{project}}\"}" \
         "http://{{cp_host}}:{{cp_port}}/debug/recordings/stop" | jq .
 
@@ -282,7 +283,7 @@ playback project recording speed="4" max_delay="1500" loop="0":
     #!/usr/bin/env bash
     set -euo pipefail
 
-    project_cfg=$(curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | \
+    project_cfg=$(curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | \
         jq -c '.[] | select(.spaceId == "{{project}}")')
     if [ -z "$project_cfg" ]; then
         echo "Unknown project: {{project}}"
@@ -307,14 +308,14 @@ playback project recording speed="4" max_delay="1500" loop="0":
             }
         }')
 
-    echo "$body" | curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+    echo "$body" | curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
         -d @- "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
 
 # Run terminal gateway for a project in a clean tmux session (usage: just terminal myproject)
 terminal project:
     #!/usr/bin/env bash
     tmux new-session -s "rex-term-{{project}}" \
-        "REX_TOKEN={{token}} REX_CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --space {{project}}" \; \
+        "CP_TOKEN={{token}} CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --space {{project}}" \; \
         set-option status off
 
 # Run text-viewer for a project (usage: just viewer myproject)
@@ -332,7 +333,7 @@ viewer project prompt='':
     if [[ -n "{{prompt}}" ]]; then
         args+=(--prompt "{{prompt}}")
     fi
-    REX_TOKEN={{token}} node packages/text-viewer/dist/index.js "${args[@]}"
+    CP_TOKEN={{token}} node packages/text-viewer/dist/index.js "${args[@]}"
 
 # Attach to CP tmux session
 attach-cp:
@@ -359,26 +360,26 @@ alias add-space := add-project
 projects:
     #!/usr/bin/env bash
     echo "=== Projects ==="
-    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
+    curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
     echo ""
     echo "=== Sessions ==="
-    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/sessions" | jq .
+    curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/sessions" | jq .
 
 # List sessions only
 sessions:
-    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/sessions" | jq .
+    curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/sessions" | jq .
 
 # List bindings
 bindings:
-    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | jq .
+    curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | jq .
 
 # Remove a project (usage: just remove-project projectId)
 remove-project id:
-    curl -s -X DELETE -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects/{{id}}" && echo "Removed project: {{id}}"
+    curl -s -X DELETE -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects/{{id}}" && echo "Removed project: {{id}}"
 
 # Remove a binding (usage: just remove-binding bindingId)
 remove-binding id:
-    curl -s -X DELETE -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings/{{id}}" && echo "Removed binding: {{id}}"
+    curl -s -X DELETE -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings/{{id}}" && echo "Removed binding: {{id}}"
 
 # Quick health check
 health:
@@ -387,34 +388,34 @@ health:
 # Show project<->channel mappings in a friendly format
 mappings:
     #!/usr/bin/env bash
-    curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | \
+    curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | \
         jq -r '.[] | "\(.spaceId) → \(.conversation.channelId)"'
 
 # Add a project (usage: just add-project /path/to/project myprojectid)
 add-project path id:
     #!/usr/bin/env bash
-    curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{\"rootDir\": \"{{path}}\", \"spaceId\": \"{{id}}\"}" \
         "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
 
 # Materialize project code to <rootDir>/materialized (usage: just unpack myproject)
 unpack project:
     #!/usr/bin/env bash
-    curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{}" \
         "http://{{cp_host}}:{{cp_port}}/admin/projects/{{project}}/materialize" | jq .
 
 # Sync materialized changes back into project code (usage: just pack myproject)
 pack project:
     #!/usr/bin/env bash
-    curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{}" \
         "http://{{cp_host}}:{{cp_port}}/admin/projects/{{project}}/dematerialize" | jq .
 
 # Bind Discord channel to project (usage: just bind-discord guildId channelId projectId)
 bind-discord guild channel project:
     #!/usr/bin/env bash
-    curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{\"binding\": {\"gatewayId\": \"{{gateway_id}}\", \"spaceId\": \"{{project}}\", \"conversation\": {\"kind\": \"discord\", \"workspaceId\": \"{{guild}}\", \"channelId\": \"{{channel}}\"}}}" \
         "http://{{cp_host}}:{{cp_port}}/admin/bindings" | jq .
 
@@ -422,7 +423,7 @@ bind-discord guild channel project:
 enable-wrkq project:
     #!/usr/bin/env bash
     set -euo pipefail
-    project_cfg=$(curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | \
+    project_cfg=$(curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | \
         jq -c '.[] | select(.spaceId == "{{project}}")')
     if [ -z "$project_cfg" ]; then
         echo "Unknown project: {{project}}"
@@ -430,16 +431,16 @@ enable-wrkq project:
     fi
     root_dir=$(echo "$project_cfg" | jq -r '.rootDir')
     body=$(echo "$project_cfg" | jq -c \
-        --arg dbPath "${root_dir}/.wrkq/wrkq.db" \
+        --arg dbPath "{{wrkq_db}}" \
         '. + {wrkqEnabled: true, wrkqDbPath: $dbPath, wrkqDisplayName: .spaceId}')
-    echo "$body" | curl -s -X POST -H "X-Rex-Token: {{token}}" -H "Content-Type: application/json" \
+    echo "$body" | curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
         -d @- "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
 
 # Send a message to a project's bound Discord channel via virtu bot (usage: just send projectId "message")
 # This sends through Discord properly, triggering the full message flow
 send project message:
     #!/usr/bin/env bash
-    channel=$(curl -s -H "X-Rex-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | \
+    channel=$(curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | \
         jq -r '.[] | select(.spaceId == "{{project}}") | .conversation.channelId' | head -1)
     if [ -z "$channel" ] || [ "$channel" = "null" ]; then
         echo "No binding found for project: {{project}}"

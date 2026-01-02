@@ -197,7 +197,7 @@ import type { WrkqIndexService } from './services/wrkq-index.js';
 import { getCanonicalWrkqDbPath } from './services/wrkq-utils.js';
 
 function tokenOk(req: express.Request, expected: string): boolean {
-	const token = req.header('x-rex-token');
+	const token = req.header('x-cp-token');
 	return Boolean(token && token === expected);
 }
 

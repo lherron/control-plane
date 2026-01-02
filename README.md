@@ -1,6 +1,6 @@
-# Rex vNext (re-architecture worktree)
+# Rex Control Plane
 
-Rex vNext is a modular architecture for running AI coding agents with multi-gateway support:
+Rex Control Plane is the runtime infrastructure for AI coding agents with multi-gateway support:
 
 - **Gateway Adapters** (Discord, Terminal) translate inbound UI events into a normalized model and render UI-agnostic frames.
 - **Control Plane** (server) owns spaces/bindings, run queue/state, hook ingestion, permission workflow, rendering, and session lifecycle.
@@ -213,7 +213,7 @@ Binary entrypoint for Claude Code hooks (`rex-hook`). Parses hook stdin and rout
 - **Fail-open:** Allows action if CP unavailable
 - **Logging:** File-based to avoid stdout corruption
 
-**Config:** `REX_HOOK_EVENT_TIMEOUT_MS`, `REX_HOOK_PERMISSION_TIMEOUT_MS`, `REX_HOOK_DEBUG`
+**Config:** `CP_HOOK_EVENT_TIMEOUT_MS`, `CP_HOOK_PERMISSION_TIMEOUT_MS`, `CP_HOOK_DEBUG`
 
 **Dependencies:** `hooks-runtime`, `shared`
 
@@ -289,7 +289,7 @@ Command-line interface for managing spaces, bindings, recordings, and backfill o
 The bind command supports composable spaces via the `--spaces` flag:
 ```bash
 # Bind with composed spaces
-REX_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId> \
+CP_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId> \
   --spaces coding,dnd,imagegen --root /path/to/workdir
 ```
 
@@ -415,29 +415,29 @@ cp .env.example .env
 
 ### 3. Start Control Plane
 ```bash
-REX_TOKEN=dev REX_CP_PORT=7420 npm run start:cp
+CP_TOKEN=dev CP_PORT=7420 npm run start:cp
 ```
 
 ### 4. Register a Space & Bind a Channel
 ```bash
 # Add a space
-REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev \
+CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
   node packages/cli/dist/index.js space add /path/to/space --id myspace --backend agent-sdk
 
 # Bind Discord channel to space
-REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev \
+CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
   node packages/cli/dist/index.js bind discord <guildId> <channelId> myspace --gateway discord-main
 ```
 
 ### 5. Start Discord Gateway
 ```bash
-DISCORD_MASTER_TOKEN=... DISCORD_BLASTER_TOKEN=... REX_TOKEN=dev REX_GATEWAY_ID=discord-main \
-  REX_CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
+DISCORD_MASTER_TOKEN=... DISCORD_BLASTER_TOKEN=... CP_TOKEN=dev CP_GATEWAY_ID=discord-main \
+  CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
 ```
 Single-bot fallback (no master token):
 ```bash
-DISCORD_BLASTER_TOKEN=... REX_TOKEN=dev REX_GATEWAY_ID=discord-main \
-  REX_CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
+DISCORD_BLASTER_TOKEN=... CP_TOKEN=dev CP_GATEWAY_ID=discord-main \
+  CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
 ```
 
 ### 6. (Optional) Start Admin UI
@@ -449,7 +449,7 @@ npm run start:admin
 ### 7. (Optional) Start Spaces API + UI
 ```bash
 # Spaces API (authoring endpoints)
-REX_TOKEN=dev SPACES_API_PORT=7421 npm run start:spaces-api
+CP_TOKEN=dev SPACES_API_PORT=7421 npm run start:spaces-api
 
 # Spaces UI
 SPACES_UI_PORT=5174 npm run start:spaces-ui
@@ -499,22 +499,22 @@ Rex can record full Claude Code hook payloads to disk and replay them through th
 ### Record a Session
 ```bash
 # Start recording
-REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev \
+CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
   node packages/cli/dist/index.js record start --space myspace --name "ui-pass-1"
 
 # Stop recording
-REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev \
+CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
   node packages/cli/dist/index.js record stop --space myspace
 
 # List recordings
-REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev \
+CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
   node packages/cli/dist/index.js record list
 ```
 
 ### Playback Mode
 Switch a space to the `playback` backend to replay recorded segments:
 ```bash
-REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev \
+CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
   node packages/cli/dist/index.js space add /path/to/space --id myspace \
     --backend playback --recording <recordingId>
 ```
@@ -523,24 +523,24 @@ REX_CP_URL=http://127.0.0.1:7420 REX_TOKEN=dev \
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `REX_TOKEN` | Auth token for CP/gateway communication | `dev` |
-| `REX_CP_HOST` | Control plane bind host | `127.0.0.1` |
-| `REX_CP_PORT` | Control plane port | `7420` |
-| `REX_CP_URL` | Control plane HTTP URL | `http://127.0.0.1:7420` |
-| `REX_CP_WS_URL` | Control plane WebSocket URL | `ws://127.0.0.1:7420/ws` |
-| `REX_STATE_DIR` | State/data directory | `~/.rex/state` |
-| `REX_LOG_DIR` | Log directory | `~/.rex/logs` |
-| `REX_GATEWAY_ID` | Gateway identifier | `discord-main` |
+| `CP_TOKEN` | Auth token for CP/gateway communication | `dev` |
+| `CP_HOST` | Control plane bind host | `127.0.0.1` |
+| `CP_PORT` | Control plane port | `7420` |
+| `CP_URL` | Control plane HTTP URL | `http://127.0.0.1:7420` |
+| `CP_WS_URL` | Control plane WebSocket URL | `ws://127.0.0.1:7420/ws` |
+| `CP_STATE_DIR` | State/data directory | `~/.control-plane/state` |
+| `CP_LOG_DIR` | Log directory | `~/.control-plane/logs` |
+| `CP_GATEWAY_ID` | Gateway identifier | `discord-main` |
 | `DISCORD_MASTER_TOKEN` | Discord master bot token (receives messages) | — |
 | `DISCORD_BLASTER_TOKEN` | Discord blaster bot token (renders agent output) | — |
 | `DISCORD_TOKEN` | Legacy single-bot token (fallback) | — |
-| `REX_HOOK_EVENT_TIMEOUT_MS` | Hook event timeout | `1000` |
-| `REX_HOOK_PERMISSION_TIMEOUT_MS` | Permission request timeout | `600000` |
-| `REX_AGENT_SPACES_ENABLED` | Enable agent-spaces integration | `0` |
+| `CP_HOOK_EVENT_TIMEOUT_MS` | Hook event timeout | `1000` |
+| `CP_HOOK_PERMISSION_TIMEOUT_MS` | Permission request timeout | `600000` |
+| `CP_AGENT_SPACES_ENABLED` | Enable agent-spaces integration | `0` |
 | `ASP_ROOT_DIR` | Agent Spaces root directory | `~/.asp` |
 | `ASP_CATALOG_DIR` | Catalog directory | `~/.asp/catalog` |
 | `ASP_SPACES_DIR` | Spaces directory | `~/.asp/spaces` |
-| `REX_SPACES_TEMP_DIR` | CP materialized spaces temp dir | `/tmp/rex-spaces` |
+| `CP_SPACES_TEMP_DIR` | CP materialized spaces temp dir | `/tmp/rex-spaces` |
 | `ASP_TEMP_DIR` | Agent Spaces temp directory | `/tmp/asp` |
 | `ASP_CONFIG_PATH` | Agent Spaces config file | `~/.asp/config.json` |
 | `ASP_CLAUDE_PATH` | Claude binary path used for materialize/run | `claude` |

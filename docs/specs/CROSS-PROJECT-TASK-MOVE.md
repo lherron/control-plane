@@ -138,35 +138,35 @@ When restoring a task that has new comments from another project:
 
 ```bash
 # Setup
-export REX_CP_URL=http://localhost:7420
-export REX_TOKEN=dev
+export CP_URL=http://localhost:7420
+export CP_TOKEN=dev
 
 # Create task in project A
-curl -X POST "$REX_CP_URL/admin/wrkq/project-a/containers/inbox/tasks" \
-  -H "x-rex-token: $REX_TOKEN" \
+curl -X POST "$CP_URL/admin/wrkq/project-a/containers/inbox/tasks" \
+  -H "x-cp-token: $CP_TOKEN" \
   -d '{"title": "Test Task"}'
 # Returns: { "task": { "uuid": "abc-123", "id": "T-00001", ... } }
 
 # Move to project B
-curl -X POST "$REX_CP_URL/admin/wrkq/tasks/project-a:T-00001/move" \
-  -H "x-rex-token: $REX_TOKEN" \
+curl -X POST "$CP_URL/admin/wrkq/tasks/project-a:T-00001/move" \
+  -H "x-cp-token: $CP_TOKEN" \
   -d '{"toProjectId": "project-b", "toContainerPath": "inbox"}'
 # Source: deleted, Destination: uuid=abc-123
 
 # Verify UUID preserved
-curl "$REX_CP_URL/admin/wrkq/project-b/tasks/abc-123" \
-  -H "x-rex-token: $REX_TOKEN"
+curl "$CP_URL/admin/wrkq/project-b/tasks/abc-123" \
+  -H "x-cp-token: $CP_TOKEN"
 # Returns task with uuid=abc-123
 
 # Move back to project A
-curl -X POST "$REX_CP_URL/admin/wrkq/tasks/project-b:abc-123/move" \
-  -H "x-rex-token: $REX_TOKEN" \
+curl -X POST "$CP_URL/admin/wrkq/tasks/project-b:abc-123/move" \
+  -H "x-cp-token: $CP_TOKEN" \
   -d '{"toProjectId": "project-a", "toContainerPath": "inbox"}'
 # Source (B): deleted, Destination (A): restored with uuid=abc-123
 
 # Verify original task restored
-curl "$REX_CP_URL/admin/wrkq/project-a/tasks/abc-123" \
-  -H "x-rex-token: $REX_TOKEN"
+curl "$CP_URL/admin/wrkq/project-a/tasks/abc-123" \
+  -H "x-cp-token: $CP_TOKEN"
 # Returns original task, now active, with "Restored from project-b" comment
 ```
 

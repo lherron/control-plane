@@ -600,7 +600,7 @@ At runtime, the policy engine must support:
 
 ## 5. API Endpoints
 
-All endpoints live under the existing `/admin` router and are authenticated by `x-rex-token`.
+All endpoints live under the existing `/admin` router and are authenticated by `x-cp-token`.
 
 ### 5.1 Prompt control
 - `POST /admin/sessions/:id/prompt/preview -> PromptContext` (optionally accepts `userPrompt` to preview full request)
@@ -754,7 +754,7 @@ Add a runtime patch application mechanism that can:
 
 ### 7.3 SpaceCodeStore
 - Stores space-persistent code (skills, hooks, tools) in SpaceConfig.
-- Persisted to `REX_STATE_DIR/spaces/<spaceId>/config.json`.
+- Persisted to `CP_STATE_DIR/spaces/<spaceId>/config.json`.
 - **Skills**: Stored as markdown; materialized to disk at session start for Read tool access.
 - **Hooks/Tools**: Stored as TypeScript; transpiled in-memory and passed directly to PI SDK.
 - Compiled modules cached by content hash (shared with InjectionRegistry).
@@ -867,7 +867,7 @@ export interface SpaceSkillCode extends SpaceCodeCommon {
 	kind: 'skill';
 	description: string;        // Short description (shown in system prompt)
 	markdown: string;           // Full SKILL.md content (with frontmatter)
-	// Materialized to: REX_STATE_DIR/spaces/<spaceId>/skills/<name>/SKILL.md
+	// Materialized to: CP_STATE_DIR/spaces/<spaceId>/skills/<name>/SKILL.md
 }
 
 // Hooks: stored as TypeScript, transpiled in-memory
@@ -1020,7 +1020,7 @@ This section documents exactly what session-pi passes to `createAgentSession()` 
 ```ts
 // session-pi integration with space-persistent code
 const spaceConfig = await loadSpaceConfig(spaceId);
-const stateDir = process.env.REX_STATE_DIR || '~/.rex/state';
+const stateDir = process.env.CP_STATE_DIR || '~/.control-plane/state';
 
 // 1. SKILLS: Materialize markdown to disk, pass Skill objects
 const spaceSkills: Skill[] = [];
@@ -1268,7 +1268,7 @@ export async function execute(
 **Trust boundary:** Injected code runs with the same permissions as the PI session (file system, network, etc.).
 CP agent injection is a privileged operation; abuse prevention is via:
 
-1. **Authentication:** Injection endpoints require valid `x-rex-token` with appropriate scope.
+1. **Authentication:** Injection endpoints require valid `x-cp-token` with appropriate scope.
 2. **Actor attribution:** Every injection records `actor` field for audit trail.
 3. **Content hashing:** Same source = same hash = deterministic behavior.
 4. **Audit logging:** All injection CRUD operations and executions are logged.

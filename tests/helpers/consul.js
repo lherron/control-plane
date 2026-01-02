@@ -3,7 +3,7 @@ import { execSync } from 'node:child_process';
 const DEFAULT_PREFIX = 'cfg/dev/_global';
 
 export function getConsulValue(key, opts) {
-	const prefix = opts?.prefix ?? process.env.REX_CONSUL_PREFIX ?? DEFAULT_PREFIX;
+	const prefix = opts?.prefix ?? process.env.CP_CONSUL_PREFIX ?? DEFAULT_PREFIX;
 	try {
 		const value = execSync(`consul kv get ${prefix}/${key}`, {
 			encoding: 'utf-8',

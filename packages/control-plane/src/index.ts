@@ -80,7 +80,7 @@ async function main(): Promise<void> {
 		if (origin && (origin.includes('localhost') || origin.includes('127.0.0.1'))) {
 			res.header('Access-Control-Allow-Origin', origin);
 			res.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
-			res.header('Access-Control-Allow-Headers', 'Content-Type, x-rex-token');
+			res.header('Access-Control-Allow-Headers', 'Content-Type, x-cp-token');
 			res.header('Access-Control-Max-Age', '86400');
 		}
 		if (req.method === 'OPTIONS') {
@@ -246,8 +246,8 @@ async function main(): Promise<void> {
 						getHookEventBus().isToolAutoAllowed(projectId, toolName),
 				},
 				{
-					defaultModel: (process.env.REX_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus') ?? 'opus',
-					defaultAllowedTools: process.env.REX_AGENT_SDK_ALLOWED_TOOLS?.split(','),
+					defaultModel: (process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus') ?? 'opus',
+					defaultAllowedTools: process.env.CP_AGENT_SDK_ALLOWED_TOOLS?.split(','),
 				},
 			),
 	);
@@ -309,10 +309,10 @@ async function main(): Promise<void> {
 				// Emit events directly to EventHub
 				(projectId, event, runId) => getEventHub().emit(projectId, event, runId),
 				{
-					defaultModel: process.env.REX_PI_MODEL,
-					defaultProvider: process.env.REX_PI_PROVIDER,
+					defaultModel: process.env.CP_PI_MODEL,
+					defaultProvider: process.env.CP_PI_PROVIDER,
 					defaultThinkingLevel:
-						(process.env.REX_PI_THINKING_LEVEL as 'none' | 'low' | 'medium' | 'high') ?? 'none',
+						(process.env.CP_PI_THINKING_LEVEL as 'none' | 'low' | 'medium' | 'high') ?? 'none',
 					stateDir: cfg.stateDir,
 					injectionProvider: injectionRegistry,
 				},
@@ -321,13 +321,13 @@ async function main(): Promise<void> {
 
 	// Determine default backend from environment
 	const defaultBackend: SessionBackendKind =
-		process.env.REX_SESSION_BACKEND === 'mock'
+		process.env.CP_SESSION_BACKEND === 'mock'
 			? 'mock'
-			: process.env.REX_SESSION_BACKEND === 'agent-sdk'
+			: process.env.CP_SESSION_BACKEND === 'agent-sdk'
 				? 'agent-sdk'
-				: process.env.REX_SESSION_BACKEND === 'playback'
+				: process.env.CP_SESSION_BACKEND === 'playback'
 					? 'playback'
-					: process.env.REX_SESSION_BACKEND === 'pi'
+					: process.env.CP_SESSION_BACKEND === 'pi'
 						? 'pi'
 						: 'agent-sdk';
 

@@ -2,7 +2,7 @@ import { isValidMediaId, readMediaRecord } from '@lherron/shared';
 import express from 'express';
 
 function tokenOk(req: express.Request, expected: string): boolean {
-	const token = req.header('x-rex-token');
+	const token = req.header('x-cp-token');
 	return Boolean(token && token === expected);
 }
 

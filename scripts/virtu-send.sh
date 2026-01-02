@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # Default channel: #rex
-REX_CHANNEL_ID="${REX_CHANNEL_ID:-1450244145217015961}"
+CP_CHANNEL_ID="${CP_CHANNEL_ID:-1450244145217015961}"
 
 # Get virtu bot token from Consul
 VIRTU_TOKEN=$(consul kv get cfg/dev/_global/discord/virtu_bot_token 2>/dev/null) || {
@@ -15,7 +15,7 @@ VIRTU_TOKEN=$(consul kv get cfg/dev/_global/discord/virtu_bot_token 2>/dev/null)
 }
 
 # Parse arguments
-CHANNEL_ID="$REX_CHANNEL_ID"
+CHANNEL_ID="$CP_CHANNEL_ID"
 MESSAGE=""
 
 while [[ $# -gt 0 ]]; do
@@ -33,7 +33,7 @@ done
 
 if [[ -z "$MESSAGE" ]]; then
     echo "Usage: virtu-send.sh [--channel <id>] <message>" >&2
-    echo "       Default channel: #rex ($REX_CHANNEL_ID)" >&2
+    echo "       Default channel: #rex ($CP_CHANNEL_ID)" >&2
     exit 1
 fi
 

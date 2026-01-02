@@ -37,7 +37,7 @@ describe('api-client', () => {
 
 		const [, options] = fetchMock.mock.calls[0];
 		const headers = options?.headers as Headers;
-		expect(headers.get('x-rex-token')).toBe('token-123');
+		expect(headers.get('x-cp-token')).toBe('token-123');
 		expect(headers.get('Content-Type')).toBe('application/json');
 	});
 

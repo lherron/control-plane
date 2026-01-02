@@ -9,7 +9,7 @@
  * 4. Gateway renders chunks and sends to Discord
  *
  * Prerequisites:
- * - Control plane running (just start-cp or REX_CP_URL)
+ * - Control plane running (just start-cp or CP_URL)
  * - Discord gateway connected (just start-gateway)
  * - Gateway ID and channel ID (from just bindings)
  *
@@ -18,8 +18,8 @@
  *   just test-e2e-discord <gateway-id> <channel-id>
  *
  * Environment:
- *   REX_CP_URL    - Control plane URL (default: http://127.0.0.1:7420)
- *   REX_TOKEN     - Auth token (default: dev)
+ *   CP_URL    - Control plane URL (default: http://127.0.0.1:7420)
+ *   CP_TOKEN     - Auth token (default: dev)
  */
 export {};
 //# sourceMappingURL=e2e-discord-full.d.ts.map
