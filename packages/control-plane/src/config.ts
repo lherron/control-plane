@@ -11,6 +11,12 @@ export interface ControlPlaneConfig {
 	debug: boolean;
 	runHistoryEnabled: boolean;
 	runHistoryMaxRuns: number;
+	wrkqBin: string;
+	wrkqadmBin: string;
+	wrkqDbPath?: string;
+	// Ghostty terminal API configuration
+	ghosttyApiPort: number;
+	ghosttyApiHost: string;
 	// Agent Spaces configuration
 	agentSpaces: {
 		/** Enable agent-spaces integration for composable expertise modules. */
@@ -37,6 +43,13 @@ export function loadConfig(): ControlPlaneConfig {
 	const debug = process.env.REX_DEBUG === '1';
 	const runHistoryEnabled = process.env.REX_RUN_HISTORY_ENABLED !== '0';
 	const runHistoryMaxRuns = Number.parseInt(process.env.REX_RUN_HISTORY_MAX_RUNS || '5000', 10);
+	const wrkqBin = process.env.WRKQ_BIN || 'wrkq';
+	const wrkqadmBin = process.env.WRKQADM_BIN || 'wrkqadm';
+	const wrkqDbPath = process.env.REX_WRKQ_DB_PATH || process.env.WRKQ_DB_PATH;
+
+	// Ghostty terminal API configuration
+	const ghosttyApiPort = Number.parseInt(process.env.GHOSTTY_API_PORT || '19999', 10);
+	const ghosttyApiHost = process.env.GHOSTTY_API_HOST || '127.0.0.1';
 
 	// Agent Spaces configuration - shared with asp CLI
 	const aspRoot = process.env.ASP_ROOT_DIR || join(os.homedir(), '.asp');
@@ -58,6 +71,11 @@ export function loadConfig(): ControlPlaneConfig {
 		debug,
 		runHistoryEnabled,
 		runHistoryMaxRuns,
+		wrkqBin,
+		wrkqadmBin,
+		wrkqDbPath,
+		ghosttyApiPort,
+		ghosttyApiHost,
 		agentSpaces,
 	};
 }

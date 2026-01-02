@@ -193,6 +193,8 @@ import type { RunManager } from './run-manager.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
 import type { SessionBackendRouter } from './session-backend-router.js';
 import type { SessionRepository } from './session-repository.js';
+import type { WrkqIndexService } from './services/wrkq-index.js';
+import { getCanonicalWrkqDbPath } from './services/wrkq-utils.js';
 
 function tokenOk(req: express.Request, expected: string): boolean {
 	const token = req.header('x-rex-token');
@@ -216,6 +218,7 @@ export function createAdminRouter(deps: {
 	injectionRegistry: InjectionRegistry;
 	projectMaterializer: ProjectCodeMaterializer;
 	integrityChecker: CatalogIntegrityChecker;
+	wrkqIndex?: WrkqIndexService;
 }): express.Router {
 	const router = express.Router();
 
@@ -227,20 +230,21 @@ export function createAdminRouter(deps: {
 	// GET /projects/wrkq - List WRKQ-enabled projects in webwrkq-compatible format
 	router.get('/projects/wrkq', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		const canonicalDbPath = getCanonicalWrkqDbPath();
 		const wrkqProjects = deps.registry.listProjects().filter(
-			(p) => p.wrkqDbPath && p.wrkqEnabled !== false,
+			(p) => p.wrkqEnabled !== false && (canonicalDbPath || p.wrkqDbPath),
 		);
 		const workspaces = wrkqProjects.map((p) => ({
 			id: p.projectId,
 			name: p.wrkqDisplayName || p.projectId,
 			root: p.rootDir,
-			dbPath: p.wrkqDbPath,
+			dbPath: canonicalDbPath ?? p.wrkqDbPath ?? '',
 			enabled: p.wrkqEnabled ?? true,
 		}));
 		return res.json({ workspaces });
 	});
 
-	router.post('/projects', (req, res) => {
+	router.post('/projects', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const parseResult = CreateSpaceSchema.safeParse(req.body);
 		if (!parseResult.success) {
@@ -269,12 +273,22 @@ export function createAdminRouter(deps: {
 			wrkqEnabled,
 			wrkqDisplayName,
 		});
+		if (deps.wrkqIndex && projectId) {
+			try {
+				await deps.wrkqIndex.upsertProject(projectId);
+			} catch (err) {
+				console.warn(`[WrkqIndex] Failed to index project ${projectId}:`, err);
+			}
+		}
 		return res.json(withSpaceId(space));
 	});
 
-	router.delete('/projects/:projectId', (req, res) => {
+	router.delete('/projects/:projectId', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const ok = deps.registry.removeProject(req.params.projectId);
+		if (ok && deps.wrkqIndex) {
+			deps.wrkqIndex.removeProject(req.params.projectId);
+		}
 		return res.status(ok ? 204 : 404).end();
 	});
 
@@ -292,7 +306,7 @@ export function createAdminRouter(deps: {
 		return res.json(deps.registry.listProjects().map(withSpaceId));
 	});
 
-	router.post('/spaces', (req, res) => {
+	router.post('/spaces', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const body = normalizeSpaceBody(req.body ?? {});
 		const parseResult = CreateSpaceSchema.safeParse(body);
@@ -325,6 +339,13 @@ export function createAdminRouter(deps: {
 			wrkqEnabled,
 			wrkqDisplayName,
 		});
+		if (deps.wrkqIndex && projectId) {
+			try {
+				await deps.wrkqIndex.upsertProject(projectId);
+			} catch (err) {
+				console.warn(`[WrkqIndex] Failed to index project ${projectId}:`, err);
+			}
+		}
 		return res.json(withSpaceId(space));
 	});
 
@@ -335,7 +356,7 @@ export function createAdminRouter(deps: {
 		return res.json(withSpaceId(space));
 	});
 
-	router.patch('/spaces/:spaceId', (req, res) => {
+	router.patch('/spaces/:spaceId', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const { spaceId } = req.params;
 		const existing = deps.registry.getProject(spaceId);
@@ -359,6 +380,13 @@ export function createAdminRouter(deps: {
 				...(wrkqEnabled !== undefined ? { wrkqEnabled } : {}),
 				...(wrkqDisplayName !== undefined ? { wrkqDisplayName } : {}),
 			});
+			if (deps.wrkqIndex) {
+				try {
+					await deps.wrkqIndex.upsertProject(spaceId);
+				} catch (err) {
+					console.warn(`[WrkqIndex] Failed to index project ${spaceId}:`, err);
+				}
+			}
 			return res.json(withSpaceId(updated));
 		} catch (error) {
 			return res.status(400).json({
@@ -370,6 +398,9 @@ export function createAdminRouter(deps: {
 	router.delete('/spaces/:spaceId', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const ok = deps.registry.removeProject(req.params.spaceId);
+		if (ok && deps.wrkqIndex) {
+			deps.wrkqIndex.removeProject(req.params.spaceId);
+		}
 		return res.status(ok ? 204 : 404).end();
 	});
 
@@ -385,7 +416,7 @@ export function createAdminRouter(deps: {
 	});
 
 	// PATCH /projects/:projectId - Update space config
-	router.patch('/projects/:projectId', (req, res) => {
+	router.patch('/projects/:projectId', async (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const { projectId } = req.params;
 		const existing = deps.registry.getProject(projectId);
@@ -410,6 +441,13 @@ export function createAdminRouter(deps: {
 				...(wrkqEnabled !== undefined ? { wrkqEnabled } : {}),
 				...(wrkqDisplayName !== undefined ? { wrkqDisplayName } : {}),
 			});
+			if (deps.wrkqIndex) {
+				try {
+					await deps.wrkqIndex.upsertProject(projectId);
+				} catch (err) {
+					console.warn(`[WrkqIndex] Failed to index project ${projectId}:`, err);
+				}
+			}
 			return res.json(withSpaceId(updated));
 		} catch (error) {
 			return res.status(400).json({

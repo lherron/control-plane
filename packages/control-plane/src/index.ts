@@ -52,8 +52,22 @@ import { PlaybackSessionBackend } from './session-backends/playback.js';
 import { SessionObserver } from './session-observer.js';
 import { SessionRepository } from './session-repository.js';
 import { createWrkqRouter } from './wrkq-router.js';
+import { WrkqCli } from './services/wrkq-cli.js';
+import { WrkqActorDirectory } from './services/wrkq-actor-directory.js';
+import { WrkqWriteQueue } from './services/wrkq-write-queue.js';
+import { getWrkqEnabledProjects, resolveWrkqDbPath } from './services/wrkq-utils.js';
+import { GhosttyClient } from './services/ghostty-client.js';
+import { createTerminalRouter } from './terminal-router.js';
 
 async function main(): Promise<void> {
+	// Prevent unhandled promise rejections from crashing the process
+	process.on('unhandledRejection', (reason, promise) => {
+		const err = reason instanceof Error
+			? { message: reason.message, stack: reason.stack, name: reason.name }
+			: { message: String(reason) };
+		log.error('unhandled-rejection', { message: 'Unhandled promise rejection', err });
+	});
+
 	const cfg = loadConfig();
 	const app = express();
 	const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -91,10 +105,71 @@ async function main(): Promise<void> {
 	const injectionRegistry = new InjectionRegistry();
 	const integrityChecker = new CatalogIntegrityChecker(registry, catalogs);
 	await integrityChecker.logWarnings();
+	const wrkqCli = new WrkqCli({
+		wrkqBin: cfg.wrkqBin,
+		wrkqadmBin: cfg.wrkqadmBin,
+		cwd: cfg.stateDir,
+	});
+
+	// Health check: verify canonical wrkq database is accessible and healthy
+	if (cfg.wrkqDbPath) {
+		log.info('cp.wrkq.health-check', {
+			message: 'Checking canonical wrkq database',
+			data: { dbPath: cfg.wrkqDbPath },
+		});
+		try {
+			await wrkqCli.runJson(['find', '--limit', '1'], { dbPath: cfg.wrkqDbPath });
+			log.info('cp.wrkq.health-check-passed', {
+				message: 'Canonical wrkq database healthy',
+			});
+		} catch (err) {
+			log.error('cp.wrkq.unhealthy', {
+				message: 'Canonical wrkq database unhealthy',
+				data: { dbPath: cfg.wrkqDbPath, error: err instanceof Error ? err.message : String(err) },
+			});
+			process.exit(1);
+		}
+
+		// Verify each configured project has an inbox container
+		const wrkqProjects = getWrkqEnabledProjects(registry);
+		if (wrkqProjects.length > 0) {
+			const containers = (await wrkqCli.runJson(['find', '--type', 'p'], { dbPath: cfg.wrkqDbPath })) as
+				| Array<{ path: string }>
+				| null;
+			const containerPaths = new Set((containers ?? []).map((c) => c.path));
+
+			const missingInboxes: string[] = [];
+			for (const project of wrkqProjects) {
+				const inboxPath = `${project.projectId}/inbox`;
+				if (!containerPaths.has(inboxPath)) {
+					missingInboxes.push(project.projectId);
+				}
+			}
+
+			if (missingInboxes.length > 0) {
+				log.error('cp.wrkq.missing-inboxes', {
+					message: `Projects missing inbox containers: ${missingInboxes.join(', ')}`,
+					data: { missingProjects: missingInboxes },
+				});
+				process.exit(1);
+			}
+
+			log.info('cp.wrkq.inbox-check-passed', {
+				message: `All ${wrkqProjects.length} project(s) have inbox containers`,
+			});
+		}
+	}
+
+	const wrkqActorDirectory = new WrkqActorDirectory(cfg.stateDir);
+	await wrkqActorDirectory.load();
+	const wrkqWriteQueue = new WrkqWriteQueue();
 
 	// Agent Spaces service for composable expertise modules
 	const agentSpaces = new AgentSpacesService();
 	agentSpaces.start();
+
+	// Ghostty terminal API client
+	const ghosttyClient = new GhosttyClient(cfg.ghosttyApiHost, cfg.ghosttyApiPort);
 
 	// Session repository for threaded sessions
 	const sessionRepo = new SessionRepository(cfg.stateDir);
@@ -558,15 +633,19 @@ async function main(): Promise<void> {
 			injectionRegistry,
 			projectMaterializer,
 			integrityChecker,
+			wrkqIndex: undefined,
 		}),
 	);
-	app.use(
-		'/admin/wrkq',
-		createWrkqRouter({
-			registry,
-			authToken: cfg.authToken,
-		}),
-	);
+	const wrkqRouter = createWrkqRouter({
+		registry,
+		authToken: cfg.authToken,
+		wrkqCli,
+		actorDirectory: wrkqActorDirectory,
+		writeQueue: wrkqWriteQueue,
+		stateDir: cfg.stateDir,
+	});
+	app.use('/admin/wrkq', wrkqRouter);
+	app.use('/admin/tasks', wrkqRouter);
 	app.use(
 		'/debug',
 		createDebugRouter({
@@ -576,6 +655,13 @@ async function main(): Promise<void> {
 			authToken: cfg.authToken,
 			runs,
 			gatewayServer,
+		}),
+	);
+	app.use(
+		'/api/terminal',
+		createTerminalRouter({
+			authToken: cfg.authToken,
+			ghosttyClient,
 		}),
 	);
 

@@ -10,7 +10,7 @@ import { z } from 'zod';
 // ENUMS
 // ============================================================================
 
-export const taskStateSchema = z.enum(['draft', 'open', 'in_progress', 'completed', 'archived', 'blocked', 'cancelled']);
+export const taskStateSchema = z.enum(['draft', 'open', 'in_progress', 'completed', 'archived', 'blocked', 'cancelled', 'deleted']);
 export type TaskState = z.infer<typeof taskStateSchema>;
 
 export const taskKindSchema = z.enum(['task', 'subtask', 'spike', 'bug', 'chore']);
@@ -27,6 +27,8 @@ export type TaskRelationKind = z.infer<typeof taskRelationKindSchema>;
 
 export const actorRoleSchema = z.enum(['human', 'agent', 'system']);
 export type ActorRole = z.infer<typeof actorRoleSchema>;
+
+export const globalTaskIdSchema = z.string();
 
 // ============================================================================
 // CONTAINER SCHEMAS
@@ -109,6 +111,10 @@ export const taskListItemSchema = z.object({
 	labels: z.array(z.string()),
 	updated_at: z.string(),
 	etag: z.number(),
+	requested_by_project_id: z.string().nullable(),
+	assigned_project_id: z.string().nullable(),
+	acknowledged_at: z.string().nullable(),
+	resolution: z.string().nullable(),
 });
 
 export type TaskListItem = z.infer<typeof taskListItemSchema>;
@@ -149,6 +155,7 @@ export type ProjectTasksResponse = z.infer<typeof projectTasksResponseSchema>;
 export const crossProjectTaskListItemSchema = projectTaskListItemSchema.extend({
 	projectId: z.string(),
 	projectName: z.string(),
+	global_task_id: globalTaskIdSchema.optional(),
 });
 
 export type CrossProjectTaskListItem = z.infer<typeof crossProjectTaskListItemSchema>;
@@ -160,6 +167,28 @@ export const crossProjectTasksResponseSchema = z.object({
 });
 
 export type CrossProjectTasksResponse = z.infer<typeof crossProjectTasksResponseSchema>;
+
+// ============================================================================
+// PROJECT SCHEMAS
+// ============================================================================
+
+export const taskProjectSchema = z.object({
+	id: z.string(),
+	uuid: z.string(),
+	slug: z.string(),
+	title: z.string(),
+	path: z.string(),
+	enabled: z.boolean().default(true),
+	display_name: z.string().optional(),
+});
+
+export type TaskProject = z.infer<typeof taskProjectSchema>;
+
+export const taskProjectsResponseSchema = z.object({
+	projects: z.array(taskProjectSchema),
+});
+
+export type TaskProjectsResponse = z.infer<typeof taskProjectsResponseSchema>;
 
 // Subtask reference for parent task detail
 export const subtaskReferenceSchema = z.object({
@@ -209,6 +238,11 @@ export const taskDetailSchema = z.object({
 	updated_at: z.string(),
 	completed_at: z.string().nullable(),
 	archived_at: z.string().nullable(),
+	deleted_at: z.string().nullable(),
+	requested_by_project_id: z.string().nullable(),
+	assigned_project_id: z.string().nullable(),
+	acknowledged_at: z.string().nullable(),
+	resolution: z.string().nullable(),
 	path: z.string(),
 	project: z.object({
 		uuid: z.string(),
@@ -225,6 +259,7 @@ export const taskDetailSchema = z.object({
 		slug: z.string(),
 		role: actorRoleSchema,
 	}),
+	global_task_id: globalTaskIdSchema.optional(),
 });
 
 export type TaskDetail = z.infer<typeof taskDetailSchema>;
@@ -243,6 +278,7 @@ export const createTaskRequestSchema = z.object({
 	slug: z.string().optional(),
 	title: z.string().min(1),
 	description: z.string().optional(),
+	state: taskStateSchema.optional(),
 	priority: z.number().int().optional(),
 	kind: taskKindSchema.optional(),
 	parent_task_uuid: z.string().optional(),
@@ -250,6 +286,9 @@ export const createTaskRequestSchema = z.object({
 	labels: z.array(z.string()).optional(),
 	due_at: z.string().nullable().optional(),
 	start_at: z.string().nullable().optional(),
+	requested_by_project_id: z.string().nullable().optional(),
+	assigned_project_id: z.string().nullable().optional(),
+	resolution: z.string().nullable().optional(),
 });
 
 export type CreateTaskRequest = z.infer<typeof createTaskRequestSchema>;
@@ -264,15 +303,41 @@ export const updateTaskRequestSchema = z.object({
 	labels: z.array(z.string()).optional(),
 	due_at: z.string().nullable().optional(),
 	start_at: z.string().nullable().optional(),
+	requested_by_project_id: z.string().nullable().optional(),
+	assigned_project_id: z.string().nullable().optional(),
+	resolution: z.string().nullable().optional(),
 });
 
 export type UpdateTaskRequest = z.infer<typeof updateTaskRequestSchema>;
 
+export const ackTasksRequestSchema = z.object({
+	task_ids: z.array(z.string()).min(1),
+	force: z.boolean().optional(),
+});
+
+export type AckTasksRequest = z.infer<typeof ackTasksRequestSchema>;
+
+// Restore task request - used when restoring deleted/archived tasks
+export const restoreTaskRequestSchema = z.object({
+	to: z.string().optional(), // Restore to different container/slug (path)
+	title: z.string().optional(),
+	description: z.string().optional(),
+	state: taskStateSchema.exclude(['deleted', 'archived']).optional(), // Target state (default: open)
+	priority: z.number().int().min(1).max(4).optional(),
+	labels: z.array(z.string()).optional(),
+	assignee_actor_uuid: z.string().nullable().optional(),
+	comment: z.string().optional(), // Comment explaining restoration
+});
+
+export type RestoreTaskRequest = z.infer<typeof restoreTaskRequestSchema>;
+
 // Filter aliases for backward compatibility and convenience
+// Note: 'deleted' tasks are hidden by default and only shown with explicit filter=deleted or filter=all
 const FILTER_ALIASES: Record<string, TaskState[]> = {
-	all: [], // empty means no filter
+	all: [], // empty means no filter - includes all states including deleted
 	active: ['open', 'in_progress', 'blocked'],
 	open: ['open', 'in_progress', 'blocked'], // backward compat: 'open' means active tasks
+	deleted: ['deleted'], // explicit filter for deleted tasks only
 };
 
 // Parse filter string into array of states
@@ -442,6 +507,109 @@ export const createTaskRelationRequestSchema = z.object({
 });
 
 export type CreateTaskRelationRequest = z.infer<typeof createTaskRelationRequestSchema>;
+
+// ============================================================================
+// ACTOR DIRECTORY SCHEMAS
+// ============================================================================
+
+export const wrkqActorSchema = z.object({
+	actor_id: z.string(),
+	slug: z.string(),
+	display_name: z.string().nullable().optional(),
+	role: actorRoleSchema,
+	meta: z.record(z.unknown()).nullable().optional(),
+	created_at: z.string(),
+	updated_at: z.string(),
+});
+
+export type WrkqActor = z.infer<typeof wrkqActorSchema>;
+
+export const wrkqActorsResponseSchema = z.object({
+	actors: z.array(wrkqActorSchema),
+});
+
+export type WrkqActorsResponse = z.infer<typeof wrkqActorsResponseSchema>;
+
+export const wrkqActorResponseSchema = z.object({
+	actor: wrkqActorSchema,
+});
+
+export type WrkqActorResponse = z.infer<typeof wrkqActorResponseSchema>;
+
+export const createWrkqActorRequestSchema = z.object({
+	slug: z.string().min(1),
+	display_name: z.string().optional(),
+	role: actorRoleSchema.optional(),
+	meta: z.record(z.unknown()).optional(),
+});
+
+export type CreateWrkqActorRequest = z.infer<typeof createWrkqActorRequestSchema>;
+
+export const updateWrkqActorRequestSchema = z.object({
+	slug: z.string().min(1).optional(),
+	display_name: z.string().nullable().optional(),
+	role: actorRoleSchema.optional(),
+	meta: z.record(z.unknown()).nullable().optional(),
+});
+
+export type UpdateWrkqActorRequest = z.infer<typeof updateWrkqActorRequestSchema>;
+
+// ============================================================================
+// SYNC SCHEMAS
+// ============================================================================
+
+export const syncExportRequestSchema = z.object({
+	projectId: z.string(),
+	scope: z.enum(['project', 'full']).default('project'),
+	paths: z.array(z.string()).optional(),
+	since: z.string().optional(),
+	includeAttachments: z.boolean().default(false),
+	includeEvents: z.boolean().default(false),
+	includeRefs: z.boolean().default(true),
+});
+
+export type SyncExportRequest = z.infer<typeof syncExportRequestSchema>;
+
+export const syncConflictDetailSchema = z.object({
+	taskId: z.string(),
+	taskUuid: z.string().optional(),
+	reason: z.string(),
+	diff: z.string().optional(),
+});
+
+export type SyncConflictDetail = z.infer<typeof syncConflictDetailSchema>;
+
+export const syncImportResponseSchema = z.object({
+	applied: z.number().int(),
+	skipped: z.number().int(),
+	conflicts: z.number().int(),
+	conflictTasks: z.array(z.string()),
+	conflictDetails: z.array(syncConflictDetailSchema).optional(),
+	message: z.string().optional(),
+});
+
+export type SyncImportResponse = z.infer<typeof syncImportResponseSchema>;
+
+// ============================================================================
+// CROSS-PROJECT MOVE/COPY SCHEMAS
+// ============================================================================
+
+export const crossProjectTaskMoveRequestSchema = z.object({
+	toProjectId: z.string(),
+	toContainerPath: z.string(),
+	copyAttachments: z.boolean().optional(),
+	preserveAssignee: z.boolean().optional(),
+	linkRelation: z.boolean().optional(),
+});
+
+export type CrossProjectTaskMoveRequest = z.infer<typeof crossProjectTaskMoveRequestSchema>;
+
+export const crossProjectTaskMoveResponseSchema = z.object({
+	source: taskDetailSchema,
+	destination: taskDetailSchema,
+});
+
+export type CrossProjectTaskMoveResponse = z.infer<typeof crossProjectTaskMoveResponseSchema>;
 
 // ============================================================================
 // ERROR SCHEMA

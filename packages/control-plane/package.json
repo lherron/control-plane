@@ -39,7 +39,6 @@
 		"@lherron/sidecar": "*",
 		"diff": "^8.0.2",
 		"express": "^4.21.0",
-		"sql.js": "^1.11.0",
 		"ws": "^8.18.0"
 	},
 	"devDependencies": {

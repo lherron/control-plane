@@ -1,0 +1,76 @@
+import type { ProjectConfig } from '@lherron/shared';
+import type { ProjectRegistry } from '../registry.js';
+
+export class WrkqDbUnavailableError extends Error {
+	constructor(
+		message: string,
+		public cause?: Error
+	) {
+		super(message);
+		this.name = 'WrkqDbUnavailableError';
+	}
+}
+
+export class WrkqNotFoundError extends Error {
+	status = 404;
+}
+
+export class WrkqConflictError extends Error {
+	status = 409;
+}
+
+export class WrkqNotSupportedError extends Error {
+	status = 501;
+}
+
+export function getCanonicalWrkqDbPath(): string | null {
+	return process.env.REX_WRKQ_DB_PATH || process.env.WRKQ_DB_PATH || null;
+}
+
+export function resolveWrkqDbPath(project: ProjectConfig): string {
+	const canonical = getCanonicalWrkqDbPath();
+	if (canonical) return canonical;
+	if (project.wrkqEnabled === false || !project.wrkqDbPath) {
+		throw new WrkqDbUnavailableError(`Project ${project.projectId} does not have WRKQ enabled`);
+	}
+	return project.wrkqDbPath;
+}
+
+export function getWrkqProject(registry: ProjectRegistry, projectId: string): ProjectConfig {
+	const project = registry.getProject(projectId);
+	if (!project) {
+		throw new WrkqNotFoundError(`Project not found: ${projectId}`);
+	}
+	return project;
+}
+
+export function getWrkqEnabledProjects(registry: ProjectRegistry): ProjectConfig[] {
+	const canonical = getCanonicalWrkqDbPath();
+	return registry.listProjects().filter((p) => p.wrkqEnabled !== false && (canonical || p.wrkqDbPath));
+}
+
+export function parseLabels(raw: unknown): string[] {
+	if (Array.isArray(raw)) {
+		return raw.filter((v) => typeof v === 'string');
+	}
+	if (typeof raw !== 'string' || raw.trim() === '') return [];
+	try {
+		const parsed = JSON.parse(raw);
+		return Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string') : [];
+	} catch {
+		return [];
+	}
+}
+
+export function parseMeta(raw: unknown): Record<string, unknown> | null {
+	if (raw && typeof raw === 'object') {
+		return raw as Record<string, unknown>;
+	}
+	if (typeof raw !== 'string' || raw.trim() === '') return null;
+	try {
+		const parsed = JSON.parse(raw);
+		return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+	} catch {
+		return null;
+	}
+}
