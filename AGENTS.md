@@ -1,12 +1,9 @@
 # Repository Guidelines
 
+## Talking to the user
+If you have questions, number them for easier responses.
 
 
-## WRKQ Usage Reference
-
-** ALWAYS USE WRKQ TO TRACK YOUR TASK **
-
-@WRKQ-USAGE.md
 
 ## Space Structure & Module Organization
 

@@ -31,6 +31,8 @@ export interface PrinterOptions {
 	streamAssistant: boolean;
 	/** Only print output when a run ends */
 	finalOnly: boolean;
+	/** Optional prefix for each output line */
+	prefix?: string;
 	/** Optional hook before each write */
 	onBeforeWrite?: () => void;
 	/** Optional hook after each write */
@@ -47,6 +49,7 @@ const defaultOptions: PrinterOptions = {
 	coalesceMs: 100,
 	streamAssistant: false,
 	finalOnly: false,
+	prefix: undefined,
 };
 
 interface PrinterState {
@@ -286,14 +289,25 @@ export class DeltaPrinter {
 
 	private printRunHeader(run: RunState): void {
 		const icon = this.getStatusIcon(run.status);
-		const truncatedInput =
-			run.inputContent.length > 60 ? `${run.inputContent.slice(0, 60)}...` : run.inputContent;
+		const inputLines = run.inputContent.split(/\r?\n/);
+		const previewLines = inputLines.slice(0, 10);
+		const hasMoreLines = inputLines.length > previewLines.length;
 
 		this.println('');
 		this.println(this.styles.dim('='.repeat(Math.min(this.opts.width, 80))));
 		this.log('run', `${icon} Run ${this.styles.dim(run.runId.slice(0, 8))}`);
 		this.log('run', `   ${this.styles.dim('project:')} ${run.projectId}`);
-		this.log('run', `   ${this.styles.dim('input:')} ${truncatedInput}`);
+		this.log('run', `   ${this.styles.dim('input:')}`);
+		if (previewLines.length === 0) {
+			this.log('run', '     (empty)');
+		} else {
+			for (const line of previewLines) {
+				this.log('run', `     ${line}`);
+			}
+			if (hasMoreLines) {
+				this.log('run', '     …');
+			}
+		}
 		this.println(this.styles.dim('-'.repeat(Math.min(this.opts.width, 80))));
 	}
 
@@ -459,7 +473,10 @@ export class DeltaPrinter {
 	}
 
 	private log(category: string, message: string): void {
-		const prefix = this.opts.timestamps ? `${this.timestamp()} ` : '';
+		const prefixParts: string[] = [];
+		if (this.opts.timestamps) prefixParts.push(this.timestamp());
+		if (this.opts.prefix) prefixParts.push(this.opts.prefix);
+		const prefix = prefixParts.length > 0 ? `${prefixParts.join(' ')} ` : '';
 		const catPrefix = this.opts.verbose ? `[${category}] ` : '';
 		this.println(`${prefix}${catPrefix}${message}`);
 	}

@@ -9,3 +9,4 @@ export { Bindings } from './Bindings';
 export { Gateways } from './Gateways';
 export { System } from './System';
 export { Settings } from './Settings';
+export { ObjectGraph } from './ObjectGraph';

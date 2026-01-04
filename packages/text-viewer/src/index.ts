@@ -14,6 +14,7 @@ import type {
 	ControlPlaneSessionEvent,
 	ControlPlaneSessionSubscribeAck,
 	Envelope,
+	ProjectConfig,
 } from '@lherron/shared';
 import { Command } from 'commander';
 import { type DeltaPrinter, type PrinterOptions, createPrinter } from './printer.js';
@@ -63,6 +64,12 @@ program
 	.option('--final-only', 'Only print output when a run ends')
 	.option('--stream <id>', 'Stream ID to subscribe to (default: main)', 'main')
 	.option('--all-sessions', 'Subscribe to all sessions (main stream)')
+	.option('--all-everything', 'Subscribe to all projects (spawns one viewer per project)')
+	.option(
+		'--cp-url <url>',
+		'Control-plane HTTP base URL (required for --all-everything)',
+		process.env.CP_URL,
+	)
 	.option('--prompt <text>', 'Start a new run with a prompt after connecting')
 	.option('--interactive', 'Enable interactive prompt input')
 	.option('--stream-assistant', 'Stream assistant message updates in real-time')
@@ -92,6 +99,8 @@ interface Options {
 	finalOnly: boolean;
 	stream: string;
 	allSessions: boolean;
+	allEverything: boolean;
+	cpUrl?: string;
 	prompt?: string;
 	interactive: boolean;
 	streamAssistant: boolean;
@@ -99,17 +108,21 @@ interface Options {
 	replayLastRun: boolean;
 }
 
+interface ViewerOverrides {
+	attach?: string;
+	prompt?: string;
+	interactive?: boolean;
+	allSessions?: boolean;
+	gatewayId?: string;
+	prefix?: string;
+}
+
+interface ViewerHandle {
+	shutdown: () => void;
+}
+
 async function main(opts: Options): Promise<void> {
-	const project = opts.project ?? opts.space;
-
-	if (!project) {
-		console.error('[text-viewer] ERROR: --project or --space is required');
-		process.exit(1);
-	}
-
-	// Check NO_COLOR env
-	const noColor = process.env.NO_COLOR !== undefined;
-	const noAnsi = !opts.ansi || noColor || !process.stdout.isTTY;
+	const noAnsi = getNoAnsi(opts);
 
 	// P1: Fail fast on missing auth
 	if (!opts.token) {
@@ -123,6 +136,75 @@ async function main(opts: Options): Promise<void> {
 		process.exit(1);
 	}
 
+	if (opts.allEverything) {
+		if (opts.attach) {
+			console.error('[text-viewer] ERROR: --attach is not supported with --all-everything');
+			process.exit(1);
+		}
+		if (opts.prompt) {
+			logWarn('Ignoring --prompt with --all-everything', noAnsi);
+		}
+		if (opts.interactive) {
+			logWarn('Ignoring --interactive with --all-everything', noAnsi);
+		}
+
+		const cpUrl = opts.cpUrl || process.env.CP_URL;
+		if (!cpUrl) {
+			console.error('[text-viewer] ERROR: --cp-url or CP_URL is required for --all-everything');
+			process.exit(1);
+		}
+
+		let projectIds: string[] = [];
+		try {
+			projectIds = await fetchProjectIds(cpUrl, opts.token);
+		} catch (err) {
+			logError(`Failed to list projects: ${(err as Error).message}`, noAnsi);
+			process.exit(1);
+		}
+		if (projectIds.length === 0) {
+			logWarn('No projects found; nothing to watch', noAnsi);
+			return;
+		}
+
+		const baseGatewayId = opts.gatewayId ?? `text-viewer-all-${randomUUID().slice(0, 6)}`;
+		const handles = projectIds.map((projectId) =>
+			startViewerForProject(projectId, opts, {
+				attach: undefined,
+				prompt: undefined,
+				interactive: false,
+				allSessions: true,
+				gatewayId: `${baseGatewayId}-${projectId.slice(0, 8)}`,
+				prefix: buildProjectPrefix(projectId, noAnsi),
+			}),
+		);
+
+		attachSignalHandlers(handles);
+		return;
+	}
+
+	const project = opts.project ?? opts.space;
+	if (!project) {
+		console.error('[text-viewer] ERROR: --project or --space is required');
+		process.exit(1);
+	}
+
+	const handle = startViewerForProject(project, opts);
+	attachSignalHandlers([handle]);
+}
+
+function startViewerForProject(
+	project: string,
+	opts: Options,
+	overrides: ViewerOverrides = {},
+): ViewerHandle {
+	const noAnsi = getNoAnsi(opts);
+	const attach = overrides.attach ?? opts.attach;
+	const prompt = overrides.prompt ?? opts.prompt;
+	const interactive = overrides.interactive ?? opts.interactive;
+	const allSessions = overrides.allSessions ?? opts.allSessions;
+	const gatewayId = overrides.gatewayId ?? opts.gatewayId ?? `text-viewer-${randomUUID().slice(0, 8)}`;
+	const prefix = overrides.prefix;
+
 	const printerOpts: Partial<PrinterOptions> = {
 		timestamps: opts.timestamps,
 		noAnsi,
@@ -131,6 +213,7 @@ async function main(opts: Options): Promise<void> {
 		maxToolOutputLines: opts.maxToolOutputLines,
 		coalesceMs: opts.coalesce,
 		finalOnly: opts.finalOnly,
+		prefix,
 	};
 	// Only override defaults if explicitly set
 	if (opts.toolOutput !== undefined) printerOpts.toolOutput = opts.toolOutput;
@@ -138,12 +221,11 @@ async function main(opts: Options): Promise<void> {
 
 	let promptController: PromptController | null = null;
 	let client: GatewayWsClient | null = null;
-	const mode = opts.attach ? 'attach' : 'watch';
-	const attachedRunId = opts.attach;
-	const gatewayId = opts.gatewayId ?? `text-viewer-${randomUUID().slice(0, 8)}`;
-	const streamId = opts.allSessions ? 'main' : opts.stream;
+	const mode = attach ? 'attach' : 'watch';
+	const attachedRunId = attach;
+	const streamId = allSessions ? 'main' : opts.stream;
 	const promptSessionId =
-		opts.allSessions || streamId === 'main' ? undefined : streamId;
+		allSessions || streamId === 'main' ? undefined : streamId;
 	const promptLabel = buildPromptLabel(project, promptSessionId);
 
 	let state = createInitialState(mode, attachedRunId);
@@ -165,7 +247,7 @@ async function main(opts: Options): Promise<void> {
 		console.error(`[text-viewer] Mode: ${mode}${attachedRunId ? ` (${attachedRunId})` : ''}`);
 	}
 
-	if (opts.interactive) {
+	if (interactive) {
 		promptController = createPromptController(promptLabel, (line) => {
 			if (!client) {
 				promptController?.suspend();
@@ -269,12 +351,12 @@ async function main(opts: Options): Promise<void> {
 				printer.update(state);
 			}
 
-			if (opts.prompt && !promptSent) {
+			if (prompt && !promptSent) {
 				promptSent = true;
 				logInfoWithPrompt('Sending initial prompt...');
 				client?.send('gateway.session.input', {
 					projectId: project,
-					content: opts.prompt,
+					content: prompt,
 					...(promptSessionId ? { sessionId: promptSessionId } : {}),
 				});
 			}
@@ -366,20 +448,66 @@ async function main(opts: Options): Promise<void> {
 			client.close();
 			client = null;
 		}
-
-		process.exit(0);
 	};
-
-	process.on('SIGINT', shutdown);
-	process.on('SIGTERM', shutdown);
 
 	// Start connection
 	connect();
+	return { shutdown };
 }
 
 // ============================================================================
 // Helpers
 // ============================================================================
+
+function getNoAnsi(opts: Options): boolean {
+	const noColor = process.env.NO_COLOR !== undefined;
+	return !opts.ansi || noColor || !process.stdout.isTTY;
+}
+
+function attachSignalHandlers(handles: ViewerHandle[]): void {
+	const shutdown = () => {
+		for (const handle of handles) {
+			handle.shutdown();
+		}
+		process.exit(0);
+	};
+
+	process.on('SIGINT', shutdown);
+	process.on('SIGTERM', shutdown);
+}
+
+function buildProjectPrefix(projectId: string, noAnsi: boolean): string {
+	const label = `[${projectId}]`;
+	if (noAnsi) return label;
+	return `\x1b[2m${label}\x1b[0m`;
+}
+
+async function fetchProjectIds(cpUrl: string, token: string): Promise<string[]> {
+	const baseUrl = cpUrl.replace(/\/$/, '');
+	const res = await fetch(`${baseUrl}/admin/projects`, {
+		headers: {
+			'content-type': 'application/json',
+			'x-cp-token': token,
+		},
+	});
+
+	if (!res.ok) {
+		const text = await res.text().catch(() => '');
+		throw new Error(`GET /admin/projects failed (${res.status}): ${text}`);
+	}
+
+	const payload = (await res.json()) as ProjectConfig[] | { projects?: ProjectConfig[] };
+	const projects = Array.isArray(payload) ? payload : payload.projects;
+	if (!projects || !Array.isArray(projects)) {
+		throw new Error('Unexpected /admin/projects response shape');
+	}
+
+	const ids = projects
+		.map((project) => project?.projectId)
+		.filter((id): id is string => typeof id === 'string' && id.length > 0);
+
+	return Array.from(new Set(ids));
+}
 
 // P1: All diagnostic logs go to stderr so stdout stays cleanly pipeable
 function logInfo(msg: string, noAnsi: boolean): void {

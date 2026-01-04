@@ -10,9 +10,11 @@ import { PromptQueue } from './prompt-queue.js';
 export interface AgentSessionConfig {
 	projectId: ProjectId;
 	cwd: string;
-	model: 'haiku' | 'sonnet' | 'opus';
+	model: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5';
 	allowedTools?: string[];
 	maxTurns?: number;
+	sessionId?: string;
+	plugins?: Array<{ type: 'local'; path: string }>;
 }
 
 /**
@@ -38,13 +40,21 @@ export class AgentSession {
 	private pid?: number;
 	private lastResponse = '';
 	private sdkSessionId?: string;
+	private readonly onSdkSessionId?: (sdkSessionId: string) => void;
 
 	constructor(
 		private readonly config: AgentSessionConfig,
 		private readonly hookEventBus: HookEventBusAdapter,
+		opts?: { onSdkSessionId?: (sdkSessionId: string) => void },
 	) {
-		this.promptQueue = new PromptQueue();
-		this.hooksBridge = new HooksBridge(config.projectId, hookEventBus, config.cwd);
+		this.promptQueue = new PromptQueue(config.sessionId);
+		this.hooksBridge = new HooksBridge(
+			config.projectId,
+			hookEventBus,
+			config.cwd,
+			config.sessionId,
+		);
+		this.onSdkSessionId = opts?.onSdkSessionId;
 	}
 
 	/**
@@ -69,6 +79,7 @@ export class AgentSession {
 				maxTurns: this.config.maxTurns ?? 100,
 				model: this.config.model,
 				allowedTools: this.config.allowedTools,
+				plugins: this.config.plugins,
 				cwd: this.config.cwd,
 				permissionMode: 'default',
 				// biome-ignore lint/suspicious/noExplicitAny: SDK type compatibility for canUseTool callback
@@ -169,8 +180,23 @@ export class AgentSession {
 				const msgType = msg?.type;
 
 				// Capture SDK session ID from system/init message
-				if (msgType === 'system' && msg.subtype === 'init' && typeof msg.session_id === 'string') {
-					this.sdkSessionId = msg.session_id;
+				if (msgType === 'system' && msg.subtype === 'init') {
+					if (typeof msg.session_id === 'string' && this.sdkSessionId !== msg.session_id) {
+						this.sdkSessionId = msg.session_id;
+						this.onSdkSessionId?.(msg.session_id);
+					}
+					const pluginList = Array.isArray(msg.plugins) ? msg.plugins : [];
+					const pluginNames = pluginList
+						.map((plugin) => {
+							if (plugin && typeof plugin === 'object' && typeof plugin.name === 'string') {
+								return plugin.name;
+							}
+							return null;
+						})
+						.filter((name): name is string => Boolean(name));
+					if (pluginNames.length > 0) {
+						console.log(`[agent-sdk] init plugins for ${this.config.projectId}: ${pluginNames.join(', ')}`);
+					}
 				}
 
 				// Extract assistant response text from SDK messages
@@ -251,7 +277,7 @@ export function resolveSessionConfig(project: ProjectConfig): AgentSessionConfig
 	const backend = project.sessionBackend;
 
 	// Get model (default to opus)
-	let model: 'haiku' | 'sonnet' | 'opus' = 'opus';
+	let model: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' = 'opus';
 	if (backend?.kind === 'agent-sdk' && backend.model && backend.model !== 'inherit') {
 		model = backend.model;
 	}
@@ -260,6 +286,9 @@ export function resolveSessionConfig(project: ProjectConfig): AgentSessionConfig
 	let allowedTools: string[] | undefined;
 	if (backend?.kind === 'agent-sdk' && backend.allowedTools?.length) {
 		allowedTools = backend.allowedTools;
+	}
+	if (allowedTools && !allowedTools.includes('Skill')) {
+		allowedTools = [...allowedTools, 'Skill'];
 	}
 
 	// Get cwd

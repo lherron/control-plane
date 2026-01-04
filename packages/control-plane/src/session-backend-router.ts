@@ -25,17 +25,18 @@ export class SessionBackendRouter implements SessionBackend {
 		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
 		private readonly factories: Map<SessionBackendKind, SessionBackendFactory>,
 		private readonly defaultKind: SessionBackendKind = 'agent-sdk',
+		private readonly getSession?: (sessionId: SessionId) => SessionRecord | undefined,
 	) {}
 
 	async ensureStarted(space: ProjectConfig, session?: SessionRecord): Promise<void> {
-		const backend = this.getBackendForSpace(space);
+		const backend = this.getBackendForSpace(space, session);
 		return backend.ensureStarted(space, session);
 	}
 
 	async restart(projectId: ProjectId, reason?: string, sessionId?: SessionId): Promise<void> {
 		const space = this.getProject(projectId);
 		if (!space) throw new Error(`Unknown projectId: ${projectId}`);
-		const backend = this.getBackendForSpace(space);
+		const backend = this.getBackendForSpace(space, undefined, sessionId);
 		return backend.restart(projectId, reason, sessionId);
 	}
 
@@ -44,7 +45,7 @@ export class SessionBackendRouter implements SessionBackend {
 		if (!space) {
 			return { projectId, healthy: false, backendKind: this.defaultKind };
 		}
-		const backend = this.getBackendForSpace(space);
+		const backend = this.getBackendForSpace(space, undefined, sessionId);
 		return backend.status(projectId, sessionId);
 	}
 
@@ -55,7 +56,7 @@ export class SessionBackendRouter implements SessionBackend {
 	): Promise<void> {
 		const space = this.getProject(projectId);
 		if (!space) throw new Error(`Unknown projectId: ${projectId}`);
-		const backend = this.getBackendForSpace(space);
+		const backend = this.getBackendForSpace(space, undefined, opts?.sessionId);
 		return backend.sendUserPrompt(projectId, text, opts);
 	}
 
@@ -63,7 +64,17 @@ export class SessionBackendRouter implements SessionBackend {
 	 * Determine the backend kind for a project.
 	 * Returns sessionBackend.kind if set, otherwise the default kind.
 	 */
-	private resolveBackendKind(space: ProjectConfig): SessionBackendKind {
+	private resolveBackendKind(
+		space: ProjectConfig,
+		session?: SessionRecord,
+		sessionId?: SessionId,
+	): SessionBackendKind {
+		const resolvedSession =
+			session ??
+			(typeof sessionId === 'string' && this.getSession ? this.getSession(sessionId) : undefined);
+		if (resolvedSession?.backendKind) {
+			return resolvedSession.backendKind;
+		}
 		if (space.sessionBackend) {
 			return space.sessionBackend.kind;
 		}
@@ -73,8 +84,12 @@ export class SessionBackendRouter implements SessionBackend {
 	/**
 	 * Get or create the backend instance for a space.
 	 */
-	private getBackendForSpace(space: ProjectConfig): SessionBackend {
-		const kind = this.resolveBackendKind(space);
+	private getBackendForSpace(
+		space: ProjectConfig,
+		session?: SessionRecord,
+		sessionId?: SessionId,
+	): SessionBackend {
+		const kind = this.resolveBackendKind(space, session, sessionId);
 		return this.getOrCreateBackend(kind);
 	}
 
@@ -93,6 +108,13 @@ export class SessionBackendRouter implements SessionBackend {
 		backend = factory();
 		this.backends.set(kind, backend);
 		return backend;
+	}
+
+	/**
+	 * Get the backend instance for a specific kind.
+	 */
+	getBackendForKind(kind: SessionBackendKind): SessionBackend {
+		return this.getOrCreateBackend(kind);
 	}
 
 	/**

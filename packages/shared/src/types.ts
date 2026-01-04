@@ -355,12 +355,18 @@ export interface InjectionResult {
 }
 
 // Session backend configuration types
-export type SessionBackendKind = 'agent-sdk' | 'mock' | 'playback' | 'pi';
+export type SessionBackendKind = 'agent-sdk' | 'agent-sdk-session' | 'mock' | 'playback' | 'pi';
 
 export type SessionBackendConfig =
 	| {
 			kind: 'agent-sdk';
-			model?: 'haiku' | 'sonnet' | 'opus' | 'inherit';
+			model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' | 'inherit';
+			allowedTools?: string[];
+			cwdMode?: 'space_root' | 'rex_state_dir';
+	  }
+	| {
+			kind: 'agent-sdk-session';
+			model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' | 'inherit';
 			allowedTools?: string[];
 			cwdMode?: 'space_root' | 'rex_state_dir';
 	  }
@@ -515,12 +521,19 @@ export interface SessionBackendRef {
 	sessionId?: string;
 	/** Path to session state file (e.g., pi JSONL path) */
 	sessionPath?: string;
+	/** Backend-specific configuration for this session */
+	config?: Record<string, unknown>;
 }
 
-export interface SessionSource {
-	kind: 'claude-code';
-	interactive: boolean;
-}
+export type SessionSource =
+	| {
+			kind: 'claude-code';
+			interactive: boolean;
+	  }
+	| {
+			kind: 'batch';
+			interactive?: false;
+	  };
 
 /** Gateway-specific metadata for a session */
 export interface SessionGatewayMeta {

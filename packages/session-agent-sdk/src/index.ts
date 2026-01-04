@@ -1,6 +1,10 @@
 // Main exports
 export { AgentSDKBackend, type AgentSDKBackendOptions } from './agent-sdk-backend.js';
 export {
+	AgentSDKSessionBackend,
+	type AgentSDKSessionBackendOptions,
+} from './agent-sdk-session-backend.js';
+export {
 	AgentSession,
 	resolveSessionConfig,
 	type AgentSessionConfig,

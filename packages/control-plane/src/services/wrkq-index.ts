@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import {
 	taskStateSchema,
 	taskKindSchema,
+	taskRunStatusSchema,
 	actorRoleSchema,
 	type ContainerNode,
 	type ProjectTaskListItem,
+	type TaskRunStatus,
 } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from '../fs.js';
 import type { ProjectRegistry } from '../registry.js';
@@ -31,6 +33,11 @@ type WrkqFindEntry = {
 	assigned_project_id?: string | null;
 	acknowledged_at?: string | null;
 	resolution?: string | null;
+	cp_project_id?: string | null;
+	cp_run_id?: string | null;
+	cp_session_id?: string | null;
+	sdk_session_id?: string | null;
+	run_status?: string | null;
 };
 
 type WrkqCatTask = {
@@ -53,6 +60,11 @@ type WrkqCatTask = {
 	assigned_project_id?: string | null;
 	acknowledged_at?: string | null;
 	resolution?: string | null;
+	cp_project_id?: string | null;
+	cp_run_id?: string | null;
+	cp_session_id?: string | null;
+	sdk_session_id?: string | null;
+	run_status?: string | null;
 	project_uuid: string;
 	project_id: string;
 };
@@ -93,10 +105,21 @@ function normalizeDate(value: string | null | undefined): string | null {
 	return trimmed ? trimmed : null;
 }
 
+function normalizeRunStatus(value: string | null | undefined): TaskRunStatus | null {
+	if (!value) return null;
+	const parsed = taskRunStatusSchema.safeParse(value);
+	return parsed.success ? parsed.data : null;
+}
+
 export class WrkqIndexService {
 	private readonly projects = new Map<string, ProjectIndex>();
 	private readonly watchers = new Map<string, ReturnType<typeof setTimeout> | null>();
-	private readonly watchProcesses = new Map<string, ChildProcessWithoutNullStreams>();
+	/** Watchers keyed by dbPath (not projectId) to avoid duplicate watchers on same DB */
+	private readonly watchProcessesByDb = new Map<string, ChildProcessWithoutNullStreams>();
+	/** Map from dbPath to set of projectIds using that database */
+	private readonly projectsByDb = new Map<string, Set<string>>();
+	/** Debounce timers for syncing all projects on a dbPath */
+	private readonly dbSyncTimers = new Map<string, ReturnType<typeof setTimeout>>();
 	private readonly migrated = new Set<string>();
 
 	constructor(
@@ -136,13 +159,20 @@ export class WrkqIndexService {
 			this.removeProject(projectId);
 			return;
 		}
-		await this.syncProject(projectId);
-		this.persist();
+		const dbPath = resolveWrkqDbPath(project);
+		// Get all projects using this dbPath and sync them together
+		const projectIds = this.projectsByDb.get(dbPath);
+		if (projectIds) {
+			projectIds.add(projectId);
+			await this.syncDbProjects(dbPath, [...projectIds]);
+		} else {
+			await this.syncDbProjects(dbPath, [projectId]);
+		}
 		this.startWatcher(projectId);
 	}
 
 	removeProject(projectId: string): void {
-		this.stopWatcher(projectId);
+		this.stopWatcherForProject(projectId);
 		const pending = this.watchers.get(projectId);
 		if (pending) clearTimeout(pending);
 		this.watchers.delete(projectId);
@@ -252,14 +282,20 @@ export class WrkqIndexService {
 
 	private async syncAllProjects(): Promise<void> {
 		const enabled = getWrkqEnabledProjects(this.registry);
+
+		// Group projects by dbPath to sync efficiently
+		const projectsByDb = new Map<string, string[]>();
 		for (const project of enabled) {
-			try {
-				await this.syncProject(project.projectId);
-			} catch (err) {
-				console.warn(`[WrkqIndex] Failed to sync project ${project.projectId}:`, err);
-			}
+			const dbPath = resolveWrkqDbPath(project);
+			const existing = projectsByDb.get(dbPath) ?? [];
+			existing.push(project.projectId);
+			projectsByDb.set(dbPath, existing);
 		}
-		this.persist();
+
+		// Sync each dbPath once (covers all its projects)
+		for (const [dbPath, projectIds] of projectsByDb) {
+			await this.syncDbProjects(dbPath, projectIds);
+		}
 	}
 
 	private startWatchers(): void {
@@ -272,107 +308,192 @@ export class WrkqIndexService {
 	private startWatcher(projectId: string): void {
 		const project = this.registry.getProject(projectId);
 		if (!project?.wrkqDbPath || !project.wrkqEnabled) {
-			this.stopWatcher(projectId);
+			this.stopWatcherForProject(projectId);
 			return;
 		}
-		if (this.watchProcesses.has(projectId)) return;
 		const dbPath = resolveWrkqDbPath(project);
-		const existing = this.projects.get(projectId);
-		const since = existing?.lastEventId ?? 0;
-		const child = this.wrkqCli.spawnWrkq(['watch', '--ndjson', '--since', String(since), '--follow=true'], {
+
+		// Register this project with its dbPath
+		let projectsForDb = this.projectsByDb.get(dbPath);
+		if (!projectsForDb) {
+			projectsForDb = new Set();
+			this.projectsByDb.set(dbPath, projectsForDb);
+		}
+		projectsForDb.add(projectId);
+
+		// If watcher already exists for this dbPath, nothing more to do
+		if (this.watchProcessesByDb.has(dbPath)) return;
+
+		// Find maximum lastEventId across all projects using this dbPath
+		// Use MAX to avoid replaying old events (all projects share the same DB)
+		let maxSince = 0;
+		for (const pid of projectsForDb) {
+			const existing = this.projects.get(pid);
+			const since = existing?.lastEventId ?? 0;
+			if (since > maxSince) maxSince = since;
+		}
+
+		const child = this.wrkqCli.spawnWrkq(['watch', '--ndjson', '--since', String(maxSince), '--follow=true'], {
 			dbPath,
 		});
-		this.watchProcesses.set(projectId, child);
+		this.watchProcessesByDb.set(dbPath, child);
 		let buffer = '';
 		child.stdout.setEncoding('utf8');
-		child.stdout.on('data', (chunk) => {
+		child.stdout.on('data', (chunk: string) => {
 			buffer += chunk;
 			let idx = buffer.indexOf('\n');
 			while (idx >= 0) {
 				const line = buffer.slice(0, idx).trim();
 				buffer = buffer.slice(idx + 1);
 				if (line) {
-					this.handleWatchLine(projectId, line);
+					this.handleWatchLine(dbPath, line);
 				}
 				idx = buffer.indexOf('\n');
 			}
 		});
 		child.stderr.setEncoding('utf8');
-		child.stderr.on('data', (chunk) => {
-			console.error(`[WrkqIndex] watch stderr (${projectId}):`, chunk.trim());
+		child.stderr.on('data', (chunk: string) => {
+			console.error(`[WrkqIndex] watch stderr (${dbPath}):`, chunk.trim());
 		});
-		child.on('close', (code) => {
-			console.warn(`[WrkqIndex] watch exited for ${projectId} with code ${code}`);
-			this.watchProcesses.delete(projectId);
+		child.on('close', (code: number) => {
+			console.warn(`[WrkqIndex] watch exited for db ${dbPath} with code ${code}`);
+			this.watchProcessesByDb.delete(dbPath);
 		});
 	}
 
-	private stopWatcher(projectId: string): void {
-		const proc = this.watchProcesses.get(projectId);
-		if (proc) {
-			proc.kill('SIGTERM');
-			this.watchProcesses.delete(projectId);
+	private stopWatcherForProject(projectId: string): void {
+		// Find which dbPath this project uses and remove it from that set
+		for (const [dbPath, projectSet] of this.projectsByDb) {
+			if (projectSet.has(projectId)) {
+				projectSet.delete(projectId);
+				// If no more projects use this dbPath, stop the watcher
+				if (projectSet.size === 0) {
+					const proc = this.watchProcessesByDb.get(dbPath);
+					if (proc) {
+						proc.kill('SIGTERM');
+						this.watchProcessesByDb.delete(dbPath);
+					}
+					this.projectsByDb.delete(dbPath);
+				}
+				break;
+			}
 		}
 	}
 
-	private handleWatchLine(projectId: string, line: string): void {
+	private handleWatchLine(dbPath: string, line: string): void {
 		try {
 			const event = JSON.parse(line) as { id?: number; timestamp?: string };
+			const projectIds = this.projectsByDb.get(dbPath);
+			if (!projectIds) return;
+
+			// Update lastEventId for all projects using this dbPath
 			if (typeof event.id === 'number') {
-				const project = this.projects.get(projectId);
-				if (project && event.id > project.lastEventId) {
-					project.lastEventId = event.id;
-				}
-				if (project && event.timestamp) {
-					project.lastEventAt = event.timestamp;
+				for (const projectId of projectIds) {
+					const project = this.projects.get(projectId);
+					if (project && event.id > project.lastEventId) {
+						project.lastEventId = event.id;
+					}
+					if (project && event.timestamp) {
+						project.lastEventAt = event.timestamp;
+					}
 				}
 			}
-			this.scheduleSync(projectId);
+
+			// Debounce sync at the dbPath level - only one sync batch per dbPath
+			this.scheduleSyncForDb(dbPath);
 		} catch (err) {
-			console.error(`[WrkqIndex] Failed to parse watch line for ${projectId}:`, err);
+			console.error(`[WrkqIndex] Failed to parse watch line for db ${dbPath}:`, err);
 		}
 	}
 
-	private scheduleSync(projectId: string): void {
-		if (this.watchers.get(projectId)) return;
+	private scheduleSyncForDb(dbPath: string): void {
+		// If already scheduled, skip
+		if (this.dbSyncTimers.has(dbPath)) return;
+
 		const handle = setTimeout(() => {
-			this.watchers.set(projectId, null);
-			void this.syncProject(projectId)
-				.then(() => this.persist())
-				.catch((err) => {
-					console.warn(`[WrkqIndex] Failed to sync project ${projectId}:`, err);
-				});
-		}, 50);
-		this.watchers.set(projectId, handle);
+			this.dbSyncTimers.delete(dbPath);
+			const projectIds = this.projectsByDb.get(dbPath);
+			if (!projectIds || projectIds.size === 0) return;
+
+			// Fetch data ONCE for the dbPath, then apply to all projects
+			void this.syncDbProjects(dbPath, [...projectIds]);
+		}, 100); // Longer debounce to batch more events
+		this.dbSyncTimers.set(dbPath, handle);
 	}
 
-	private async syncProject(projectId: string): Promise<void> {
-		const project = this.registry.getProject(projectId);
-		if (!project?.wrkqDbPath || !project.wrkqEnabled) return;
-		const dbPath = resolveWrkqDbPath(project);
-		await this.ensureMigrated(projectId, dbPath);
-		const projectName = project.wrkqDisplayName || project.projectId;
+	/**
+	 * Sync all projects using a single dbPath by fetching data once and applying to each.
+	 */
+	private async syncDbProjects(dbPath: string, projectIds: string[]): Promise<void> {
+		try {
+			// Ensure at least one project is migrated
+			const firstProjectId = projectIds[0];
+			if (firstProjectId) {
+				await this.ensureMigrated(firstProjectId, dbPath);
+			}
 
-		const containers = (await this.wrkqCli.runJson(['find', '--type', 'p'], { dbPath })) as WrkqFindEntry[] | null;
-		const containerList = containers ?? [];
-		const containerByPath = new Map(containerList.map((c) => [c.path, c]));
-		const containerByUuid = new Map(containerList.map((c) => [c.uuid, c]));
+			// Fetch all data ONCE for this dbPath
+			const containers = (await this.wrkqCli.runJson(['find', '--type', 'p'], { dbPath })) as WrkqFindEntry[] | null;
+			const containerList = containers ?? [];
+			const containerByPath = new Map(containerList.map((c) => [c.path, c]));
+			const containerByUuid = new Map(containerList.map((c) => [c.uuid, c]));
 
-		const taskEntries = (await this.wrkqCli.runJson(['find'], { dbPath })) as WrkqFindEntry[] | null;
-		const archivedEntries = (await this.wrkqCli.runJson(['find', '--state', 'archived'], { dbPath })) as
-			| WrkqFindEntry[]
-			| null;
-		const tasks = [...(taskEntries ?? []), ...(archivedEntries ?? [])].filter((t) => t.type === 'task');
+			const taskEntries = (await this.wrkqCli.runJson(['find'], { dbPath })) as WrkqFindEntry[] | null;
+			const archivedEntries = (await this.wrkqCli.runJson(['find', '--state', 'archived'], { dbPath })) as
+				| WrkqFindEntry[]
+				| null;
+			const tasks = [...(taskEntries ?? []), ...(archivedEntries ?? [])].filter((t) => t.type === 'task');
 
-		const actorRows = (await this.wrkqCli.runAdmJson(['actors', 'ls'], { dbPath })) as WrkqAdmActor[] | null;
-		const actors = actorRows ?? [];
-		const actorBySlug = new Map(actors.map((actor) => [actor.slug, actor]));
-		const actorByUuid = new Map(actors.map((actor) => [actor.uuid, actor]));
+			const actorRows = (await this.wrkqCli.runAdmJson(['actors', 'ls'], { dbPath })) as WrkqAdmActor[] | null;
+			const actors = actorRows ?? [];
+			const actorBySlug = new Map(actors.map((actor) => [actor.slug, actor]));
+			const actorByUuid = new Map(actors.map((actor) => [actor.uuid, actor]));
 
-		const detailedTasks = await this.fetchTaskDetails(dbPath, tasks.map((task) => task.uuid));
-		const detailedByUuid = new Map(detailedTasks.map((task) => [task.uuid, task]));
+			const detailedTasks = await this.fetchTaskDetails(dbPath, tasks.map((task) => task.uuid));
+			const detailedByUuid = new Map(detailedTasks.map((task) => [task.uuid, task]));
 
-		const indexedTasks: IndexedTask[] = tasks.map((task) => {
+			// Build container tree once (it's the same for all projects)
+			const containerTree = this.buildContainerTree(containerList, tasks);
+
+			// Now apply to each project (just metadata differs)
+			for (const projectId of projectIds) {
+				const project = this.registry.getProject(projectId);
+				if (!project?.wrkqDbPath || !project.wrkqEnabled) continue;
+				const projectName = project.wrkqDisplayName || project.projectId;
+
+				const indexedTasks = this.buildIndexedTasks(
+					tasks, detailedByUuid, containerByPath, containerByUuid,
+					actorBySlug, actorByUuid, projectId, projectName
+				);
+
+				this.projects.set(projectId, {
+					projectId,
+					projectName,
+					lastEventId: this.projects.get(projectId)?.lastEventId ?? 0,
+					lastEventAt: this.projects.get(projectId)?.lastEventAt,
+					lastSyncAt: new Date().toISOString(),
+					tasks: indexedTasks,
+					containers: containerTree,
+				});
+			}
+
+			this.persist();
+		} catch (err) {
+			console.warn(`[WrkqIndex] Failed to sync projects for db ${dbPath}:`, err);
+		}
+	}
+
+	private buildIndexedTasks(
+		tasks: WrkqFindEntry[],
+		detailedByUuid: Map<string, WrkqCatTask>,
+		containerByPath: Map<string, WrkqFindEntry>,
+		containerByUuid: Map<string, WrkqFindEntry>,
+		actorBySlug: Map<string, WrkqAdmActor>,
+		actorByUuid: Map<string, WrkqAdmActor>,
+		projectId: string,
+		projectName: string,
+	): IndexedTask[] {
+		return tasks.map((task) => {
 			const detail = detailedByUuid.get(task.uuid);
 			const containerPath = task.path.split('/').slice(0, -1).join('/');
 			const container = containerByPath.get(containerPath);
@@ -411,6 +532,11 @@ export class WrkqIndexService {
 				assigned_project_id: detail?.assigned_project_id ?? task.assigned_project_id ?? null,
 				acknowledged_at: normalizeDate(detail?.acknowledged_at ?? task.acknowledged_at),
 				resolution: detail?.resolution ?? task.resolution ?? null,
+				cp_project_id: detail?.cp_project_id ?? task.cp_project_id ?? null,
+				cp_run_id: detail?.cp_run_id ?? task.cp_run_id ?? null,
+				cp_session_id: detail?.cp_session_id ?? task.cp_session_id ?? null,
+				sdk_session_id: detail?.sdk_session_id ?? task.sdk_session_id ?? null,
+				run_status: normalizeRunStatus(detail?.run_status ?? task.run_status),
 				project: {
 					uuid: projectRef?.uuid ?? '',
 					id: projectRef?.id ?? '',
@@ -418,23 +544,11 @@ export class WrkqIndexService {
 					title: projectRef?.title ?? projectRef?.slug ?? '',
 					path: projectRef?.path ?? containerPath,
 				},
-				projectId: projectId,
+				projectId,
 				projectName,
 				global_task_id: `${projectId}:${task.id}`,
 				path: task.path,
 			};
-		});
-
-		const containerTree = this.buildContainerTree(containerList, tasks);
-
-		this.projects.set(projectId, {
-			projectId,
-			projectName,
-			lastEventId: this.projects.get(projectId)?.lastEventId ?? 0,
-			lastEventAt: this.projects.get(projectId)?.lastEventAt,
-			lastSyncAt: new Date().toISOString(),
-			tasks: indexedTasks,
-			containers: containerTree,
 		});
 	}
 

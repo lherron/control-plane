@@ -12,6 +12,7 @@ import {
 	Hexagon,
 	ChevronRight,
 	CircleDot,
+	GitBranch,
 } from 'lucide-react';
 
 const navigationGroups = [
@@ -35,6 +36,7 @@ const navigationGroups = [
 		label: 'System',
 		items: [
 			{ name: 'Health', href: '/system', icon: Activity },
+			{ name: 'Object Graph', href: '/graph', icon: GitBranch },
 			{ name: 'Settings', href: '/settings', icon: Settings },
 		],
 	},

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { randomUUID } from 'node:crypto';
+import { appendFileSync, mkdirSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentSDKBackend } from '@lherron/session-agent-sdk';
+import { AgentSDKBackend, AgentSDKSessionBackend } from '@lherron/session-agent-sdk';
 import { PiSessionBackend } from '@lherron/session-pi';
 import { BasicSidecarResponder } from '@lherron/sidecar';
 import { AgentSpacesService } from './agent-spaces-integration.js';
@@ -72,6 +73,20 @@ async function main(): Promise<void> {
 	const app = express();
 	const __dirname = dirname(fileURLToPath(import.meta.url));
 	const adminUiPath = join(__dirname, '../../admin-ui');
+
+	// Access logging middleware
+	const logsDir = join(os.homedir(), '.control-plane', 'logs');
+	mkdirSync(logsDir, { recursive: true });
+	const accessLogPath = join(logsDir, 'cp-access.log');
+	app.use((req, res, next) => {
+		const start = Date.now();
+		res.on('finish', () => {
+			const duration = Date.now() - start;
+			const line = `${new Date().toISOString()} ${req.method} ${req.originalUrl} ${res.statusCode} ${duration}ms\n`;
+			appendFileSync(accessLogPath, line);
+		});
+		next();
+	});
 
 	// CORS middleware for development
 	app.use((req, res, next) => {
@@ -246,9 +261,67 @@ async function main(): Promise<void> {
 						getHookEventBus().isToolAutoAllowed(projectId, toolName),
 				},
 				{
-					defaultModel: (process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus') ?? 'opus',
+					defaultModel:
+						(process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') ??
+						'opus',
 					defaultAllowedTools: process.env.CP_AGENT_SDK_ALLOWED_TOOLS?.split(','),
 				},
+			),
+	);
+	backendFactories.set(
+		'agent-sdk-session',
+		() =>
+			new AgentSDKSessionBackend(
+				(projectId) => registry.getProject(projectId),
+				{
+					emitHook: (projectId, hook) => {
+						recordings.recordHookIngress(
+							projectId,
+							'sdk',
+							{
+								hookRunId: `sdk-${randomUUID()}`,
+								pid: process.pid,
+								ts: Date.now(),
+								host: os.hostname(),
+							},
+							hook,
+						);
+						getHookEventBus().emitHook(projectId, hook);
+					},
+					requestPermission: async (projectId, hook) => {
+						const capturedAt = Date.now();
+						const meta = {
+							hookRunId: `sdk-${randomUUID()}`,
+							pid: process.pid,
+							ts: capturedAt,
+							host: os.hostname(),
+						};
+						const decision = await getHookEventBus().requestPermission(projectId, hook);
+						recordings.recordPermissionResponse(projectId, 'sdk', meta, hook, decision, {
+							capturedAt,
+						});
+						return decision;
+					},
+					isToolAutoAllowed: (projectId, toolName) =>
+						getHookEventBus().isToolAutoAllowed(projectId, toolName),
+				},
+				{
+					defaultModel:
+						(process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') ??
+						'opus',
+					defaultAllowedTools: process.env.CP_AGENT_SDK_ALLOWED_TOOLS?.split(','),
+				},
+				(sessionId, sdkSessionId) => {
+					const session = sessionRepo.getSession(sessionId);
+					if (!session) return;
+					const existing = session.backend?.sessionId;
+					if (existing === sdkSessionId) return;
+					sessionRepo.updateBackendRef(sessionId, {
+						...(session.backend ?? {}),
+						sessionId: sdkSessionId,
+					});
+				},
+				(sessionId) => sessionRepo.getSession(sessionId),
 			),
 	);
 	backendFactories.set(
@@ -323,6 +396,8 @@ async function main(): Promise<void> {
 	const defaultBackend: SessionBackendKind =
 		process.env.CP_SESSION_BACKEND === 'mock'
 			? 'mock'
+			: process.env.CP_SESSION_BACKEND === 'agent-sdk-session'
+				? 'agent-sdk-session'
 			: process.env.CP_SESSION_BACKEND === 'agent-sdk'
 				? 'agent-sdk'
 				: process.env.CP_SESSION_BACKEND === 'playback'
@@ -336,6 +411,7 @@ async function main(): Promise<void> {
 		(projectId) => registry.getProject(projectId),
 		backendFactories,
 		defaultBackend,
+		(sessionId) => sessionRepo.getSession(sessionId),
 	);
 
 	const server = http.createServer(app);
@@ -384,6 +460,7 @@ async function main(): Promise<void> {
 		runtimePatches,
 		injections: injectionRegistry,
 		agentSpaces,
+		sessionRepo,
 		getGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		getProject: (projectId) => registry.getProject(projectId),
 		getSession: (sessionId) => sessionRepo.getSession(sessionId),
@@ -643,6 +720,10 @@ async function main(): Promise<void> {
 		actorDirectory: wrkqActorDirectory,
 		writeQueue: wrkqWriteQueue,
 		stateDir: cfg.stateDir,
+		runs,
+		runHistory: runHistory ?? undefined,
+		sessionBackends: sessionBackend,
+		sessionRepo,
 	});
 	app.use('/admin/wrkq', wrkqRouter);
 	app.use('/admin/tasks', wrkqRouter);

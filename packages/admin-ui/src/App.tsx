@@ -15,6 +15,7 @@ import {
   Gateways,
   System,
   Settings,
+  ObjectGraph,
 } from '@/views';
 import { Loader2 } from 'lucide-react';
 
@@ -53,6 +54,7 @@ function AppContent() {
           <Route path="/bindings" element={<Bindings />} />
           <Route path="/gateways" element={<Gateways />} />
           <Route path="/system" element={<System />} />
+          <Route path="/graph" element={<ObjectGraph />} />
           <Route path="/settings" element={<Settings />} />
         </Route>
       </Routes>

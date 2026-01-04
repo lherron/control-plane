@@ -19,35 +19,31 @@ gateway_id := env_var_or_default("CP_GATEWAY_ID", "discord-main")
 use_blockquotes := env_var_or_default("CP_DISCORD_USE_BLOCKQUOTES", "1")
 
 # ─────────────────────────────────────────────────────────────
-# Build & Development
+# Development
 # ─────────────────────────────────────────────────────────────
 
 # Build all packages
+[group('dev')]
 build:
     npm run build
 
-# Watch mode (typescript only)
-watch:
-    npm run build -- --watch
+# Lint + typecheck
+[group('dev')]
+check:
+    npm run lint && npm run typecheck
 
-# Lint with biome
-lint:
-    npm run lint
-
-# Fix lint issues
-lint-fix:
+# Auto-fix lint issues
+[group('dev')]
+fix:
     npm run lint:fix
 
-# Type check
-typecheck:
-    npm run typecheck
-
 # Run tests
+[group('dev')]
 test:
     npm run test
 
 # ─────────────────────────────────────────────────────────────
-# Infrastructure Management
+# Infrastructure
 # ─────────────────────────────────────────────────────────────
 
 # Ensure log directory exists
@@ -56,20 +52,36 @@ ensure-logs:
     mkdir -p {{log_dir}}
 
 # Start Control Plane in tmux session with logging
+[group('infra')]
 start-cp: ensure-logs build
     #!/usr/bin/env bash
+    set -euo pipefail
     if tmux has-session -t rex-cp 2>/dev/null; then
         echo "rex-cp already running"
         exit 0
+    fi
+    if lsof -nP -iTCP:{{cp_port}} -sTCP:LISTEN >/dev/null 2>&1; then
+        echo "CP port {{cp_port}} is already in use; aborting"
+        exit 1
     fi
     mkdir -p {{log_dir}}
     tmux new-session -d -s rex-cp \
         "CP_TOKEN={{token}} CP_PORT={{cp_port}} CP_HOST={{cp_host}} \
          npm run start:cp 2>&1 | tee -a {{log_dir}}/cp.log"
-    echo "Started rex-cp on http://{{cp_host}}:{{cp_port}} (logging to {{log_dir}}/cp.log)"
+    for _ in {1..20}; do
+        if lsof -nP -iTCP:{{cp_port}} -sTCP:LISTEN >/dev/null 2>&1; then
+            echo "Started rex-cp on http://{{cp_host}}:{{cp_port}} (logging to {{log_dir}}/cp.log)"
+            exit 0
+        fi
+        sleep 0.25
+    done
+    echo "Failed to bind CP on {{cp_host}}:{{cp_port}}"
+    tmux kill-session -t rex-cp 2>/dev/null || true
+    exit 1
 
 # Start Discord Gateway in tmux session with logging
 # Discord token is read from Consul at cfg/dev/_global/discord/token
+[group('infra')]
 start-gateway: ensure-logs build
     #!/usr/bin/env bash
     if tmux has-session -t rex-gateway 2>/dev/null; then
@@ -85,6 +97,7 @@ start-gateway: ensure-logs build
     echo "Started rex-gateway connected to ws://{{cp_host}}:{{cp_port}}/ws (logging to {{log_dir}}/gateway.log)"
 
 # Start Admin UI in tmux session (Vite dev server)
+[group('infra')]
 start-admin: ensure-logs
     #!/usr/bin/env bash
     if tmux has-session -t rex-admin 2>/dev/null; then
@@ -97,10 +110,12 @@ start-admin: ensure-logs
     echo "Started rex-admin on http://localhost:5173 (logging to {{log_dir}}/admin.log)"
 
 # Start all infrastructure (CP + Gateway + Admin UI)
+[group('infra')]
 up: start-cp start-gateway start-admin
     @echo "Infrastructure up"
 
 # Stop Control Plane
+[group('infra')]
 stop-cp:
     #!/usr/bin/env bash
     if tmux has-session -t rex-cp 2>/dev/null; then
@@ -111,6 +126,7 @@ stop-cp:
     fi
 
 # Stop Discord Gateway
+[group('infra')]
 stop-gateway:
     #!/usr/bin/env bash
     if tmux has-session -t rex-gateway 2>/dev/null; then
@@ -121,6 +137,7 @@ stop-gateway:
     fi
 
 # Stop Admin UI
+[group('infra')]
 stop-admin:
     #!/usr/bin/env bash
     if tmux has-session -t rex-admin 2>/dev/null; then
@@ -131,17 +148,16 @@ stop-admin:
     fi
 
 # Stop all infrastructure
+[group('infra')]
 down: stop-admin stop-gateway stop-cp
     @echo "Infrastructure down"
 
 # Restart all infrastructure
+[group('infra')]
 restart: down up
 
-# ─────────────────────────────────────────────────────────────
-# Monitoring & Debugging
-# ─────────────────────────────────────────────────────────────
-
 # Show status of all rex services
+[group('infra')]
 status:
     #!/usr/bin/env bash
     echo "=== tmux sessions ==="
@@ -155,6 +171,92 @@ status:
     echo ""
     echo "=== Active runs ==="
     curl -s -H "X-CP-Token: {{token}}" http://{{cp_host}}:{{cp_port}}/admin/status 2>/dev/null | jq . || echo "Could not fetch status"
+
+# Quick health check
+[group('infra')]
+health:
+    @curl -sf http://{{cp_host}}:{{cp_port}}/health | jq -r '"CP: " + (if .ok then "✓" else "✗" end)'
+
+# ─────────────────────────────────────────────────────────────
+# Logs
+# ─────────────────────────────────────────────────────────────
+
+# Tail logs with human-readable viewer
+# Args (optional):
+#   n=<lines> component=<substr> project=<id> run=<id> event=<substr> level=debug|info|warn|error
+#   hooks=latest|all|none (default: latest)
+[group('logs')]
+logs n="200" component="" project="" run="" event="" level="" hooks="latest":
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    LOG_DIR={{log_dir}}
+    if [ ! -d "$LOG_DIR" ]; then
+        echo "No log dir: $LOG_DIR"
+        exit 1
+    fi
+
+    files=()
+    hooks_mode="{{hooks}}"
+    case "$hooks_mode" in
+        all)
+            while IFS= read -r -d '' f; do
+                files+=("$f")
+            done < <(find "$LOG_DIR" -type f \( -name '*.log' -o -name '*.jsonl' \) -print0 2>/dev/null)
+            ;;
+        none)
+            while IFS= read -r -d '' f; do
+                files+=("$f")
+            done < <(find "$LOG_DIR" -maxdepth 1 -type f -name '*.log' -print0 2>/dev/null)
+            ;;
+        *)
+            while IFS= read -r -d '' f; do
+                files+=("$f")
+            done < <(find "$LOG_DIR" -maxdepth 1 -type f -name '*.log' -print0 2>/dev/null)
+            if [ -d "$LOG_DIR/hooks-bin" ]; then
+                latest_hook="$(ls -t "$LOG_DIR"/hooks-bin/*.jsonl 2>/dev/null | head -n 1 || true)"
+                if [ -n "$latest_hook" ]; then
+                    files+=("$latest_hook")
+                fi
+            fi
+            ;;
+    esac
+
+    if [ "${#files[@]}" -eq 0 ]; then
+        echo "No logs found under $LOG_DIR"
+        exit 1
+    fi
+
+    n="{{n}}"
+    component="{{component}}"
+    project="{{project}}"
+    run="{{run}}"
+    event="{{event}}"
+    level="{{level}}"
+
+    # Back-compat: if the first arg isn't numeric, treat it as the event filter.
+    if ! [[ "$n" =~ ^[0-9]+$ ]]; then
+        if [ -z "$event" ]; then
+            event="$n"
+        fi
+        n="200"
+    fi
+    if [[ "$event" == event=* ]]; then
+        event="${event#event=}"
+    fi
+
+    export CP_WATCH_COMPONENT="$component"
+    export CP_WATCH_SPACE="$project"
+    export CP_WATCH_RUN="$run"
+    export CP_WATCH_EVENT="$event"
+    export CP_WATCH_LEVEL="$level"
+
+    tail -n "$n" -F "${files[@]}" | node scripts/rex-log-viewer.js
+
+# Alias for log tailing (supports positional event filter)
+# [group('logs')]
+# watch-logs event="" n="200" component="" project="" run="" level="" hooks="latest":
+#     just logs n={{n}} component={{component}} project={{project}} run={{run}} event={{event}} level={{level}} hooks={{hooks}}
 
 # Tail all logs with a human-readable viewer (Ctrl+C to exit)
 # Args (optional): n=<lines> component=<substr> project=<id> run=<id> event=<substr> level=debug|info|warn|error
@@ -186,8 +288,10 @@ watch-logs n="200" component="" project="" run="" event="" level="":
 
     tail -n {{n}} -F "${files[@]}" | node scripts/rex-log-viewer.js
 
+
 # Tail all logs (raw)
-watch-logs-raw:
+[group('logs')]
+logs-raw:
     #!/usr/bin/env bash
     set -euo pipefail
     LOG_DIR={{log_dir}}
@@ -201,20 +305,9 @@ watch-logs-raw:
     fi
     tail -n 200 -F "${files[@]}"
 
-# Tail CP log only
-watch-cp:
-    tail -F {{log_dir}}/cp.log
-
-# Tail Gateway log only
-watch-gateway:
-    tail -F {{log_dir}}/gateway.log
-
-# Tail Admin UI log only
-watch-admin:
-    tail -F {{log_dir}}/admin.log
-
 # Tail hooks with minimal output (timestamp + hook + tool)
-watch-hooks:
+[group('logs')]
+hooks:
     #!/usr/bin/env bash
     set -euo pipefail
     log_dir="{{log_dir}}"
@@ -231,7 +324,8 @@ watch-hooks:
     done
 
 # Tail hooks log with full JSON pretty printing
-watch-hooks-pretty:
+[group('logs')]
+hooks-pretty:
     #!/usr/bin/env bash
     set -euo pipefail
     log_dir="{{log_dir}}"
@@ -248,107 +342,23 @@ watch-hooks-pretty:
     done
 
 # View recent ledger events
+[group('logs')]
 ledger count="50":
     curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/ledger?tail={{count}}" | jq .
 
 # Dump ledger to file
+[group('logs')]
 ledger-dump:
     curl -s -X POST -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/ledger/dump" | jq .
 
-# ─────────────────────────────────────────────────────────────
-# Recording & Playback (hooks)
-# ─────────────────────────────────────────────────────────────
-
-# List recordings
-recordings:
-    curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/recordings" | jq .
-
-# Start recording hooks for a project (usage: just record-start myproject "ui-pass-1")
-record-start project name:
-    #!/usr/bin/env bash
-    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
-        -d "{\"spaceId\": \"{{project}}\", \"name\": \"{{name}}\"}" \
-        "http://{{cp_host}}:{{cp_port}}/debug/recordings/start" | jq .
-
-# Stop recording hooks for a project (usage: just record-stop myproject)
-record-stop project:
-    #!/usr/bin/env bash
-    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
-        -d "{\"spaceId\": \"{{project}}\"}" \
-        "http://{{cp_host}}:{{cp_port}}/debug/recordings/stop" | jq .
-
-# Switch a project to playback backend (replays next recorded segment per prompt)
-# usage: just playback myproject <recordingId> speed=4 max_delay=1500 loop=0
-playback project recording speed="4" max_delay="1500" loop="0":
-    #!/usr/bin/env bash
-    set -euo pipefail
-
-    project_cfg=$(curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | \
-        jq -c '.[] | select(.spaceId == "{{project}}")')
-    if [ -z "$project_cfg" ]; then
-        echo "Unknown project: {{project}}"
-        exit 1
-    fi
-
-    body=$(echo "$project_cfg" | jq -c \
-        --arg rid "{{recording}}" \
-        --argjson speed {{speed}} \
-        --argjson maxDelay {{max_delay}} \
-        --argjson loop {{loop}} \
-        '{
-            spaceId,
-            rootDir,
-            permissionPolicy,
-            sessionBackend: {
-                kind: "playback",
-                recordingId: $rid,
-                speed: $speed,
-                maxDelayMs: $maxDelay,
-                loop: ($loop == 1)
-            }
-        }')
-
-    echo "$body" | curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
-        -d @- "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
-
-# Run terminal gateway for a project in a clean tmux session (usage: just terminal myproject)
-terminal project:
-    #!/usr/bin/env bash
-    tmux new-session -s "rex-term-{{project}}" \
-        "CP_TOKEN={{token}} CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --space {{project}}" \; \
-        set-option status off
-
-# Run text-viewer for a project (usage: just viewer myproject)
-# With prompt: just viewer myproject "what is 2+2"
-# Multiple viewers can subscribe to the same session simultaneously
-viewer project prompt='':
-    #!/usr/bin/env bash
-    set -euo pipefail
-    args=(
-        --space "{{project}}"
-        --ws "ws://{{cp_host}}:{{cp_port}}/ws"
-        --replay-last-run
-        --interactive
-    )
-    if [[ -n "{{prompt}}" ]]; then
-        args+=(--prompt "{{prompt}}")
-    fi
-    CP_TOKEN={{token}} node packages/text-viewer/dist/index.js "${args[@]}"
-
-# Attach to CP tmux session
-attach-cp:
-    tmux attach -t rex-cp
-
-# Attach to Gateway tmux session
-attach-gateway:
-    tmux attach -t rex-gateway
-
-# Attach to Admin UI tmux session
-attach-admin:
-    tmux attach -t rex-admin
+# Clear all logs
+[group('logs')]
+clear-logs:
+    rm -f {{log_dir}}/*.log
+    @echo "Cleared logs in {{log_dir}}"
 
 # ─────────────────────────────────────────────────────────────
-# Project & Binding Management (via CLI)
+# Projects
 # ─────────────────────────────────────────────────────────────
 
 # Backward-compatible aliases
@@ -357,6 +367,7 @@ alias remove-space := remove-project
 alias add-space := add-project
 
 # List projects and sessions
+[group('projects')]
 projects:
     #!/usr/bin/env bash
     echo "=== Projects ==="
@@ -366,78 +377,66 @@ projects:
     curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/sessions" | jq .
 
 # List sessions only
+[group('projects')]
 sessions:
     curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/sessions" | jq .
 
 # List bindings
+[group('projects')]
 bindings:
     curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | jq .
 
-# Remove a project (usage: just remove-project projectId)
-remove-project id:
-    curl -s -X DELETE -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects/{{id}}" && echo "Removed project: {{id}}"
-
-# Remove a binding (usage: just remove-binding bindingId)
-remove-binding id:
-    curl -s -X DELETE -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings/{{id}}" && echo "Removed binding: {{id}}"
-
-# Quick health check
-health:
-    @curl -sf http://{{cp_host}}:{{cp_port}}/health | jq -r '"CP: " + (if .ok then "✓" else "✗" end)'
-
-# Show project<->channel mappings in a friendly format
+# Show project<->channel mappings
+[group('projects')]
 mappings:
     #!/usr/bin/env bash
     curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | \
         jq -r '.[] | "\(.spaceId) → \(.conversation.channelId)"'
 
 # Add a project (usage: just add-project /path/to/project myprojectid)
+[group('projects')]
 add-project path id:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{\"rootDir\": \"{{path}}\", \"spaceId\": \"{{id}}\"}" \
         "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
 
-# Materialize project code to <rootDir>/materialized (usage: just unpack myproject)
-unpack project:
-    #!/usr/bin/env bash
-    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
-        -d "{}" \
-        "http://{{cp_host}}:{{cp_port}}/admin/projects/{{project}}/materialize" | jq .
-
-# Sync materialized changes back into project code (usage: just pack myproject)
-pack project:
-    #!/usr/bin/env bash
-    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
-        -d "{}" \
-        "http://{{cp_host}}:{{cp_port}}/admin/projects/{{project}}/dematerialize" | jq .
+# Remove a project (usage: just remove-project projectId)
+[group('projects')]
+remove-project id:
+    curl -s -X DELETE -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects/{{id}}" && echo "Removed project: {{id}}"
 
 # Bind Discord channel to project (usage: just bind-discord guildId channelId projectId)
+[group('projects')]
 bind-discord guild channel project:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
         -d "{\"binding\": {\"gatewayId\": \"{{gateway_id}}\", \"spaceId\": \"{{project}}\", \"conversation\": {\"kind\": \"discord\", \"workspaceId\": \"{{guild}}\", \"channelId\": \"{{channel}}\"}}}" \
         "http://{{cp_host}}:{{cp_port}}/admin/bindings" | jq .
 
-# Enable WRKQ for a project (usage: just enable-wrkq myproject)
-enable-wrkq project:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    project_cfg=$(curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects" | \
-        jq -c '.[] | select(.spaceId == "{{project}}")')
-    if [ -z "$project_cfg" ]; then
-        echo "Unknown project: {{project}}"
-        exit 1
-    fi
-    root_dir=$(echo "$project_cfg" | jq -r '.rootDir')
-    body=$(echo "$project_cfg" | jq -c \
-        --arg dbPath "{{wrkq_db}}" \
-        '. + {wrkqEnabled: true, wrkqDbPath: $dbPath, wrkqDisplayName: .spaceId}')
-    echo "$body" | curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
-        -d @- "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
+# Remove a binding (usage: just remove-binding bindingId)
+[group('projects')]
+remove-binding id:
+    curl -s -X DELETE -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings/{{id}}" && echo "Removed binding: {{id}}"
 
-# Send a message to a project's bound Discord channel via virtu bot (usage: just send projectId "message")
-# This sends through Discord properly, triggering the full message flow
+# Materialize project code to <rootDir>/materialized
+[group('projects')]
+unpack project:
+    #!/usr/bin/env bash
+    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
+        -d "{}" \
+        "http://{{cp_host}}:{{cp_port}}/admin/projects/{{project}}/materialize" | jq .
+
+# Sync materialized changes back into project code
+[group('projects')]
+pack project:
+    #!/usr/bin/env bash
+    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
+        -d "{}" \
+        "http://{{cp_host}}:{{cp_port}}/admin/projects/{{project}}/dematerialize" | jq .
+
+# Send message to project's bound Discord channel
+[group('projects')]
 send project message:
     #!/usr/bin/env bash
     channel=$(curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | \
@@ -450,32 +449,100 @@ send project message:
     ./scripts/virtu-send.sh --channel "$channel" "{{message}}"
 
 # ─────────────────────────────────────────────────────────────
-# Testing
+# Debug
 # ─────────────────────────────────────────────────────────────
 
-# Run local render test (no infra needed, just validates splitting)
-test-render-local transcript="tests/fixtures/transcript-with-code.jsonl":
-    npx tsx tests/test-render-local.ts {{transcript}}
+# List recordings
+[group('debug')]
+recordings:
+    curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/debug/recordings" | jq .
 
-# Run full E2E Discord render test (requires CP + gateway running)
-# Usage: just test-e2e-discord <gateway-id> <channel-id> [transcript]
-# Find gateway-id and channel-id with: just bindings
-test-e2e-discord gateway channel transcript="tests/fixtures/transcript-with-code.jsonl":
-    npx tsx tests/e2e-discord-full.ts {{gateway}} {{channel}} {{transcript}}
+# Start recording hooks for a project
+[group('debug')]
+record-start project name:
+    #!/usr/bin/env bash
+    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
+        -d "{\"spaceId\": \"{{project}}\", \"name\": \"{{name}}\"}" \
+        "http://{{cp_host}}:{{cp_port}}/debug/recordings/start" | jq .
 
-# Run E2E mock test (starts own CP, uses mock gateway)
-test-e2e-mock:
-    npx tsx tests/e2e-render.ts
+# Stop recording hooks for a project
+[group('debug')]
+record-stop project:
+    #!/usr/bin/env bash
+    curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
+        -d "{\"spaceId\": \"{{project}}\"}" \
+        "http://{{cp_host}}:{{cp_port}}/debug/recordings/stop" | jq .
 
-# ─────────────────────────────────────────────────────────────
-# Cleanup
-# ─────────────────────────────────────────────────────────────
+# Run terminal gateway for a project in tmux
+[group('debug')]
+terminal project:
+    #!/usr/bin/env bash
+    tmux new-session -s "rex-term-{{project}}" \
+        "CP_TOKEN={{token}} CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --space {{project}}" \; \
+        set-option status off
 
-# Clear all logs
-clear-logs:
-    rm -f {{log_dir}}/*.log
-    @echo "Cleared logs in {{log_dir}}"
+# Run text-viewer for a project
+# With prompt: just viewer myproject "what is 2+2"
+# Attach to run: just viewer myproject run=<runId>
+[group('debug')]
+viewer project prompt='' run='':
+    #!/usr/bin/env bash
+    set -euo pipefail
+    args=(
+        --space "{{project}}"
+        --ws "ws://{{cp_host}}:{{cp_port}}/ws"
+        --interactive
+    )
+    if [[ -n "{{run}}" ]]; then
+        args+=(--attach "{{run}}")
+    else
+        args+=(--replay-last-run)
+    fi
+    if [[ -n "{{prompt}}" ]]; then
+        args+=(--prompt "{{prompt}}")
+    fi
+    CP_TOKEN={{token}} node packages/text-viewer/dist/index.js "${args[@]}"
 
-# Kill any process on CP port (emergency cleanup)
-kill-port:
-    lsof -ti:{{cp_port}} | xargs kill -9 2>/dev/null || echo "Nothing on port {{cp_port}}"
+# Replay a specific run by id
+[group('debug')]
+replay run:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    run_id="{{run}}"
+    if [[ -z "$run_id" ]]; then
+        echo "Usage: just replay <runId>" >&2
+        exit 1
+    fi
+
+    project_id=$(curl -s -H "X-CP-Token: {{token}}" \
+        "http://{{cp_host}}:{{cp_port}}/admin/runs/${run_id}" | jq -r '.projectId // empty')
+
+    if [[ -z "$project_id" ]]; then
+        echo "Could not resolve project for run ${run_id}" >&2
+        exit 1
+    fi
+
+    CP_TOKEN={{token}} node packages/text-viewer/dist/index.js \
+        --space "$project_id" \
+        --ws "ws://{{cp_host}}:{{cp_port}}/ws" \
+        --attach "$run_id"
+
+# Replay last completed run for every project (live watch)
+[group('debug')]
+replay-all:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    CP_TOKEN={{token}} \
+        CP_URL="http://{{cp_host}}:{{cp_port}}" \
+        CP_WS_URL="ws://{{cp_host}}:{{cp_port}}/ws" \
+        node packages/text-viewer/dist/index.js \
+        --all-everything \
+        --replay-last-run
+
+# Run async triage via webwrkq script
+[group('debug')]
+triage task_id:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    npx -y tsx scripts/webwrkq_async_triage.ts {{task_id}}

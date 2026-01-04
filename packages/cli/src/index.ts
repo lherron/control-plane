@@ -36,7 +36,7 @@ function buildSessionBackend(
 		case 'agent-sdk':
 			return {
 				kind: 'agent-sdk',
-				model: (model as 'haiku' | 'sonnet' | 'opus') || 'opus',
+				model: (model as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') || 'opus',
 			};
 		case 'mock':
 			return { kind: 'mock' };
@@ -54,7 +54,10 @@ space
 	.command('add <rootDir>')
 	.option('--id <projectId>', 'Project id (defaults to directory name)')
 	.option('--backend <kind>', 'Session backend: agent-sdk, playback, mock, or pi')
-	.option('--model <model>', 'Model for agent-sdk backend: haiku, sonnet, opus (default: opus)')
+	.option(
+		'--model <model>',
+		'Model for agent-sdk backend: haiku, sonnet, opus, opus-4-5 (default: opus)',
+	)
 	.option('--recording <recordingId>', 'Recording id for playback backend')
 	.option('--agent-spaces <spaces>', 'Comma-separated list of agent spaces to compose (e.g., coding,dnd,imagegen)')
 	.action(async (rootDir, options) => {

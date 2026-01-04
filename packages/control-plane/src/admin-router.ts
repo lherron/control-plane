@@ -5,6 +5,7 @@ import {
 	type Binding,
 	type ProjectConfig,
 	type RunStatus,
+	type SessionBackendKind,
 	type SessionRecord,
 } from '@lherron/shared';
 import express from 'express';
@@ -29,7 +30,7 @@ const normalizeSpaceBody = (body: Record<string, unknown>) => {
 // Use passthrough() to allow additional fields that TypeScript will validate
 const SessionBackendConfigSchema = z
 	.object({
-		kind: z.enum(['mock', 'pi', 'agent-sdk', 'playback']),
+		kind: z.enum(['mock', 'pi', 'agent-sdk', 'agent-sdk-session', 'playback']),
 	})
 	.passthrough()
 	.optional();
@@ -135,6 +136,33 @@ const SendMessageSchema = z.object({
 	channelId: z.string({ required_error: 'channelId required' }),
 	threadId: z.string().optional(),
 	content: z.string({ required_error: 'content required' }),
+});
+
+const RunAttachmentSchema = z.object({
+	kind: z.enum(['url', 'file']),
+	url: z.string().optional(),
+	filename: z.string().optional(),
+	contentType: z.string().optional(),
+	sizeBytes: z.number().int().nonnegative().optional(),
+	sha256: z.string().optional(),
+});
+
+const PostRunSchema = z.object({
+	projectId: z.string().optional(),
+	spaceId: z.string().optional(),
+	prompt: z.string({ required_error: 'prompt required' }),
+	mode: z.enum(['detached']).optional(),
+	session: z
+		.object({
+			policy: z.enum(['new', 'resume']).optional(),
+			sessionId: z.string().optional(),
+			backendKind: z.string().optional(),
+			model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+		})
+		.optional(),
+	maxTurns: z.number().int().positive().optional(),
+	metadata: z.record(z.string()).optional(),
+	attachments: z.array(RunAttachmentSchema).optional(),
 });
 
 // Injection schemas - validate required fields, passthrough extras for TypeScript validation
@@ -676,7 +704,7 @@ export function createAdminRouter(deps: {
 
 		try {
 			await deps.sessionBackends.ensureStarted(space, session);
-			const backend = deps.sessionBackends.getBackendForProjectId(session.projectId);
+			const backend = deps.sessionBackends.getBackendForKind(session.backendKind);
 			if (!('previewPrompt' in backend)) {
 				return res.status(400).json({ error: 'prompt preview not supported for backend' });
 			}
@@ -777,7 +805,7 @@ export function createAdminRouter(deps: {
 			const space = deps.registry.getProject(session.projectId);
 			if (space) {
 				await deps.sessionBackends.ensureStarted(space, session);
-				const backend = deps.sessionBackends.getBackendForProjectId(session.projectId);
+				const backend = deps.sessionBackends.getBackendForKind(session.backendKind);
 				if ('previewPrompt' in backend) {
 					const userPrompt =
 						typeof req.body?.userPrompt === 'string' ? req.body.userPrompt : undefined;
@@ -1071,6 +1099,145 @@ export function createAdminRouter(deps: {
 			lastSeen: new Date().toISOString(),
 		}));
 		return res.json({ gateways });
+	});
+
+	// POST /runs - Create a detached/batch run
+	router.post('/runs', async (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+
+		const normalized = normalizeSpaceBody(req.body as Record<string, unknown>);
+		const parseResult = PostRunSchema.safeParse(normalized);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+
+		const {
+			projectId,
+			prompt,
+			mode,
+			session: sessionReq,
+			maxTurns,
+			metadata,
+			attachments,
+		} = parseResult.data;
+
+		if (!projectId) {
+			return res.status(400).json({ error: 'projectId is required' });
+		}
+
+		const space = deps.registry.getProject(projectId);
+		if (!space) return res.status(404).json({ error: 'space not found' });
+
+		const runMode = mode ?? 'detached';
+		if (runMode !== 'detached') {
+			return res.status(400).json({ error: `Unsupported mode: ${runMode}` });
+		}
+
+		const sessionPolicy = sessionReq?.policy ?? 'new';
+		let sessionRecord: SessionRecord | undefined;
+
+		if (sessionPolicy === 'new') {
+			const backendKind = (sessionReq?.backendKind ??
+				'agent-sdk-session') as SessionBackendKind;
+			if (!deps.sessionBackends.isKindSupported(backendKind)) {
+				return res.status(400).json({ error: `Unsupported backendKind: ${backendKind}` });
+			}
+
+			const backendConfig: SessionRecord['backend'] | undefined =
+				maxTurns || sessionReq?.model
+					? {
+							config: {
+								...(maxTurns ? { maxTurns } : {}),
+								...(sessionReq?.model ? { model: sessionReq.model } : {}),
+							},
+						}
+					: undefined;
+
+			sessionRecord = deps.sessionRepo.createSession({
+				projectId,
+				backendKind,
+				name: `Batch ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`,
+				source: { kind: 'batch' },
+				backend: backendConfig,
+			});
+		} else if (sessionPolicy === 'resume') {
+			const resumeSessionId = sessionReq?.sessionId;
+			if (!resumeSessionId) {
+				return res.status(400).json({ error: 'sessionId is required for resume' });
+			}
+			const existing = deps.sessionRepo.getSession(resumeSessionId);
+			if (!existing) return res.status(404).json({ error: 'session not found' });
+			if (existing.projectId !== projectId) {
+				return res.status(400).json({ error: 'session does not belong to project' });
+			}
+			if (sessionReq?.backendKind && sessionReq.backendKind !== existing.backendKind) {
+				return res.status(400).json({ error: 'session backendKind mismatch' });
+			}
+			if (sessionReq?.model) {
+				const existingModel = existing.backend?.config?.model;
+				if (existingModel && existingModel !== sessionReq.model) {
+					return res.status(400).json({ error: 'session model mismatch' });
+				}
+			}
+			if (!deps.sessionBackends.isKindSupported(existing.backendKind)) {
+				return res.status(400).json({ error: `Unsupported backendKind: ${existing.backendKind}` });
+			}
+			sessionRecord = existing;
+
+			const latestRuns = new Map<string, { createdAt: number; status: string }>();
+			for (const run of deps.runs.getRunSummaries(projectId)) {
+				if (run.sessionId !== resumeSessionId) continue;
+				latestRuns.set(run.runId, { createdAt: run.createdAt, status: run.status });
+			}
+			if (deps.runHistory) {
+				for (const entry of deps.runHistory.listIndexEntries({
+					projectId,
+					sessionId: resumeSessionId,
+				})) {
+					if (!latestRuns.has(entry.runId)) {
+						latestRuns.set(entry.runId, { createdAt: entry.createdAt, status: entry.status });
+					}
+				}
+			}
+
+			const sorted = [...latestRuns.values()].sort((a, b) => b.createdAt - a.createdAt);
+			const latest = sorted[0];
+			if (!latest || latest.status !== 'completed') {
+				return res
+					.status(409)
+					.json({ error: 'session cannot be resumed until last run is completed' });
+			}
+
+			const status = await deps.sessionBackends.status(projectId, resumeSessionId);
+			if (!status.healthy) {
+				return res.status(409).json({ error: 'session backend not available for resume' });
+			}
+		} else {
+			return res.status(400).json({ error: `Unsupported session policy: ${sessionPolicy}` });
+		}
+
+		if (!sessionRecord) {
+			return res.status(500).json({ error: 'Failed to resolve session' });
+		}
+
+		const normalizedInput = {
+			gatewayId: 'internal',
+			conversation: { kind: 'terminal' as const },
+			projectId,
+			ui: { gatewayId: 'internal', kind: 'stream' as const, id: 'batch' },
+			content: prompt,
+			attachments,
+			metadata: {
+				...(metadata ?? {}),
+				sessionId: sessionRecord.sessionId,
+				mode: 'detached',
+				origin: metadata?.origin ?? 'batch',
+			},
+			receivedAt: Date.now(),
+		};
+
+		const run = deps.runs.enqueue(normalizedInput);
+		return res.json({ runId: run.runId, sessionId: sessionRecord.sessionId, status: run.status });
 	});
 
 	// GET /runs - List runs with optional filters

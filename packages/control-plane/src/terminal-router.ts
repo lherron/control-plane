@@ -8,17 +8,31 @@
 import { createLogger } from '@lherron/shared';
 import express from 'express';
 import { z } from 'zod';
-import { GhosttyClient, type CreateTerminalRequest } from './services/ghostty-client.js';
+import {
+	GhosttyClient,
+	type CreateTerminalRequest,
+	type StatusBarRequest,
+} from './services/ghostty-client.js';
 
 const log = createLogger({ component: 'control-plane' });
 
 // Request validation schemas
+const StatusBarSchema = z.object({
+	left: z.string().optional(),
+	center: z.string().optional(),
+	right: z.string().optional(),
+	visible: z.boolean().optional(),
+	toggle: z.boolean().optional(),
+	scope: z.enum(['surface', 'window']).optional(),
+});
+
 const CreateTerminalSchema = z.object({
 	location: z.enum(['window', 'tab']).optional(),
 	working_directory: z.string().optional(),
 	command: z.string().optional(),
 	env: z.record(z.string()).optional(),
 	parent: z.string().optional(),
+	statusbar: StatusBarSchema.optional(),
 });
 
 function tokenOk(req: express.Request, expected: string): boolean {
@@ -65,7 +79,8 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 			});
 		}
 
-		const request: CreateTerminalRequest = { ...parseResult.data };
+		const { statusbar, ...terminalData } = parseResult.data;
+		const request: CreateTerminalRequest = { ...terminalData };
 
 		// For tabs, auto-resolve parent to focused terminal if not provided
 		// If no windows exist (no focused terminal), fall back to creating a window
@@ -97,6 +112,26 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 
 		try {
 			const terminal = await ghosttyClient.createTerminal(request);
+
+			// Set statusbar if provided
+			if (statusbar && Object.keys(statusbar).length > 0) {
+				try {
+					await ghosttyClient.setStatusBar(terminal.id, statusbar as StatusBarRequest);
+				} catch (statusbarError) {
+					// Log but don't fail terminal creation if statusbar fails
+					log.warn('terminal.statusbar-failed', {
+						message: 'Failed to set statusbar on new terminal',
+						data: { terminalId: terminal.id },
+						err: {
+							message:
+								statusbarError instanceof Error
+									? statusbarError.message
+									: 'Unknown error',
+						},
+					});
+				}
+			}
+
 			return res.json(terminal);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : 'Failed to create terminal';
@@ -298,6 +333,79 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 				return res.status(404).json({ error: 'Terminal not found' });
 			}
 
+			return res.status(500).json({ error: message });
+		}
+	});
+
+	/**
+	 * POST /terminal/statusbar/:id
+	 *
+	 * Set the programmable status bar for a terminal.
+	 *
+	 * Request body:
+	 * - left: Left-aligned text
+	 * - center: Center-aligned text
+	 * - right: Right-aligned text
+	 * - visible: Show/hide the status bar
+	 * - toggle: Toggle visibility (takes precedence over visible)
+	 * - scope: "surface" (default) or "window"
+	 *
+	 * Response: { success: true }
+	 */
+	router.post('/statusbar/:id', async (req, res) => {
+		if (!tokenOk(req, authToken)) {
+			return res.status(401).json({ error: 'unauthorized' });
+		}
+
+		const { id } = req.params;
+
+		const parseResult = StatusBarSchema.safeParse(req.body ?? {});
+		if (!parseResult.success) {
+			return res.status(400).json({
+				error: 'Validation error',
+				details: parseResult.error.errors.map((e) => ({
+					path: e.path.join('.'),
+					message: e.message,
+				})),
+			});
+		}
+
+		const statusbarRequest = parseResult.data;
+
+		// Require at least one field
+		if (Object.keys(statusbarRequest).length === 0) {
+			return res.status(400).json({
+				error: 'At least one of left, center, right, visible, or toggle is required',
+			});
+		}
+
+		log.info('terminal.set-statusbar', {
+			message: 'Setting terminal statusbar',
+			data: { terminalId: id, ...statusbarRequest },
+		});
+
+		try {
+			await ghosttyClient.setStatusBar(id, statusbarRequest as StatusBarRequest);
+			return res.json({ success: true });
+		} catch (error) {
+			const message = error instanceof Error ? error.message : 'Failed to set statusbar';
+
+			if (message.includes('ECONNREFUSED') || message.includes('fetch failed')) {
+				return res.status(503).json({
+					error: 'Ghostty not available',
+					message: 'The Ghostty terminal emulator is not running or the API is not enabled',
+				});
+			}
+
+			if (message.includes('404')) {
+				return res.status(404).json({ error: 'Terminal not found' });
+			}
+
+			log.error('terminal.set-statusbar-failed', {
+				message: 'Failed to set statusbar',
+				data: { terminalId: id },
+				err: { message },
+			});
 			return res.status(500).json({ error: message });
 		}
 	});

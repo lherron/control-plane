@@ -14,12 +14,18 @@ export interface ProjectConfig {
   code?: ProjectCodeRegistry;
 }
 
-export type SessionBackendKind = 'pi' | 'agent-sdk' | 'mock' | 'playback';
+export type SessionBackendKind = 'pi' | 'agent-sdk' | 'agent-sdk-session' | 'mock' | 'playback';
 
 export type SessionBackendConfig =
   | {
       kind: 'agent-sdk';
-      model?: 'haiku' | 'sonnet' | 'opus' | 'inherit';
+      model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' | 'inherit';
+      allowedTools?: string[];
+      cwdMode?: 'space_root' | 'rex_state_dir';
+    }
+  | {
+      kind: 'agent-sdk-session';
+      model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' | 'inherit';
       allowedTools?: string[];
       cwdMode?: 'space_root' | 'rex_state_dir';
     }
@@ -664,4 +670,69 @@ export interface GuardrailsConfig {
   maxCostUsd?: number;
   maxRunDurationMs?: number;
   blockedOutputPatterns?: string[];
+}
+
+// =============================================================================
+// WRKQ
+// =============================================================================
+
+export type WrkqTaskState =
+	| 'draft'
+	| 'open'
+	| 'in_progress'
+	| 'completed'
+	| 'archived'
+	| 'blocked'
+	| 'cancelled'
+	| 'deleted';
+
+export type WrkqTaskKind = 'task' | 'subtask' | 'spike' | 'bug' | 'chore';
+
+export interface WrkqTaskProjectRef {
+	uuid: string;
+	id: string;
+	slug: string;
+	title: string;
+	path: string;
+}
+
+export interface WrkqTaskAssignee {
+	uuid: string;
+	slug: string;
+	role: 'human' | 'agent' | 'system';
+}
+
+export interface WrkqTaskListItem {
+	uuid: string;
+	id: string;
+	slug: string;
+	title: string;
+	state: WrkqTaskState;
+	priority: number;
+	kind: WrkqTaskKind;
+	parent_task_uuid: string | null;
+	assignee: WrkqTaskAssignee | null;
+	due_at: string | null;
+	labels: string[];
+	updated_at: string;
+	etag: number;
+	requested_by_project_id: string | null;
+	assigned_project_id: string | null;
+	acknowledged_at: string | null;
+	resolution: string | null;
+	cp_project_id?: string | null;
+	cp_run_id?: string | null;
+	cp_session_id?: string | null;
+	sdk_session_id?: string | null;
+	run_status?: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'timed_out' | null;
+	project?: WrkqTaskProjectRef;
+	projectId?: string;
+	projectName?: string;
+	global_task_id?: string;
+}
+
+export interface WrkqTasksResponse {
+	tasks: WrkqTaskListItem[];
+	projectCount?: number;
+	totalOpenTasks?: number;
 }

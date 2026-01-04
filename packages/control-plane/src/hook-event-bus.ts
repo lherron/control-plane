@@ -91,9 +91,11 @@ export class HookEventBus {
 		return session.sessionId;
 	}
 
-	private getDefaultBackendKind(): 'mock' | 'agent-sdk' | 'playback' | 'pi' {
+	private getDefaultBackendKind(): 'mock' | 'agent-sdk' | 'agent-sdk-session' | 'playback' | 'pi' {
 		return process.env.CP_SESSION_BACKEND === 'mock'
 			? 'mock'
+			: process.env.CP_SESSION_BACKEND === 'agent-sdk-session'
+				? 'agent-sdk-session'
 			: process.env.CP_SESSION_BACKEND === 'agent-sdk'
 				? 'agent-sdk'
 				: process.env.CP_SESSION_BACKEND === 'playback'
@@ -201,6 +203,9 @@ export class HookEventBus {
 
 		if (resolvedSessionId && this.deps.sessionRepo) {
 			const session = this.deps.sessionRepo.getSession(resolvedSessionId);
+			if (session?.source?.kind === 'batch') {
+				return { decision: 'allow' };
+			}
 			if (session?.source?.kind === 'claude-code' && session.source.interactive) {
 				return { decision: 'allow' };
 			}

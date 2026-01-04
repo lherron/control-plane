@@ -30,6 +30,30 @@ export type ActorRole = z.infer<typeof actorRoleSchema>;
 
 export const globalTaskIdSchema = z.string();
 
+export const taskRunStatusSchema = z.enum([
+	'queued',
+	'running',
+	'completed',
+	'failed',
+	'cancelled',
+	'timed_out',
+]);
+export type TaskRunStatus = z.infer<typeof taskRunStatusSchema>;
+
+export const triageWrkqRequestSchema = z.object({}).strict().optional();
+export type TriageWrkqRequest = z.infer<typeof triageWrkqRequestSchema>;
+
+export const triageWrkqResponseSchema = z.object({
+	runId: z.string(),
+	sessionId: z.string(),
+	status: taskRunStatusSchema,
+	task: z.object({
+		id: z.string(),
+		uuid: z.string(),
+	}),
+});
+export type TriageWrkqResponse = z.infer<typeof triageWrkqResponseSchema>;
+
 // ============================================================================
 // CONTAINER SCHEMAS
 // ============================================================================
@@ -115,6 +139,11 @@ export const taskListItemSchema = z.object({
 	assigned_project_id: z.string().nullable(),
 	acknowledged_at: z.string().nullable(),
 	resolution: z.string().nullable(),
+	cp_project_id: z.string().nullable().optional(),
+	cp_run_id: z.string().nullable().optional(),
+	cp_session_id: z.string().nullable().optional(),
+	sdk_session_id: z.string().nullable().optional(),
+	run_status: taskRunStatusSchema.nullable().optional(),
 });
 
 export type TaskListItem = z.infer<typeof taskListItemSchema>;
@@ -243,6 +272,11 @@ export const taskDetailSchema = z.object({
 	assigned_project_id: z.string().nullable(),
 	acknowledged_at: z.string().nullable(),
 	resolution: z.string().nullable(),
+	cp_project_id: z.string().nullable().optional(),
+	cp_run_id: z.string().nullable().optional(),
+	cp_session_id: z.string().nullable().optional(),
+	sdk_session_id: z.string().nullable().optional(),
+	run_status: taskRunStatusSchema.nullable().optional(),
 	path: z.string(),
 	project: z.object({
 		uuid: z.string(),
@@ -289,6 +323,11 @@ export const createTaskRequestSchema = z.object({
 	requested_by_project_id: z.string().nullable().optional(),
 	assigned_project_id: z.string().nullable().optional(),
 	resolution: z.string().nullable().optional(),
+	cp_project_id: z.string().nullable().optional(),
+	cp_run_id: z.string().nullable().optional(),
+	cp_session_id: z.string().nullable().optional(),
+	sdk_session_id: z.string().nullable().optional(),
+	run_status: taskRunStatusSchema.nullable().optional(),
 });
 
 export type CreateTaskRequest = z.infer<typeof createTaskRequestSchema>;
@@ -306,6 +345,11 @@ export const updateTaskRequestSchema = z.object({
 	requested_by_project_id: z.string().nullable().optional(),
 	assigned_project_id: z.string().nullable().optional(),
 	resolution: z.string().nullable().optional(),
+	cp_project_id: z.string().nullable().optional(),
+	cp_run_id: z.string().nullable().optional(),
+	cp_session_id: z.string().nullable().optional(),
+	sdk_session_id: z.string().nullable().optional(),
+	run_status: taskRunStatusSchema.nullable().optional(),
 });
 
 export type UpdateTaskRequest = z.infer<typeof updateTaskRequestSchema>;

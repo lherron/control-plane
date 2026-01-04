@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
 	BlasterStatus,
@@ -26,6 +26,8 @@ import type { RuntimePatchStore } from './runtime-patch-store.js';
 import { applyPromptPatches } from './prompt-patches.js';
 import type { InjectionRegistry } from './injection-registry.js';
 import type { AgentSpacesService } from './agent-spaces-integration.js';
+import { parseSkillFrontmatter } from './skills/frontmatter.js';
+import type { SessionRepository } from './session-repository.js';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -75,6 +77,10 @@ function extractTextFromContent(content: Message['content']): string {
 
 function extractTextFromMessage(message: Message): string {
 	return extractTextFromContent(message.content);
+}
+
+function hashContent(content: string): string {
+	return createHash('sha256').update(content).digest('hex');
 }
 
 type StructuredPatch = {
@@ -325,6 +331,7 @@ export class RunManager {
 			runtimePatches: RuntimePatchStore;
 			injections: InjectionRegistry;
 			agentSpaces?: AgentSpacesService;
+			sessionRepo: SessionRepository;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
 			getSession: (sessionId: SessionId) => SessionRecord | undefined;
@@ -1161,7 +1168,8 @@ export class RunManager {
 		this.activeBySession.set(key, run);
 		this.setStatus(run.projectId, run.runId, 'injecting');
 
-		if (!this.deps.getGatewayConnected(run.ui.gatewayId)) {
+		const detached = run.input.metadata?.mode === 'detached';
+		if (!detached && !this.deps.getGatewayConnected(run.ui.gatewayId)) {
 			const runError = { code: 'gateway_disconnected', message: 'Gateway disconnected' };
 			run.error = runError;
 			this.setStatus(run.projectId, run.runId, 'failed');
@@ -1207,10 +1215,15 @@ export class RunManager {
 		}
 
 		// Get session record for session-aware backend initialization
-		const sessionRecord = sessionId ? this.deps.getSession(sessionId) : undefined;
+		let sessionRecord = sessionId ? this.deps.getSession(sessionId) : undefined;
 
 		// Materialize agent spaces if configured
-		const agentSpaceSkills: Array<{ name: string; markdown: string }> = [];
+		const agentSpaceSkills: Array<{
+			name: string;
+			markdown: string;
+			contentHash: string;
+			sourcePath: string;
+		}> = [];
 		if (this.deps.agentSpaces && space.agentSpaces && space.agentSpaces.length > 0) {
 			try {
 				const materialized = await this.deps.agentSpaces.materializeForProject(space);
@@ -1232,7 +1245,21 @@ export class RunManager {
 						try {
 							const skillPath = join(skill.outputPath, 'SKILL.md');
 							const markdown = await readFile(skillPath, 'utf8');
-							agentSpaceSkills.push({ name: skill.name, markdown });
+							if (agentSpaceSkills.some((entry) => entry.name === skill.name)) {
+								log.warn('run.agent-spaces.skill-duplicate', {
+									message: `Duplicate agent space skill name: ${skill.name}`,
+									trace: { projectId: run.projectId, runId: run.runId },
+									data: { name: skill.name, path: skillPath },
+								});
+								continue;
+							}
+							const contentHash = hashContent(markdown);
+							agentSpaceSkills.push({
+								name: skill.name,
+								markdown,
+								contentHash,
+								sourcePath: skillPath,
+							});
 							log.info('run.agent-spaces.skill-loaded', {
 								message: `Loaded agent space skill: ${skill.name}`,
 								trace: { projectId: run.projectId, runId: run.runId },
@@ -1246,6 +1273,47 @@ export class RunManager {
 							});
 						}
 					}
+
+					if (sessionId) {
+						const pluginManifest = join(materialized.outputDir, '.claude-plugin', 'plugin.json');
+						try {
+							await stat(pluginManifest);
+							const existingConfig = (sessionRecord?.backend?.config ?? {}) as Record<
+								string,
+								unknown
+							>;
+							const existingDirs = Array.isArray(existingConfig.pluginDirs)
+								? existingConfig.pluginDirs.filter((entry) => typeof entry === 'string')
+								: [];
+							const nextDirs = existingDirs.includes(materialized.outputDir)
+								? existingDirs
+								: [...existingDirs, materialized.outputDir];
+							const nextConfig = { ...existingConfig, pluginDirs: nextDirs };
+							sessionRecord = this.deps.sessionRepo.updateSession(sessionId, {
+								backend: {
+									config: nextConfig,
+								},
+							});
+							log.info('run.agent-spaces.plugin-configured', {
+								message: `Configured agent space plugin for session`,
+								trace: { projectId: run.projectId, runId: run.runId, sessionId },
+								data: { pluginDir: materialized.outputDir, pluginDirs: nextDirs },
+							});
+						} catch (err) {
+							log.warn('run.agent-spaces.plugin-config-failed', {
+								message: 'Failed to configure agent space plugin',
+								trace: { projectId: run.projectId, runId: run.runId, sessionId },
+								data: { pluginManifest },
+								err: { message: err instanceof Error ? err.message : String(err) },
+							});
+						}
+					}
+				} else {
+					log.warn('run.agent-spaces.materialize-empty', {
+						message: 'Agent spaces returned no materialization',
+						trace: { projectId: run.projectId, runId: run.runId, sessionId },
+						data: { spaces: space.agentSpaces },
+					});
 				}
 			} catch (err) {
 				log.error('run.agent-spaces.materialize-failed', {
@@ -1254,6 +1322,75 @@ export class RunManager {
 					err: { message: err instanceof Error ? err.message : String(err) },
 				});
 				// Continue without agent spaces - don't fail the run
+			}
+		} else if (space.agentSpaces && space.agentSpaces.length > 0) {
+			log.warn('run.agent-spaces.service-missing', {
+				message: 'Agent spaces configured but service is not available',
+				trace: { projectId: run.projectId, runId: run.runId, sessionId },
+				data: { spaces: space.agentSpaces },
+			});
+		}
+
+		if (sessionId && agentSpaceSkills.length > 0) {
+			const existing = this.deps.injections
+				.list(sessionId)
+				.filter((entry) => entry.kind === 'skill' && entry.actor === 'agent-spaces');
+			const existingByName = new Map<string, (typeof existing)[number]>();
+			for (const entry of existing) {
+				const prior = existingByName.get(entry.name);
+				if (!prior) {
+					existingByName.set(entry.name, entry);
+					continue;
+				}
+				const keep = prior.injectedAt >= entry.injectedAt ? prior : entry;
+				const drop = keep === prior ? entry : prior;
+				this.deps.injections.remove(sessionId, drop.injectionId);
+				existingByName.set(entry.name, keep);
+			}
+
+			const desiredNames = new Set(agentSpaceSkills.map((skill) => skill.name));
+			for (const entry of existingByName.values()) {
+				if (!desiredNames.has(entry.name)) {
+					this.deps.injections.remove(sessionId, entry.injectionId);
+				}
+			}
+
+			for (const skill of agentSpaceSkills) {
+				const existingEntry = existingByName.get(skill.name);
+				if (existingEntry && existingEntry.contentHash === skill.contentHash) {
+					continue;
+				}
+				if (existingEntry) {
+					this.deps.injections.remove(sessionId, existingEntry.injectionId);
+				}
+
+				const parsed = parseSkillFrontmatter(skill.markdown);
+				if (parsed.name && parsed.name !== skill.name) {
+					log.warn('run.agent-spaces.skill-frontmatter-mismatch', {
+						message: `Skill frontmatter name mismatch for ${skill.name}`,
+						trace: { projectId: run.projectId, runId: run.runId },
+						data: { name: skill.name, frontmatterName: parsed.name, path: skill.sourcePath },
+					});
+				}
+
+				const description = parsed.description ?? `Skill: ${skill.name}`;
+				try {
+					this.deps.injections.create(sessionId, {
+						kind: 'skill',
+						name: skill.name,
+						description,
+						markdown: skill.markdown,
+						scope: 'session',
+						reason: 'agent-space',
+						actor: 'agent-spaces',
+					});
+				} catch (err) {
+					log.warn('run.agent-spaces.skill-injection-failed', {
+						message: `Failed to inject agent space skill: ${skill.name}`,
+						trace: { projectId: run.projectId, runId: run.runId },
+						err: { message: err instanceof Error ? err.message : String(err) },
+					});
+				}
 			}
 		}
 
@@ -1296,6 +1433,19 @@ export class RunManager {
 
 		const runInjections = sessionId ? this.deps.injections.consumeRunInjections(sessionId) : [];
 		const skillInjections = runInjections.filter((entry) => entry.kind === 'skill');
+		const hookInjections = runInjections.filter((entry) => entry.kind === 'hook');
+		const toolInjections = runInjections.filter((entry) => entry.kind === 'tool');
+
+		log.info('run.injections', {
+			message: 'Resolved runtime injections for run',
+			trace: { projectId: run.projectId, runId: run.runId, sessionId },
+			data: {
+				agentSpaceSkills: agentSpaceSkills.map((skill) => skill.name),
+				skills: skillInjections.map((entry) => entry.name),
+				hooks: hookInjections.map((entry) => entry.name),
+				tools: toolInjections.map((entry) => entry.name),
+			},
+		});
 
 		// Combine runtime injections with agent space skills
 		const allSkillMarkdown = [
@@ -1407,6 +1557,13 @@ export class RunManager {
 			sdkSessionId = status.sdkSessionId;
 		} catch {
 			// Ignore - sdkSessionId will be undefined
+		}
+		if (sdkSessionId) {
+			log.info('run.sdk-session', {
+				message: 'Resolved SDK session id for run',
+				trace: { projectId, runId: run.runId, sessionId },
+				data: { sdkSessionId },
+			});
 		}
 
 		// Try transcript path first (when provided), then last_response, then fallback

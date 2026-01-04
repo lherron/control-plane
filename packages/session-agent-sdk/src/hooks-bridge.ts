@@ -38,6 +38,7 @@ export class HooksBridge {
 		private readonly projectId: ProjectId,
 		private readonly hookEventBus: HookEventBusAdapter,
 		private readonly cwd?: string,
+		private readonly sessionId?: string,
 	) {}
 
 	/**
@@ -114,6 +115,7 @@ export class HooksBridge {
 			tool_use_id: toolUseId ?? this.generateToolUseId(),
 			is_error: isError === true ? true : undefined,
 			cwd: this.cwd,
+			session_id: this.sessionId,
 		};
 		this.hookEventBus.emitHook(this.projectId, hook);
 	}
@@ -126,6 +128,7 @@ export class HooksBridge {
 			hook_event_name: 'Notification',
 			message,
 			cwd: this.cwd,
+			session_id: this.sessionId,
 		};
 		this.hookEventBus.emitHook(this.projectId, hook);
 	}
@@ -139,6 +142,7 @@ export class HooksBridge {
 			transcript_path: transcriptPath,
 			last_response: lastResponse,
 			cwd: this.cwd,
+			session_id: this.sessionId,
 		};
 		this.hookEventBus.emitHook(this.projectId, hook);
 	}
@@ -150,6 +154,7 @@ export class HooksBridge {
 		const hook: Record<string, unknown> = {
 			hook_event_name: 'SessionEnd',
 			cwd: this.cwd,
+			session_id: this.sessionId,
 		};
 		this.hookEventBus.emitHook(this.projectId, hook);
 	}
@@ -169,6 +174,7 @@ export class HooksBridge {
 			tool_input: toolInput,
 			tool_use_id: resolvedToolUseId,
 			cwd: this.cwd,
+			session_id: this.sessionId,
 		};
 	}
 

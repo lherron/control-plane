@@ -15,6 +15,9 @@ import { z } from 'zod';
 import {
 	taskStateSchema,
 	taskKindSchema,
+	taskRunStatusSchema,
+	triageWrkqRequestSchema,
+	triageWrkqResponseSchema,
 	actorRoleSchema,
 	taskListQuerySchema,
 	createTaskRequestSchema,
@@ -45,8 +48,14 @@ import {
 	type TaskDetail,
 	type TaskComment,
 	type TaskRelationWithTasks,
+	type TaskRunStatus,
+	type RunDetail,
 } from '@lherron/shared';
 import type { ProjectRegistry } from './registry.js';
+import type { RunHistoryRepository } from './run-history-repository.js';
+import type { RunManager } from './run-manager.js';
+import type { SessionBackendRouter } from './session-backend-router.js';
+import type { SessionRepository } from './session-repository.js';
 import { WrkqCli, WrkqCliError } from './services/wrkq-cli.js';
 import { WrkqActorDirectory } from './services/wrkq-actor-directory.js';
 import { WrkqIndexService } from './services/wrkq-index.js';
@@ -72,6 +81,10 @@ export interface WrkqRouterDeps {
 	index?: WrkqIndexService;
 	writeQueue?: WrkqWriteQueue;
 	stateDir: string;
+	runs?: RunManager;
+	runHistory?: RunHistoryRepository;
+	sessionBackends?: SessionBackendRouter;
+	sessionRepo?: SessionRepository;
 }
 
 const ACTOR_CACHE_TTL_MS = 30_000;
@@ -112,6 +125,11 @@ type WrkqFindEntry = {
 	assigned_project_id?: string | null;
 	acknowledged_at?: string | null;
 	resolution?: string | null;
+	cp_project_id?: string | null;
+	cp_run_id?: string | null;
+	cp_session_id?: string | null;
+	sdk_session_id?: string | null;
+	run_status?: string | null;
 };
 
 type WrkqCatTask = {
@@ -139,6 +157,11 @@ type WrkqCatTask = {
 	assigned_project_id?: string | null;
 	acknowledged_at?: string | null;
 	resolution?: string | null;
+	cp_project_id?: string | null;
+	cp_run_id?: string | null;
+	cp_session_id?: string | null;
+	sdk_session_id?: string | null;
+	run_status?: string | null;
 	project_uuid: string;
 	project_id: string;
 	created_by?: string;
@@ -186,12 +209,35 @@ function normalizeDate(value: string | null | undefined): string | null {
 	return trimmed ? trimmed : null;
 }
 
+function normalizeRunStatus(value: string | null | undefined): TaskRunStatus | null {
+	if (!value) return null;
+	const parsed = taskRunStatusSchema.safeParse(value);
+	return parsed.success ? parsed.data : null;
+}
+
+function mapRunStatus(value?: string | null): TaskRunStatus | null {
+	if (!value) return null;
+	if (value === 'queued') return 'queued';
+	if (value === 'running' || value === 'injecting' || value === 'awaiting_permission') {
+		return 'running';
+	}
+	if (value === 'completed') return 'completed';
+	if (value === 'failed') return 'failed';
+	if (value === 'cancelled') return 'cancelled';
+	if (value === 'timed_out') return 'timed_out';
+	return null;
+}
+
 function projectRootPath(projectId: string): string {
 	return projectId;
 }
 
 const ensuredProjectRoots = new Set<string>();
 const SYSTEM_ACTOR_SLUG = 'control-plane';
+
+const ASYNC_TRIAGE_POLL_MS = 1000;
+const ASYNC_TRIAGE_MAX_WAIT_MS = 10 * 60 * 1000;
+const ASYNC_TRIAGE_COMMENT_MAX_CHARS = 8000;
 
 async function ensureProjectRoot(
 	wrkqCli: WrkqCli,
@@ -538,6 +584,11 @@ async function listProjectTasks(
 			assigned_project_id: detail?.assigned_project_id ?? task.assigned_project_id ?? null,
 			acknowledged_at: normalizeDate(detail?.acknowledged_at ?? task.acknowledged_at),
 			resolution: detail?.resolution ?? task.resolution ?? null,
+			cp_project_id: detail?.cp_project_id ?? task.cp_project_id ?? null,
+			cp_run_id: detail?.cp_run_id ?? task.cp_run_id ?? null,
+			cp_session_id: detail?.cp_session_id ?? task.cp_session_id ?? null,
+			sdk_session_id: detail?.sdk_session_id ?? task.sdk_session_id ?? null,
+			run_status: normalizeRunStatus(detail?.run_status ?? task.run_status),
 			project: {
 				uuid: container?.uuid ?? '',
 				id: container?.id ?? '',
@@ -643,6 +694,11 @@ async function fetchTaskDetail(
 		assigned_project_id: task.assigned_project_id ?? null,
 		acknowledged_at: normalizeDate(task.acknowledged_at),
 		resolution: task.resolution ?? null,
+		cp_project_id: task.cp_project_id ?? null,
+		cp_run_id: task.cp_run_id ?? null,
+		cp_session_id: task.cp_session_id ?? null,
+		sdk_session_id: task.sdk_session_id ?? null,
+		run_status: normalizeRunStatus(task.run_status),
 		path: relativeTaskPath,
 		project: {
 			uuid: projectContainer?.uuid ?? task.project_uuid,
@@ -952,13 +1008,218 @@ function parseJsonSafe(input: string): unknown | null {
 	}
 }
 
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function truncateForComment(value: string, maxChars: number): string {
+	if (value.length <= maxChars) return value;
+	return `${value.slice(0, Math.max(0, maxChars - 24))}\n\n[truncated]`;
+}
+
+function stringifyToolOutput(value: unknown): string | undefined {
+	if (value === undefined || value === null) return undefined;
+	if (typeof value === 'string') return value;
+	try {
+		return JSON.stringify(value, null, 2);
+	} catch {
+		return String(value);
+	}
+}
+
+function formatRunResult(detail: RunDetail): string {
+	const status = detail.status ?? 'unknown';
+	const header = `Async triage result (${detail.runId}, status: ${status})`;
+
+	if (detail.response?.content) {
+		return `${header}\n\n${detail.response.content}`;
+	}
+
+	const toolOutput =
+		Array.isArray(detail.toolHistory) && detail.toolHistory.length > 0
+			? stringifyToolOutput(detail.toolHistory[detail.toolHistory.length - 1]?.output)
+			: undefined;
+
+	if (detail.error) {
+		const errorText =
+			typeof detail.error === 'string'
+				? detail.error
+				: detail.error.message ?? JSON.stringify(detail.error, null, 2);
+		return `${header}\n\nError:\n${errorText}`;
+	}
+
+	if (toolOutput) {
+		return `${header}\n\nTool output:\n${toolOutput}`;
+	}
+
+	return `${header}\n\nNo response captured.`;
+}
+
+function buildTriagePrompt(task: TaskDetail): string {
+	const description = task.description?.trim() ?? '';
+	const descriptionText = description || '(no description)';
+	return [
+		`Task ${task.id}: Run /triage-shaping on:`,
+		'',
+		`Title: ${task.title}`,
+		`Path: ${task.path}`,
+		`State: ${task.state}`,
+		`Priority: ${task.priority}`,
+		'',
+		'Description:',
+		descriptionText,
+		'',
+	].join('\n');
+}
+
+type AsyncTriageTaskFields = {
+	cp_project_id?: string | null;
+	cp_run_id?: string | null;
+	cp_session_id?: string | null;
+	sdk_session_id?: string | null;
+	run_status?: TaskRunStatus | null;
+};
+
+async function updateTaskFieldsWithRetry(options: {
+	wrkqCli: WrkqCli;
+	writeQueue?: WrkqWriteQueue;
+	projectId: string;
+	dbPath: string;
+	actorSlug: string;
+	taskId: string;
+	fields: AsyncTriageTaskFields;
+	etag?: number;
+}): Promise<number | undefined> {
+	const { wrkqCli, writeQueue, projectId, dbPath, actorSlug, taskId, fields } = options;
+
+	const buildArgs = (match?: number) => {
+		const args = [
+			'set',
+			taskId,
+			...(fields.cp_project_id !== undefined
+				? ['--cp-project-id', fields.cp_project_id ?? '']
+				: []),
+			...(fields.cp_run_id !== undefined ? ['--cp-run-id', fields.cp_run_id ?? ''] : []),
+			...(fields.cp_session_id !== undefined
+				? ['--cp-session-id', fields.cp_session_id ?? '']
+				: []),
+			...(fields.sdk_session_id !== undefined
+				? ['--sdk-session-id', fields.sdk_session_id ?? '']
+				: []),
+			...(fields.run_status !== undefined
+				? ['--run-status', fields.run_status ?? '']
+				: []),
+			...(match !== undefined ? ['--if-match', String(match)] : []),
+		];
+		return args;
+	};
+
+	const applyUpdate = async (match?: number) => {
+		await withWriteQueue(writeQueue, projectId, async () => {
+			await wrkqCli.runText(buildArgs(match), { dbPath, actor: actorSlug });
+		});
+		const refreshed = await fetchTaskByRef(wrkqCli, dbPath, taskId);
+		return refreshed?.etag;
+	};
+
+	try {
+		return await applyUpdate(options.etag);
+	} catch (err) {
+		if (err instanceof WrkqCliError) {
+			const mapped = mapCliError(err);
+			if (mapped instanceof WrkqConflictError) {
+				const latest = await fetchTaskByRef(wrkqCli, dbPath, taskId);
+				if (latest?.etag) {
+					return await applyUpdate(latest.etag);
+				}
+			}
+			throw mapped;
+		}
+		throw err;
+	}
+}
+
+async function fetchSdkSessionId(
+	sessionBackends: SessionBackendRouter | undefined,
+	projectId: string,
+	sessionId?: string
+): Promise<string | null> {
+	if (!sessionBackends || !sessionId) return null;
+	try {
+		const status = await sessionBackends.status(projectId, sessionId);
+		return status.sdkSessionId ?? null;
+	} catch (err) {
+		console.warn('Failed to fetch sdk session id:', err);
+		return null;
+	}
+}
+
+function resolveRunDetail(
+	runs: RunManager | undefined,
+	runHistory: RunHistoryRepository | undefined,
+	runId: string
+): RunDetail | undefined {
+	return runs?.getRunDetail(runId) ?? runHistory?.getRunDetail(runId);
+}
+
+async function waitForRunCompletion(options: {
+	runs?: RunManager;
+	runHistory?: RunHistoryRepository;
+	sessionBackends?: SessionBackendRouter;
+	projectId: string;
+	sessionId?: string;
+	runId: string;
+	onUpdate?: (detail: RunDetail, sdkSessionId: string | null) => Promise<void> | void;
+}): Promise<{ detail: RunDetail | undefined; sdkSessionId: string | null }> {
+	const { runs, runHistory, sessionBackends, projectId, sessionId, runId, onUpdate } = options;
+	const start = Date.now();
+	let intervalMs = ASYNC_TRIAGE_POLL_MS;
+	let lastStatus: string | undefined;
+	let lastSdkSessionId: string | null = null;
+	let detail: RunDetail | undefined;
+
+	while (true) {
+		detail = resolveRunDetail(runs, runHistory, runId);
+		const sdkSessionId = await fetchSdkSessionId(sessionBackends, projectId, sessionId);
+		const statusChanged = detail?.status && detail.status !== lastStatus;
+		const sdkChanged = sdkSessionId && sdkSessionId !== lastSdkSessionId;
+		if (statusChanged || sdkChanged) {
+			lastStatus = detail?.status;
+			if (sdkSessionId) {
+				lastSdkSessionId = sdkSessionId;
+			}
+			if (detail) {
+				await onUpdate?.(detail, sdkSessionId);
+			}
+		}
+		if (detail && detail.status !== 'queued' && detail.status !== 'running') {
+			return { detail, sdkSessionId };
+		}
+		if (Date.now() - start > ASYNC_TRIAGE_MAX_WAIT_MS) {
+			return { detail, sdkSessionId };
+		}
+		await sleep(intervalMs);
+		intervalMs = Math.min(Math.floor(intervalMs * 1.5), 5000);
+	}
+}
+
 // ============================================================================
 // ROUTER
 // ============================================================================
 
 export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 	const router = Router();
-	const { registry, authToken, wrkqCli, actorDirectory, index, writeQueue, stateDir } = deps;
+	const {
+		registry,
+		authToken,
+		wrkqCli,
+		actorDirectory,
+		index,
+		writeQueue,
+		stateDir,
+		runs,
+		runHistory,
+		sessionBackends,
+		sessionRepo,
+	} = deps;
 
 	// Auth middleware
 	router.use((req, res, next) => {
@@ -1349,6 +1610,19 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						: []),
 					...(data.assigned_project_id ? ['--assigned-project', data.assigned_project_id] : []),
 					...(data.resolution ? ['--resolution', data.resolution] : []),
+					...(data.cp_project_id !== undefined
+						? ['--cp-project-id', data.cp_project_id ?? '']
+						: []),
+					...(data.cp_run_id !== undefined ? ['--cp-run-id', data.cp_run_id ?? ''] : []),
+					...(data.cp_session_id !== undefined
+						? ['--cp-session-id', data.cp_session_id ?? '']
+						: []),
+					...(data.sdk_session_id !== undefined
+						? ['--sdk-session-id', data.sdk_session_id ?? '']
+						: []),
+					...(data.run_status !== undefined
+						? ['--run-status', data.run_status ?? '']
+						: []),
 					...(ifMatch ? ['--if-match', ifMatch] : []),
 				];
 				await wrkqCli.runText(args, { dbPath, actor: actorSlug });
@@ -1454,6 +1728,177 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 				await wrkqCli.runText(['rm', req.params.taskId, '--purge', '--yes'], { dbPath, actor: actorSlug });
 			});
 			res.status(204).send();
+		})
+	);
+
+	// ==========================================================================
+	// ASYNC TRIAGE ENDPOINTS (1 route)
+	// ==========================================================================
+
+	router.post(
+		'/:projectId/tasks/:taskId/triage_wrkq',
+		asyncHandler(async (req, res) => {
+			const actorSlug = resolveActor(req);
+			const parseResult = triageWrkqRequestSchema.safeParse(req.body);
+			if (!parseResult.success) {
+				res.status(400).json(
+					wrkqApiErrorSchema.parse({
+						message: 'Invalid request parameters',
+						details: parseResult.error.flatten(),
+					})
+				);
+				return;
+			}
+
+			if (!runs || !sessionRepo || !sessionBackends) {
+				throw new WrkqNotSupportedError('Async triage requires run manager + session services');
+			}
+
+			const project = getWrkqProject(registry, req.params.projectId);
+			const dbPath = resolveWrkqDbPath(project);
+			const task = await fetchTaskDetail(wrkqCli, registry, project.projectId, req.params.taskId);
+			if (!task) throw new WrkqNotFoundError('Task not found');
+
+			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
+
+			const backendKind = 'agent-sdk-session';
+			if (!sessionBackends.isKindSupported(backendKind)) {
+				res
+					.status(400)
+					.json({ error: `Unsupported backendKind: ${backendKind}` });
+				return;
+			}
+
+			const sessionRecord = sessionRepo.createSession({
+				projectId: project.projectId,
+				backendKind,
+				name: `Triage ${task.id}`,
+				source: { kind: 'batch' },
+				backend: { config: { maxTurns: 30 } },
+			});
+
+			const prompt = buildTriagePrompt(task);
+			const normalizedInput = {
+				gatewayId: 'internal',
+				conversation: { kind: 'terminal' as const },
+				projectId: project.projectId,
+				ui: { gatewayId: 'internal', kind: 'stream' as const, id: 'batch' },
+				content: prompt,
+				metadata: {
+					origin: 'webwrkq-triage',
+					taskId: task.id,
+					taskSlug: task.path,
+					taskTitle: task.title,
+					sessionId: sessionRecord.sessionId,
+					mode: 'detached',
+				},
+				receivedAt: Date.now(),
+			};
+
+			const run = runs.enqueue(normalizedInput);
+			const initialStatus = mapRunStatus(run.status) ?? 'queued';
+			let currentEtag = task.etag;
+
+			try {
+				const updatedEtag = await updateTaskFieldsWithRetry({
+					wrkqCli,
+					writeQueue,
+					projectId: project.projectId,
+					dbPath,
+					actorSlug,
+					taskId: task.id,
+					fields: {
+						cp_project_id: project.projectId,
+						cp_run_id: run.runId,
+						cp_session_id: sessionRecord.sessionId,
+						run_status: initialStatus,
+					},
+					etag: currentEtag,
+				});
+				if (updatedEtag !== undefined) currentEtag = updatedEtag;
+			} catch (err) {
+				console.warn('Failed to update async triage fields:', err);
+			}
+
+			void (async () => {
+				try {
+					const { detail, sdkSessionId } = await waitForRunCompletion({
+						runs,
+						runHistory,
+						sessionBackends,
+						projectId: project.projectId,
+						sessionId: sessionRecord.sessionId,
+						runId: run.runId,
+						onUpdate: async (detailUpdate, sdkId) => {
+							const mappedStatus = mapRunStatus(detailUpdate.status);
+							if (!mappedStatus && !sdkId) return;
+							try {
+								const updatedEtag = await updateTaskFieldsWithRetry({
+									wrkqCli,
+									writeQueue,
+									projectId: project.projectId,
+									dbPath,
+									actorSlug,
+									taskId: task.id,
+									fields: {
+										...(mappedStatus ? { run_status: mappedStatus } : {}),
+										...(sdkId ? { sdk_session_id: sdkId } : {}),
+									},
+									etag: currentEtag,
+								});
+								if (updatedEtag !== undefined) currentEtag = updatedEtag;
+							} catch (err) {
+								console.warn('Failed to update async triage status:', err);
+							}
+						},
+					});
+
+					const finalStatus = mapRunStatus(detail?.status);
+					if (finalStatus || sdkSessionId) {
+						try {
+							const updatedEtag = await updateTaskFieldsWithRetry({
+								wrkqCli,
+								writeQueue,
+								projectId: project.projectId,
+								dbPath,
+								actorSlug,
+								taskId: task.id,
+								fields: {
+									...(finalStatus ? { run_status: finalStatus } : {}),
+									...(sdkSessionId ? { sdk_session_id: sdkSessionId } : {}),
+								},
+								etag: currentEtag,
+							});
+							if (updatedEtag !== undefined) currentEtag = updatedEtag;
+						} catch (err) {
+							console.warn('Failed to update async triage completion status:', err);
+						}
+					}
+
+					const fallbackComment = `Async triage result (${run.runId}, status: unknown)\n\nNo response captured.`;
+					const commentBody = truncateForComment(
+						detail ? formatRunResult(detail) : fallbackComment,
+						ASYNC_TRIAGE_COMMENT_MAX_CHARS
+					);
+					await withWriteQueue(writeQueue, project.projectId, async () => {
+						await wrkqCli.runText(['comment', 'add', task.id, '-m', commentBody], {
+							dbPath,
+							actor: actorSlug,
+						});
+					});
+				} catch (err) {
+					console.warn('Async triage follow-up failed:', err);
+				}
+			})();
+
+			res.json(
+				triageWrkqResponseSchema.parse({
+					runId: run.runId,
+					sessionId: sessionRecord.sessionId,
+					status: initialStatus,
+					task: { id: task.id, uuid: task.uuid },
+				})
+			);
 		})
 	);
 

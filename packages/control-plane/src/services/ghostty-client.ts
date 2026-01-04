@@ -26,6 +26,25 @@ export interface CreateTerminalRequest {
 	parent?: string;
 }
 
+/** Scope for statusbar changes */
+export type StatusBarScope = 'surface' | 'window';
+
+/** Request body for setting terminal statusbar */
+export interface StatusBarRequest {
+	/** Left-aligned text */
+	left?: string;
+	/** Center-aligned text */
+	center?: string;
+	/** Right-aligned text */
+	right?: string;
+	/** Show/hide the status bar */
+	visible?: boolean;
+	/** Toggle visibility (takes precedence over visible) */
+	toggle?: boolean;
+	/** Scope: "surface" (default) or "window" */
+	scope?: StatusBarScope;
+}
+
 /** Terminal object returned by Ghostty API */
 export interface GhosttyTerminal {
 	id: string;
@@ -218,5 +237,48 @@ export class GhosttyClient {
 
 		const result = (await response.json()) as GhosttyDetails;
 		return result.value || null;
+	}
+
+	/**
+	 * Set the programmable status bar for a terminal.
+	 */
+	async setStatusBar(terminalId: string, request: StatusBarRequest): Promise<void> {
+		const url = `${this.baseUrl}/api/v2/terminals/${terminalId}/statusbar`;
+
+		log.info('ghostty.set-statusbar', {
+			message: 'Setting terminal statusbar',
+			data: { terminalId, ...request },
+		});
+
+		const response = await fetch(url, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+			},
+			body: JSON.stringify(request),
+		});
+
+		if (!response.ok) {
+			const errorText = await response.text();
+			let errorMessage: string;
+			try {
+				const errorJson = JSON.parse(errorText) as GhosttyError;
+				errorMessage = errorJson.message ?? errorJson.error ?? errorText;
+			} catch {
+				errorMessage = errorText;
+			}
+
+			log.error('ghostty.set-statusbar-failed', {
+				message: 'Failed to set statusbar',
+				data: { terminalId, status: response.status, error: errorMessage },
+			});
+
+			throw new Error(`Ghostty API error (${response.status}): ${errorMessage}`);
+		}
+
+		log.info('ghostty.statusbar-set', {
+			message: 'Statusbar set successfully',
+			data: { terminalId },
+		});
 	}
 }

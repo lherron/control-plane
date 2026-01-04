@@ -6,7 +6,7 @@
 
 ** ALWAYS USE WRKQ TO TRACK YOUR TASK **
 
-@WRKQ-USAGE.md
+Run `wrkq info` for instructions on using wrkq.
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
@@ -19,6 +19,13 @@ Rex vNext bridges interactive frontends (Discord today; Slack/terminal later) to
 - **Hooks Runtime + `rex-hook`** - Optional binary for external Claude Code hooks; parses stdin JSON, posts events to CP over HTTP, blocks on PermissionRequest until decision
 - **Session Backend** - agent-sdk, pi, playback, or mock behind a `SessionBackend` interface
 - **Sidecar (Master/Blaster)** - Preprocessing router that triages incoming messages; simple queries handled by Master (fast, cheap), complex tasks routed to Blaster (full agent)
+
+## Quick Reference
+
+```bash
+just                            # List all available commands
+just projects                   # List CP-managed projects with their configs
+```
 
 ## Build and Development
 

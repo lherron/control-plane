@@ -62,7 +62,13 @@ export const RenderActionSchema = z.object({
 export const SessionBackendConfigSchema = z.discriminatedUnion('kind', [
 	z.object({
 		kind: z.literal('agent-sdk'),
-		model: z.enum(['haiku', 'sonnet', 'opus', 'inherit']).optional(),
+		model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5', 'inherit']).optional(),
+		allowedTools: z.array(z.string()).optional(),
+		cwdMode: z.enum(['space_root', 'rex_state_dir']).optional(),
+	}),
+	z.object({
+		kind: z.literal('agent-sdk-session'),
+		model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5', 'inherit']).optional(),
 		allowedTools: z.array(z.string()).optional(),
 		cwdMode: z.enum(['space_root', 'rex_state_dir']).optional(),
 	}),

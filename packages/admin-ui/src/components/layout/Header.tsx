@@ -11,6 +11,7 @@ const routeTitles: Record<string, { title: string; subtitle?: string }> = {
 	'/bindings': { title: 'Bindings', subtitle: 'Gateway Bindings' },
 	'/gateways': { title: 'Gateways', subtitle: 'Connected Gateways' },
 	'/system': { title: 'System', subtitle: 'Diagnostics & Health' },
+	'/graph': { title: 'Object Graph', subtitle: 'Control Plane DAG' },
 	'/settings': { title: 'Settings', subtitle: 'Configuration' },
 };
 

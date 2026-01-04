@@ -214,9 +214,12 @@ export function ProjectDetail() {
           };
           break;
         case 'agent-sdk':
+        case 'agent-sdk-session':
           sessionBackend = {
-            kind: 'agent-sdk',
-            ...(editForm.model ? { model: editForm.model as 'haiku' | 'sonnet' | 'opus' | 'inherit' } : {}),
+            kind: editForm.backendKind,
+            ...(editForm.model
+              ? { model: editForm.model as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' | 'inherit' }
+              : {}),
           };
           break;
         case 'playback':
@@ -653,6 +656,7 @@ export function ProjectDetail() {
             >
               <option value="pi">pi</option>
               <option value="agent-sdk">agent-sdk</option>
+              <option value="agent-sdk-session">agent-sdk-session</option>
               <option value="mock">mock</option>
               <option value="playback">playback</option>
             </select>
@@ -742,7 +746,7 @@ export function ProjectDetail() {
             </>
           )}
 
-          {editForm.backendKind === 'agent-sdk' && (
+          {(editForm.backendKind === 'agent-sdk' || editForm.backendKind === 'agent-sdk-session') && (
             <div>
               <label className="block text-sm font-medium mb-2">Model</label>
               <select
@@ -755,6 +759,7 @@ export function ProjectDetail() {
                 <option value="haiku">haiku</option>
                 <option value="sonnet">sonnet</option>
                 <option value="opus">opus</option>
+                <option value="opus-4-5">opus-4-5</option>
               </select>
             </div>
           )}

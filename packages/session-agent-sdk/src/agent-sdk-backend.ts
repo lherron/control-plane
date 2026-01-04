@@ -13,7 +13,7 @@ import type { HookEventBusAdapter } from './hooks-bridge.js';
  */
 export interface AgentSDKBackendOptions {
 	/** Default model to use if not specified in project config */
-	defaultModel?: 'haiku' | 'sonnet' | 'opus';
+	defaultModel?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5';
 	/** Default allowed tools if not specified in project config */
 	defaultAllowedTools?: string[];
 }
@@ -60,6 +60,9 @@ export class AgentSDKBackend implements SessionBackend {
 		}
 		if (!config.allowedTools && this.options.defaultAllowedTools?.length) {
 			config.allowedTools = this.options.defaultAllowedTools;
+		}
+		if (config.allowedTools && !config.allowedTools.includes('Skill')) {
+			config.allowedTools = [...config.allowedTools, 'Skill'];
 		}
 
 		// Create and start new session

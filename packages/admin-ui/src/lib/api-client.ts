@@ -23,6 +23,7 @@ import type {
   CodeInjection,
   InjectionResult,
   PromptHistoryEntry,
+  WrkqTasksResponse,
 } from '@/types/api';
 
 // API base URL - defaults to same origin in production, configurable for dev
@@ -581,6 +582,31 @@ export async function getServerStatus(): Promise<ServerStatus> {
 export async function listGateways(): Promise<Gateway[]> {
   const result = await fetchWithAuth<{ gateways: Gateway[] }>('/admin/gateways');
   return result.gateways || [];
+}
+
+// =============================================================================
+// WRKQ API
+// =============================================================================
+
+export interface ListWrkqTasksOptions {
+  filter?: 'active' | 'all' | 'open' | 'in_progress' | 'blocked' | 'completed' | 'archived' | 'deleted';
+  sort?: 'priority' | 'due' | 'updated_at';
+  direction?: 'asc' | 'desc';
+  limit?: number;
+  source?: 'live' | 'index';
+}
+
+export async function listWrkqTasks(options: ListWrkqTasksOptions = {}): Promise<WrkqTasksResponse> {
+  const params = new URLSearchParams();
+  if (options.filter) params.set('filter', options.filter);
+  if (options.sort) params.set('sort', options.sort);
+  if (options.direction) params.set('direction', options.direction);
+  if (options.limit) params.set('limit', String(options.limit));
+  if (options.source) params.set('source', options.source);
+
+  const query = params.toString();
+  const endpoint = `/admin/wrkq/tasks${query ? `?${query}` : ''}`;
+  return fetchWithAuth<WrkqTasksResponse>(endpoint);
 }
 
 // =============================================================================
