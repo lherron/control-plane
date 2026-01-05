@@ -39,7 +39,10 @@ export function parseSkillFrontmatter(markdown: string): ParsedSkillFrontmatter 
 
 		if (indent > 0 && (currentKey === 'allowed-tools' || currentKey === 'allowedTools')) {
 			if (trimmed.startsWith('-')) {
-				const value = trimmed.slice(1).trim().replace(/^['"]|['"]$/g, '');
+				const value = trimmed
+					.slice(1)
+					.trim()
+					.replace(/^['"]|['"]$/g, '');
 				if (!value) continue;
 				allowedTools = allowedTools ?? [];
 				allowedTools.push(value);

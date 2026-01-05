@@ -12,12 +12,12 @@ The Control Plane exposes a REST API for:
 - Terminal control (Ghostty)
 - Debug and diagnostics
 
-**Base URL:** `http://localhost:7420` (configurable via `CP_PORT`)
+**Base URL:** `http://localhost:18420` (configurable via `CP_PORT`)
 
 **Authentication:** All endpoints require the `x-cp-token` header matching `CP_TOKEN`.
 
 ```bash
-curl -H "x-cp-token: dev" http://localhost:7420/admin/projects
+curl -H "x-cp-token: dev" http://localhost:18420/admin/projects
 ```
 
 ---
@@ -567,7 +567,7 @@ Get container tree across all WRKQ-enabled projects.
 List tasks for a project.
 
 **Query params:**
-- `filter[]` - Filter by state: `open`, `in_progress`, `blocked`, `completed`, `archived`, `deleted`
+- `filter[]` - Filter by state: `idea`, `draft`, `open`, `in_progress`, `blocked`, `completed`, `archived`, `deleted`
 - `sort` - Sort by: `updated`, `priority`, `due`
 - `direction` - `asc` or `desc`
 - `limit` - Max results (default 100)

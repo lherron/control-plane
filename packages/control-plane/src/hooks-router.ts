@@ -1,4 +1,4 @@
-import { HookIngressBodySchema, createLogger, type HookPermissionResponse } from '@lherron/shared';
+import { HookIngressBodySchema, type HookPermissionResponse, createLogger } from '@lherron/shared';
 import express from 'express';
 import type { HookEventBus } from './hook-event-bus.js';
 import type { RecordingsManager } from './recordings/manager.js';

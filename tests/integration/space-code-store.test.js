@@ -5,11 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { SpaceRegistry } from '../../packages/control-plane/dist/registry.js';
-import { SpaceCodeStore } from '../../packages/control-plane/dist/space-code-store.js';
 import { HookCatalogStore } from '../../packages/control-plane/dist/catalog/hook-catalog-store.js';
 import { SkillCatalogStore } from '../../packages/control-plane/dist/catalog/skill-catalog-store.js';
 import { ToolCatalogStore } from '../../packages/control-plane/dist/catalog/tool-catalog-store.js';
+import { SpaceRegistry } from '../../packages/control-plane/dist/registry.js';
+import { SpaceCodeStore } from '../../packages/control-plane/dist/space-code-store.js';
 
 let stateDir;
 let registry;
@@ -41,8 +41,7 @@ test('space code store supports CRUD for skill/hook/tool', async () => {
 		kind: 'skill',
 		name: 'deploy-workflow',
 		description: 'Deploy workflow skill',
-		markdown:
-			'---\nname: deploy-workflow\ndescription: Deploy workflow skill\n---\nSkill content',
+		markdown: '---\nname: deploy-workflow\ndescription: Deploy workflow skill\n---\nSkill content',
 		actor: 'test',
 	});
 
@@ -59,7 +58,8 @@ test('space code store supports CRUD for skill/hook/tool', async () => {
 		name: 'echo-tool',
 		description: 'Echo tool',
 		schema: { type: 'object', properties: {}, required: [] },
-		typescript: 'export default function(pi) { return { name: "echo", description: "Echo", parameters: { type: "object", properties: {}, required: [] }, execute: async () => ({ content: [{ type: "text", text: "ok" }] }) }; }',
+		typescript:
+			'export default function(pi) { return { name: "echo", description: "Echo", parameters: { type: "object", properties: {}, required: [] }, execute: async () => ({ content: [{ type: "text", text: "ok" }] }) }; }',
 		actor: 'test',
 	});
 
@@ -73,8 +73,7 @@ test('space code store supports CRUD for skill/hook/tool', async () => {
 
 	const updated = await store.update(spaceId, skill.codeId, {
 		description: 'Updated',
-		markdown:
-			'---\nname: deploy-workflow\ndescription: Updated\n---\nSkill content updated',
+		markdown: '---\nname: deploy-workflow\ndescription: Updated\n---\nSkill content updated',
 		actor: 'test',
 	});
 	assert.equal(updated.codeId, skill.codeId);

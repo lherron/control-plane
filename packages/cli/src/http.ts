@@ -2,7 +2,7 @@ export async function rexFetchJson<T>(
 	path: string,
 	opts?: { method?: string; body?: unknown; token?: string; baseUrl?: string },
 ): Promise<T> {
-	const baseUrl = (opts?.baseUrl || process.env.CP_URL || 'http://127.0.0.1:7420').replace(
+	const baseUrl = (opts?.baseUrl || process.env.CP_URL || 'http://127.0.0.1:18420').replace(
 		/\/$/,
 		'',
 	);

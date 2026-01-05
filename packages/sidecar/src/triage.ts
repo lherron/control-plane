@@ -11,7 +11,12 @@ export interface SidecarTriageService {
 	triage(input: NormalizedInput, context: SidecarTriageContext): Promise<TriageResult>;
 }
 
-const COMMAND_PATTERNS = [/^\/status\b/i, /^\/help\b/i, /^\/restart\b/i, /^\/clear(?:-session)?\b/i];
+const COMMAND_PATTERNS = [
+	/^\/status\b/i,
+	/^\/help\b/i,
+	/^\/restart\b/i,
+	/^\/clear(?:-session)?\b/i,
+];
 
 const SIMPLE_QUESTION_PATTERNS = [
 	/^what('s| is) (the )?(time|date)/i,

@@ -587,7 +587,7 @@ DISCORD_BLASTER_TOKEN=...    # Agent bot (renders agent responses)
 
 # Existing variables unchanged
 CP_TOKEN=dev
-CP_WS_URL=ws://127.0.0.1:7420/ws
+CP_WS_URL=ws://127.0.0.1:18420/ws
 CP_GATEWAY_ID=discord-main
 ```
 

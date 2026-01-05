@@ -1,34 +1,59 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import {
-	createAgentSession,
-	findModel,
-	defaultGetApiKey,
-	SessionManager,
-	type AgentSession,
-} from '@mariozechner/pi-coding-agent';
-import {
-	createLogger,
 	type BlasterStatus,
 	type MasterConfig,
 	type MasterDecision,
 	type NormalizedInput,
 	type ProjectId,
 	type RunId,
+	createLogger,
 } from '@lherron/shared';
-import { MASTER_SYSTEM_PROMPT } from './system-prompt.js';
-import { createDecisionTool } from './tools/decision.js';
-import { createBlasterStatusTool } from './tools/blaster-status.js';
-import { createTimeTool } from './tools/time.js';
-import { createProjectInfoTool, type ProjectInfo } from './tools/project-info.js';
-import { createCancelRunTool, type CancelResult } from './tools/control.js';
 import {
-	createGetPreferenceTool,
-	createSetPreferenceTool,
-	createListPreferencesTool,
-	type StoredPreference,
+	type AgentSession,
+	AuthStorage,
+	SessionManager,
+	createAgentSession,
+	discoverModels,
+} from '@mariozechner/pi-coding-agent';
+import { MASTER_SYSTEM_PROMPT } from './system-prompt.js';
+import { createBlasterStatusTool } from './tools/blaster-status.js';
+import { type CancelResult, createCancelRunTool } from './tools/control.js';
+import { createDecisionTool } from './tools/decision.js';
+import {
 	type PreferenceValue,
+	type StoredPreference,
+	createGetPreferenceTool,
+	createListPreferencesTool,
+	createSetPreferenceTool,
 } from './tools/preferences.js';
+import { type ProjectInfo, createProjectInfoTool } from './tools/project-info.js';
+import { createTimeTool } from './tools/time.js';
 
 const log = createLogger({ component: 'sidecar' });
+
+function hasCredentials(path: string): boolean {
+	if (!existsSync(path)) return false;
+	try {
+		const raw = readFileSync(path, 'utf8').trim();
+		if (!raw) return false;
+		const parsed = JSON.parse(raw) as Record<string, unknown>;
+		return Object.keys(parsed).length > 0;
+	} catch {
+		return false;
+	}
+}
+
+function resolveAuthStoragePath(globalAgentDir: string): string {
+	const authPath = join(globalAgentDir, 'auth.json');
+	const oauthPath = join(globalAgentDir, 'oauth.json');
+	if (hasCredentials(authPath)) return authPath;
+	if (hasCredentials(oauthPath)) return oauthPath;
+	if (existsSync(authPath)) return authPath;
+	if (existsSync(oauthPath)) return oauthPath;
+	return authPath;
+}
 
 const DEFAULT_MODEL = 'claude-3-haiku-20240307';
 const DEFAULT_PROVIDER = 'anthropic';
@@ -102,10 +127,15 @@ export class MasterSession {
 			this.decisionTimeoutMs =
 				modelId === DEFAULT_MODEL ? DEFAULT_DECISION_TIMEOUT_MS : SLOW_MODEL_DECISION_TIMEOUT_MS;
 
-			const modelResult = findModel(provider, modelId);
-			if (modelResult.error) {
+			// Set up auth storage and model registry (like shim-lite does)
+			const globalAgentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent');
+			const authStorage = new AuthStorage(resolveAuthStoragePath(globalAgentDir));
+			const modelRegistry = discoverModels(authStorage, globalAgentDir);
+
+			const model = modelRegistry.find(provider, modelId) ?? undefined;
+			if (!model) {
 				log.warn('master.model_lookup_warning', {
-					message: modelResult.error,
+					message: `Model not found: ${provider}:${modelId}`,
 					trace: { projectId: this.config.projectId },
 				});
 			}
@@ -148,9 +178,10 @@ export class MasterSession {
 			// via SettingsManager defaults (enabled=true, reserveTokens=16384, keepRecentTokens=20000)
 			const { session } = await createAgentSession({
 				cwd: this.config.cwd,
-				model: modelResult.model ?? undefined,
+				model,
 				thinkingLevel: 'off', // Haiku doesn't need thinking
-				getApiKey: defaultGetApiKey(),
+				authStorage,
+				modelRegistry,
 				systemPrompt: MASTER_SYSTEM_PROMPT,
 				// No built-in tools - Master uses custom tools only
 				tools: [],
@@ -278,10 +309,7 @@ export class MasterSession {
 		});
 	}
 
-	private async promptOnce(
-		content: string,
-		attempt: number,
-	): Promise<'ok' | 'timeout' | 'error'> {
+	private async promptOnce(content: string, attempt: number): Promise<'ok' | 'timeout' | 'error'> {
 		if (!this.session) return 'error';
 
 		let timedOut = false;

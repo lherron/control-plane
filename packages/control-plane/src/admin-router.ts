@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import {
-	BindingSchema,
-	createLogger,
 	type Binding,
+	BindingSchema,
 	type ProjectConfig,
 	type RunStatus,
 	type SessionBackendKind,
 	type SessionRecord,
+	createLogger,
 } from '@lherron/shared';
 import express from 'express';
 import { type ZodError, z } from 'zod';
@@ -219,10 +219,11 @@ import type { ProjectRegistry } from './registry.js';
 import type { RunHistoryRepository } from './run-history-repository.js';
 import type { RunManager } from './run-manager.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
+import type { WrkqIndexService } from './services/wrkq-index.js';
+import { handleSessionEventsStream } from './session-events-sse.js';
+import { getCanonicalWrkqDbPath } from './services/wrkq-utils.js';
 import type { SessionBackendRouter } from './session-backend-router.js';
 import type { SessionRepository } from './session-repository.js';
-import type { WrkqIndexService } from './services/wrkq-index.js';
-import { getCanonicalWrkqDbPath } from './services/wrkq-utils.js';
 
 function tokenOk(req: express.Request, expected: string): boolean {
 	const token = req.header('x-cp-token');
@@ -259,9 +260,9 @@ export function createAdminRouter(deps: {
 	router.get('/projects/wrkq', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const canonicalDbPath = getCanonicalWrkqDbPath();
-		const wrkqProjects = deps.registry.listProjects().filter(
-			(p) => p.wrkqEnabled !== false && (canonicalDbPath || p.wrkqDbPath),
-		);
+		const wrkqProjects = deps.registry
+			.listProjects()
+			.filter((p) => p.wrkqEnabled !== false && (canonicalDbPath || p.wrkqDbPath));
 		const workspaces = wrkqProjects.map((p) => ({
 			id: p.projectId,
 			name: p.wrkqDisplayName || p.projectId,
@@ -1042,49 +1043,10 @@ export function createAdminRouter(deps: {
 
 	// GET /sessions/:sessionId/events/stream - SSE stream for session events
 	router.get('/sessions/:sessionId/events/stream', (req, res) => {
-		// Check token from query param (EventSource doesn't support headers)
-		const token = req.query.token as string | undefined;
-		if (token !== deps.authToken && !tokenOk(req, deps.authToken)) {
-			return res.status(401).json({ error: 'unauthorized' });
-		}
-
-		const session = deps.sessionRepo.getSession(req.params.sessionId);
-		if (!session) return res.status(404).json({ error: 'session not found' });
-
-		// Set up SSE headers
-		res.setHeader('Content-Type', 'text/event-stream');
-		res.setHeader('Cache-Control', 'no-cache');
-		res.setHeader('Connection', 'keep-alive');
-		res.setHeader('X-Accel-Buffering', 'no');
-		res.flushHeaders();
-
-		// Send initial connection event
-		res.write(`event: connected\ndata: ${JSON.stringify({ sessionId: req.params.sessionId })}\n\n`);
-
-		// Create a unique subscription ID for this SSE client
-		const subscriptionId = `sse-${randomUUID()}`;
-
-		// Subscribe to EventHub for session-specific events
-		const projectId = session.projectId;
-		const streamId = req.params.sessionId;
-
-		// Use the EventHub to subscribe (creates a virtual gateway for SSE)
-		deps.eventHub.subscribe(subscriptionId, {
-			projectId,
-			mode: 'watch',
-			streamId,
-			wantSnapshot: true,
-		});
-
-		// Set up periodic keepalive
-		const keepaliveInterval = setInterval(() => {
-			res.write(`: keepalive\n\n`);
-		}, 30000);
-
-		// Clean up on client disconnect
-		req.on('close', () => {
-			clearInterval(keepaliveInterval);
-			deps.eventHub.unsubscribe(subscriptionId, projectId);
+		handleSessionEventsStream(req, res, {
+			authToken: deps.authToken,
+			eventHub: deps.eventHub,
+			sessionRepo: deps.sessionRepo,
 		});
 	});
 
@@ -1137,8 +1099,7 @@ export function createAdminRouter(deps: {
 		let sessionRecord: SessionRecord | undefined;
 
 		if (sessionPolicy === 'new') {
-			const backendKind = (sessionReq?.backendKind ??
-				'agent-sdk-session') as SessionBackendKind;
+			const backendKind = (sessionReq?.backendKind ?? 'agent-sdk-session') as SessionBackendKind;
 			if (!deps.sessionBackends.isKindSupported(backendKind)) {
 				return res.status(400).json({ error: `Unsupported backendKind: ${backendKind}` });
 			}
@@ -1320,7 +1281,7 @@ export function createAdminRouter(deps: {
 		// Apply limit
 		if (limit) {
 			const limitNum = Number.parseInt(limit, 10);
-			if (!isNaN(limitNum) && limitNum > 0) {
+			if (!Number.isNaN(limitNum) && limitNum > 0) {
 				allRuns = allRuns.slice(0, limitNum);
 			}
 		}

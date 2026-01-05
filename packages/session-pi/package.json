@@ -16,9 +16,9 @@
 	},
 	"dependencies": {
 		"@lherron/shared": "*",
-		"@mariozechner/pi-agent-core": "file:/Users/lherron/tools/pi-mono/packages/agent",
-		"@mariozechner/pi-ai": "file:/Users/lherron/tools/pi-mono/packages/ai",
-		"@mariozechner/pi-coding-agent": "file:/Users/lherron/tools/pi-mono/packages/coding-agent",
+		"@mariozechner/pi-agent-core": "^0.36.0",
+		"@mariozechner/pi-ai": "^0.36.0",
+		"@mariozechner/pi-coding-agent": "^0.36.0",
 		"esbuild": "^0.25.12"
 	}
 }

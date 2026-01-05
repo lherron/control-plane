@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import ts from 'typescript';
 import type {
 	CodeInjection,
 	HookInjection,
@@ -8,6 +7,7 @@ import type {
 	SkillInjection,
 	ToolInjection,
 } from '@lherron/shared';
+import ts from 'typescript';
 
 export type InjectionCreateInput =
 	| {

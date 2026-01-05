@@ -10,12 +10,12 @@ import type {
 	ProjectMaterializedManifest,
 	ProjectSkillResource,
 } from '@lherron/shared';
+import type { HookCatalogStore } from './catalog/hook-catalog-store.js';
+import type { SkillCatalogStore } from './catalog/skill-catalog-store.js';
+import type { ToolCatalogStore } from './catalog/tool-catalog-store.js';
 import { atomicWriteJson } from './fs.js';
 import type { ProjectCodeStore, ProjectCodeUpdateInput } from './project-code-store.js';
 import type { ProjectRegistry } from './registry.js';
-import { HookCatalogStore } from './catalog/hook-catalog-store.js';
-import { SkillCatalogStore } from './catalog/skill-catalog-store.js';
-import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
 import { parseSkillFrontmatter } from './skills/frontmatter.js';
 
 export interface MaterializeOptions {
@@ -174,7 +174,10 @@ export class ProjectCodeMaterializer {
 		},
 	) {}
 
-	async materialize(projectId: ProjectId, options: MaterializeOptions = {}): Promise<ProjectMaterializedManifest> {
+	async materialize(
+		projectId: ProjectId,
+		options: MaterializeOptions = {},
+	): Promise<ProjectMaterializedManifest> {
 		const project = this.registry.getProject(projectId);
 		if (!project) throw new Error('project not found');
 
@@ -284,7 +287,8 @@ export class ProjectCodeMaterializer {
 			});
 		}
 
-		const systemPrompt = project.sessionBackend?.kind === 'pi' ? project.sessionBackend.systemPrompt : undefined;
+		const systemPrompt =
+			project.sessionBackend?.kind === 'pi' ? project.sessionBackend.systemPrompt : undefined;
 		let systemPromptHash: string | undefined;
 		if (systemPrompt) {
 			const promptPath = join(outputDir, 'system-prompt.md');
@@ -358,7 +362,15 @@ export class ProjectCodeMaterializer {
 				entry.kind === 'skill' && skillDir ? await scanSkillResources(skillDir) : undefined;
 			const existing = this.codeStore.get(projectId, entry.codeId);
 			if (!existing) {
-				const createdId = await this.createFromEntry(projectId, entry, content, actor, resources, skillDir, deleteMissing);
+				const createdId = await this.createFromEntry(
+					projectId,
+					entry,
+					content,
+					actor,
+					resources,
+					skillDir,
+					deleteMissing,
+				);
 				created.push(createdId);
 				const createdCode = this.codeStore.get(projectId, createdId);
 				const catalogId =
@@ -382,7 +394,14 @@ export class ProjectCodeMaterializer {
 			}
 
 			const catalogPromotion = determineCatalogPromotion(entry, existing, resources);
-			const update = this.buildUpdatePayload(entry, existing, content, actor, resources, catalogPromotion);
+			const update = this.buildUpdatePayload(
+				entry,
+				existing,
+				content,
+				actor,
+				resources,
+				catalogPromotion,
+			);
 			if (update) {
 				await this.codeStore.update(projectId, entry.codeId, update);
 				updated.push(entry.codeId);
@@ -417,12 +436,7 @@ export class ProjectCodeMaterializer {
 			nextEntries.push(nextEntry);
 		}
 
-		const newEntries = await this.createFromNewFiles(
-			projectId,
-			inputDir,
-			entriesByPath,
-			actor,
-		);
+		const newEntries = await this.createFromNewFiles(projectId, inputDir, entriesByPath, actor);
 		for (const entry of newEntries) {
 			created.push(entry.codeId);
 			nextEntries.push({ ...entry, lastMaterializedAt: now });
@@ -454,7 +468,9 @@ export class ProjectCodeMaterializer {
 			...manifest,
 			generatedAt: now,
 			entries: nextEntries.sort(sortEntries),
-			...(promptExists ? { systemPromptHash: hashContent(await readFile(promptPath, 'utf8')) } : {}),
+			...(promptExists
+				? { systemPromptHash: hashContent(await readFile(promptPath, 'utf8')) }
+				: {}),
 		};
 		atomicWriteJson(manifestPath, nextManifest);
 
@@ -734,9 +750,7 @@ export class ProjectCodeMaterializer {
 		return newEntries;
 	}
 
-	private async readManifest(
-		manifestPath: string,
-	): Promise<ProjectMaterializedManifest | null> {
+	private async readManifest(manifestPath: string): Promise<ProjectMaterializedManifest | null> {
 		try {
 			const raw = await readFile(manifestPath, 'utf8');
 			return JSON.parse(raw) as ProjectMaterializedManifest;

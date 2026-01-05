@@ -415,29 +415,29 @@ cp .env.example .env
 
 ### 3. Start Control Plane
 ```bash
-CP_TOKEN=dev CP_PORT=7420 npm run start:cp
+CP_TOKEN=dev CP_PORT=18420 npm run start:cp
 ```
 
 ### 4. Register a Space & Bind a Channel
 ```bash
 # Add a space
-CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
+CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
   node packages/cli/dist/index.js space add /path/to/space --id myspace --backend agent-sdk
 
 # Bind Discord channel to space
-CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
+CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
   node packages/cli/dist/index.js bind discord <guildId> <channelId> myspace --gateway discord-main
 ```
 
 ### 5. Start Discord Gateway
 ```bash
 DISCORD_MASTER_TOKEN=... DISCORD_BLASTER_TOKEN=... CP_TOKEN=dev CP_GATEWAY_ID=discord-main \
-  CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
+  CP_WS_URL=ws://127.0.0.1:18420/ws npm run start:discord
 ```
 Single-bot fallback (no master token):
 ```bash
 DISCORD_BLASTER_TOKEN=... CP_TOKEN=dev CP_GATEWAY_ID=discord-main \
-  CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
+  CP_WS_URL=ws://127.0.0.1:18420/ws npm run start:discord
 ```
 
 ### 6. (Optional) Start Admin UI
@@ -499,22 +499,22 @@ Rex can record full Claude Code hook payloads to disk and replay them through th
 ### Record a Session
 ```bash
 # Start recording
-CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
+CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
   node packages/cli/dist/index.js record start --space myspace --name "ui-pass-1"
 
 # Stop recording
-CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
+CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
   node packages/cli/dist/index.js record stop --space myspace
 
 # List recordings
-CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
+CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
   node packages/cli/dist/index.js record list
 ```
 
 ### Playback Mode
 Switch a space to the `playback` backend to replay recorded segments:
 ```bash
-CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
+CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
   node packages/cli/dist/index.js space add /path/to/space --id myspace \
     --backend playback --recording <recordingId>
 ```
@@ -525,9 +525,9 @@ CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev \
 |----------|-------------|---------|
 | `CP_TOKEN` | Auth token for CP/gateway communication | `dev` |
 | `CP_HOST` | Control plane bind host | `127.0.0.1` |
-| `CP_PORT` | Control plane port | `7420` |
-| `CP_URL` | Control plane HTTP URL | `http://127.0.0.1:7420` |
-| `CP_WS_URL` | Control plane WebSocket URL | `ws://127.0.0.1:7420/ws` |
+| `CP_PORT` | Control plane port | `18420` |
+| `CP_URL` | Control plane HTTP URL | `http://127.0.0.1:18420` |
+| `CP_WS_URL` | Control plane WebSocket URL | `ws://127.0.0.1:18420/ws` |
 | `CP_STATE_DIR` | State/data directory | `~/.control-plane/state` |
 | `CP_LOG_DIR` | Log directory | `~/.control-plane/logs` |
 | `CP_GATEWAY_ID` | Gateway identifier | `discord-main` |

@@ -1,6 +1,6 @@
+import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import path from 'path';
 import { defineConfig } from 'vite';
 
 // https://vite.dev/config/
@@ -19,11 +19,11 @@ export default defineConfig({
 	server: {
 		proxy: {
 			'/admin': {
-				target: 'http://127.0.0.1:7420',
+				target: 'http://127.0.0.1:18420',
 				changeOrigin: true,
 			},
 			'/health': {
-				target: 'http://127.0.0.1:7420',
+				target: 'http://127.0.0.1:18420',
 				changeOrigin: true,
 			},
 		},

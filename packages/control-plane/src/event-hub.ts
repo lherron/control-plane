@@ -41,6 +41,13 @@ interface Subscription {
 	lastSeq: number;
 }
 
+type ExternalSink = (payload: ControlPlaneSessionEvent) => void;
+
+interface ExternalSubscription extends Subscription {
+	id: string;
+	sink: ExternalSink;
+}
+
 interface EventCacheEntry {
 	seq: number;
 	event: RexSessionEvent;
@@ -66,6 +73,7 @@ const MAX_EVENT_AGE_MS = 10 * 60 * 1000;
 
 export class EventHub {
 	private readonly subscriptions = new Map<GatewayId, Subscription[]>();
+	private readonly externalSubscriptions = new Map<string, ExternalSubscription>();
 	private readonly eventCache = new Map<string, EventCacheEntry[]>(); // keyed by projectId
 	private readonly seqCounters = new Map<string, number>(); // keyed by `${projectId}:${streamId}`
 
@@ -154,9 +162,74 @@ export class EventHub {
 	}
 
 	/**
+	 * Subscribe an external sink (e.g., SSE) to session events for a space.
+	 */
+	subscribeExternal(
+		sub: GatewaySessionSubscribe,
+		sink: ExternalSink,
+	): { subscriptionId: string; ack: ControlPlaneSessionSubscribeAck } {
+		const streamId = sub.streamId ?? 'main';
+		const subscriptionId = `ext-${randomUUID()}`;
+		const subscription: ExternalSubscription = {
+			id: subscriptionId,
+			gatewayId: subscriptionId,
+			projectId: sub.projectId,
+			mode: sub.mode,
+			runId: sub.runId,
+			streamId,
+			lastSeq: sub.since?.seq ?? 0,
+			sink,
+		};
+
+		this.externalSubscriptions.set(subscriptionId, subscription);
+
+		log.info('event-hub.subscribe.external', {
+			message: `External subscribed: ${subscriptionId} -> ${sub.projectId} (${sub.mode})`,
+			trace: { gatewayId: subscriptionId, projectId: sub.projectId },
+			data: { mode: sub.mode, runId: sub.runId, streamId, replayOnConnect: sub.replayOnConnect },
+		});
+
+		// Build snapshot
+		let snapshot: SessionEventsSnapshot | undefined;
+		if (sub.wantSnapshot !== false) {
+			snapshot = this.buildSnapshot(
+				sub.projectId,
+				streamId,
+				sub.mode,
+				sub.runId,
+				sub.since?.seq,
+				sub.replayOnConnect,
+			);
+		}
+
+		const ack: ControlPlaneSessionSubscribeAck = {
+			projectId: sub.projectId,
+			spaceId: sub.projectId,
+			mode: sub.mode,
+			runId: sub.runId,
+			streamId,
+			snapshot,
+		};
+
+		return { subscriptionId, ack };
+	}
+
+	/**
 	 * Unsubscribe a gateway from all or specific space.
 	 */
 	unsubscribe(gatewayId: GatewayId, projectId?: ProjectId): void {
+		const external = this.externalSubscriptions.get(gatewayId);
+		if (external) {
+			if (!projectId || external.projectId === projectId) {
+				this.externalSubscriptions.delete(gatewayId);
+				log.debug('event-hub.unsubscribe.external', {
+					message: `External unsubscribed: ${gatewayId} from ${external.projectId}`,
+					trace: { gatewayId, projectId: external.projectId },
+				});
+			}
+			return;
+		}
+
 		if (!projectId) {
 			this.subscriptions.delete(gatewayId);
 			log.debug('event-hub.unsubscribe', {
@@ -281,6 +354,33 @@ export class EventHub {
 				});
 			}
 		}
+
+		// Broadcast to external subscribers
+		for (const sub of this.externalSubscriptions.values()) {
+			if (sub.projectId !== projectId) continue;
+			if (sub.streamId !== streamId) continue;
+
+			if (sub.mode === 'attach' && sub.runId) {
+				if (runId !== sub.runId) {
+					continue;
+				}
+			}
+
+			sub.lastSeq = seq;
+
+			try {
+				sub.sink(payload);
+			} catch (error) {
+				log.warn('event-hub.emit.external.failed', {
+					message: 'External sink failed to handle event',
+					trace: { gatewayId: sub.id, projectId, runId },
+					err: {
+						message: error instanceof Error ? error.message : String(error),
+					},
+					data: { eventType: event.type, seq, streamId },
+				});
+			}
+		}
 	}
 
 	/**
@@ -332,10 +432,7 @@ export class EventHub {
 		const allRuns = this.getRunSummaries(projectId);
 
 		// Filter runs by session if streamId is a sessionId (not 'main')
-		const runs =
-			streamId === 'main'
-				? allRuns
-				: allRuns.filter((r) => r.sessionId === streamId);
+		const runs = streamId === 'main' ? allRuns : allRuns.filter((r) => r.sessionId === streamId);
 
 		// Find focused run with explicit priority ordering:
 		// awaiting_permission > running > queued > most recent
@@ -522,10 +619,7 @@ export class EventHub {
 			typeof options.maxEvents === 'number' && Number.isFinite(options.maxEvents)
 				? Math.floor(options.maxEvents)
 				: undefined;
-		const maxEvents = Math.min(
-			MAX_EVENTS_PER_SPACE,
-			requestedMaxEvents ?? MAX_EVENTS_PER_SPACE,
-		);
+		const maxEvents = Math.min(MAX_EVENTS_PER_SPACE, requestedMaxEvents ?? MAX_EVENTS_PER_SPACE);
 		const truncated = filtered.length > maxEvents;
 		const limited = truncated ? filtered.slice(-maxEvents) : filtered;
 		if (limited.length === 0) return {};
@@ -557,6 +651,11 @@ export class EventHub {
 				}
 			}
 		}
+		for (const sub of this.externalSubscriptions.values()) {
+			if (sub.projectId === projectId) {
+				result.push(sub);
+			}
+		}
 		return result;
 	}
 
@@ -569,6 +668,11 @@ export class EventHub {
 				if (sub.projectId === projectId) {
 					return true;
 				}
+			}
+		}
+		for (const sub of this.externalSubscriptions.values()) {
+			if (sub.projectId === projectId) {
+				return true;
 			}
 		}
 		return false;

@@ -24,7 +24,7 @@ Pi session events are missing `message_update` (text deltas) and `message_end` c
 - Binding: channel `1452036862813409310` -> project `dnd-friends` (see `~/.rex/state/bindings.json`).
 - `Master` responds/escalates correctly (ledger and logs show `master.decision`).
 - CP log shows run starts, emits `message_start`/`message_end` events with no `message_update` events for these runs.
-- `pi-session` logs show failures loading additionalTools from `/Users/lherron/projects/rex-rearch/.pi/tools/...` (paths don’t exist).
+- `pi-session` logs show failures loading additionalTools from `/Users/lherron/projects/rex-rearch/.pi/extensions/...` (paths don’t exist).
 - `~/.rex/state/pi/dnd-friends.jsonl` last modified **Dec 21**, not updated during new runs.
 
 ## Root cause identified & fix attempted
@@ -49,9 +49,9 @@ Pi session events are missing `message_update` (text deltas) and `message_end` c
 ## Commands used
 - `just restart`
 - `./scripts/virtu-send.sh --channel 1452036862813409310 "Use shell to read ..."`
-- `curl -s -H "x-cp-token: dev" http://127.0.0.1:7420/debug/ledger?tail=...`
+- `curl -s -H "x-cp-token: dev" http://127.0.0.1:18420/debug/ledger?tail=...`
 - `curl -s -H "Authorization: Bot $MASTER_TOKEN" https://discord.com/api/v10/channels/.../messages?limit=...`
-- `curl -s -H "x-cp-token: dev" http://127.0.0.1:7420/admin/runs/<runId>`
+- `curl -s -H "x-cp-token: dev" http://127.0.0.1:18420/admin/runs/<runId>`
 
 ## Open questions / next steps
 - Why are pi AgentSession `message_update` events not emitted at all for dnd-friends runs (post-fix)?
@@ -59,4 +59,3 @@ Pi session events are missing `message_update` (text deltas) and `message_end` c
 - Verify model selection and API key resolution in pi session (check `pi-coding-agent` model registry and auth storage).
 - Check if `hook_event_name: Stop` is being emitted from elsewhere without `agent_end` content.
 - Consider adding explicit logging of AgentSession events in `packages/session-pi/src/pi-session.ts` to confirm whether message deltas occur.
-

@@ -8,10 +8,10 @@
 import { createLogger } from '@lherron/shared';
 import express from 'express';
 import { z } from 'zod';
-import {
+import type {
+	CreateTerminalRequest,
 	GhosttyClient,
-	type CreateTerminalRequest,
-	type StatusBarRequest,
+	StatusBarRequest,
 } from './services/ghostty-client.js';
 
 const log = createLogger({ component: 'control-plane' });
@@ -123,10 +123,7 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 						message: 'Failed to set statusbar on new terminal',
 						data: { terminalId: terminal.id },
 						err: {
-							message:
-								statusbarError instanceof Error
-									? statusbarError.message
-									: 'Unknown error',
+							message: statusbarError instanceof Error ? statusbarError.message : 'Unknown error',
 						},
 					});
 				}

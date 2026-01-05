@@ -499,7 +499,6 @@ export interface Binding {
 	createdAt: number;
 }
 
-
 export interface BindingUpsert {
 	binding: Binding;
 }
@@ -825,5 +824,11 @@ export type LedgerEvent = {
 			latencyMs?: number;
 	  }
 	| { t: number; k: 'master.hold'; projectId: ProjectId; queueLength: number }
-	| { t: number; k: 'master.batch'; projectId: ProjectId; batchSize: number; combinedEscalation: boolean }
+	| {
+			t: number;
+			k: 'master.batch';
+			projectId: ProjectId;
+			batchSize: number;
+			combinedEscalation: boolean;
+	  }
 );

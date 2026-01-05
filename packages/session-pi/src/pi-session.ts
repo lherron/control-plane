@@ -1,41 +1,69 @@
-import {
-	createAgentSession,
-	findModel,
-	defaultGetApiKey,
-	SessionManager,
-	loadSettings,
-	discoverSkills,
-	discoverContextFiles,
-	buildSystemPrompt,
-	createCodingTools,
-	type HookFactory,
-	type AgentSession,
-	type Skill,
-} from '@mariozechner/pi-coding-agent';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join, resolve as resolvePath } from 'node:path';
-import { discoverAndLoadHooks, type LoadedHook } from '@mariozechner/pi-coding-agent/hooks';
 import type {
 	MaterializedManifestEntry,
+	ProjectId,
 	ProjectMaterializedManifest,
 	PromptContext,
-	ProjectId,
 	RuntimeSettings,
 } from '@lherron/shared';
+import {
+	type AgentSession,
+	AuthStorage,
+	type ExtensionAPI,
+	type ExtensionFactory,
+	SessionManager,
+	type Skill,
+	type ToolDefinition,
+	buildSystemPrompt,
+	createAgentSession,
+	createCodingTools,
+	discoverContextFiles,
+	discoverAndLoadExtensions,
+	discoverModels,
+	discoverSkills,
+	loadSettings,
+} from '@mariozechner/pi-coding-agent';
 import { type PiAgentSessionEvent, mapPiEventToRexEvent } from './event-adapter.js';
-import type { EmitRexEvent, PiHookEventBusAdapter } from './pi-backend.js';
 import { createCPPermissionHook } from './hooks/cp-permission-hook.js';
+import type { EmitRexEvent, PiHookEventBusAdapter } from './pi-backend.js';
 import { materializeSkills } from './skills/materializer.js';
-import { transpileHookFactory, transpileToolFactory } from './transpiler/index.js';
+import { transpileExtensionFactory, transpileToolFactory } from './transpiler/index.js';
 
-function createFactoryFromLoadedHook(loaded: LoadedHook): HookFactory {
-	return (api) => {
-		for (const [eventType, handlers] of loaded.handlers) {
-			for (const handler of handlers) {
-				api.on(eventType as never, handler as never);
-			}
-		}
-	};
+function hasCredentials(path: string): boolean {
+	if (!existsSync(path)) return false;
+	try {
+		const raw = readFileSync(path, 'utf8').trim();
+		if (!raw) return false;
+		const parsed = JSON.parse(raw) as Record<string, unknown>;
+		return Object.keys(parsed).length > 0;
+	} catch {
+		return false;
+	}
+}
+
+function resolveAuthStoragePath(globalAgentDir: string): string {
+	const authPath = join(globalAgentDir, 'auth.json');
+	const oauthPath = join(globalAgentDir, 'oauth.json');
+	if (hasCredentials(authPath)) return authPath;
+	if (hasCredentials(oauthPath)) return oauthPath;
+	if (existsSync(authPath)) return authPath;
+	if (existsSync(oauthPath)) return oauthPath;
+	return authPath;
+}
+
+function isToolDefinition(value: unknown): value is ToolDefinition {
+	if (!value || typeof value !== 'object') return false;
+	const record = value as Record<string, unknown>;
+	return (
+		typeof record.name === 'string' &&
+		typeof record.label === 'string' &&
+		typeof record.description === 'string' &&
+		typeof record.execute === 'function' &&
+		'parameters' in record
+	);
 }
 
 /**
@@ -123,11 +151,12 @@ export class PiSession {
 		if (this.resolvedAgentDir !== undefined) return this.resolvedAgentDir;
 
 		const materializedDir = this.resolveMaterializedDir();
-		this.resolvedAgentDir = this.config.codeSource === 'materialized' && materializedDir
-			? materializedDir
-			: this.config.stateDir
-				? join(this.config.stateDir, 'projects', this.config.projectId, 'agent')
-				: undefined;
+		this.resolvedAgentDir =
+			this.config.codeSource === 'materialized' && materializedDir
+				? materializedDir
+				: this.config.stateDir
+					? join(this.config.stateDir, 'projects', this.config.projectId, 'agent')
+					: undefined;
 
 		return this.resolvedAgentDir;
 	}
@@ -141,14 +170,23 @@ export class PiSession {
 		}
 
 		try {
-			// Find model if specified
+			const agentDir = this.getAgentDir();
+
+			// Set up auth storage and model registry (like shim-lite does)
+			const globalAgentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent');
+			const authStorage = new AuthStorage(resolveAuthStoragePath(globalAgentDir));
+			const modelRegistry = discoverModels(authStorage, globalAgentDir);
+
+			// Find model if specified using the model registry
 			let model = undefined;
 			if (this.config.model && this.config.provider) {
-				const result = findModel(this.config.provider, this.config.model);
-				if (result.error) {
-					console.warn(`[session-pi] Model lookup warning: ${result.error}`);
+				const found = modelRegistry.find(this.config.provider, this.config.model);
+				model = found ?? undefined;
+				if (!model) {
+					console.warn(
+						`[session-pi] Model not found: ${this.config.provider}:${this.config.model}. Falling back to defaults.`,
+					);
 				}
-				model = result.model ?? undefined;
 			}
 
 			// Determine session manager based on config
@@ -169,33 +207,40 @@ export class PiSession {
 			const injectionSkills = await this.buildInjectionSkills();
 			const projectHooks = await this.buildProjectHooks();
 			const injectionHooks = await this.buildInjectionHooks();
-			const projectToolPaths = await this.materializeProjectTools();
-			const injectionToolPaths = await this.materializeInjectionTools();
-			const hooks = await this.buildHookDefinitions([...projectHooks, ...injectionHooks]);
+			const projectTools = await this.buildProjectToolExtensions();
+			const injectionTools = await this.buildInjectionToolExtensions();
+			const extensions = [
+				createCPPermissionHook({
+					projectId: this.config.projectId,
+					hookEventBus: this.hookEventBus,
+					sessionId: this.sessionId,
+					cwd: this.config.cwd,
+				}),
+				...projectHooks,
+				...injectionHooks,
+				...projectTools,
+				...injectionTools,
+			];
 			const skills = [...projectSkills, ...injectionSkills];
 
 			// Create the agent session using the SDK factory
 			const appendPrompt = this.config.systemPrompt;
-			const agentDir = this.getAgentDir();
 
 			const { session } = await createAgentSession({
 				cwd: this.config.cwd,
 				agentDir,
 				model,
 				thinkingLevel: this.mapThinkingLevel(this.config.thinkingLevel),
-				getApiKey: defaultGetApiKey(),
+				authStorage,
+				modelRegistry,
 				...(appendPrompt
 					? {
 							systemPrompt: (defaultPrompt: string) => `${defaultPrompt}\n\n${appendPrompt}`,
 						}
 					: {}),
-				additionalCustomToolPaths: [
-					...(this.config.additionalTools ?? []),
-					...projectToolPaths,
-					...injectionToolPaths,
-				],
+				additionalExtensionPaths: [...(this.config.additionalTools ?? [])],
 				skills,
-				hooks,
+				extensions,
 				sessionManager,
 			});
 
@@ -210,35 +255,6 @@ export class PiSession {
 			this.state = 'error';
 			throw error;
 		}
-	}
-
-	private async buildHookDefinitions(
-		projectHooks: Array<{ path?: string; factory: HookFactory }>,
-	): Promise<Array<{ path?: string; factory: HookFactory }>> {
-		const settings = loadSettings(this.config.cwd);
-		const configuredPaths = settings.hooks ?? [];
-		const { hooks, errors } = await discoverAndLoadHooks(configuredPaths, this.config.cwd);
-
-		for (const { path, error } of errors) {
-			console.error(`Failed to load hook "${path}": ${error}`);
-		}
-
-		const discovered = hooks.map((hook) => ({
-			path: hook.path,
-			factory: createFactoryFromLoadedHook(hook),
-		}));
-
-		const cpHook: { path?: string; factory: HookFactory } = {
-			path: 'rex:cp-permission-hook',
-			factory: createCPPermissionHook({
-				projectId: this.config.projectId,
-				hookEventBus: this.hookEventBus,
-				sessionId: this.sessionId,
-				cwd: this.config.cwd,
-			}),
-		};
-
-		return [cpHook, ...projectHooks, ...discovered];
 	}
 
 	private resolveMaterializedDir(): string | undefined {
@@ -279,16 +295,15 @@ export class PiSession {
 				...(skillsSettings.customDirectories ?? []),
 				join(materializedDir, 'skills'),
 			];
-			const discoverySettings =
-				{
-					...skillsSettings,
-					enablePiSpace: false,
-					enableClaudeSpace: false,
-					enableCodexUser: false,
-					enableClaudeUser: false,
-					enablePiUser: false,
-					customDirectories,
-				} as Parameters<typeof discoverSkills>[2];
+			const discoverySettings = {
+				...skillsSettings,
+				enablePiSpace: false,
+				enableClaudeSpace: false,
+				enableCodexUser: false,
+				enableClaudeUser: false,
+				enablePiUser: false,
+				customDirectories,
+			} as Parameters<typeof discoverSkills>[2];
 			const discovered = discoverSkills(this.config.cwd, agentDir, discoverySettings);
 
 			const enabledPaths = new Set(
@@ -337,7 +352,7 @@ export class PiSession {
 		return [...discovered, ...materialized];
 	}
 
-	private async buildProjectHooks(): Promise<Array<{ path?: string; factory: HookFactory }>> {
+	private async buildProjectHooks(): Promise<ExtensionFactory[]> {
 		if (this.config.codeSource === 'materialized') {
 			const manifest = await this.loadMaterializedManifest();
 			const materializedDir = this.resolveMaterializedDir();
@@ -346,15 +361,16 @@ export class PiSession {
 				(entry): entry is MaterializedManifestEntry => entry.kind === 'hook' && entry.enabled,
 			);
 			const ordered = [...enabled].sort((a, b) => a.priority - b.priority);
-			const result: Array<{ path?: string; factory: HookFactory }> = [];
+			const result: ExtensionFactory[] = [];
 			for (const hook of ordered) {
 				const filePath = join(materializedDir, hook.path);
 				const source = await readFile(filePath, 'utf8');
-				const compiled = await transpileHookFactory(source, `${hook.name}.ts`, this.config.cwd);
-				result.push({
-					path: `rex-materialized:${hook.codeId}`,
-					factory: compiled.module,
-				});
+				const compiled = await transpileExtensionFactory(
+					source,
+					`${hook.name}.ts`,
+					this.config.cwd,
+				);
+				result.push(compiled.module);
 			}
 			return result;
 		}
@@ -363,19 +379,20 @@ export class PiSession {
 		const enabled = hooks.filter((entry) => entry.enabled);
 		if (enabled.length === 0) return [];
 
-		const result: Array<{ path?: string; factory: HookFactory }> = [];
+		const result: ExtensionFactory[] = [];
 		const ordered = [...enabled].sort((a, b) => a.priority - b.priority);
 		for (const hook of ordered) {
-			const compiled = await transpileHookFactory(hook.typescript, `${hook.name}.ts`, this.config.cwd);
-			result.push({
-				path: `rex-project:${hook.codeId}`,
-				factory: compiled.module,
-			});
+			const compiled = await transpileExtensionFactory(
+				hook.typescript,
+				`${hook.name}.ts`,
+				this.config.cwd,
+			);
+			result.push(compiled.module);
 		}
 		return result;
 	}
 
-	private async materializeProjectTools(): Promise<string[]> {
+	private async buildProjectToolExtensions(): Promise<ExtensionFactory[]> {
 		if (this.config.codeSource === 'materialized') {
 			const manifest = await this.loadMaterializedManifest();
 			const materializedDir = this.resolveMaterializedDir();
@@ -384,35 +401,50 @@ export class PiSession {
 				(entry): entry is MaterializedManifestEntry => entry.kind === 'tool' && entry.enabled,
 			);
 			if (enabled.length === 0) return [];
-			const outputPaths: string[] = [];
-			const baseDir = join(this.config.stateDir, 'projects', this.config.projectId, 'tools');
+			const output: ExtensionFactory[] = [];
 			for (const tool of [...enabled].sort((a, b) => a.priority - b.priority)) {
 				const source = await readFile(join(materializedDir, tool.path), 'utf8');
 				const compiled = await transpileToolFactory(source, `${tool.name}.ts`, this.config.cwd);
-				const toolDir = join(baseDir, tool.codeId);
-				const toolPath = join(toolDir, 'tool.js');
-				await mkdir(toolDir, { recursive: true });
-				await writeFile(toolPath, compiled.code, 'utf8');
-				outputPaths.push(toolPath);
+				output.push(this.wrapToolFactory(compiled.module));
 			}
-			return outputPaths;
+			return output;
 		}
 
 		const tools = this.config.projectCode?.tools ?? [];
 		const enabled = tools.filter((entry) => entry.enabled);
 		if (!this.config.stateDir || enabled.length === 0) return [];
 
-		const outputPaths: string[] = [];
-		const baseDir = join(this.config.stateDir, 'projects', this.config.projectId, 'tools');
+		const output: ExtensionFactory[] = [];
 		for (const tool of [...enabled].sort((a, b) => a.priority - b.priority)) {
-			const compiled = await transpileToolFactory(tool.typescript, `${tool.name}.ts`, this.config.cwd);
-			const toolDir = join(baseDir, tool.codeId);
-			const toolPath = join(toolDir, 'tool.js');
-			await mkdir(toolDir, { recursive: true });
-			await writeFile(toolPath, compiled.code, 'utf8');
-			outputPaths.push(toolPath);
+			const compiled = await transpileToolFactory(
+				tool.typescript,
+				`${tool.name}.ts`,
+				this.config.cwd,
+			);
+			output.push(this.wrapToolFactory(compiled.module));
 		}
-		return outputPaths;
+		return output;
+	}
+
+	private wrapToolFactory(
+		factory: (pi: ExtensionAPI & { cwd?: string }) => unknown,
+	): ExtensionFactory {
+		return (pi) => {
+			const legacyApi = pi as ExtensionAPI & { cwd?: string };
+			legacyApi.cwd = this.config.cwd;
+			const result = factory(legacyApi);
+			if (Array.isArray(result)) {
+				for (const tool of result) {
+					if (isToolDefinition(tool)) {
+						pi.registerTool(tool);
+					}
+				}
+				return;
+			}
+			if (isToolDefinition(result)) {
+				pi.registerTool(result);
+			}
+		};
 	}
 
 	private getSessionInjections() {
@@ -448,44 +480,36 @@ export class PiSession {
 		return result;
 	}
 
-	private async buildInjectionHooks(): Promise<Array<{ path?: string; factory: HookFactory }>> {
+	private async buildInjectionHooks(): Promise<ExtensionFactory[]> {
 		const injections = this.getSessionInjections().filter((entry) => entry.kind === 'hook');
 		if (injections.length === 0) return [];
 
-		const result: Array<{ path?: string; factory: HookFactory }> = [];
+		const result: ExtensionFactory[] = [];
 		for (const injection of injections) {
-			const compiled = await transpileHookFactory(
+			const compiled = await transpileExtensionFactory(
 				injection.typescript,
 				`${injection.name}.ts`,
 				this.config.cwd,
 			);
-			result.push({
-				path: `rex-injection:${injection.injectionId}`,
-				factory: compiled.module,
-			});
+			result.push(compiled.module);
 		}
 		return result;
 	}
 
-	private async materializeInjectionTools(): Promise<string[]> {
+	private async buildInjectionToolExtensions(): Promise<ExtensionFactory[]> {
 		const injections = this.getSessionInjections().filter((entry) => entry.kind === 'tool');
 		if (!this.config.stateDir || injections.length === 0) return [];
 
-		const outputPaths: string[] = [];
-		const baseDir = join(this.config.stateDir, 'sessions', this.sessionId, 'tools');
+		const output: ExtensionFactory[] = [];
 		for (const injection of injections) {
 			const compiled = await transpileToolFactory(
 				injection.typescript,
 				`${injection.name}.ts`,
 				this.config.cwd,
 			);
-			const toolDir = join(baseDir, injection.injectionId);
-			const toolPath = join(toolDir, 'tool.js');
-			await mkdir(toolDir, { recursive: true });
-			await writeFile(toolPath, compiled.code, 'utf8');
-			outputPaths.push(toolPath);
+			output.push(this.wrapToolFactory(compiled.module));
 		}
-		return outputPaths;
+		return output;
 	}
 
 	/**
@@ -573,6 +597,9 @@ export class PiSession {
 	async previewPrompt(userPrompt?: string): Promise<PromptContext> {
 		const settings = loadSettings(this.config.cwd);
 		const agentDir = this.getAgentDir();
+		const globalAgentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent');
+		const authStorage = new AuthStorage(resolveAuthStoragePath(globalAgentDir));
+		const modelRegistry = discoverModels(authStorage, globalAgentDir);
 		const contextFiles = discoverContextFiles(this.config.cwd, agentDir);
 		const skills = await this.buildProjectSkills();
 		const builtInTools = createCodingTools(this.config.cwd);
@@ -588,7 +615,7 @@ export class PiSession {
 							.map((entry) => ({
 								codeId: entry.codeId,
 								name: entry.name,
-								description: entry.kind === 'skill' ? entry.description ?? '' : '',
+								description: entry.kind === 'skill' ? (entry.description ?? '') : '',
 								contentHash: entry.contentHash,
 								filePath: join(materializedDir, entry.path),
 								enabled: entry.enabled,
@@ -598,7 +625,7 @@ export class PiSession {
 							.map((entry) => ({
 								codeId: entry.codeId,
 								name: entry.name,
-								events: entry.kind === 'hook' ? entry.events ?? [] : [],
+								events: entry.kind === 'hook' ? (entry.events ?? []) : [],
 								contentHash: entry.contentHash,
 								enabled: entry.enabled,
 							})),
@@ -607,8 +634,8 @@ export class PiSession {
 							.map((entry) => ({
 								codeId: entry.codeId,
 								name: entry.name,
-								description: entry.kind === 'tool' ? entry.description ?? '' : '',
-								schema: entry.kind === 'tool' ? entry.schema ?? {} : {},
+								description: entry.kind === 'tool' ? (entry.description ?? '') : '',
+								schema: entry.kind === 'tool' ? (entry.schema ?? {}) : {},
 								contentHash: entry.contentHash,
 								enabled: entry.enabled,
 							})),
@@ -665,21 +692,20 @@ export class PiSession {
 			{ role: 'user' as const, content: userPrompt ?? '' },
 		];
 
-		const resolvedProvider =
-			this.config.provider ?? settings.defaultProvider ?? 'unknown';
+		const resolvedProvider = this.config.provider ?? settings.defaultProvider ?? 'unknown';
 		const resolvedModel = this.config.model ?? settings.defaultModel ?? 'unknown';
 		const modelInfo =
 			this.config.provider && this.config.model
-				? findModel(this.config.provider, this.config.model).model
+				? (modelRegistry.find(this.config.provider, this.config.model) ?? undefined)
 				: resolvedProvider && resolvedModel
-					? findModel(resolvedProvider, resolvedModel).model
+					? (modelRegistry.find(resolvedProvider, resolvedModel) ?? undefined)
 					: undefined;
 
 		const compaction = settings.compaction ?? {};
 		const retry = settings.retry ?? {};
 		const skillsSettings = settings.skills ?? {};
 		const runtimeSettings: RuntimeSettings = {
-			queueMode: settings.queueMode ?? 'all',
+			queueMode: settings.followUpMode ?? settings.steeringMode ?? 'all',
 			compaction: {
 				enabled: compaction.enabled ?? false,
 				reserveTokens: compaction.reserveTokens ?? 0,
@@ -690,7 +716,7 @@ export class PiSession {
 				maxRetries: retry.maxRetries ?? 0,
 				baseDelayMs: retry.baseDelayMs ?? 0,
 			},
-			hookTimeout: settings.hookTimeout ?? 0,
+			hookTimeout: 0,
 			skills: {
 				enabled: skillsSettings.enabled ?? true,
 				include: skillsSettings.includeSkills,
@@ -699,7 +725,8 @@ export class PiSession {
 			},
 		};
 
-		const toolPathPrefix = this.config.codeSource === 'materialized' ? 'rex-materialized' : 'rex-project';
+		const toolPathPrefix =
+			this.config.codeSource === 'materialized' ? 'rex-materialized' : 'rex-project';
 		const tools = [
 			...builtInTools.map((tool) => ({
 				name: tool.name,
@@ -716,15 +743,18 @@ export class PiSession {
 			})),
 		];
 
-		const hookDefinitions = await discoverAndLoadHooks(settings.hooks ?? [], this.config.cwd);
-		for (const { path, error } of hookDefinitions.errors) {
-			console.error(`Failed to load hook \"${path}\": ${error}`);
+		const extensionDefinitions = agentDir
+			? await discoverAndLoadExtensions(settings.extensions ?? [], this.config.cwd, agentDir)
+			: await discoverAndLoadExtensions(settings.extensions ?? [], this.config.cwd);
+		for (const { path, error } of extensionDefinitions.errors) {
+			console.error(`Failed to load extension "${path}": ${error}`);
 		}
-		const hookPathPrefix = this.config.codeSource === 'materialized' ? 'rex-materialized' : 'rex-project';
+		const hookPathPrefix =
+			this.config.codeSource === 'materialized' ? 'rex-materialized' : 'rex-project';
 		const hooks = [
-			...hookDefinitions.hooks.map((hook) => ({
-				path: hook.path,
-				events: [...hook.handlers.keys()],
+			...extensionDefinitions.extensions.map((extension) => ({
+				path: extension.path,
+				events: [...extension.handlers.keys()],
 			})),
 			...projectHooks.map((hook) => ({
 				path: `${hookPathPrefix}:${hook.codeId}`,
@@ -793,9 +823,7 @@ export class PiSession {
 						actor: entry.actor,
 					})),
 			},
-			staticOverrides: appendPrompt
-				? { mode: 'append', appendPrompt }
-				: { mode: 'append' },
+			staticOverrides: appendPrompt ? { mode: 'append', appendPrompt } : { mode: 'append' },
 			userPrompt,
 			settings: runtimeSettings,
 			model: {
@@ -822,7 +850,14 @@ export class PiSession {
 			.replace(/^-+|-+$/g, '')
 			.replace(/-{2,}/g, '-');
 		const dirName = safeName || `skill-${codeId}`;
-		return join(this.config.stateDir, 'projects', this.config.projectId, 'skills', dirName, 'SKILL.md');
+		return join(
+			this.config.stateDir,
+			'projects',
+			this.config.projectId,
+			'skills',
+			dirName,
+			'SKILL.md',
+		);
 	}
 
 	private injectionSkillPath(injectionId: string, name: string): string {

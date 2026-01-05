@@ -10,7 +10,17 @@ import { z } from 'zod';
 // ENUMS
 // ============================================================================
 
-export const taskStateSchema = z.enum(['draft', 'open', 'in_progress', 'completed', 'archived', 'blocked', 'cancelled', 'deleted']);
+export const taskStateSchema = z.enum([
+	'idea',
+	'draft',
+	'open',
+	'in_progress',
+	'completed',
+	'archived',
+	'blocked',
+	'cancelled',
+	'deleted',
+]);
 export type TaskState = z.infer<typeof taskStateSchema>;
 
 export const taskKindSchema = z.enum(['task', 'subtask', 'spike', 'bug', 'chore']);
@@ -89,7 +99,7 @@ export const containerNodeSchema: z.ZodType<ContainerNode> = z.lazy(() =>
 		open_task_count: z.number().int().nonnegative(),
 		total_task_count: z.number().int().nonnegative(),
 		children: z.array(containerNodeSchema),
-	})
+	}),
 );
 
 export const containersTreeResponseSchema = z.object({
@@ -105,7 +115,7 @@ export const crossProjectContainersTreeSchema = z.object({
 			projectId: z.string(),
 			projectName: z.string(),
 			containers: z.array(containerNodeSchema),
-		})
+		}),
 	),
 });
 
@@ -380,7 +390,7 @@ export const restoreTaskRequestSchema = z.object({
 export type RestoreTaskRequest = z.infer<typeof restoreTaskRequestSchema>;
 
 // Filter aliases for backward compatibility and convenience
-// Note: 'deleted' tasks are hidden by default and only shown with explicit filter=deleted or filter=all
+// Note: 'idea' is excluded from default/active views; 'deleted' is hidden unless explicitly requested
 const FILTER_ALIASES: Record<string, TaskState[]> = {
 	all: [], // empty means no filter - includes all states including deleted
 	active: ['open', 'in_progress', 'blocked'],
@@ -395,7 +405,10 @@ const parseFilterStates = (filter: string): TaskState[] => {
 		return FILTER_ALIASES[filter];
 	}
 	// Parse comma-separated states
-	const states = filter.split(',').map((s) => s.trim()).filter(Boolean);
+	const states = filter
+		.split(',')
+		.map((s) => s.trim())
+		.filter(Boolean);
 	// Validate each state
 	const validStates = taskStateSchema.options;
 	return states.filter((s): s is TaskState => validStates.includes(s as TaskState));

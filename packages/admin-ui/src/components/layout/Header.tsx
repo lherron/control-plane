@@ -1,7 +1,7 @@
-import { useLocation } from 'react-router-dom';
-import { Bell, Search, Clock, Signal } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useState, useEffect } from 'react';
+import { Bell, Clock, Search, Signal } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 
 const routeTitles: Record<string, { title: string; subtitle?: string }> = {
 	'/': { title: 'Dashboard', subtitle: 'System Overview' },
@@ -26,7 +26,7 @@ export function Header() {
 
 	// Get route info, handling dynamic routes
 	const getRouteInfo = () => {
-		const basePath = '/' + location.pathname.split('/')[1];
+		const basePath = `/${location.pathname.split('/')[1]}`;
 		return routeTitles[basePath] || routeTitles[location.pathname] || { title: 'Rex Control' };
 	};
 
@@ -38,9 +38,7 @@ export function Header() {
 				{/* Title section */}
 				<div className="flex items-center gap-4">
 					<div>
-						<h1 className="font-display text-base font-medium tracking-tight">
-							{route.title}
-						</h1>
+						<h1 className="font-display text-base font-medium tracking-tight">{route.title}</h1>
 						{route.subtitle && (
 							<p className="text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
 								{route.subtitle}
@@ -73,12 +71,20 @@ export function Header() {
 					<div className="h-6 w-px bg-border" />
 
 					{/* Search */}
-					<Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground">
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						className="text-muted-foreground hover:text-foreground"
+					>
 						<Search className="w-4 h-4" />
 					</Button>
 
 					{/* Notifications */}
-					<Button variant="ghost" size="icon-sm" className="relative text-muted-foreground hover:text-foreground">
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						className="relative text-muted-foreground hover:text-foreground"
+					>
 						<Bell className="w-4 h-4" />
 						<span className="absolute top-1 right-1 w-2 h-2 bg-primary rounded-full" />
 					</Button>

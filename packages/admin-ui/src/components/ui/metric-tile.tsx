@@ -1,6 +1,6 @@
-import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 interface MetricTileProps {
 	label: string;
@@ -58,7 +58,7 @@ export function MetricTile({
 					<div
 						className={cn(
 							'w-8 h-8 rounded-md flex items-center justify-center',
-							'bg-muted/50 transition-colors group-hover:bg-accent/50'
+							'bg-muted/50 transition-colors group-hover:bg-accent/50',
 						)}
 					>
 						<Icon
@@ -75,9 +75,7 @@ export function MetricTile({
 						<p
 							className={cn(
 								'text-xs font-medium mb-1',
-								trend.direction === 'up'
-									? 'text-status-healthy'
-									: 'text-status-error'
+								trend.direction === 'up' ? 'text-status-healthy' : 'text-status-error',
 							)}
 						>
 							{trend.direction === 'up' ? '+' : '-'}
@@ -95,7 +93,7 @@ export function MetricTile({
 		'stat-card',
 		statusStyles[status],
 		href && 'cursor-pointer',
-		className
+		className,
 	);
 
 	if (href) {

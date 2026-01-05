@@ -44,10 +44,7 @@ export function normalizePiEvents(path: string, projectId: string): NormalizedEv
 			if (normalized) {
 				events.push(...normalized);
 			}
-		} catch {
-			// Skip malformed lines
-			continue;
-		}
+		} catch {}
 	}
 
 	return events;

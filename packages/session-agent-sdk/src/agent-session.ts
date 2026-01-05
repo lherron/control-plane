@@ -195,7 +195,9 @@ export class AgentSession {
 						})
 						.filter((name): name is string => Boolean(name));
 					if (pluginNames.length > 0) {
-						console.log(`[agent-sdk] init plugins for ${this.config.projectId}: ${pluginNames.join(', ')}`);
+						console.log(
+							`[agent-sdk] init plugins for ${this.config.projectId}: ${pluginNames.join(', ')}`,
+						);
 					}
 				}
 

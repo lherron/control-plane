@@ -1,5 +1,5 @@
-import { Type } from '@sinclair/typebox';
 import type { ProjectId } from '@lherron/shared';
+import { Type } from '@sinclair/typebox';
 
 /**
  * Project information returned by the callback.
@@ -44,7 +44,9 @@ function formatProjectInfo(info: ProjectInfo): string {
 		lines.push('');
 		lines.push('Bindings:');
 		for (const binding of info.bindings) {
-			lines.push(`  - ${binding.gatewayId}${binding.channelId ? ` (channel: ${binding.channelId})` : ''}`);
+			lines.push(
+				`  - ${binding.gatewayId}${binding.channelId ? ` (channel: ${binding.channelId})` : ''}`,
+			);
 		}
 	}
 

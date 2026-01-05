@@ -4,7 +4,7 @@ This document explains how to copy tasks from Todoist into WRKQ projects using t
 
 ## Prerequisites
 
-- Control plane running on `http://127.0.0.1:7420`
+- Control plane running on `http://127.0.0.1:18420`
 - `REX_TOKEN=dev` for authentication
 - Todoist MCP tools available (`mcp__evaitools__*`)
 
@@ -50,7 +50,7 @@ Get the container tree for a WRKQ project:
 
 ```bash
 curl -s -H "X-Rex-Token: dev" \
-  http://127.0.0.1:7420/admin/wrkq/<project>/containers/tree \
+  http://127.0.0.1:18420/admin/wrkq/<project>/containers/tree \
   | jq '.containers[] | select(.slug == "inbox") | {id, slug}'
 ```
 
@@ -64,7 +64,7 @@ For each Todoist task, POST to the WRKQ API:
 curl -s -X POST \
   -H "X-Rex-Token: dev" \
   -H "Content-Type: application/json" \
-  http://127.0.0.1:7420/admin/wrkq/<project>/containers/<container_id>/tasks \
+  http://127.0.0.1:18420/admin/wrkq/<project>/containers/<container_id>/tasks \
   -d '{
     "title": "<task content>",
     "description": "<task description>",
@@ -121,7 +121,7 @@ for task in tasks:
     curl -s -X POST \
       -H "X-Rex-Token: dev" \
       -H "Content-Type: application/json" \
-      http://127.0.0.1:7420/admin/wrkq/wrkq/containers/P-00001/tasks \
+      http://127.0.0.1:18420/admin/wrkq/wrkq/containers/P-00001/tasks \
       -d "{\"title\": \"${task.content}\", \"labels\": ${task.labels}}"
 ```
 

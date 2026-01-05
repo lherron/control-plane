@@ -530,11 +530,7 @@ test('permission events reference correct runId and spaceId', { timeout: 15_000 
 		);
 
 		// Verify envelope has correct spaceId and runId
-		assert.equal(
-			permReqEvent.spaceId,
-			spaceId,
-			'permission_request should have correct spaceId',
-		);
+		assert.equal(permReqEvent.spaceId, spaceId, 'permission_request should have correct spaceId');
 		assert.equal(permReqEvent.runId, runId, 'permission_request should have correct runId');
 
 		// Event payload should also have these
@@ -555,11 +551,7 @@ test('permission events reference correct runId and spaceId', { timeout: 15_000 
 			(e) => e.event?.type === 'permission_decision',
 			5000,
 		);
-		assert.equal(
-			decisionEvent.spaceId,
-			spaceId,
-			'permission_decision should have correct spaceId',
-		);
+		assert.equal(decisionEvent.spaceId, spaceId, 'permission_decision should have correct spaceId');
 		assert.equal(decisionEvent.runId, runId, 'permission_decision should have correct runId');
 
 		await permissionFetch;

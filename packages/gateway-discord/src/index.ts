@@ -3,20 +3,20 @@ import { execSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { GatewayWsClient } from '@lherron/gateway-core';
 import {
-	BindingsSnapshotSchema,
-	ControlPlaneDeleteSchema,
-	ControlPlaneSendSchema,
-	ControlPlaneSidecarResponseSchema,
-	createLogger,
 	type Binding,
 	type BindingsSnapshot,
+	BindingsSnapshotSchema,
 	type ControlPlaneDelete,
+	ControlPlaneDeleteSchema,
 	type ControlPlaneSend,
+	ControlPlaneSendSchema,
+	ControlPlaneSidecarResponseSchema,
 	type Envelope,
 	type GatewayCapabilities,
 	type RenderFrame,
 	type SidecarResponse,
 	type UiHandle,
+	createLogger,
 } from '@lherron/shared';
 import {
 	ActionRowBuilder,
@@ -37,8 +37,8 @@ import {
 	extractImagesFromFrame,
 	extractMediaRefsFromFrame,
 	renderActionsToCustomIds,
-	renderSidecarActionsToCustomIds,
 	renderFrameToDiscordContent,
+	renderSidecarActionsToCustomIds,
 	splitIntoChunks,
 } from './render.js';
 import { SessionEventsManager, runStateToFrame } from './session-events-manager.js';
@@ -254,7 +254,9 @@ async function main(): Promise<void> {
 		optionalConfig('discord/blaster_token', 'DISCORD_BLASTER_TOKEN') ??
 		optionalConfig('discord/token', 'DISCORD_TOKEN');
 	if (!blasterToken) {
-		throw new Error('Missing config: blaster token not set (DISCORD_BLASTER_TOKEN or DISCORD_TOKEN)');
+		throw new Error(
+			'Missing config: blaster token not set (DISCORD_BLASTER_TOKEN or DISCORD_TOKEN)',
+		);
 	}
 	const useDualBot = Boolean(masterToken);
 	const cpWsUrl = requiredEnv('CP_WS_URL');
@@ -314,10 +316,7 @@ async function main(): Promise<void> {
 			lastContent: string[]; // Content of each chunk (index 0 = primary, 1+ = extra)
 		}
 	>();
-	const runDeferred = new Map<
-		string,
-		{ channelId: string; uiId: string; inputContent: string }
-	>();
+	const runDeferred = new Map<string, { channelId: string; uiId: string; inputContent: string }>();
 
 	// Track pending messages per project (waiting for run_queued to assign run ID)
 	// Map: projectId -> array of { messageId, channelId, inputContent }
@@ -523,9 +522,7 @@ async function main(): Promise<void> {
 
 						// Create initial message for external run
 						const truncatedInput =
-							run.inputContent.length > 80
-								? `${run.inputContent.slice(0, 80)}…`
-								: run.inputContent;
+							run.inputContent.length > 80 ? `${run.inputContent.slice(0, 80)}…` : run.inputContent;
 						const initialMsg = await channel.send(`⚡ **External run:** ${truncatedInput}`);
 
 						existing = {
@@ -835,8 +832,7 @@ async function main(): Promise<void> {
 					? [
 							new ActionRowBuilder<ButtonBuilder>().addComponents(
 								buttonActions.map(({ action, customId }) => {
-									const style =
-										action.kind === 'deny' ? ButtonStyle.Danger : ButtonStyle.Primary;
+									const style = action.kind === 'deny' ? ButtonStyle.Danger : ButtonStyle.Primary;
 									return new ButtonBuilder()
 										.setCustomId(customId)
 										.setLabel(action.label)
@@ -955,12 +951,8 @@ async function main(): Promise<void> {
 	if (master === blaster) {
 		master.once(Events.ClientReady, async () => onMasterReady('Discord'));
 	} else {
-		master.once(Events.ClientReady, async () =>
-			onMasterReady('Master', master.user?.tag),
-		);
-		blaster.once(Events.ClientReady, async () =>
-			onBlasterReady('Blaster', blaster.user?.tag),
-		);
+		master.once(Events.ClientReady, async () => onMasterReady('Master', master.user?.tag));
+		blaster.once(Events.ClientReady, async () => onBlasterReady('Blaster', blaster.user?.tag));
 	}
 
 	master.on(Events.MessageCreate, async (message) => {
@@ -977,10 +969,7 @@ async function main(): Promise<void> {
 		if (message.author.bot) {
 			if (message.author.id === VIRTU_BOT_ID) {
 				// Allow virtu test bot through
-			} else if (
-				message.author.id === master.user?.id ||
-				message.author.id === blaster.user?.id
-			) {
+			} else if (message.author.id === master.user?.id || message.author.id === blaster.user?.id) {
 				return; // Never process our own messages
 			} else {
 				return; // Ignore other bots
@@ -1177,7 +1166,8 @@ async function main(): Promise<void> {
 	};
 
 	const onInteraction = async (interaction: ButtonInteraction) => {
-		const handled = (await handleMasterInteraction(interaction)) || (await handleBlasterInteraction(interaction));
+		const handled =
+			(await handleMasterInteraction(interaction)) || (await handleBlasterInteraction(interaction));
 		if (!handled) return;
 
 		try {

@@ -188,7 +188,10 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 	assert.equal(listActors.status, 200);
 	const actorJson = await listActors.json();
 	assert.equal(Array.isArray(actorJson.actors), true);
-	assert.equal(actorJson.actors.some((actor) => actor.slug === 'test-agent'), true);
+	assert.equal(
+		actorJson.actors.some((actor) => actor.slug === 'test-agent'),
+		true,
+	);
 
 	const treeRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-src/containers/tree`, {
 		headers: { 'x-cp-token': token },
@@ -205,22 +208,19 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 	const destInbox = findContainer(destTreeJson.containers, 'inbox');
 	assert.ok(destInbox, 'expected dest inbox container');
 
-	const createTaskRes = await fetch(
-		`${baseUrl}/admin/wrkq/wrkq-src/containers/${inbox.id}/tasks`,
-		{
-			method: 'POST',
-			headers: {
-				'content-type': 'application/json',
-				'x-cp-token': token,
-				'x-wrkq-actor': 'test-agent',
-			},
-			body: JSON.stringify({
-				title: 'Move me',
-				description: 'Cross project move test',
-				labels: ['copier'],
-			}),
-		}
-	);
+	const createTaskRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-src/containers/${inbox.id}/tasks`, {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			'x-cp-token': token,
+			'x-wrkq-actor': 'test-agent',
+		},
+		body: JSON.stringify({
+			title: 'Move me',
+			description: 'Cross project move test',
+			labels: ['copier'],
+		}),
+	});
 	assert.equal(createTaskRes.status, 201);
 	const created = await createTaskRes.json();
 	const sourceTask = created.task;
@@ -238,7 +238,7 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 
 	const watchRes = await runWrkq(
 		['watch', '--ndjson', '--since', '0', '--follow=false', '--db', src.dbPath],
-		process.env
+		process.env,
 	);
 	assert.equal(watchRes.code, 0);
 	const watchEvents = watchRes.stdout
@@ -248,9 +248,9 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 		.map((line) => JSON.parse(line));
 	assert.equal(
 		watchEvents.some(
-			(event) => event.event_type === 'task.created' && event.resource_id === sourceTask.id
+			(event) => event.event_type === 'task.created' && event.resource_id === sourceTask.id,
 		),
-		true
+		true,
 	);
 
 	const copyRes = await fetch(`${baseUrl}/admin/wrkq/tasks/wrkq-src:${sourceTask.id}/copy`, {
@@ -272,7 +272,7 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 
 	const destCommentsRes = await fetch(
 		`${baseUrl}/admin/wrkq/wrkq-dest/tasks/${copied.destination.id}/comments`,
-		{ headers: { 'x-cp-token': token } }
+		{ headers: { 'x-cp-token': token } },
 	);
 	assert.equal(destCommentsRes.status, 200);
 	const destCommentsJson = await destCommentsRes.json();
@@ -281,7 +281,10 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 	const actorList = await runWrkqAdm(['actors', 'ls', '--json', '--db', dest.dbPath], process.env);
 	assert.equal(actorList.code, 0);
 	const actorRows = JSON.parse(actorList.stdout);
-	assert.equal(actorRows.some((actor) => actor.slug === 'test-agent'), true);
+	assert.equal(
+		actorRows.some((actor) => actor.slug === 'test-agent'),
+		true,
+	);
 
 	const updateReq = fetch(`${baseUrl}/admin/wrkq/wrkq-src/tasks/${sourceTask.id}`, {
 		method: 'PATCH',
@@ -294,7 +297,7 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 	});
 	const cliCreate = runWrkq(
 		['touch', 'wrkq-src/inbox/cli-task', '-t', 'CLI task', '--db', src.dbPath],
-		process.env
+		process.env,
 	);
 	const [updateRes, cliResult] = await Promise.all([updateReq, cliCreate]);
 	assert.equal(updateRes.status, 200);
@@ -305,7 +308,10 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 	});
 	assert.equal(listLive.status, 200);
 	const listLiveJson = await listLive.json();
-	assert.equal(listLiveJson.tasks.some((task) => task.slug === 'cli-task'), true);
+	assert.equal(
+		listLiveJson.tasks.some((task) => task.slug === 'cli-task'),
+		true,
+	);
 
 	const moveRes = await fetch(`${baseUrl}/admin/wrkq/tasks/wrkq-src:${sourceTask.id}/move`, {
 		method: 'POST',
@@ -420,7 +426,7 @@ test('wrkq cross-project move round-trip restores slug without conflict', async 
 				slug,
 				description: 'Round-trip move test',
 			}),
-		}
+		},
 	);
 	assert.equal(createRes.status, 201);
 	const created = await createRes.json();
@@ -444,37 +450,43 @@ test('wrkq cross-project move round-trip restores slug without conflict', async 
 	assert.equal(move1Json.destination.slug, slug);
 	assert.equal(move1Json.destination.uuid, sourceTask.uuid);
 
-	const move2 = await fetch(`${baseUrl}/admin/wrkq/tasks/wrkq-rt-dest:${move1Json.destination.id}/move`, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/json',
-			'x-cp-token': token,
-			'x-wrkq-actor': 'rt-agent',
+	const move2 = await fetch(
+		`${baseUrl}/admin/wrkq/tasks/wrkq-rt-dest:${move1Json.destination.id}/move`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+				'x-wrkq-actor': 'rt-agent',
+			},
+			body: JSON.stringify({
+				toProjectId: 'wrkq-rt-src',
+				toContainerPath: srcInbox.path,
+				preserveAssignee: false,
+			}),
 		},
-		body: JSON.stringify({
-			toProjectId: 'wrkq-rt-src',
-			toContainerPath: srcInbox.path,
-			preserveAssignee: false,
-		}),
-	});
+	);
 	assert.equal(move2.status, 200);
 	const move2Json = await move2.json();
 	assert.equal(move2Json.destination.slug, slug);
 	assert.equal(move2Json.destination.uuid, sourceTask.uuid);
 
-	const move3 = await fetch(`${baseUrl}/admin/wrkq/tasks/wrkq-rt-src:${move2Json.destination.id}/move`, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/json',
-			'x-cp-token': token,
-			'x-wrkq-actor': 'rt-agent',
+	const move3 = await fetch(
+		`${baseUrl}/admin/wrkq/tasks/wrkq-rt-src:${move2Json.destination.id}/move`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+				'x-wrkq-actor': 'rt-agent',
+			},
+			body: JSON.stringify({
+				toProjectId: 'wrkq-rt-dest',
+				toContainerPath: destInbox.path,
+				preserveAssignee: false,
+			}),
 		},
-		body: JSON.stringify({
-			toProjectId: 'wrkq-rt-dest',
-			toContainerPath: destInbox.path,
-			preserveAssignee: false,
-		}),
-	});
+	);
 	assert.equal(move3.status, 200);
 	const move3Json = await move3.json();
 	assert.equal(move3Json.destination.slug, slug);

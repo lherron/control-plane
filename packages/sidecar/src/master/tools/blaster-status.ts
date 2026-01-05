@@ -1,5 +1,5 @@
-import { Type } from '@sinclair/typebox';
 import type { BlasterStatus } from '@lherron/shared';
+import { Type } from '@sinclair/typebox';
 
 /**
  * Callback to get Blaster status.

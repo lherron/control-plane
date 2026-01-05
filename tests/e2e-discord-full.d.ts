@@ -18,7 +18,7 @@
  *   just test-e2e-discord <gateway-id> <channel-id>
  *
  * Environment:
- *   CP_URL    - Control plane URL (default: http://127.0.0.1:7420)
+ *   CP_URL    - Control plane URL (default: http://127.0.0.1:18420)
  *   CP_TOKEN     - Auth token (default: dev)
  */
 export {};

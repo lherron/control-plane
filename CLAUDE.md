@@ -42,15 +42,38 @@ npm run test                    # Build then run integration tests
 
 ```bash
 # Start Control Plane
-CP_TOKEN=dev CP_PORT=7420 npm run start:cp
+CP_TOKEN=dev CP_PORT=18420 npm run start:cp
 
 # Start Discord Gateway (requires CP running)
-DISCORD_MASTER_TOKEN=... DISCORD_BLASTER_TOKEN=... CP_TOKEN=dev CP_GATEWAY_ID=discord-main CP_WS_URL=ws://127.0.0.1:7420/ws npm run start:discord
+DISCORD_MASTER_TOKEN=... DISCORD_BLASTER_TOKEN=... CP_TOKEN=dev CP_GATEWAY_ID=discord-main CP_WS_URL=ws://127.0.0.1:18420/ws npm run start:discord
 
 # CLI operations (spaces/bindings)
-CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev node packages/cli/dist/index.js space add /path/to/space --id myspace
-CP_URL=http://127.0.0.1:7420 CP_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId> myspace --gateway discord-main
+CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev node packages/cli/dist/index.js space add /path/to/space --id myspace
+CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev node packages/cli/dist/index.js bind discord <guildId> <channelId> myspace --gateway discord-main
 ```
+
+### Control Plane API (curl)
+
+Use the `x-cp-token` header for authentication when calling the Control Plane API directly:
+
+```bash
+# Get project list
+curl -s 'http://127.0.0.1:18420/admin/wrkq/projects' -H 'x-cp-token: dev' | jq .
+
+# Get tasks for a project
+curl -s 'http://127.0.0.1:18420/admin/wrkq/<projectId>/tasks' -H 'x-cp-token: dev' | jq .
+
+# Update a task
+curl -s -X PATCH 'http://127.0.0.1:18420/admin/wrkq/<projectId>/tasks/<taskId>' \
+  -H 'x-cp-token: dev' \
+  -H 'Content-Type: application/json' \
+  -d '{"state":"in_progress"}' | jq .
+
+# Get task details
+curl -s 'http://127.0.0.1:18420/admin/wrkq/<projectId>/tasks/<taskId>' -H 'x-cp-token: dev' | jq .
+```
+
+**Note:** Dev stack uses port 18420, stable stack uses port 8420.
 
 ### Running Tests
 
@@ -174,11 +197,11 @@ Modes: `rules` (pattern matching only), `llm` (classifier), `hybrid` (rules firs
 # Control Plane
 CP_TOKEN=dev                            # Auth token for gateways/hooks
 CP_HOST=127.0.0.1                       # CP bind address
-CP_PORT=7420                            # CP port
+CP_PORT=18420                            # CP port
 CP_STATE_DIR=~/.control-plane/state     # Space/binding persistence
 
 # Hooks
-CP_URL=http://127.0.0.1:7420            # CP URL for hooks
+CP_URL=http://127.0.0.1:18420            # CP URL for hooks
 CP_HOOK_EVENT_TIMEOUT_MS=1000           # Best-effort event timeout
 CP_HOOK_PERMISSION_TIMEOUT_MS=600000    # Permission long-poll timeout
 
@@ -187,7 +210,7 @@ DISCORD_MASTER_TOKEN=...                # Master bot - receives messages, handle
 DISCORD_BLASTER_TOKEN=...               # Blaster bot - renders agent responses
 DISCORD_TOKEN=...                       # Legacy single-bot fallback (if BLASTER not set)
 CP_GATEWAY_ID=discord-main              # Gateway identifier
-CP_WS_URL=ws://127.0.0.1:7420/ws        # CP WebSocket URL
+CP_WS_URL=ws://127.0.0.1:18420/ws        # CP WebSocket URL
 ```
 
 ## Code Style

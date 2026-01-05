@@ -7,8 +7,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AgentSDKBackend, AgentSDKSessionBackend } from '@lherron/session-agent-sdk';
 import { PiSessionBackend } from '@lherron/session-pi';
-import { BasicSidecarResponder } from '@lherron/sidecar';
-import { AgentSpacesService } from './agent-spaces-integration.js';
 import type {
 	GatewayAction,
 	GatewaySessionAction,
@@ -18,7 +16,9 @@ import type {
 	SessionBackendKind,
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
+import { BasicSidecarResponder } from '@lherron/sidecar';
 import express from 'express';
+import { AgentSpacesService } from './agent-spaces-integration.js';
 
 const log = createLogger({ component: 'control-plane' });
 import { createAdminRouter } from './admin-router.js';
@@ -38,34 +38,36 @@ import { Ledger } from './ledger.js';
 import { MasterRouter } from './master-router.js';
 import { createMediaRouter } from './media-router.js';
 import { PermissionManager } from './permission-manager.js';
+import { PreferenceStore } from './preference-store.js';
 import { ProjectCodeMaterializer } from './project-code-materializer.js';
 import { ProjectCodeStore } from './project-code-store.js';
 import { RecordingsManager } from './recordings/manager.js';
 import { RecordingsRepository } from './recordings/repository.js';
 import { ProjectRegistry } from './registry.js';
-import { PreferenceStore } from './preference-store.js';
 import { RunHistoryRepository } from './run-history-repository.js';
 import { RunManager } from './run-manager.js';
 import { RuntimePatchStore } from './runtime-patch-store.js';
+import { GhosttyClient } from './services/ghostty-client.js';
+import { WrkqActorDirectory } from './services/wrkq-actor-directory.js';
+import { WrkqCli } from './services/wrkq-cli.js';
+import { getWrkqEnabledProjects, resolveWrkqDbPath } from './services/wrkq-utils.js';
+import { WrkqWriteQueue } from './services/wrkq-write-queue.js';
 import { type SessionBackendFactory, SessionBackendRouter } from './session-backend-router.js';
 import { MockSessionBackend } from './session-backends/mock.js';
 import { PlaybackSessionBackend } from './session-backends/playback.js';
 import { SessionObserver } from './session-observer.js';
 import { SessionRepository } from './session-repository.js';
-import { createWrkqRouter } from './wrkq-router.js';
-import { WrkqCli } from './services/wrkq-cli.js';
-import { WrkqActorDirectory } from './services/wrkq-actor-directory.js';
-import { WrkqWriteQueue } from './services/wrkq-write-queue.js';
-import { getWrkqEnabledProjects, resolveWrkqDbPath } from './services/wrkq-utils.js';
-import { GhosttyClient } from './services/ghostty-client.js';
+import { handleSessionEventsStream } from './session-events-sse.js';
 import { createTerminalRouter } from './terminal-router.js';
+import { createWrkqRouter } from './wrkq-router.js';
 
 async function main(): Promise<void> {
 	// Prevent unhandled promise rejections from crashing the process
 	process.on('unhandledRejection', (reason, promise) => {
-		const err = reason instanceof Error
-			? { message: reason.message, stack: reason.stack, name: reason.name }
-			: { message: String(reason) };
+		const err =
+			reason instanceof Error
+				? { message: reason.message, stack: reason.stack, name: reason.name }
+				: { message: String(reason) };
 		log.error('unhandled-rejection', { message: 'Unhandled promise rejection', err });
 	});
 
@@ -148,9 +150,9 @@ async function main(): Promise<void> {
 		// Verify each configured project has an inbox container
 		const wrkqProjects = getWrkqEnabledProjects(registry);
 		if (wrkqProjects.length > 0) {
-			const containers = (await wrkqCli.runJson(['find', '--type', 'p'], { dbPath: cfg.wrkqDbPath })) as
-				| Array<{ path: string }>
-				| null;
+			const containers = (await wrkqCli.runJson(['find', '--type', 'p'], {
+				dbPath: cfg.wrkqDbPath,
+			})) as Array<{ path: string }> | null;
 			const containerPaths = new Set((containers ?? []).map((c) => c.path));
 
 			const missingInboxes: string[] = [];
@@ -262,8 +264,7 @@ async function main(): Promise<void> {
 				},
 				{
 					defaultModel:
-						(process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') ??
-						'opus',
+						(process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') ?? 'opus',
 					defaultAllowedTools: process.env.CP_AGENT_SDK_ALLOWED_TOOLS?.split(','),
 				},
 			),
@@ -307,8 +308,7 @@ async function main(): Promise<void> {
 				},
 				{
 					defaultModel:
-						(process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') ??
-						'opus',
+						(process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') ?? 'opus',
 					defaultAllowedTools: process.env.CP_AGENT_SDK_ALLOWED_TOOLS?.split(','),
 				},
 				(sessionId, sdkSessionId) => {
@@ -398,13 +398,13 @@ async function main(): Promise<void> {
 			? 'mock'
 			: process.env.CP_SESSION_BACKEND === 'agent-sdk-session'
 				? 'agent-sdk-session'
-			: process.env.CP_SESSION_BACKEND === 'agent-sdk'
-				? 'agent-sdk'
-				: process.env.CP_SESSION_BACKEND === 'playback'
-					? 'playback'
-					: process.env.CP_SESSION_BACKEND === 'pi'
-						? 'pi'
-						: 'agent-sdk';
+				: process.env.CP_SESSION_BACKEND === 'agent-sdk'
+					? 'agent-sdk'
+					: process.env.CP_SESSION_BACKEND === 'playback'
+						? 'playback'
+						: process.env.CP_SESSION_BACKEND === 'pi'
+							? 'pi'
+							: 'agent-sdk';
 
 	// Create the session backend router
 	const sessionBackend = new SessionBackendRouter(
@@ -713,6 +713,13 @@ async function main(): Promise<void> {
 			wrkqIndex: undefined,
 		}),
 	);
+	app.get('/sessions/:sessionId/events/stream', (req, res) => {
+		handleSessionEventsStream(req, res, {
+			authToken: cfg.authToken,
+			eventHub,
+			sessionRepo,
+		});
+	});
 	const wrkqRouter = createWrkqRouter({
 		registry,
 		authToken: cfg.authToken,

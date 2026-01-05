@@ -34,7 +34,7 @@ export interface ControlPlaneConfig {
 
 export function loadConfig(): ControlPlaneConfig {
 	const host = process.env.CP_HOST || '127.0.0.1';
-	const port = Number.parseInt(process.env.CP_PORT || '7420', 10);
+	const port = Number.parseInt(process.env.CP_PORT || '18420', 10);
 	const stateDir = process.env.CP_STATE_DIR || join(os.homedir(), '.control-plane', 'state');
 	const authToken = process.env.CP_TOKEN || 'dev';
 	const ledgerSize = Number.parseInt(process.env.CP_LEDGER_SIZE || '2000', 10);

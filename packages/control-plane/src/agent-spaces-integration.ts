@@ -9,10 +9,10 @@
 
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { mkdir, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { rm, mkdir } from 'node:fs/promises';
-import { Catalog, SpaceStore, Materializer, type MaterializeManifest } from '@lherron/agent-spaces';
+import { Catalog, type MaterializeManifest, Materializer, SpaceStore } from '@lherron/agent-spaces';
 import type { ProjectConfig, ProjectId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 

@@ -69,7 +69,10 @@ export class HookEventBus {
 	 * Resolve or create a CP session for an incoming hook.
 	 * If the hook has a session_id that isn't mapped, create a new CP session and bind it.
 	 */
-	resolveOrBindSessionId(projectId: ProjectId, hook: Record<string, unknown>): SessionId | undefined {
+	resolveOrBindSessionId(
+		projectId: ProjectId,
+		hook: Record<string, unknown>,
+	): SessionId | undefined {
 		const resolved = this.resolveSessionId(hook);
 		if (resolved) return resolved;
 
@@ -96,13 +99,13 @@ export class HookEventBus {
 			? 'mock'
 			: process.env.CP_SESSION_BACKEND === 'agent-sdk-session'
 				? 'agent-sdk-session'
-			: process.env.CP_SESSION_BACKEND === 'agent-sdk'
-				? 'agent-sdk'
-				: process.env.CP_SESSION_BACKEND === 'playback'
-					? 'playback'
-					: process.env.CP_SESSION_BACKEND === 'pi'
-						? 'pi'
-						: 'agent-sdk';
+				: process.env.CP_SESSION_BACKEND === 'agent-sdk'
+					? 'agent-sdk'
+					: process.env.CP_SESSION_BACKEND === 'playback'
+						? 'playback'
+						: process.env.CP_SESSION_BACKEND === 'pi'
+							? 'pi'
+							: 'agent-sdk';
 	}
 
 	/**

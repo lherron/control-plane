@@ -1,5 +1,5 @@
-import { Type } from '@sinclair/typebox';
 import type { RunId } from '@lherron/shared';
+import { Type } from '@sinclair/typebox';
 
 /**
  * Result of a cancel operation.

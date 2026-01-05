@@ -80,8 +80,8 @@ export class GhosttyClient {
 	private baseUrl: string;
 
 	constructor(
-		private host: string = '127.0.0.1',
-		private port: number = 19999,
+		private host = '127.0.0.1',
+		private port = 19999,
 	) {
 		this.baseUrl = `http://${host}:${port}`;
 	}

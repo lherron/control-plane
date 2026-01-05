@@ -1,5 +1,5 @@
-import type { HookFactory } from '@mariozechner/pi-coding-agent/hooks';
 import type { ProjectId } from '@lherron/shared';
+import type { ExtensionFactory } from '@mariozechner/pi-coding-agent';
 import type { PiHookEventBusAdapter } from '../pi-backend.js';
 
 export interface CPPermissionHookOptions {
@@ -9,7 +9,7 @@ export interface CPPermissionHookOptions {
 	cwd?: string;
 }
 
-export function createCPPermissionHook(options: CPPermissionHookOptions): HookFactory {
+export function createCPPermissionHook(options: CPPermissionHookOptions): ExtensionFactory {
 	return (pi) => {
 		pi.on('tool_call', async (event, ctx) => {
 			const hook: Record<string, unknown> = {

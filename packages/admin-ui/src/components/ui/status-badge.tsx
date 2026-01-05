@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import type { SessionStatus, RunStatus } from '@/types/api';
+import type { RunStatus, SessionStatus } from '@/types/api';
 
 type Status =
 	| SessionStatus
@@ -160,7 +160,7 @@ export function StatusBadge({
 				sizeStyles[size],
 				config.bgColor,
 				config.color,
-				className
+				className,
 			)}
 		>
 			{showDot && (
@@ -169,7 +169,7 @@ export function StatusBadge({
 						<span
 							className={cn(
 								'animate-ping absolute inline-flex h-full w-full rounded-full opacity-75',
-								config.dotColor
+								config.dotColor,
 							)}
 						/>
 					)}
@@ -177,7 +177,7 @@ export function StatusBadge({
 						className={cn(
 							'relative inline-flex rounded-full',
 							dotSizeStyles[size],
-							config.dotColor
+							config.dotColor,
 						)}
 					/>
 				</span>

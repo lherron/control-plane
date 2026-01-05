@@ -2,9 +2,7 @@
 	"name": "rex-control-plane",
 	"private": true,
 	"type": "module",
-	"workspaces": [
-		"packages/*"
-	],
+	"workspaces": ["packages/*"],
 	"scripts": {
 		"build": "tsc --build",
 		"dev": "concurrently -n tsc,cp -c blue,green \"tsc --build --watch\" \"npm run start --workspace=@lherron/control-plane\"",
@@ -21,6 +19,13 @@
 		"@types/node": "^20.0.0",
 		"@types/sql.js": "^1.4.9",
 		"concurrently": "^9.2.1",
-		"typescript": "^5.6.0"
+		"typescript": "^5.6.0",
+		"zod": "^3.24.1"
+	},
+	"dependencies": {
+		"@crosscopy/clipboard": "^0.2.8",
+		"@mariozechner/pi-agent-core": "^0.31.1",
+		"@mariozechner/pi-ai": "^0.31.1",
+		"@mariozechner/pi-coding-agent": "^0.31.1"
 	}
 }

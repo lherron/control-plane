@@ -9,7 +9,7 @@ import type { HookPermissionResponse } from '@lherron/shared';
 import { FileSink, type Logger, NoopSink, createLogger } from '@lherron/shared';
 
 function getCpUrl(): string {
-	return process.env.CP_URL || 'http://127.0.0.1:7420';
+	return process.env.CP_URL || 'http://127.0.0.1:18420';
 }
 
 function getToken(): string | undefined {

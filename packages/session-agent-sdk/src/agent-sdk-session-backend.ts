@@ -74,14 +74,21 @@ export class AgentSDKSessionBackend implements SessionBackend {
 			config.maxTurns = Math.max(1, Math.floor(maxTurnsRaw));
 		}
 		const modelRaw = session.backend?.config?.model;
-		if (modelRaw === 'haiku' || modelRaw === 'sonnet' || modelRaw === 'opus' || modelRaw === 'opus-4-5') {
+		if (
+			modelRaw === 'haiku' ||
+			modelRaw === 'sonnet' ||
+			modelRaw === 'opus' ||
+			modelRaw === 'opus-4-5'
+		) {
 			config.model = modelRaw;
 		}
 		config.sessionId = session.sessionId;
 
 		const pluginDirsRaw = session.backend?.config?.pluginDirs;
 		const pluginDirs = Array.isArray(pluginDirsRaw)
-			? pluginDirsRaw.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0)
+			? pluginDirsRaw.filter(
+					(entry): entry is string => typeof entry === 'string' && entry.length > 0,
+				)
 			: [];
 		if (pluginDirs.length > 0) {
 			config.plugins = pluginDirs.map((path) => ({ type: 'local', path }));

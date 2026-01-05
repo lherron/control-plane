@@ -48,10 +48,7 @@ test('hook and tool catalog stores write meta', async () => {
 		typescript: hookTs,
 	});
 	assert.equal(hookMeta.hookId, hookId);
-	assert.equal(
-		hookMeta.contentHash,
-		createHash('sha256').update(hookTs).digest('hex'),
-	);
+	assert.equal(hookMeta.contentHash, createHash('sha256').update(hookTs).digest('hex'));
 
 	const readHook = await hookStore.readHook(hookId);
 	assert.equal(readHook.meta.name, 'audit-hook');
@@ -69,10 +66,7 @@ test('hook and tool catalog stores write meta', async () => {
 		typescript: toolTs,
 	});
 	assert.equal(toolMeta.toolId, toolId);
-	assert.equal(
-		toolMeta.contentHash,
-		createHash('sha256').update(toolTs).digest('hex'),
-	);
+	assert.equal(toolMeta.contentHash, createHash('sha256').update(toolTs).digest('hex'));
 
 	const readTool = await toolStore.readTool(toolId);
 	assert.equal(readTool.meta.name, 'echo-tool');

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
@@ -88,14 +88,13 @@ function parseArgs(argv) {
 function summarizeEvent(event) {
 	switch (event.type) {
 		case 'message_update':
-			return {
-				textDeltaLen: event.textDelta?.length ?? 0,
-				contentBlocks: event.contentBlocks?.length ?? 0,
-			};
+			if (event.textDelta) {
+				process.stdout.write(event.textDelta);
+			}
+			return null;
 		case 'message_end': {
-			const content = event.message?.content;
-			const contentLen = typeof content === 'string' ? content.length : content?.length ?? 0;
-			return { contentLen };
+			process.stdout.write('\n');
+			return null;
 		}
 		case 'tool_execution_end':
 			return { toolUseId: event.toolUseId, toolName: event.toolName };
@@ -154,7 +153,9 @@ async function main() {
 
 	const emitRexEvent = (projectId, event, eventRunId) => {
 		const summary = summarizeEvent(event);
-		console.log(`[event] ${projectId} ${event.type} ${eventRunId ?? ''}`.trim(), summary);
+		if (summary !== null) {
+			console.log(`[event] ${projectId} ${event.type} ${eventRunId ?? ''}`.trim(), summary);
+		}
 	};
 
 	if (args.mode === 'session') {
@@ -183,12 +184,9 @@ async function main() {
 		return;
 	}
 
-	const backend = new PiSessionBackend(
-		() => projectConfig,
-		hookEventBus,
-		emitRexEvent,
-		{ stateDir },
-	);
+	const backend = new PiSessionBackend(() => projectConfig, hookEventBus, emitRexEvent, {
+		stateDir,
+	});
 
 	await backend.ensureStarted(projectConfig, sessionId ? { sessionId } : undefined);
 	await backend.sendUserPrompt(args.projectId, args.prompt, { runId, sessionId });

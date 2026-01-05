@@ -23,7 +23,8 @@ export function buildBackfillSource(opts: {
 	path?: string;
 	sessionId?: string;
 }): BackfillSource {
-	const resolved = opts.path ??
+	const resolved =
+		opts.path ??
 		resolveDefaultSourcePath({
 			backend: opts.backend,
 			projectId: opts.projectId,

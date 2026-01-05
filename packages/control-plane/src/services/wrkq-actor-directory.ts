@@ -65,7 +65,7 @@ export class WrkqActorDirectory {
 	getBySlug(slug: string): WrkqActorRecord | null {
 		const normalized = normalizeSlug(slug);
 		const id = this.slugIndex.get(normalized);
-		return id ? this.actors.get(id) ?? null : null;
+		return id ? (this.actors.get(id) ?? null) : null;
 	}
 
 	create(input: {
@@ -104,7 +104,7 @@ export class WrkqActorDirectory {
 			display_name?: string | null;
 			role?: WrkqActorRecord['role'];
 			meta?: Record<string, unknown> | null;
-		}
+		},
 	): WrkqActorRecord {
 		const current = this.actors.get(actorId);
 		if (!current) throw new WrkqNotFoundError('Actor not found');
@@ -119,9 +119,9 @@ export class WrkqActorDirectory {
 			...current,
 			slug: nextSlug,
 			display_name:
-				patch.display_name === undefined ? current.display_name : patch.display_name ?? undefined,
+				patch.display_name === undefined ? current.display_name : (patch.display_name ?? undefined),
 			role: patch.role ?? current.role,
-			meta: patch.meta === undefined ? current.meta : patch.meta ?? undefined,
+			meta: patch.meta === undefined ? current.meta : (patch.meta ?? undefined),
 			updated_at: new Date().toISOString(),
 		};
 		this.actors.set(actorId, next);

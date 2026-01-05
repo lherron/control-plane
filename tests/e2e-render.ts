@@ -13,7 +13,7 @@
  *
  * Usage:
  *   npx tsx tests/e2e-render.ts                    # Start fresh control plane
- *   CP_URL=http://localhost:7420 npx tsx tests/e2e-render.ts  # Use existing
+ *   CP_URL=http://localhost:18420 npx tsx tests/e2e-render.ts  # Use existing
  */
 
 import { type ChildProcess, spawn } from 'node:child_process';
@@ -297,7 +297,7 @@ function validateDiscordChunks(chunks: string[]): { valid: boolean; errors: stri
 }
 
 async function startControlPlane(): Promise<{ proc: ChildProcess; url: string }> {
-	const port = 17420 + Math.floor(Math.random() * 1000);
+	const port = 118420 + Math.floor(Math.random() * 1000);
 	const url = `http://127.0.0.1:${port}`;
 
 	const proc = spawn('node', ['packages/control-plane/dist/index.js'], {

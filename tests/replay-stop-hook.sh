@@ -3,7 +3,7 @@
 # Usage: ./tests/replay-stop-hook.sh [transcript-file]
 #
 # Requires:
-#   - Control plane running at CP_URL (default: http://127.0.0.1:7420)
+#   - Control plane running at CP_URL (default: http://127.0.0.1:18420)
 #   - CP_TOKEN set to match control plane auth token
 #   - A space registered with cwd matching this repo
 
@@ -38,7 +38,7 @@ EOF
 echo "=== Replaying Stop hook ===" >&2
 echo "Transcript: $TRANSCRIPT" >&2
 echo "CWD: $REPO_ROOT" >&2
-echo "CP URL: ${CP_URL:-http://127.0.0.1:7420}" >&2
+echo "CP URL: ${CP_URL:-http://127.0.0.1:18420}" >&2
 echo "" >&2
 
 # Pipe to hooks-bin

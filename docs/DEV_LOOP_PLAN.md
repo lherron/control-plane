@@ -20,7 +20,7 @@ This plan captures the agreed architecture and implementation steps for a materi
   - `cwd/.pi/hooks`
   - `~/.pi/agent/hooks`
 - Custom tools are discovered from:
-  - `cwd/.pi/tools`
+  - `cwd/.pi/extensions`
   - `~/.pi/agent/tools`
 - If `createAgentSession` is passed explicit `skills` or `hooks`, discovery is bypassed.
 

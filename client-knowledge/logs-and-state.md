@@ -22,7 +22,7 @@ This is the authoritative list of log outputs, log dirs, and state dirs used by
 - `CP_LOG_RETENTION_DAYS` -- JSONL retention for file sink (default 7).
 
 ### CP auth + host
-- `CP_HOST` / `CP_PORT` -- CP bind host/port (defaults `127.0.0.1:7420`).
+- `CP_HOST` / `CP_PORT` -- CP bind host/port (defaults `127.0.0.1:18420`).
 - `CP_TOKEN` -- auth token for WS + REST (header `x-cp-token`).
 
 ### In-memory ledger (recent activity)

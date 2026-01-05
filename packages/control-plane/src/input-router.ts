@@ -1,17 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import {
-	createLogger,
 	type Envelope,
 	type GatewayId,
 	type MasterDecision,
 	type NormalizedInput,
 	type ProjectId,
 	type SidecarResponse,
+	createLogger,
 } from '@lherron/shared';
+import type { SidecarResponder, TriageContext } from '@lherron/sidecar';
+import type { Ledger } from './ledger.js';
 import type { ProjectRegistry } from './registry.js';
 import type { RunManager } from './run-manager.js';
-import type { Ledger } from './ledger.js';
-import type { SidecarResponder, TriageContext } from '@lherron/sidecar';
 
 const log = createLogger({ component: 'control-plane' });
 

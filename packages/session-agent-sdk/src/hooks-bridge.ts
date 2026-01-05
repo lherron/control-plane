@@ -236,7 +236,11 @@ export function processSDKMessage(message: unknown, bridge: HooksBridge): void {
 							? blockObj.tool_name
 							: 'tool';
 				const toolInput =
-					'input' in blockObj ? blockObj.input : ('tool_input' in blockObj ? blockObj.tool_input : undefined);
+					'input' in blockObj
+						? blockObj.input
+						: 'tool_input' in blockObj
+							? blockObj.tool_input
+							: undefined;
 				if (toolUseId) {
 					bridge.registerToolUse(toolUseId, toolName, toolInput);
 				}
@@ -262,8 +266,7 @@ export function processSDKMessage(message: unknown, bridge: HooksBridge): void {
 						: 'input' in blockObj
 							? blockObj.input
 							: undefined);
-				const isError =
-					blockObj.is_error === true || blockObj.isError === true ? true : undefined;
+				const isError = blockObj.is_error === true || blockObj.isError === true ? true : undefined;
 				const { blocks: resultBlocks, text } = normalizeToolResultBlocks(blockObj.content);
 				const toolResponse: Record<string, unknown> = {};
 				if (resultBlocks.length > 0) toolResponse.content = resultBlocks;

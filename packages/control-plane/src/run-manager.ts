@@ -9,9 +9,9 @@ import type {
 	NormalizedInput,
 	ProjectConfig,
 	ProjectId,
-	RunDetail,
 	RexSessionEvent,
 	Run,
+	RunDetail,
 	RunId,
 	RunSummary,
 	SessionBackend,
@@ -20,14 +20,14 @@ import type {
 } from '@lherron/shared';
 import { createLogger, extractLastAssistantResponse } from '@lherron/shared';
 import { diffLines } from 'diff';
+import type { AgentSpacesService } from './agent-spaces-integration.js';
+import type { InjectionRegistry } from './injection-registry.js';
 import type { Ledger } from './ledger.js';
+import { applyPromptPatches } from './prompt-patches.js';
 import type { RunHistoryRepository } from './run-history-repository.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
-import { applyPromptPatches } from './prompt-patches.js';
-import type { InjectionRegistry } from './injection-registry.js';
-import type { AgentSpacesService } from './agent-spaces-integration.js';
-import { parseSkillFrontmatter } from './skills/frontmatter.js';
 import type { SessionRepository } from './session-repository.js';
+import { parseSkillFrontmatter } from './skills/frontmatter.js';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -448,7 +448,11 @@ export class RunManager {
 		}
 
 		// Check if run can be cancelled
-		if (targetRun.status === 'completed' || targetRun.status === 'failed' || targetRun.status === 'cancelled') {
+		if (
+			targetRun.status === 'completed' ||
+			targetRun.status === 'failed' ||
+			targetRun.status === 'cancelled'
+		) {
 			return {
 				success: false,
 				runId: targetRun.runId,
@@ -508,7 +512,8 @@ export class RunManager {
 
 		if (event.type === 'message_end') {
 			if (event.message?.role !== 'assistant') return;
-			const content = extractTextFromMessage(event.message) || this.assistantDrafts.get(runId) || '';
+			const content =
+				extractTextFromMessage(event.message) || this.assistantDrafts.get(runId) || '';
 			this.assistantDrafts.delete(runId);
 			if (!content) return;
 			const response = truncateText(content, MAX_RESPONSE_BYTES);
@@ -569,10 +574,7 @@ export class RunManager {
 					const sid = getSessionIdFromRun(run) ?? 'default';
 
 					// Skip if we've hit the session cap (unless this session is already included)
-					if (
-						sessionsIncluded.size >= MAX_SESSIONS_IN_SNAPSHOT &&
-						!sessionsIncluded.has(sid)
-					) {
+					if (sessionsIncluded.size >= MAX_SESSIONS_IN_SNAPSHOT && !sessionsIncluded.has(sid)) {
 						continue;
 					}
 
@@ -639,7 +641,12 @@ export class RunManager {
 		const key = sessionKey(run.projectId, resolvedSessionId);
 		log.info('run.enqueue', {
 			message: 'Run enqueued',
-			trace: { projectId: run.projectId, runId, gatewayId: input.gatewayId, sessionId: resolvedSessionId },
+			trace: {
+				projectId: run.projectId,
+				runId,
+				gatewayId: input.gatewayId,
+				sessionId: resolvedSessionId,
+			},
 			data: {
 				contentLength: input.content.length,
 				attachmentCount: input.attachments?.length ?? 0,
@@ -1045,9 +1052,7 @@ export class RunManager {
 	): void {
 		const inputText = stringifyToolValue(opts.toolInput);
 		const inputResult = inputText ? truncateText(inputText, MAX_TOOL_INPUT_BYTES) : undefined;
-		const outputResult = opts.output
-			? truncateText(opts.output, MAX_TOOL_OUTPUT_BYTES)
-			: undefined;
+		const outputResult = opts.output ? truncateText(opts.output, MAX_TOOL_OUTPUT_BYTES) : undefined;
 		const status: 'completed' | 'failed' = opts.isError ? 'failed' : 'completed';
 		const entry = {
 			toolUseId: opts.toolUseId,
@@ -1109,7 +1114,7 @@ export class RunManager {
 							content: responseContent.value,
 							truncated: responseContent.truncated,
 						},
-				  }
+					}
 				: {}),
 			...(run.error ? { error: run.error } : {}),
 		};
@@ -1295,7 +1300,7 @@ export class RunManager {
 								},
 							});
 							log.info('run.agent-spaces.plugin-configured', {
-								message: `Configured agent space plugin for session`,
+								message: 'Configured agent space plugin for session',
 								trace: { projectId: run.projectId, runId: run.runId, sessionId },
 								data: { pluginDir: materialized.outputDir, pluginDirs: nextDirs },
 							});
@@ -1419,9 +1424,7 @@ export class RunManager {
 		this.setStatus(run.projectId, run.runId, 'running');
 		this.emitRunStartEvents(run, sessionId, now);
 
-		const sessionPatches = sessionId
-			? this.deps.runtimePatches.getSessionPatches(sessionId)
-			: [];
+		const sessionPatches = sessionId ? this.deps.runtimePatches.getSessionPatches(sessionId) : [];
 		const runPatches = sessionId ? this.deps.runtimePatches.consumeRunPatches(sessionId) : [];
 		const userPromptPatches = [...sessionPatches, ...runPatches].filter(
 			(patch) => (patch.target ?? 'composedPrompt') === 'userPrompt',
@@ -1543,7 +1546,11 @@ export class RunManager {
 		});
 	}
 
-	private async completeRun(projectId: ProjectId, run: Run, hook: Record<string, unknown>): Promise<void> {
+	private async completeRun(
+		projectId: ProjectId,
+		run: Run,
+		hook: Record<string, unknown>,
+	): Promise<void> {
 		const sessionId = getSessionIdFromRun(run);
 		const key = sessionKey(projectId, sessionId);
 		const transcriptPath =

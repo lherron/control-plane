@@ -555,7 +555,12 @@ export class SessionEventsManager {
 			threadId?: string;
 			userId?: string;
 		},
-		ui?: { gatewayId: string; kind: 'message' | 'thread' | 'stream'; id: string; channelId?: string },
+		ui?: {
+			gatewayId: string;
+			kind: 'message' | 'thread' | 'stream';
+			id: string;
+			channelId?: string;
+		},
 	): void {
 		this.ws.send('gateway.session.input', {
 			projectId,

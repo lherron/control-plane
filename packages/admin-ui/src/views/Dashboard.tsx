@@ -1,35 +1,34 @@
-import { Link } from 'react-router-dom';
-import {
-	FolderKanban,
-	Radio,
-	Zap,
-	Router,
-	Link2,
-	Plus,
-	ArrowRight,
-	Activity,
-	Clock,
-	BarChart3,
-	CircleDot,
-} from 'lucide-react';
+import { InlineError } from '@/components/ErrorBoundary';
 import { Button } from '@/components/ui/button';
 import { MetricTile } from '@/components/ui/metric-tile';
-import { StatusBadge } from '@/components/ui/status-badge';
 import { DashboardSkeleton } from '@/components/ui/skeleton';
-import { InlineError } from '@/components/ErrorBoundary';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { useApiData } from '@/hooks';
-import { getDashboardData, type DashboardData } from '@/lib/api-client';
-import type { SessionRecord, ProjectConfig, Run } from '@/types/api';
+import { type DashboardData, getDashboardData } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
+import type { ProjectConfig, Run, SessionRecord } from '@/types/api';
+import {
+	Activity,
+	ArrowRight,
+	BarChart3,
+	CircleDot,
+	Clock,
+	FolderKanban,
+	Link2,
+	Plus,
+	Radio,
+	Router,
+	Zap,
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 // Polling interval for dashboard data (10 seconds)
 const POLLING_INTERVAL = 10000;
 
 export function Dashboard() {
-	const { data, isLoading, error, refetch } = useApiData<DashboardData>(
-		getDashboardData,
-		{ pollingInterval: POLLING_INTERVAL }
-	);
+	const { data, isLoading, error, refetch } = useApiData<DashboardData>(getDashboardData, {
+		pollingInterval: POLLING_INTERVAL,
+	});
 
 	if (isLoading && !data) {
 		return <DashboardSkeleton />;
@@ -37,11 +36,7 @@ export function Dashboard() {
 
 	if (error) {
 		return (
-			<InlineError
-				title="Failed to load dashboard"
-				message={error.message}
-				onRetry={refetch}
-			/>
+			<InlineError title="Failed to load dashboard" message={error.message} onRetry={refetch} />
 		);
 	}
 
@@ -56,9 +51,7 @@ export function Dashboard() {
 			{/* Quick Actions Bar */}
 			<div className="flex items-center justify-between">
 				<div>
-					<h1 className="font-display text-xl font-semibold tracking-tight">
-						Mission Control
-					</h1>
+					<h1 className="font-display text-xl font-semibold tracking-tight">Mission Control</h1>
 					<p className="text-sm text-muted-foreground mt-0.5">
 						Real-time overview of your Rex infrastructure
 					</p>
@@ -144,9 +137,7 @@ export function Dashboard() {
 						{projects.length === 0 ? (
 							<div className="text-center py-8">
 								<FolderKanban className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
-								<p className="text-sm text-muted-foreground mb-4">
-									No projects configured
-								</p>
+								<p className="text-sm text-muted-foreground mb-4">No projects configured</p>
 								<Button size="sm" asChild>
 									<Link to="/projects?action=create">
 										<Plus className="w-4 h-4 mr-2" />
@@ -160,9 +151,7 @@ export function Dashboard() {
 									<ProjectHealthCard
 										key={project.projectId}
 										project={project}
-										sessions={sessions.filter(
-											(s) => s.projectId === project.projectId
-										)}
+										sessions={sessions.filter((s) => s.projectId === project.projectId)}
 									/>
 								))}
 							</div>
@@ -177,13 +166,13 @@ export function Dashboard() {
 						<div className="space-y-4">
 							<StatRow
 								label="Samples Analyzed Today"
-								value={recentRuns.filter((r) => {
-									const today = new Date();
-									const runDate = new Date(r.createdAt);
-									return (
-										runDate.toDateString() === today.toDateString()
-									);
-								}).length}
+								value={
+									recentRuns.filter((r) => {
+										const today = new Date();
+										const runDate = new Date(r.createdAt);
+										return runDate.toDateString() === today.toDateString();
+									}).length
+								}
 								color="primary"
 							/>
 							<StatRow
@@ -191,11 +180,9 @@ export function Dashboard() {
 								value={
 									recentRuns.length > 0
 										? `${Math.round(
-												(recentRuns.filter(
-													(r) => r.status === 'completed'
-												).length /
+												(recentRuns.filter((r) => r.status === 'completed').length /
 													recentRuns.length) *
-													100
+													100,
 											)}%`
 										: 'N/A'
 								}
@@ -291,18 +278,14 @@ function StatRow({ label, value, color = 'primary' }: StatRowProps) {
 
 	return (
 		<div className="rounded-md bg-muted/30 px-4 py-3 text-center">
-			<p className={cn('text-2xl font-mono font-semibold', colorStyles[color])}>
-				{value}
-			</p>
+			<p className={cn('text-2xl font-mono font-semibold', colorStyles[color])}>{value}</p>
 			<p className="data-label mt-1">{label}</p>
 		</div>
 	);
 }
 
 function calculateAvgDuration(runs: Run[]): string {
-	const completedRuns = runs.filter(
-		(r) => r.status === 'completed' && r.completedAt
-	);
+	const completedRuns = runs.filter((r) => r.status === 'completed' && r.completedAt);
 	if (completedRuns.length === 0) return 'N/A';
 
 	const totalMs = completedRuns.reduce((acc, run) => {
@@ -341,9 +324,7 @@ function ProjectHealthCard({
 				</span>
 				<StatusBadge status={status} showDot size="sm" />
 			</div>
-			<p className="text-xs text-muted-foreground truncate mb-2">
-				{project.rootDir}
-			</p>
+			<p className="text-xs text-muted-foreground truncate mb-2">{project.rootDir}</p>
 			<div className="flex items-center gap-3 text-[10px] text-muted-foreground uppercase tracking-wider">
 				<span className="flex items-center gap-1">
 					<Radio className="w-3 h-3" />
@@ -381,16 +362,10 @@ function RunCard({ run }: { run: Run }) {
 				<span className="text-sm line-clamp-1 group-hover:text-primary transition-colors">
 					{run.inputPreview || run.ui?.title || 'Untitled run'}
 				</span>
-				<StatusBadge
-					status={run.status}
-					pulse={run.status === 'running'}
-					size="sm"
-				/>
+				<StatusBadge status={run.status} pulse={run.status === 'running'} size="sm" />
 			</div>
 			<div className="flex items-center gap-2 text-[10px] text-muted-foreground uppercase tracking-wider">
-				<span className="font-mono text-primary normal-case">
-					{run.projectId}
-				</span>
+				<span className="font-mono text-primary normal-case">{run.projectId}</span>
 				<span>·</span>
 				<span className="flex items-center gap-1">
 					<Clock className="w-3 h-3" />

@@ -307,45 +307,41 @@ test('default streamId is main when not specified', { timeout: 10_000 }, async (
 	}
 });
 
-test(
-	'multiple subscriptions to same space updates subscription',
-	{ timeout: 10_000 },
-	async () => {
-		const { spaceId, rootDir } = await createSpace();
-		const gatewayId = `multi-sub-${randomUUID().slice(0, 6)}`;
-		const client = createClient(gatewayId);
+test('multiple subscriptions to same space updates subscription', { timeout: 10_000 }, async () => {
+	const { spaceId, rootDir } = await createSpace();
+	const gatewayId = `multi-sub-${randomUUID().slice(0, 6)}`;
+	const client = createClient(gatewayId);
 
-		try {
-			await client.connect();
-			await once(client, 'cp.hello');
+	try {
+		await client.connect();
+		await once(client, 'cp.hello');
 
-			// First subscribe in watch mode
-			const ack1P = once(client, 'cp.session.subscribe.ack');
-			client.send('gateway.session.subscribe', {
-				spaceId,
-				mode: 'watch',
-				streamId: 'main',
-				wantSnapshot: true,
-			});
-			const [ack1] = await ack1P;
-			assert.equal(ack1.payload.mode, 'watch');
+		// First subscribe in watch mode
+		const ack1P = once(client, 'cp.session.subscribe.ack');
+		client.send('gateway.session.subscribe', {
+			spaceId,
+			mode: 'watch',
+			streamId: 'main',
+			wantSnapshot: true,
+		});
+		const [ack1] = await ack1P;
+		assert.equal(ack1.payload.mode, 'watch');
 
-			// Second subscribe with attach mode to same space/stream
-			const targetRunId = randomUUID();
-			const ack2P = once(client, 'cp.session.subscribe.ack');
-			client.send('gateway.session.subscribe', {
-				spaceId,
-				mode: 'attach',
-				runId: targetRunId,
-				streamId: 'main',
-				wantSnapshot: true,
-			});
-			const [ack2] = await ack2P;
-			assert.equal(ack2.payload.mode, 'attach');
-			assert.equal(ack2.payload.runId, targetRunId);
-		} finally {
-			client.close();
-			await fs.rm(rootDir, { recursive: true, force: true });
-		}
-	},
-);
+		// Second subscribe with attach mode to same space/stream
+		const targetRunId = randomUUID();
+		const ack2P = once(client, 'cp.session.subscribe.ack');
+		client.send('gateway.session.subscribe', {
+			spaceId,
+			mode: 'attach',
+			runId: targetRunId,
+			streamId: 'main',
+			wantSnapshot: true,
+		});
+		const [ack2] = await ack2P;
+		assert.equal(ack2.payload.mode, 'attach');
+		assert.equal(ack2.payload.runId, targetRunId);
+	} finally {
+		client.close();
+		await fs.rm(rootDir, { recursive: true, force: true });
+	}
+});

@@ -43,7 +43,9 @@ describe('api-client', () => {
 
 	it('handles wrapped space list responses', async () => {
 		fetchMock.mockResolvedValueOnce(
-			jsonResponse({ projects: [{ projectId: 'p1', rootDir: '/tmp', createdAt: new Date().toISOString() }] })
+			jsonResponse({
+				projects: [{ projectId: 'p1', rootDir: '/tmp', createdAt: new Date().toISOString() }],
+			}),
 		);
 
 		const result = await listProjects();
@@ -71,7 +73,9 @@ describe('api-client', () => {
 		const [url, options] = fetchMock.mock.calls[0];
 		expect(url).toBe('/admin/projects/proj-2/dematerialize');
 		expect(options?.method).toBe('POST');
-		expect(options?.body).toBe(JSON.stringify({ inputDir: '/tmp/materialized', deleteMissing: true }));
+		expect(options?.body).toBe(
+			JSON.stringify({ inputDir: '/tmp/materialized', deleteMissing: true }),
+		);
 	});
 
 	it('hits integrity endpoint', async () => {
@@ -92,7 +96,7 @@ describe('api-client', () => {
 				kind: 'skill',
 				enabled: true,
 				contentHash: 'hash',
-			})
+			}),
 		);
 
 		await createProjectCode('proj-4', {

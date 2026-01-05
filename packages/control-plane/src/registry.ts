@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath } from 'node:path';
-import type { Binding, ConversationRef, GatewayId, ProjectConfig, ProjectId } from '@lherron/shared';
+import type {
+	Binding,
+	ConversationRef,
+	GatewayId,
+	ProjectConfig,
+	ProjectId,
+} from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from './fs.js';
 
 function conversationKey(conversation: ConversationRef): string {
@@ -36,9 +42,7 @@ function canonicalPath(input: string): string {
 type ProjectsFile = { projects: Record<string, ProjectConfig> };
 type BindingsFile = { bindings: Binding[] };
 
-function normalizeProjectCode(
-	code?: ProjectConfig['code'],
-): ProjectConfig['code'] {
+function normalizeProjectCode(code?: ProjectConfig['code']): ProjectConfig['code'] {
 	return {
 		skills: code?.skills ?? [],
 		hooks: code?.hooks ?? [],
@@ -202,7 +206,6 @@ export class ProjectRegistry {
 	listBindingsForProject(projectId: ProjectId): Binding[] {
 		return this.listBindings().filter((b) => b.projectId === projectId);
 	}
-
 
 	listBindings(): Binding[] {
 		return [...this.bindings.values()].sort((a, b) => a.createdAt - b.createdAt);

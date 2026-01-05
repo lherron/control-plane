@@ -138,7 +138,7 @@ When restoring a task that has new comments from another project:
 
 ```bash
 # Setup
-export CP_URL=http://localhost:7420
+export CP_URL=http://localhost:18420
 export CP_TOKEN=dev
 
 # Create task in project A

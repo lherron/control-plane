@@ -4,10 +4,10 @@
  * Usage: node scripts/ask-evaiskills.mjs
  */
 
+import { randomUUID } from 'node:crypto';
 import { WebSocket } from 'ws';
-import { randomUUID } from 'crypto';
 
-const CP_URL = process.env.CP_WS_URL || 'ws://127.0.0.1:7420/ws';
+const CP_URL = process.env.CP_WS_URL || 'ws://127.0.0.1:18420/ws';
 const CP_TOKEN = process.env.CP_TOKEN || 'dev';
 const PROJECT_ID = 'evaiskills';
 const GATEWAY_ID = `script-${randomUUID().slice(0, 8)}`;
@@ -105,7 +105,9 @@ async function main() {
 						break;
 					case 'agent_end':
 						if (event.sdkSessionId) {
-							console.log(`[sdkSessionId: ${event.sdkSessionId}] (use: claude -r ${event.sdkSessionId})`);
+							console.log(
+								`[sdkSessionId: ${event.sdkSessionId}] (use: claude -r ${event.sdkSessionId})`,
+							);
 						}
 						break;
 					case 'message_start':
@@ -143,12 +145,12 @@ async function main() {
 						process.stdout.write('[done]\n');
 						break;
 					case 'run_completed':
-						console.log('\n' + '─'.repeat(60));
+						console.log(`\n${'─'.repeat(60)}`);
 						console.log('\nRun completed.');
 						ws.close();
 						break;
 					case 'run_failed':
-						console.log('\n' + '─'.repeat(60));
+						console.log(`\n${'─'.repeat(60)}`);
 						console.error('\nRun failed:', event.error || 'unknown error');
 						ws.close();
 						process.exit(1);

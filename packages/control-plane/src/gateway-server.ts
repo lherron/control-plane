@@ -2,25 +2,25 @@ import { randomUUID } from 'node:crypto';
 import type { Server as HttpServer } from 'node:http';
 import {
 	BindingListSchema,
-	BindingUpsertSchema,
-	GatewayHelloSchema,
-	GatewaySessionActionSchema,
-	GatewaySessionInputSchema,
-	GatewaySessionSubscribeSchema,
-	parseEnvelope,
-	createLogger,
 	type BindingUpsert,
+	BindingUpsertSchema,
 	type ControlPlaneDelete,
 	type ControlPlaneError,
 	type ControlPlaneHello,
 	type ControlPlaneSend,
 	type Envelope,
 	type GatewayHello,
+	GatewayHelloSchema,
 	type GatewayId,
 	type GatewaySessionAction,
+	GatewaySessionActionSchema,
 	type GatewaySessionInput,
+	GatewaySessionInputSchema,
 	type GatewaySessionSubscribe,
+	GatewaySessionSubscribeSchema,
 	type UiHandle,
+	createLogger,
+	parseEnvelope,
 } from '@lherron/shared';
 import WebSocket, { WebSocketServer } from 'ws';
 import type { ProjectRegistry } from './registry.js';

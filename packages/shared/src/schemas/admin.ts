@@ -108,7 +108,9 @@ export const SpaceCodeUpdateSchema = z.object({
 
 export const PromptPatchSchema = z.object({
 	type: z.enum(['append', 'prepend', 'replace', 'section-replace', 'regex']),
-	target: z.enum(['basePrompt', 'contextFiles', 'skills', 'composedPrompt', 'userPrompt']).optional(),
+	target: z
+		.enum(['basePrompt', 'contextFiles', 'skills', 'composedPrompt', 'userPrompt'])
+		.optional(),
 	content: z.string().optional(),
 	pattern: z.string().optional(),
 	replacement: z.string().optional(),

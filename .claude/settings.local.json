@@ -36,11 +36,12 @@
       "Bash(comm:*)",
       "Bash(REX_TOKEN=dev REX_CP_PORT=7421 npm run start:cp:*)",
       "Bash(echo \"=== Move 1: wrkq -> webwrkq ===\" curl -s -X POST \"http://localhost:7421/admin/wrkq/tasks/wrkq:T-00043/move\" -H \"Authorization: Bearer dev\" -H \"Content-Type: application/json\" -d '{\"\"\"\"toProjectId\"\"\"\": \"\"\"\"webwrkq\"\"\"\", \"\"\"\"toContainerPath\"\"\"\": \"\"\"\"inbox\"\"\"\", \"\"\"\"preserveAssignee\"\"\"\": true}')",
-      "Bash(sleep 4 echo \"=== Current state ===\" sqlite3 /Users/lherron/projects/wrkq/.wrkq/wrkq.db \"SELECT ''''wrkq: '''' || id || '''' '''' || state FROM tasks WHERE uuid = ''''84f1e4fe-6096-4cce-a609-370e38207d72''''\" sqlite3 /Users/lherron/projects/webwrkq/.wrkq/wrkq.db \"SELECT ''''webwrkq: '''' || id || '''' '''' || state FROM tasks WHERE uuid = ''''84f1e4fe-6096-4cce-a609-370e38207d72''''\" echo \"\" echo \"=== Move 1: wrkq -> webwrkq ===\" curl -s -X POST \"http://localhost:7421/admin/wrkq/tasks/wrkq:T-00043/move\" -H \"x-rex-token: dev\" -H \"Content-Type: application/json\" -d '{\"\"\"\"toProjectId\"\"\"\": \"\"\"\"webwrkq\"\"\"\", \"\"\"\"toContainerPath\"\"\"\": \"\"\"\"inbox\"\"\"\", \"\"\"\"preserveAssignee\"\"\"\": true}')",
+      "Bash(sleep 4 echo \"=== Current state ===\" sqlite3 /Users/lherron/projects/wrkq/.wrkq/wrkq.db \"SELECT ''''wrkq: '''' || id || '''' '''' || state FROM tasks WHERE uuid = ''''84f1e4fe-6096-4cce-a609-370e38207d72''''\" sqlite3 /Users/lherron/projects/webwrkq/.wrkq/wrkq.db \"SELECT ''''webwrkq: '''' || id || '''' '''' || state FROM tasks WHERE uuid = ''''84f1e4fe-6096-4cce-a609-370e38207d72''''\" echo \"\" echo \"=== Move 1: wrkq -> webwrkq ===\" curl -s -X POST \"http://localhost:7421/admin/wrkq/tasks/wrkq:T-00043/move\" -H \"x-cp-token: dev\" -H \"Content-Type: application/json\" -d '{\"\"\"\"toProjectId\"\"\"\": \"\"\"\"webwrkq\"\"\"\", \"\"\"\"toContainerPath\"\"\"\": \"\"\"\"inbox\"\"\"\", \"\"\"\"preserveAssignee\"\"\"\": true}')",
       "Bash(git push)",
       "Bash(ps:*)",
       "Bash(sample:*)",
-      "Bash(just:*)"
+      "Bash(just:*)",
+      "Bash(WRKQ_PROJECT_ROOT= wrkq cat:*)"
     ]
   }
 }

@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Skill } from '@mariozechner/pi-coding-agent';
 import type { ProjectSkillCode } from '@lherron/shared';
+import type { Skill } from '@mariozechner/pi-coding-agent';
 
 function slugify(input: string): string {
 	return input

@@ -5,12 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 
-import { SpaceRegistry } from '../../packages/control-plane/dist/registry.js';
-import { SpaceCodeStore } from '../../packages/control-plane/dist/space-code-store.js';
-import { SpaceCodeMaterializer } from '../../packages/control-plane/dist/space-code-materializer.js';
 import { HookCatalogStore } from '../../packages/control-plane/dist/catalog/hook-catalog-store.js';
 import { SkillCatalogStore } from '../../packages/control-plane/dist/catalog/skill-catalog-store.js';
 import { ToolCatalogStore } from '../../packages/control-plane/dist/catalog/tool-catalog-store.js';
+import { SpaceRegistry } from '../../packages/control-plane/dist/registry.js';
+import { SpaceCodeMaterializer } from '../../packages/control-plane/dist/space-code-materializer.js';
+import { SpaceCodeStore } from '../../packages/control-plane/dist/space-code-store.js';
 
 let stateDir;
 let rootDir;

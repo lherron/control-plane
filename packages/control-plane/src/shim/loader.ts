@@ -12,7 +12,7 @@
  * - CP_REX_PROJECT_ID: Project ID that triggers shim (default: "rex")
  */
 
-import type { SidecarShim, ShimContext } from '@lherron/shared';
+import type { ShimContext, SidecarShim } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 
 const log = createLogger({ component: 'control-plane' });
@@ -88,7 +88,10 @@ async function loadShimModule(): Promise<SidecarShim> {
 	let shim: SidecarShim;
 
 	if (shimPath) {
-		log.info('shim.loading_from_path', { message: `Loading shim from path: ${shimPath}`, data: { shimPath } });
+		log.info('shim.loading_from_path', {
+			message: `Loading shim from path: ${shimPath}`,
+			data: { shimPath },
+		});
 		try {
 			const module = await import(shimPath);
 			shim = module.default || module;
@@ -96,7 +99,10 @@ async function loadShimModule(): Promise<SidecarShim> {
 			throw new Error(`Failed to load shim from path "${shimPath}": ${err}`);
 		}
 	} else {
-		log.info('shim.loading_from_package', { message: `Loading shim from package: ${shimPackage}`, data: { shimPackage } });
+		log.info('shim.loading_from_package', {
+			message: `Loading shim from package: ${shimPackage}`,
+			data: { shimPackage },
+		});
 		try {
 			const module = await import(shimPackage!);
 			shim = module.default || module;
@@ -114,7 +120,10 @@ async function loadShimModule(): Promise<SidecarShim> {
 		throw new Error('Invalid shim: missing required "resolveProject" method');
 	}
 
-	log.info('shim.loaded', { message: `Shim loaded: ${shim.name}`, data: { name: shim.name, version: shim.version } });
+	log.info('shim.loaded', {
+		message: `Shim loaded: ${shim.name}`,
+		data: { name: shim.name, version: shim.version },
+	});
 	return shim;
 }
 
@@ -133,7 +142,10 @@ export async function loadShim(ctx: ShimContext): Promise<SidecarShim> {
 
 	// Initialize if the shim has an init method
 	if (shim.init) {
-		log.debug('shim.initializing', { message: `Initializing shim: ${shim.name}`, data: { name: shim.name } });
+		log.debug('shim.initializing', {
+			message: `Initializing shim: ${shim.name}`,
+			data: { name: shim.name },
+		});
 		await shim.init(ctx);
 	}
 
@@ -157,7 +169,10 @@ export function getShim(): SidecarShim | null {
  */
 export async function disposeShim(): Promise<void> {
 	if (cachedShim?.dispose) {
-		log.debug('shim.disposing', { message: `Disposing shim: ${cachedShim.name}`, data: { name: cachedShim.name } });
+		log.debug('shim.disposing', {
+			message: `Disposing shim: ${cachedShim.name}`,
+			data: { name: cachedShim.name },
+		});
 		await cachedShim.dispose();
 	}
 	cachedShim = null;

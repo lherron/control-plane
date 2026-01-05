@@ -42,7 +42,14 @@ export function runBackfill(opts: {
 	recordingsRepo: RecordingsRepository;
 }): BackfillResult {
 	const { options, runHistoryRepo, recordingsRepo } = opts;
-	const { source, writeRuns, writeRecording: shouldWriteRecording, recordingName, since, dryRun } = options;
+	const {
+		source,
+		writeRuns,
+		writeRecording: shouldWriteRecording,
+		recordingName,
+		since,
+		dryRun,
+	} = options;
 
 	const result: BackfillResult = {
 		runsWritten: 0,
@@ -92,7 +99,9 @@ export function runBackfill(opts: {
 	const segments = segmentRuns(events);
 
 	if (dryRun) {
-		console.log(`[backfill] Dry run: would process ${segments.length} runs from ${events.length} events`);
+		console.log(
+			`[backfill] Dry run: would process ${segments.length} runs from ${events.length} events`,
+		);
 		return result;
 	}
 

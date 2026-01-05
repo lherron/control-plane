@@ -81,8 +81,7 @@ Common preference keys:
 
 			if (pref) {
 				const age = Date.now() - pref.updatedAt;
-				const ageStr =
-					age < 86400000 ? 'today' : age < 604800000 ? 'this week' : 'a while ago';
+				const ageStr = age < 86400000 ? 'today' : age < 604800000 ? 'this week' : 'a while ago';
 				return {
 					content: [
 						{
@@ -97,20 +96,19 @@ Common preference keys:
 						updatedAt: pref.updatedAt,
 					},
 				};
-			} else {
-				return {
-					content: [
-						{
-							type: 'text' as const,
-							text: `No preference found for "${params.key}".`,
-						},
-					],
-					details: {
-						found: false,
-						key: params.key,
-					},
-				};
 			}
+			return {
+				content: [
+					{
+						type: 'text' as const,
+						text: `No preference found for "${params.key}".`,
+					},
+				],
+				details: {
+					found: false,
+					key: params.key,
+				},
+			};
 		},
 	};
 }

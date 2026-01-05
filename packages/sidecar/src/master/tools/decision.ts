@@ -1,5 +1,5 @@
-import { Type } from '@sinclair/typebox';
 import type { MasterDecision } from '@lherron/shared';
+import { Type } from '@sinclair/typebox';
 
 export type DecisionCallback = (decision: MasterDecision) => void;
 
@@ -20,7 +20,7 @@ export function parseDecision(input: unknown): MasterDecision {
 			? {
 					prompt: blasterPrompt,
 					conversationContext,
-			  }
+				}
 			: undefined,
 		handledIndices,
 	};
@@ -28,11 +28,7 @@ export function parseDecision(input: unknown): MasterDecision {
 
 export function createDecisionTool(onDecision: DecisionCallback) {
 	const schema = Type.Object({
-		action: Type.Union([
-			Type.Literal('respond'),
-			Type.Literal('escalate'),
-			Type.Literal('mixed'),
-		]),
+		action: Type.Union([Type.Literal('respond'), Type.Literal('escalate'), Type.Literal('mixed')]),
 		message: Type.String({
 			description: 'Message to show the user.',
 		}),

@@ -42,10 +42,7 @@ export function normalizeAgentSdkEvents(path: string, projectId: string): Normal
 			if (normalized) {
 				events.push(...normalized);
 			}
-		} catch {
-			// Skip malformed lines
-			continue;
-		}
+		} catch {}
 	}
 
 	return events;
@@ -120,7 +117,8 @@ function normalizeSdkEvent(event: SdkJsonlEvent, projectId: string): NormalizedE
 							ts,
 							kind: 'tool_end',
 							toolUseId: block.tool_use_id,
-							toolOutput: typeof block.content === 'string' ? block.content : JSON.stringify(block.content),
+							toolOutput:
+								typeof block.content === 'string' ? block.content : JSON.stringify(block.content),
 							raw: block,
 						});
 					}

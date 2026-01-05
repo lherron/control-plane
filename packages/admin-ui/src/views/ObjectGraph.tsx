@@ -1,7 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw, Search, Share2, SlidersHorizontal } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ErrorBoundary';
+import { Button } from '@/components/ui/button';
 import { useApiData } from '@/hooks';
 import {
 	ApiError,
@@ -22,6 +20,8 @@ import type {
 	WrkqTaskListItem,
 	WrkqTasksResponse,
 } from '@/types/api';
+import { RefreshCw, Search, Share2, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 type GraphNodeType =
 	| 'gateway'
@@ -47,6 +47,7 @@ type GraphStatus =
 	| 'completed'
 	| 'failed'
 	| 'cancelled'
+	| 'idea'
 	| 'draft'
 	| 'open'
 	| 'in_progress'
@@ -170,6 +171,7 @@ const STATUS_DOT: Record<string, string> = {
 	completed: 'bg-status-healthy',
 	failed: 'bg-status-error',
 	cancelled: 'bg-muted-foreground',
+	idea: 'bg-muted-foreground',
 	draft: 'bg-muted-foreground',
 	open: 'bg-status-active',
 	in_progress: 'bg-status-warning',
@@ -194,23 +196,11 @@ const formatConversationLabel = (binding: Binding) => {
 };
 
 const taskProjectId = (task: WrkqTaskListItem): string | null => {
-	return (
-		task.cp_project_id ??
-		task.projectId ??
-		task.project?.slug ??
-		task.project?.id ??
-		null
-	);
+	return task.cp_project_id ?? task.projectId ?? task.project?.slug ?? task.project?.id ?? null;
 };
 
 const matchesQuery = (node: GraphNode, query: string) => {
-	const haystack = [
-		node.label,
-		node.subtitle,
-		node.meta,
-		TYPE_LABELS[node.type],
-		node.id,
-	]
+	const haystack = [node.label, node.subtitle, node.meta, TYPE_LABELS[node.type], node.id]
 		.filter(Boolean)
 		.join(' ')
 		.toLowerCase();
@@ -233,7 +223,7 @@ export function ObjectGraph() {
 	const [projectFilter, setProjectFilter] = useState('all');
 	const [runLimit, setRunLimit] = useState(160);
 	const [taskLimit, setTaskLimit] = useState(160);
-	const [taskFilter, setTaskFilter] = useState<'active' | 'all'>('active');
+	const [taskFilter, setTaskFilter] = useState<'active' | 'all' | 'idea'>('active');
 	const [linkedTasksOnly, setLinkedTasksOnly] = useState(true);
 	const [visibleTypes, setVisibleTypes] = useState<Record<GraphNodeType, boolean>>({
 		gateway: true,
@@ -283,9 +273,10 @@ export function ObjectGraph() {
 				wrkqError,
 			};
 		},
-		{ immediate: true }
+		{ immediate: true },
 	);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: intentional - refetch when filter params change
 	useEffect(() => {
 		if (skipRefetch.current) {
 			skipRefetch.current = false;
@@ -319,7 +310,7 @@ export function ObjectGraph() {
 			projectFilter === 'all'
 				? data.gateways
 				: data.gateways.filter((gateway) =>
-						bindings.some((binding) => binding.gatewayId === gateway.gatewayId)
+						bindings.some((binding) => binding.gatewayId === gateway.gatewayId),
 					);
 
 		const agentSpaces = new Set<string>();
@@ -329,9 +320,7 @@ export function ObjectGraph() {
 
 		let tasks = data.wrkq?.tasks ?? [];
 		if (linkedTasksOnly) {
-			tasks = tasks.filter(
-				(task) => task.cp_project_id || task.cp_run_id || task.cp_session_id
-			);
+			tasks = tasks.filter((task) => task.cp_project_id || task.cp_run_id || task.cp_session_id);
 		}
 		if (projectIds.size > 0) {
 			tasks = tasks.filter((task) => {
@@ -461,7 +450,7 @@ export function ObjectGraph() {
 				acc[type] = { total: 0, visible: 0 };
 				return acc;
 			},
-			{} as Record<GraphNodeType, { total: number; visible: number }>
+			{} as Record<GraphNodeType, { total: number; visible: number }>,
 		);
 		for (const node of nodes) {
 			totals[node.type].total += 1;
@@ -470,7 +459,7 @@ export function ObjectGraph() {
 		const visibleNodes = nodes.filter((node) => visibleTypes[node.type]);
 		const visibleNodeIds = new Set(visibleNodes.map((node) => node.id));
 		let visibleEdges = edges.filter(
-			(edge) => visibleNodeIds.has(edge.from) && visibleNodeIds.has(edge.to)
+			(edge) => visibleNodeIds.has(edge.from) && visibleNodeIds.has(edge.to),
 		);
 
 		const query = searchQuery.trim().toLowerCase();
@@ -479,7 +468,7 @@ export function ObjectGraph() {
 
 		if (query) {
 			matches = new Set(
-				visibleNodes.filter((node) => matchesQuery(node, query)).map((node) => node.id)
+				visibleNodes.filter((node) => matchesQuery(node, query)).map((node) => node.id),
 			);
 			const expanded = new Set(matches);
 			for (const edge of visibleEdges) {
@@ -490,7 +479,7 @@ export function ObjectGraph() {
 			}
 			filteredNodes = visibleNodes.filter((node) => expanded.has(node.id));
 			visibleEdges = visibleEdges.filter(
-				(edge) => expanded.has(edge.from) && expanded.has(edge.to)
+				(edge) => expanded.has(edge.from) && expanded.has(edge.to),
 			);
 		}
 
@@ -498,9 +487,7 @@ export function ObjectGraph() {
 			totals[node.type].visible += 1;
 		}
 
-		const laneTypes = TYPE_ORDER.filter((type) =>
-			filteredNodes.some((node) => node.type === type)
-		);
+		const laneTypes = TYPE_ORDER.filter((type) => filteredNodes.some((node) => node.type === type));
 		const lanes: GraphLane[] = laneTypes.map((type, index) => ({
 			type,
 			label: TYPE_LABELS[type],
@@ -521,12 +508,8 @@ export function ObjectGraph() {
 		}
 
 		const nodeStartY = PAD_TOP + LABEL_HEIGHT;
-		const height =
-			nodeStartY + maxRows * NODE_HEIGHT + (maxRows - 1) * ROW_GAP + PAD_BOTTOM;
-		const width =
-			lanes.length * NODE_WIDTH +
-			Math.max(0, lanes.length - 1) * LANE_GAP +
-			PAD_X * 2;
+		const height = nodeStartY + maxRows * NODE_HEIGHT + (maxRows - 1) * ROW_GAP + PAD_BOTTOM;
+		const width = lanes.length * NODE_WIDTH + Math.max(0, lanes.length - 1) * LANE_GAP + PAD_X * 2;
 
 		const positionedNodes = filteredNodes.map((node) => {
 			const laneIndex = laneTypes.indexOf(node.type);
@@ -564,14 +547,14 @@ export function ObjectGraph() {
 
 	const nodeById = useMemo(
 		() => new Map(graph.nodes.map((node) => [node.id, node])),
-		[graph.nodes]
+		[graph.nodes],
 	);
 
 	const wrkqSummary = data?.wrkq
-	? `${data.wrkq.totalOpenTasks ?? data.wrkq.tasks.length} open / ${
+		? `${data.wrkq.totalOpenTasks ?? data.wrkq.tasks.length} open / ${
 				data.wrkq.projectCount ?? data.projects.length
 			} projects`
-	: null;
+		: null;
 
 	if (isLoading && !data) {
 		return (
@@ -590,11 +573,7 @@ export function ObjectGraph() {
 
 	if (error) {
 		return (
-			<InlineError
-				title="Failed to load object graph"
-				message={error.message}
-				onRetry={refetch}
-			/>
+			<InlineError title="Failed to load object graph" message={error.message} onRetry={refetch} />
 		);
 	}
 
@@ -614,12 +593,7 @@ export function ObjectGraph() {
 					</p>
 				</div>
 				<div className="flex items-center gap-2">
-					<Button
-						size="sm"
-						variant="outline"
-						onClick={refetch}
-						disabled={isRefetching}
-					>
+					<Button size="sm" variant="outline" onClick={refetch} disabled={isRefetching}>
 						<RefreshCw className={cn('w-4 h-4 mr-2', isRefetching && 'animate-spin')} />
 						{isRefetching ? 'Refreshing' : 'Refresh'}
 					</Button>
@@ -645,9 +619,7 @@ export function ObjectGraph() {
 					/>
 				</div>
 				<div className="flex items-center gap-2">
-					<span className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
-						Project
-					</span>
+					<span className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Project</span>
 					<select
 						value={projectFilter}
 						onChange={(event) => setProjectFilter(event.target.value)}
@@ -687,14 +659,12 @@ export function ObjectGraph() {
 					{TYPE_ORDER.map((type) => (
 						<button
 							key={type}
-							onClick={() =>
-								setVisibleTypes((prev) => ({ ...prev, [type]: !prev[type] }))
-							}
+							onClick={() => setVisibleTypes((prev) => ({ ...prev, [type]: !prev[type] }))}
 							className={cn(
 								'px-3 py-1.5 text-xs font-medium rounded border transition-colors',
 								visibleTypes[type]
 									? cn('text-foreground', TYPE_STYLES[type].border, TYPE_STYLES[type].bg)
-									: 'border-border text-muted-foreground hover:text-foreground'
+									: 'border-border text-muted-foreground hover:text-foreground',
 							)}
 						>
 							{TYPE_LABELS[type]}
@@ -706,17 +676,14 @@ export function ObjectGraph() {
 			{includeWrkq && (
 				<div className="flex flex-wrap items-center gap-4">
 					<div className="flex items-center gap-2">
-						<span className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
-							WRKQ
-						</span>
+						<span className="text-xs uppercase tracking-[0.2em] text-muted-foreground">WRKQ</span>
 						<select
 							value={taskFilter}
-							onChange={(event) =>
-								setTaskFilter(event.target.value as 'active' | 'all')
-							}
+							onChange={(event) => setTaskFilter(event.target.value as 'active' | 'all' | 'idea')}
 							className="px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
 						>
 							<option value="active">Active</option>
+							<option value="idea">Idea</option>
 							<option value="all">All States</option>
 						</select>
 					</div>
@@ -741,7 +708,7 @@ export function ObjectGraph() {
 							'px-3 py-1.5 text-xs font-medium rounded border transition-colors',
 							linkedTasksOnly
 								? 'border-primary/40 bg-primary/10 text-primary'
-								: 'border-border text-muted-foreground hover:text-foreground'
+								: 'border-border text-muted-foreground hover:text-foreground',
 						)}
 					>
 						Linked Only
@@ -762,14 +729,12 @@ export function ObjectGraph() {
 						className={cn(
 							'rounded-lg border px-3 py-2 text-xs',
 							TYPE_STYLES[type].border,
-							TYPE_STYLES[type].bg
+							TYPE_STYLES[type].bg,
 						)}
 					>
 						<div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
 							<span>{TYPE_LABELS[type]}</span>
-							<span className={TYPE_STYLES[type].accent}>
-								{graph.counts[type]?.visible ?? 0}
-							</span>
+							<span className={TYPE_STYLES[type].accent}>{graph.counts[type]?.visible ?? 0}</span>
 						</div>
 						<div className="mt-1 text-[11px] text-muted-foreground">
 							of {graph.counts[type]?.total ?? 0}
@@ -784,10 +749,7 @@ export function ObjectGraph() {
 						No nodes match the current filters.
 					</div>
 				) : (
-					<div
-						className="relative"
-						style={{ width: graph.width, height: graph.height }}
-					>
+					<div className="relative" style={{ width: graph.width, height: graph.height }}>
 						<svg
 							className="absolute inset-0 pointer-events-none"
 							width={graph.width}
@@ -800,7 +762,7 @@ export function ObjectGraph() {
 								if (!from || !to) return null;
 								const startX = (from.x ?? 0) + NODE_WIDTH;
 								const startY = (from.y ?? 0) + NODE_HEIGHT / 2;
-								const endX = (to.x ?? 0);
+								const endX = to.x ?? 0;
 								const endY = (to.y ?? 0) + NODE_HEIGHT / 2;
 								const curve = Math.max(60, (endX - startX) * 0.5);
 								const path = `M ${startX} ${startY} C ${startX + curve} ${startY}, ${
@@ -815,7 +777,7 @@ export function ObjectGraph() {
 										fill="none"
 										className={cn(
 											'stroke-[1.5]',
-											isActive ? 'stroke-primary/70' : 'stroke-muted-foreground/30'
+											isActive ? 'stroke-primary/70' : 'stroke-muted-foreground/30',
 										)}
 									/>
 								);
@@ -836,8 +798,7 @@ export function ObjectGraph() {
 							const style = TYPE_STYLES[node.type];
 							const isMatch = graph.matches.has(node.id);
 							const isActive = hoveredNode === node.id;
-							const isConnected =
-								hoveredNode !== null ? connectedNodes.has(node.id) : true;
+							const isConnected = hoveredNode !== null ? connectedNodes.has(node.id) : true;
 							const statusDot = node.status ? STATUS_DOT[node.status] : undefined;
 
 							return (
@@ -851,7 +812,7 @@ export function ObjectGraph() {
 										style.bg,
 										!isConnected && 'opacity-40',
 										isActive && 'ring-2 ring-primary/40',
-										isMatch && 'ring-2 ring-primary/60'
+										isMatch && 'ring-2 ring-primary/60',
 									)}
 									style={{
 										left: node.x,
@@ -867,7 +828,7 @@ export function ObjectGraph() {
 												<span
 													className={cn(
 														'h-1.5 w-1.5 rounded-full',
-														statusDot ?? 'bg-muted-foreground'
+														statusDot ?? 'bg-muted-foreground',
 													)}
 												/>
 												<span>{normalizeStatusLabel(node.status)}</span>
@@ -881,9 +842,7 @@ export function ObjectGraph() {
 										{sanitizeLabel(node.subtitle)}
 									</div>
 									{node.meta && (
-										<div className="text-[10px] text-muted-foreground truncate">
-											{node.meta}
-										</div>
+										<div className="text-[10px] text-muted-foreground truncate">{node.meta}</div>
 									)}
 								</div>
 							);

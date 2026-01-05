@@ -124,7 +124,8 @@ function formatRunResult(detail: Json): string {
 	if (content) return `${header}\n\n${content}`;
 
 	if (detail.error) {
-		const errorText = typeof detail.error === 'string' ? detail.error : JSON.stringify(detail.error, null, 2);
+		const errorText =
+			typeof detail.error === 'string' ? detail.error : JSON.stringify(detail.error, null, 2);
 		return `${header}\n\nError:\n${errorText}`;
 	}
 
@@ -140,13 +141,15 @@ async function main(): Promise<void> {
 	const args = process.argv.slice(2);
 	const taskId = args[0];
 	if (!taskId) {
-		console.error('Usage: webwrkq_async_triage.ts <TASK_ID> [--workspace webwrkq] [--host 127.0.0.1] [--port 7420] [--token dev] [--timeout 120]');
+		console.error(
+			'Usage: webwrkq_async_triage.ts <TASK_ID> [--workspace webwrkq] [--host 127.0.0.1] [--port 18420] [--token dev] [--timeout 120]',
+		);
 		process.exit(1);
 	}
 
 	const workspace = getArgValue(args, '--workspace', 'webwrkq') ?? 'webwrkq';
 	const host = getArgValue(args, '--host', '127.0.0.1') ?? '127.0.0.1';
-	const port = getArgValue(args, '--port', '7420') ?? '7420';
+	const port = getArgValue(args, '--port', '18420') ?? '18420';
 	const token = getArgValue(args, '--token', process.env.CP_TOKEN ?? 'dev') ?? 'dev';
 	const timeout = Number.parseInt(getArgValue(args, '--timeout', '120') ?? '120', 10);
 	const skipSessionComment = hasFlag(args, '--no-post-session-comment');
@@ -180,29 +183,26 @@ async function main(): Promise<void> {
 	const runResp = await httpJson('POST', `${baseUrl}/admin/runs`, token, runPayload);
 	const runId =
 		ensureString(runResp.runId) ??
-		(runResp.run && typeof runResp.run === 'object' ? ensureString((runResp.run as Json).runId) : undefined) ??
+		(runResp.run && typeof runResp.run === 'object'
+			? ensureString((runResp.run as Json).runId)
+			: undefined) ??
 		ensureString(runResp.id);
 	const sessionId =
 		ensureString(runResp.sessionId) ??
-		(runResp.run && typeof runResp.run === 'object' ? ensureString((runResp.run as Json).sessionId) : undefined);
+		(runResp.run && typeof runResp.run === 'object'
+			? ensureString((runResp.run as Json).sessionId)
+			: undefined);
 	if (!runId) {
 		throw new Error(`Run creation failed: ${JSON.stringify(runResp)}`);
 	}
 
 	const initialStatus = mapRunStatus(ensureString(runResp.status) ?? 'queued') ?? 'queued';
-	const updatedTask = await patchTask(
-		baseUrl,
-		token,
-		workspace,
-		taskId,
-		etag,
-		{
-			cp_project_id: workspace,
-			cp_run_id: runId,
-			cp_session_id: sessionId ?? null,
-			run_status: initialStatus,
-		},
-	);
+	const updatedTask = await patchTask(baseUrl, token, workspace, taskId, etag, {
+		cp_project_id: workspace,
+		cp_run_id: runId,
+		cp_session_id: sessionId ?? null,
+		run_status: initialStatus,
+	});
 	if (updatedTask && typeof updatedTask.etag === 'number') {
 		etag = updatedTask.etag;
 	}

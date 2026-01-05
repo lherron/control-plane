@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { Hexagon, Key, AlertCircle, Loader2, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
+import { AlertCircle, Hexagon, Key, Loader2, Lock } from 'lucide-react';
+import { useState } from 'react';
 
 export function LoginScreen() {
 	const { login, isLoading, error, clearError } = useAuth();
@@ -32,9 +32,7 @@ export function LoginScreen() {
 							<Lock className="w-2.5 h-2.5 text-primary" />
 						</div>
 					</div>
-					<h1 className="font-display text-2xl font-semibold tracking-tight">
-						Rex Control
-					</h1>
+					<h1 className="font-display text-2xl font-semibold tracking-tight">Rex Control</h1>
 					<p className="text-[11px] uppercase tracking-[0.2em] text-primary font-medium mt-1">
 						Mission Control Console
 					</p>
@@ -44,9 +42,7 @@ export function LoginScreen() {
 				<div className="rounded-xl border border-border bg-card/80 backdrop-blur-sm overflow-hidden">
 					{/* Header */}
 					<div className="px-6 py-4 border-b border-border bg-muted/30">
-						<h2 className="font-display text-base font-medium">
-							Authentication Required
-						</h2>
+						<h2 className="font-display text-base font-medium">Authentication Required</h2>
 						<p className="text-xs text-muted-foreground mt-0.5">
 							Enter your admin token to access the control plane
 						</p>
@@ -80,7 +76,7 @@ export function LoginScreen() {
 											'placeholder:text-muted-foreground/50',
 											'focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50',
 											'transition-all duration-150',
-											error ? 'border-destructive' : 'border-border'
+											error ? 'border-destructive' : 'border-border',
 										)}
 									/>
 								</div>
@@ -95,11 +91,7 @@ export function LoginScreen() {
 							)}
 
 							{/* Submit Button */}
-							<Button
-								type="submit"
-								className="w-full h-11"
-								disabled={!token.trim() || isLoading}
-							>
+							<Button type="submit" className="w-full h-11" disabled={!token.trim() || isLoading}>
 								{isLoading ? (
 									<>
 										<Loader2 className="w-4 h-4 mr-2 animate-spin" />

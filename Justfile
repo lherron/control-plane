@@ -517,22 +517,30 @@ replay run:
         exit 1
     fi
 
-    project_id=$(curl -s -H "X-CP-Token: {{token}}" \
-        "http://{{cp_host}}:{{cp_port}}/admin/runs/${run_id}" | jq -r '.projectId // empty')
+    run_json=$(curl -s -H "X-CP-Token: {{token}}" \
+        "http://{{cp_host}}:{{cp_port}}/admin/runs/${run_id}")
+    project_id=$(echo "$run_json" | jq -r '.projectId // empty')
+    session_id=$(echo "$run_json" | jq -r '.sessionId // empty')
 
     if [[ -z "$project_id" ]]; then
         echo "Could not resolve project for run ${run_id}" >&2
         exit 1
     fi
+    if [[ -z "$session_id" ]]; then
+        echo "Could not resolve session for run ${run_id}" >&2
+        exit 1
+    fi
 
     CP_TOKEN={{token}} node packages/text-viewer/dist/index.js \
         --space "$project_id" \
-        --ws "ws://{{cp_host}}:{{cp_port}}/ws" \
+        --transport sse \
+        --cp-url "http://{{cp_host}}:{{cp_port}}" \
+        --stream "$session_id" \
         --attach "$run_id"
 
 # Replay last completed run for every project (live watch)
 [group('debug')]
-replay-all:
+replay-all *args:
     #!/usr/bin/env bash
     set -euo pipefail
     CP_TOKEN={{token}} \
@@ -540,7 +548,8 @@ replay-all:
         CP_WS_URL="ws://{{cp_host}}:{{cp_port}}/ws" \
         node packages/text-viewer/dist/index.js \
         --all-everything \
-        --replay-last-run
+        --replay-last-run \
+        {{args}}
 
 # Run async triage via webwrkq script
 [group('debug')]

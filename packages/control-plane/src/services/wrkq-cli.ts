@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 
 export interface WrkqCliOptions {
 	wrkqBin: string;
@@ -20,7 +20,7 @@ export class WrkqCliError extends Error {
 		public readonly command: string,
 		public readonly code: number | null,
 		public readonly stdout: string,
-		public readonly stderr: string
+		public readonly stderr: string,
 	) {
 		super(message);
 		this.name = 'WrkqCliError';
@@ -61,7 +61,10 @@ export class WrkqCli {
 
 	async runNdjson(args: string[], opts: WrkqCommandOptions = {}): Promise<unknown[]> {
 		const stdout = await this.exec(this.options.wrkqBin, [...args, '--ndjson'], opts);
-		const lines = stdout.split('\n').map((line) => line.trim()).filter(Boolean);
+		const lines = stdout
+			.split('\n')
+			.map((line) => line.trim())
+			.filter(Boolean);
 		return lines.map((line) => JSON.parse(line));
 	}
 
@@ -78,7 +81,10 @@ export class WrkqCli {
 
 	async runAdmNdjson(args: string[], opts: WrkqCommandOptions = {}): Promise<unknown[]> {
 		const stdout = await this.exec(this.options.wrkqadmBin, [...args, '--ndjson'], opts);
-		const lines = stdout.split('\n').map((line) => line.trim()).filter(Boolean);
+		const lines = stdout
+			.split('\n')
+			.map((line) => line.trim())
+			.filter(Boolean);
 		return lines.map((line) => JSON.parse(line));
 	}
 
@@ -106,7 +112,7 @@ export class WrkqCli {
 			this.metrics.totalErrors += 1;
 			this.metrics.errorsByCommand.set(
 				commandKey,
-				(this.metrics.errorsByCommand.get(commandKey) ?? 0) + 1
+				(this.metrics.errorsByCommand.get(commandKey) ?? 0) + 1,
 			);
 			if (err instanceof WrkqCliError) {
 				this.metrics.lastErrorAt = new Date().toISOString();
@@ -177,8 +183,8 @@ export class WrkqCli {
 							[bin, ...args].join(' '),
 							code,
 							stdout,
-							stderr
-						)
+							stderr,
+						),
 					);
 					return;
 				}

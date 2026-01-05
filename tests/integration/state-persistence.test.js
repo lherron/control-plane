@@ -85,57 +85,53 @@ after(async () => {
 	if (rootDir) await fs.rm(rootDir, { recursive: true, force: true });
 });
 
-test(
-	'spaces and bindings persist across control-plane restarts',
-	{ timeout: 20_000 },
-	async () => {
-		stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-vnext-state-itest-'));
-		rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-vnext-state-space-'));
-		const token = `itest-${randomUUID()}`;
+test('spaces and bindings persist across control-plane restarts', { timeout: 20_000 }, async () => {
+	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-vnext-state-itest-'));
+	rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-vnext-state-space-'));
+	const token = `itest-${randomUUID()}`;
 
-		const spaceId = `persist-${randomUUID().slice(0, 8)}`;
-		const gatewayId = `discord-${randomUUID().slice(0, 6)}`;
-		const bindingId = randomUUID();
+	const spaceId = `persist-${randomUUID().slice(0, 8)}`;
+	const gatewayId = `discord-${randomUUID().slice(0, 6)}`;
+	const bindingId = randomUUID();
 
-		const port1 = await getFreePort();
-		const { proc: cp1, baseUrl: url1 } = await startCp({ token, port: port1, stateDir });
-		try {
-			await cpFetchJson(url1, token, '/admin/spaces', {
-				method: 'POST',
-				body: { spaceId, rootDir },
-			});
-			await cpFetchJson(url1, token, '/admin/bindings', {
-				method: 'POST',
-				body: {
-					binding: {
-						bindingId,
-						gatewayId,
-						conversation: { kind: 'discord', workspaceId: 'g1', channelId: 'c1' },
-						spaceId,
-						createdAt: Date.now(),
-					},
+	const port1 = await getFreePort();
+	const { proc: cp1, baseUrl: url1 } = await startCp({ token, port: port1, stateDir });
+	try {
+		await cpFetchJson(url1, token, '/admin/spaces', {
+			method: 'POST',
+			body: { spaceId, rootDir },
+		});
+		await cpFetchJson(url1, token, '/admin/bindings', {
+			method: 'POST',
+			body: {
+				binding: {
+					bindingId,
+					gatewayId,
+					conversation: { kind: 'discord', workspaceId: 'g1', channelId: 'c1' },
+					spaceId,
+					createdAt: Date.now(),
 				},
-			});
-		} finally {
-			await stopCp(cp1);
-		}
+			},
+		});
+	} finally {
+		await stopCp(cp1);
+	}
 
-		const port2 = await getFreePort();
-		const { proc: cp2, baseUrl: url2 } = await startCp({ token, port: port2, stateDir });
-		try {
-			const spaces = await cpFetchJson(url2, token, '/admin/spaces');
-			assert.equal(
-				spaces.some((p) => p.spaceId === spaceId),
-				true,
-			);
+	const port2 = await getFreePort();
+	const { proc: cp2, baseUrl: url2 } = await startCp({ token, port: port2, stateDir });
+	try {
+		const spaces = await cpFetchJson(url2, token, '/admin/spaces');
+		assert.equal(
+			spaces.some((p) => p.spaceId === spaceId),
+			true,
+		);
 
-			const bindings = await cpFetchJson(url2, token, '/admin/bindings');
-			const binding = bindings.find((b) => b.bindingId === bindingId);
-			assert.ok(binding);
-			assert.equal(binding.spaceId, spaceId);
-			assert.equal(binding.gatewayId, gatewayId);
-		} finally {
-			await stopCp(cp2);
-		}
-	},
-);
+		const bindings = await cpFetchJson(url2, token, '/admin/bindings');
+		const binding = bindings.find((b) => b.bindingId === bindingId);
+		assert.ok(binding);
+		assert.equal(binding.spaceId, spaceId);
+		assert.equal(binding.gatewayId, gatewayId);
+	} finally {
+		await stopCp(cp2);
+	}
+});

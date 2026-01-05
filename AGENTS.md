@@ -105,3 +105,23 @@ These tools are dogfooded while they're being developed. The goal is **dev runni
 
 - Copy `.env.example` to `.env` for local runs; never commit tokens (e.g., `DISCORD_TOKEN`, `REX_TOKEN`).
 - Local state/logs commonly live under `~/.rex/` (configurable via `REX_STATE_DIR`, `REX_LOG_DIR`).
+
+## Control Plane API (curl)
+
+Use the `x-cp-token` header for authentication when calling the Control Plane API directly:
+
+```bash
+# Get project list
+curl -s 'http://127.0.0.1:18420/admin/wrkq/projects' -H 'x-cp-token: dev' | jq .
+
+# Get tasks for a project
+curl -s 'http://127.0.0.1:18420/admin/wrkq/<projectId>/tasks' -H 'x-cp-token: dev' | jq .
+
+# Update a task
+curl -s -X PATCH 'http://127.0.0.1:18420/admin/wrkq/<projectId>/tasks/<taskId>' \
+  -H 'x-cp-token: dev' \
+  -H 'Content-Type: application/json' \
+  -d '{"state":"in_progress"}' | jq .
+```
+
+**Note:** Dev stack uses port 18420, stable stack uses port 8420.

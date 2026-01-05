@@ -13,7 +13,7 @@
  *
  * Usage:
  *   npx tsx tests/e2e-render.ts                    # Start fresh control plane
- *   CP_URL=http://localhost:7420 npx tsx tests/e2e-render.ts  # Use existing
+ *   CP_URL=http://localhost:18420 npx tsx tests/e2e-render.ts  # Use existing
  */
 export {};
 //# sourceMappingURL=e2e-render.d.ts.map

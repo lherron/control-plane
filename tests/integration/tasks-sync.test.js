@@ -202,7 +202,7 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 				'x-wrkq-actor': 'alpha-agent',
 			},
 			body: JSON.stringify({ title: 'Alpha task', description: 'Alpha test task' }),
-		}
+		},
 	);
 	assert.equal(createAlpha.status, 201);
 	const alphaTask = (await createAlpha.json()).task;
@@ -220,7 +220,7 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 				'x-wrkq-actor': 'alpha-agent',
 			},
 			body: JSON.stringify({ title: 'Alpha root task', description: 'Alpha root task' }),
-		}
+		},
 	);
 	assert.equal(createAlphaRoot.status, 201);
 	const alphaRootTask = (await createAlphaRoot.json()).task;
@@ -237,7 +237,7 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 				'x-wrkq-actor': 'beta-agent',
 			},
 			body: JSON.stringify({ title: 'Beta task', description: 'Beta test task' }),
-		}
+		},
 	);
 	assert.equal(createBeta.status, 201);
 	const betaTask = (await createBeta.json()).task;
@@ -250,8 +250,14 @@ test('admin/tasks exposes project-scoped tasks and cross-project list', async ()
 	});
 	assert.equal(alphaList.status, 200);
 	const alphaListJson = await alphaList.json();
-	assert.equal(alphaListJson.tasks.some((task) => task.slug === alphaTask.slug), true);
-	assert.equal(alphaListJson.tasks.some((task) => task.slug === betaTask.slug), false);
+	assert.equal(
+		alphaListJson.tasks.some((task) => task.slug === alphaTask.slug),
+		true,
+	);
+	assert.equal(
+		alphaListJson.tasks.some((task) => task.slug === betaTask.slug),
+		false,
+	);
 
 	const crossList = await fetch(`${baseUrl}/admin/tasks/tasks?filter=all`, {
 		headers: { 'x-cp-token': token },
@@ -324,15 +330,18 @@ test('admin/tasks sync export/import handles bundles', async () => {
 	const inbox = findContainer(treeJson.containers, 'inbox');
 	assert.ok(inbox, 'expected sync inbox');
 
-	const createRes = await fetch(`${baseUrl}/admin/tasks/${projectId}/containers/${inbox.id}/tasks`, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/json',
-			'x-cp-token': token,
-			'x-wrkq-actor': 'sync-agent',
+	const createRes = await fetch(
+		`${baseUrl}/admin/tasks/${projectId}/containers/${inbox.id}/tasks`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+				'x-wrkq-actor': 'sync-agent',
+			},
+			body: JSON.stringify({ title: 'Sync seed task' }),
 		},
-		body: JSON.stringify({ title: 'Sync seed task' }),
-	});
+	);
 	assert.equal(createRes.status, 201);
 
 	const exportRes = await fetch(`${baseUrl}/admin/tasks/sync/export`, {
@@ -364,27 +373,43 @@ test('admin/tasks sync export/import handles bundles', async () => {
 		.map((entry) => entry.replace(/^\.\/?/, ''));
 	assert.equal(exportEntries.includes('manifest.json'), true);
 	assert.equal(exportEntries.includes('wrkq.db'), true);
-	assert.equal(exportEntries.some((entry) => entry.startsWith('bundle/')), true);
+	assert.equal(
+		exportEntries.some((entry) => entry.startsWith('bundle/')),
+		true,
+	);
 
 	const offlineDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-sync-offline-'));
 	const offlineDb = path.join(offlineDir, 'wrkq.db');
 	const offlineInit = await runWrkqAdm(['init', '--db', offlineDb], process.env);
 	assert.equal(offlineInit.code, 0, offlineInit.stderr);
-	const offlineMkdir = await runWrkq(['mkdir', '-p', `${projectId}/inbox`, '--db', offlineDb], process.env);
+	const offlineMkdir = await runWrkq(
+		['mkdir', '-p', `${projectId}/inbox`, '--db', offlineDb],
+		process.env,
+	);
 	assert.equal(offlineMkdir.code, 0, offlineMkdir.stderr);
 
 	const offlineSlug = `offline-${randomUUID().slice(0, 6)}`;
 	const offlineTouch = await runWrkq(
 		['touch', `${projectId}/inbox/${offlineSlug}`, '-t', 'Offline task', '--db', offlineDb],
-		process.env
+		process.env,
 	);
 	assert.equal(offlineTouch.code, 0, offlineTouch.stderr);
 
 	const bundleDir = path.join(offlineDir, 'bundle');
 	await fs.mkdir(bundleDir, { recursive: true });
 	const bundleCreate = await runWrkq(
-		['bundle', 'create', '--out', bundleDir, '--project', projectId, '--no-events', '--db', offlineDb],
-		process.env
+		[
+			'bundle',
+			'create',
+			'--out',
+			bundleDir,
+			'--project',
+			projectId,
+			'--no-events',
+			'--db',
+			offlineDb,
+		],
+		process.env,
 	);
 	assert.equal(bundleCreate.code, 0, bundleCreate.stderr);
 
@@ -413,7 +438,10 @@ test('admin/tasks sync export/import handles bundles', async () => {
 	});
 	assert.equal(listRes.status, 200);
 	const listJson = await listRes.json();
-	assert.equal(listJson.tasks.some((task) => task.slug === offlineSlug), true);
+	assert.equal(
+		listJson.tasks.some((task) => task.slug === offlineSlug),
+		true,
+	);
 
 	await fs.rm(exportDir, { recursive: true, force: true });
 	await fs.rm(offlineDir, { recursive: true, force: true });

@@ -1,16 +1,16 @@
 import {
-	createLogger,
 	type BlasterStatus,
-	type MasterDecision,
 	type MasterConfig,
+	type MasterDecision,
 	type NormalizedInput,
 	type ProjectId,
 	type RunId,
+	createLogger,
 } from '@lherron/shared';
 import { MasterSession } from '@lherron/sidecar';
 import type { ProjectInfo } from '@lherron/sidecar';
 import type { CancelResult } from '@lherron/sidecar';
-import type { StoredPreference, PreferenceValue } from '@lherron/sidecar';
+import type { PreferenceValue, StoredPreference } from '@lherron/sidecar';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -76,28 +76,34 @@ export class MasterRouter {
 		}
 
 		const masterConfig = this.deps.getMasterConfig?.(projectId);
+		const getBlasterStatus = this.deps.getBlasterStatus;
+		const getProjectInfo = this.deps.getProjectInfo;
+		const cancelRun = this.deps.cancelRun;
+		const getPreference = this.deps.getPreference;
+		const setPreference = this.deps.setPreference;
+		const listPreferences = this.deps.listPreferences;
 		const session = new MasterSession({
 			projectId,
 			cwd,
 			stateDir: this.config.stateDir,
 			master: masterConfig,
-			getBlasterStatus: this.deps.getBlasterStatus
-				? () => this.deps.getBlasterStatus!(projectId)
+			getBlasterStatus: getBlasterStatus
+				? () => getBlasterStatus(projectId)
 				: undefined,
-			getProjectInfo: this.deps.getProjectInfo
-				? () => this.deps.getProjectInfo!(projectId)
+			getProjectInfo: getProjectInfo
+				? () => getProjectInfo(projectId)
 				: undefined,
-			cancelRun: this.deps.cancelRun
-				? (runId) => this.deps.cancelRun!(projectId, runId)
+			cancelRun: cancelRun
+				? (runId) => cancelRun(projectId, runId)
 				: undefined,
-			getPreference: this.deps.getPreference
-				? (key) => this.deps.getPreference!(projectId, key)
+			getPreference: getPreference
+				? (key) => getPreference(projectId, key)
 				: undefined,
-			setPreference: this.deps.setPreference
-				? (key, value) => this.deps.setPreference!(projectId, key, value)
+			setPreference: setPreference
+				? (key, value) => setPreference(projectId, key, value)
 				: undefined,
-			listPreferences: this.deps.listPreferences
-				? () => this.deps.listPreferences!(projectId)
+			listPreferences: listPreferences
+				? () => listPreferences(projectId)
 				: undefined,
 		});
 

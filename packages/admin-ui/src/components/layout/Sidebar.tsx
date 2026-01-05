@@ -1,19 +1,19 @@
-import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
-	LayoutDashboard,
-	FolderKanban,
-	Radio,
-	Zap,
-	Link2,
-	Router,
 	Activity,
-	Settings,
-	Hexagon,
 	ChevronRight,
 	CircleDot,
+	FolderKanban,
 	GitBranch,
+	Hexagon,
+	LayoutDashboard,
+	Link2,
+	Radio,
+	Router,
+	Settings,
+	Zap,
 } from 'lucide-react';
+import { NavLink, useLocation } from 'react-router-dom';
 
 const navigationGroups = [
 	{
@@ -92,7 +92,7 @@ export function Sidebar() {
 											'group flex items-center gap-3 px-3 py-2.5 rounded-md text-sm transition-all duration-150',
 											isActive
 												? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
-												: 'text-sidebar-foreground/60 hover:bg-sidebar-accent/40 hover:text-sidebar-foreground'
+												: 'text-sidebar-foreground/60 hover:bg-sidebar-accent/40 hover:text-sidebar-foreground',
 										)}
 									>
 										<item.icon
@@ -100,14 +100,12 @@ export function Sidebar() {
 												'w-4 h-4 transition-colors',
 												isActive
 													? 'text-primary'
-													: 'text-muted-foreground group-hover:text-sidebar-foreground'
+													: 'text-muted-foreground group-hover:text-sidebar-foreground',
 											)}
 											strokeWidth={isActive ? 2 : 1.5}
 										/>
 										<span className="flex-1">{item.name}</span>
-										{isActive && (
-											<ChevronRight className="w-3.5 h-3.5 text-primary" />
-										)}
+										{isActive && <ChevronRight className="w-3.5 h-3.5 text-primary" />}
 									</NavLink>
 								);
 							})}
@@ -128,9 +126,7 @@ export function Sidebar() {
 							Control Plane Online
 						</span>
 					</div>
-					<p className="text-[10px] text-muted-foreground mt-1 ml-4">
-						All systems operational
-					</p>
+					<p className="text-[10px] text-muted-foreground mt-1 ml-4">All systems operational</p>
 				</div>
 			</div>
 		</aside>

@@ -18,7 +18,7 @@
  *   just test-e2e-discord <gateway-id> <channel-id>
  *
  * Environment:
- *   CP_URL    - Control plane URL (default: http://127.0.0.1:7420)
+ *   CP_URL    - Control plane URL (default: http://127.0.0.1:18420)
  *   CP_TOKEN     - Auth token (default: dev)
  */
 
@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..');
 
-const CP_URL = process.env.CP_URL || 'http://127.0.0.1:7420';
+const CP_URL = process.env.CP_URL || 'http://127.0.0.1:18420';
 const TOKEN = process.env.CP_TOKEN || 'dev';
 const GATEWAY_ID = process.argv[2];
 const CHANNEL_ID = process.argv[3];
@@ -130,9 +130,7 @@ async function main() {
 	const spaceStatus = status.spaces?.find((p) => p.spaceId === SPACE_ID);
 
 	if (spaceStatus?.activeRun) {
-		console.log(
-			`  ⚠ Run still active (may not have completed): ${spaceStatus.activeRun.runId}\n`,
-		);
+		console.log(`  ⚠ Run still active (may not have completed): ${spaceStatus.activeRun.runId}\n`);
 	} else {
 		console.log('  ✓ Run completed (no active run)\n');
 	}

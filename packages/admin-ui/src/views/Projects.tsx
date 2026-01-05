@@ -1,41 +1,39 @@
-import { useState, useEffect } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import {
-	Plus,
-	Search,
-	Filter,
-	FolderKanban,
-	MoreVertical,
-	Trash2,
-	Settings,
-	ExternalLink,
-	Loader2,
-	AlertTriangle,
-	Shield,
-} from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { StatusBadge } from '@/components/ui/status-badge';
-import { ProjectCardSkeleton } from '@/components/ui/skeleton';
 import { InlineError } from '@/components/ErrorBoundary';
-import { useApiData, useApiMutation } from '@/hooks';
+import { Button } from '@/components/ui/button';
+import { ProjectCardSkeleton } from '@/components/ui/skeleton';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { useToast } from '@/contexts';
+import { useApiData, useApiMutation } from '@/hooks';
 import {
-	listProjects,
-	listSessions,
-	listBindings,
 	createProject,
 	deleteProject,
 	getProjectIntegrity,
+	listBindings,
+	listProjects,
+	listSessions,
 } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
-import type { ProjectConfig, CatalogIntegrityResult, SessionBackendKind } from '@/types/api';
+import type { CatalogIntegrityResult, ProjectConfig, SessionBackendKind } from '@/types/api';
+import {
+	AlertTriangle,
+	ExternalLink,
+	Filter,
+	FolderKanban,
+	Loader2,
+	MoreVertical,
+	Plus,
+	Search,
+	Settings,
+	Shield,
+	Trash2,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 
 export function Projects() {
 	const [searchParams, setSearchParams] = useSearchParams();
 	const [searchQuery, setSearchQuery] = useState('');
-	const [showCreateModal, setShowCreateModal] = useState(
-		searchParams.get('action') === 'create'
-	);
+	const [showCreateModal, setShowCreateModal] = useState(searchParams.get('action') === 'create');
 	const [deleteTarget, setDeleteTarget] = useState<ProjectConfig | null>(null);
 	const [integrityByProject, setIntegrityByProject] = useState<
 		Record<
@@ -79,7 +77,7 @@ export function Projects() {
 		});
 
 		const results = await Promise.allSettled(
-			projectList.map((project) => getProjectIntegrity(project.projectId))
+			projectList.map((project) => getProjectIntegrity(project.projectId)),
 		);
 
 		setIntegrityByProject((prev) => {
@@ -101,6 +99,7 @@ export function Projects() {
 		setIsCheckingIntegrity(false);
 	};
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: refreshIntegrity is stable, only run when projects changes
 	useEffect(() => {
 		if (!projects || projects.length === 0) return;
 		void refreshIntegrity(projects);
@@ -109,7 +108,7 @@ export function Projects() {
 	const filteredProjects = (projects || []).filter(
 		(p) =>
 			p.projectId.toLowerCase().includes(searchQuery.toLowerCase()) ||
-			p.rootDir.toLowerCase().includes(searchQuery.toLowerCase())
+			p.rootDir.toLowerCase().includes(searchQuery.toLowerCase()),
 	);
 
 	const getProjectStats = (projectId: string) => {
@@ -385,7 +384,7 @@ function ProjectCard({ project, stats, integrity, onDelete }: ProjectCardProps) 
 					<p
 						className={cn(
 							'text-lg font-semibold font-mono',
-							stats.activeSessions > 0 && 'text-status-active'
+							stats.activeSessions > 0 && 'text-status-active',
 						)}
 					>
 						{stats.activeSessions}
@@ -408,17 +407,16 @@ function ProjectCard({ project, stats, integrity, onDelete }: ProjectCardProps) 
 					<span
 						className={cn(
 							'font-mono',
-							project.permissionPolicy?.alwaysAllowTools?.includes('*') &&
-								'text-status-healthy',
+							project.permissionPolicy?.alwaysAllowTools?.includes('*') && 'text-status-healthy',
 							project.permissionPolicy?.alwaysAllowTools &&
 								project.permissionPolicy.alwaysAllowTools.length === 0 &&
-								'text-status-warning'
+								'text-status-warning',
 						)}
 					>
 						{project.permissionPolicy?.alwaysAllowTools?.includes('*')
 							? 'allow-all'
 							: project.permissionPolicy?.alwaysAllowTools &&
-								  project.permissionPolicy.alwaysAllowTools.length > 0
+									project.permissionPolicy.alwaysAllowTools.length > 0
 								? 'custom'
 								: 'ask'}
 					</span>
@@ -484,19 +482,13 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 			});
 			onSuccess();
 		} catch (err) {
-			toast.error(
-				'Failed to create project',
-				err instanceof Error ? err.message : 'Unknown error'
-			);
+			toast.error('Failed to create project', err instanceof Error ? err.message : 'Unknown error');
 		}
 	};
 
 	return (
 		<div className="fixed inset-0 z-50 flex items-center justify-center">
-			<div
-				className="absolute inset-0 bg-background/80 backdrop-blur-sm"
-				onClick={onClose}
-			/>
+			<div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={onClose} />
 			<div className="relative w-full max-w-lg rounded-lg border border-border bg-card shadow-xl">
 				<form onSubmit={handleSubmit}>
 					<div className="p-6 border-b border-border">
@@ -558,7 +550,7 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 											'px-4 py-3 rounded-md border cursor-pointer transition-colors',
 											backend === option.value
 												? 'border-primary bg-primary/5'
-												: 'border-border hover:border-muted-foreground'
+												: 'border-border hover:border-muted-foreground',
 										)}
 									>
 										<input
@@ -580,9 +572,7 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 
 						{backend === 'playback' && (
 							<div>
-								<label className="block text-sm font-medium mb-2">
-									Playback Recording ID
-								</label>
+								<label className="block text-sm font-medium mb-2">Playback Recording ID</label>
 								<input
 									type="text"
 									value={playbackRecordingId}
@@ -606,14 +596,10 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 											'px-3 py-2 rounded-md border text-xs uppercase tracking-wider transition-colors',
 											policyMode === mode
 												? 'border-primary bg-primary/10 text-primary'
-												: 'border-border text-muted-foreground hover:bg-muted/30'
+												: 'border-border text-muted-foreground hover:bg-muted/30',
 										)}
 									>
-										{mode === 'allow-all'
-											? 'Allow All'
-											: mode === 'ask'
-												? 'Ask'
-												: 'Custom'}
+										{mode === 'allow-all' ? 'Allow All' : mode === 'ask' ? 'Ask' : 'Custom'}
 									</button>
 								))}
 							</div>
@@ -644,10 +630,7 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 						<Button type="button" variant="outline" onClick={onClose} disabled={isLoading}>
 							Cancel
 						</Button>
-						<Button
-							type="submit"
-							disabled={!rootDir || !effectiveProjectId || isLoading}
-						>
+						<Button type="submit" disabled={!rootDir || !effectiveProjectId || isLoading}>
 							{isLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
 							Create Project
 						</Button>
@@ -673,19 +656,13 @@ function DeleteProjectModal({ project, onClose, onSuccess }: DeleteProjectModalP
 			await mutate(project.projectId);
 			onSuccess();
 		} catch (err) {
-			toast.error(
-				'Failed to delete project',
-				err instanceof Error ? err.message : 'Unknown error'
-			);
+			toast.error('Failed to delete project', err instanceof Error ? err.message : 'Unknown error');
 		}
 	};
 
 	return (
 		<div className="fixed inset-0 z-50 flex items-center justify-center">
-			<div
-				className="absolute inset-0 bg-background/80 backdrop-blur-sm"
-				onClick={onClose}
-			/>
+			<div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={onClose} />
 			<div className="relative w-full max-w-md rounded-lg border border-border bg-card shadow-xl">
 				<div className="p-6">
 					<div className="flex items-center gap-4 mb-4">
@@ -694,9 +671,7 @@ function DeleteProjectModal({ project, onClose, onSuccess }: DeleteProjectModalP
 						</div>
 						<div>
 							<h2 className="text-lg font-semibold">Delete Project</h2>
-							<p className="text-sm text-muted-foreground">
-								This action cannot be undone
-							</p>
+							<p className="text-sm text-muted-foreground">This action cannot be undone</p>
 						</div>
 					</div>
 
@@ -706,8 +681,8 @@ function DeleteProjectModal({ project, onClose, onSuccess }: DeleteProjectModalP
 					</div>
 
 					<p className="text-sm text-muted-foreground">
-						Deleting this project will remove its configuration. Sessions and bindings
-						associated with this project may be affected.
+						Deleting this project will remove its configuration. Sessions and bindings associated
+						with this project may be affected.
 					</p>
 
 					{error && (

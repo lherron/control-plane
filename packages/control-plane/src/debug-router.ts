@@ -24,9 +24,11 @@ export function createDebugRouter(deps: {
 	router.get('/ledger', (req, res) => {
 		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const tail = Number.parseInt(String(req.query.tail ?? '200'), 10) || 200;
-		const entries = deps.ledger.tail(tail).map((entry) =>
-			entry.projectId && !entry.spaceId ? { ...entry, spaceId: entry.projectId } : entry,
-		);
+		const entries = deps.ledger
+			.tail(tail)
+			.map((entry) =>
+				entry.projectId && !entry.spaceId ? { ...entry, spaceId: entry.projectId } : entry,
+			);
 		return res.json(entries);
 	});
 

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
+import type { ExtensionFactory, ToolDefinition } from '@mariozechner/pi-coding-agent';
 import { build } from 'esbuild';
-import type { CustomToolFactory, HookFactory } from '@mariozechner/pi-coding-agent';
 import { TranspilerCache } from './cache.js';
 
 export interface TranspiledModule<T> {
@@ -10,6 +10,8 @@ export interface TranspiledModule<T> {
 	code: string;
 	module: T;
 }
+
+type LegacyToolFactory = (pi: unknown) => ToolDefinition | void;
 
 const cache = new TranspilerCache();
 const require = createRequire(import.meta.url);
@@ -27,7 +29,9 @@ function resolveFallbackNodePaths(): string[] {
 }
 
 function hashSource(source: string, resolveDir?: string): string {
-	return createHash('sha256').update(`${resolveDir ?? ''}\0${source}`).digest('hex');
+	return createHash('sha256')
+		.update(`${resolveDir ?? ''}\0${source}`)
+		.digest('hex');
 }
 
 function toDataUrl(code: string): string {
@@ -70,15 +74,15 @@ async function compileModule<T>(
 	return cached;
 }
 
-export async function transpileHookFactory(
+export async function transpileExtensionFactory(
 	source: string,
-	sourceLabel = 'hook.ts',
+	sourceLabel = 'extension.ts',
 	resolveDir?: string,
-): Promise<TranspiledModule<HookFactory>> {
-	const compiled = await compileModule<HookFactory>(source, sourceLabel, resolveDir);
-	const factory = (compiled.module as { default?: HookFactory }).default ?? compiled.module;
+): Promise<TranspiledModule<ExtensionFactory>> {
+	const compiled = await compileModule<ExtensionFactory>(source, sourceLabel, resolveDir);
+	const factory = (compiled.module as { default?: ExtensionFactory }).default ?? compiled.module;
 	if (typeof factory !== 'function') {
-		throw new Error('Hook module must export a default HookFactory function');
+		throw new Error('Extension module must export a default ExtensionFactory function');
 	}
 	return { ...compiled, module: factory };
 }
@@ -87,11 +91,11 @@ export async function transpileToolFactory(
 	source: string,
 	sourceLabel = 'tool.ts',
 	resolveDir?: string,
-): Promise<TranspiledModule<CustomToolFactory>> {
-	const compiled = await compileModule<CustomToolFactory>(source, sourceLabel, resolveDir);
-	const factory = (compiled.module as { default?: CustomToolFactory }).default ?? compiled.module;
+): Promise<TranspiledModule<LegacyToolFactory>> {
+	const compiled = await compileModule<LegacyToolFactory>(source, sourceLabel, resolveDir);
+	const factory = (compiled.module as { default?: LegacyToolFactory }).default ?? compiled.module;
 	if (typeof factory !== 'function') {
-		throw new Error('Tool module must export a default CustomToolFactory function');
+		throw new Error('Tool module must export a default tool factory function');
 	}
 	return { ...compiled, module: factory };
 }

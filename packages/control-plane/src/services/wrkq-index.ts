@@ -2,17 +2,17 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-	taskStateSchema,
-	taskKindSchema,
-	taskRunStatusSchema,
-	actorRoleSchema,
 	type ContainerNode,
 	type ProjectTaskListItem,
 	type TaskRunStatus,
+	actorRoleSchema,
+	taskKindSchema,
+	taskRunStatusSchema,
+	taskStateSchema,
 } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from '../fs.js';
 import type { ProjectRegistry } from '../registry.js';
-import { WrkqCli } from './wrkq-cli.js';
+import type { WrkqCli } from './wrkq-cli.js';
 import { getWrkqEnabledProjects, resolveWrkqDbPath } from './wrkq-utils.js';
 import { parseLabels, parseMeta } from './wrkq-utils.js';
 
@@ -131,7 +131,7 @@ export class WrkqIndexService {
 	constructor(
 		private readonly registry: ProjectRegistry,
 		private readonly wrkqCli: WrkqCli,
-		private readonly stateDir: string
+		private readonly stateDir: string,
 	) {}
 
 	private filePath(): string {
@@ -245,7 +245,7 @@ export class WrkqIndexService {
 
 		const limited = sorted.slice(0, options.limit);
 		const totalOpenTasks = allTasks.filter((task) =>
-			['open', 'in_progress', 'blocked'].includes(task.state)
+			['open', 'in_progress', 'blocked'].includes(task.state),
 		).length;
 
 		return {
@@ -262,7 +262,7 @@ export class WrkqIndexService {
 		limit: number;
 	}): { tasks: IndexedTask[]; projectCount: number } {
 		const tasks = [...this.projects.values()].flatMap((project) =>
-			project.tasks.filter((task) => task.path.startsWith('inbox/'))
+			project.tasks.filter((task) => task.path.startsWith('inbox/')),
 		);
 		const filtered = options.filter.length
 			? tasks.filter((task) => options.filter.includes(task.state))
@@ -339,9 +339,12 @@ export class WrkqIndexService {
 			if (since > maxSince) maxSince = since;
 		}
 
-		const child = this.wrkqCli.spawnWrkq(['watch', '--ndjson', '--since', String(maxSince), '--follow=true'], {
-			dbPath,
-		});
+		const child = this.wrkqCli.spawnWrkq(
+			['watch', '--ndjson', '--since', String(maxSince), '--follow=true'],
+			{
+				dbPath,
+			},
+		);
 		this.watchProcessesByDb.set(dbPath, child);
 		let buffer = '';
 		child.stdout.setEncoding('utf8');
@@ -439,23 +442,34 @@ export class WrkqIndexService {
 			}
 
 			// Fetch all data ONCE for this dbPath
-			const containers = (await this.wrkqCli.runJson(['find', '--type', 'p'], { dbPath })) as WrkqFindEntry[] | null;
+			const containers = (await this.wrkqCli.runJson(['find', '--type', 'p'], { dbPath })) as
+				| WrkqFindEntry[]
+				| null;
 			const containerList = containers ?? [];
 			const containerByPath = new Map(containerList.map((c) => [c.path, c]));
 			const containerByUuid = new Map(containerList.map((c) => [c.uuid, c]));
 
-			const taskEntries = (await this.wrkqCli.runJson(['find'], { dbPath })) as WrkqFindEntry[] | null;
-			const archivedEntries = (await this.wrkqCli.runJson(['find', '--state', 'archived'], { dbPath })) as
+			const taskEntries = (await this.wrkqCli.runJson(['find'], { dbPath })) as
 				| WrkqFindEntry[]
 				| null;
-			const tasks = [...(taskEntries ?? []), ...(archivedEntries ?? [])].filter((t) => t.type === 'task');
+			const archivedEntries = (await this.wrkqCli.runJson(['find', '--state', 'archived'], {
+				dbPath,
+			})) as WrkqFindEntry[] | null;
+			const tasks = [...(taskEntries ?? []), ...(archivedEntries ?? [])].filter(
+				(t) => t.type === 'task',
+			);
 
-			const actorRows = (await this.wrkqCli.runAdmJson(['actors', 'ls'], { dbPath })) as WrkqAdmActor[] | null;
+			const actorRows = (await this.wrkqCli.runAdmJson(['actors', 'ls'], { dbPath })) as
+				| WrkqAdmActor[]
+				| null;
 			const actors = actorRows ?? [];
 			const actorBySlug = new Map(actors.map((actor) => [actor.slug, actor]));
 			const actorByUuid = new Map(actors.map((actor) => [actor.uuid, actor]));
 
-			const detailedTasks = await this.fetchTaskDetails(dbPath, tasks.map((task) => task.uuid));
+			const detailedTasks = await this.fetchTaskDetails(
+				dbPath,
+				tasks.map((task) => task.uuid),
+			);
 			const detailedByUuid = new Map(detailedTasks.map((task) => [task.uuid, task]));
 
 			// Build container tree once (it's the same for all projects)
@@ -468,8 +482,14 @@ export class WrkqIndexService {
 				const projectName = project.wrkqDisplayName || project.projectId;
 
 				const indexedTasks = this.buildIndexedTasks(
-					tasks, detailedByUuid, containerByPath, containerByUuid,
-					actorBySlug, actorByUuid, projectId, projectName
+					tasks,
+					detailedByUuid,
+					containerByPath,
+					containerByUuid,
+					actorBySlug,
+					actorByUuid,
+					projectId,
+					projectName,
 				);
 
 				this.projects.set(projectId, {
@@ -505,18 +525,19 @@ export class WrkqIndexService {
 			const container = containerByPath.get(containerPath);
 			const projectNode = container ? containerByUuid.get(container.uuid) : null;
 			const assigneeSlug = detail?.assignee ?? null;
-			const assigneeActor = assigneeSlug ? actorBySlug.get(assigneeSlug) ?? null : null;
+			const assigneeActor = assigneeSlug ? (actorBySlug.get(assigneeSlug) ?? null) : null;
 			const assigneeUuid = detail?.assignee_actor_uuid ?? null;
-			const assigneeActorByUuid = assigneeUuid ? actorByUuid.get(assigneeUuid) ?? null : null;
-			const assignee = assigneeActor || assigneeActorByUuid
-				? {
-						uuid: assigneeActorByUuid?.uuid ?? assigneeActor?.uuid ?? assigneeUuid ?? '',
-						slug: assigneeActor?.slug ?? assigneeActorByUuid?.slug ?? assigneeSlug ?? '',
-						role: actorRoleSchema.parse(
-							assigneeActor?.role ?? assigneeActorByUuid?.role ?? 'agent'
-						),
-					}
-				: null;
+			const assigneeActorByUuid = assigneeUuid ? (actorByUuid.get(assigneeUuid) ?? null) : null;
+			const assignee =
+				assigneeActor || assigneeActorByUuid
+					? {
+							uuid: assigneeActorByUuid?.uuid ?? assigneeActor?.uuid ?? assigneeUuid ?? '',
+							slug: assigneeActor?.slug ?? assigneeActorByUuid?.slug ?? assigneeSlug ?? '',
+							role: actorRoleSchema.parse(
+								assigneeActor?.role ?? assigneeActorByUuid?.role ?? 'agent',
+							),
+						}
+					: null;
 
 			const projectRef = projectNode ?? container;
 			return {
@@ -600,7 +621,7 @@ export class WrkqIndexService {
 
 		nodes.forEach((node) => {
 			if (node.parent_uuid && nodes.has(node.parent_uuid)) {
-				nodes.get(node.parent_uuid)!.children.push(node);
+				nodes.get(node.parent_uuid)?.children.push(node);
 			} else {
 				roots.push(node);
 			}

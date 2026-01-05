@@ -4,7 +4,7 @@ import type { ProjectRegistry } from '../registry.js';
 export class WrkqDbUnavailableError extends Error {
 	constructor(
 		message: string,
-		public cause?: Error
+		public cause?: Error,
 	) {
 		super(message);
 		this.name = 'WrkqDbUnavailableError';
@@ -46,7 +46,9 @@ export function getWrkqProject(registry: ProjectRegistry, projectId: string): Pr
 
 export function getWrkqEnabledProjects(registry: ProjectRegistry): ProjectConfig[] {
 	const canonical = getCanonicalWrkqDbPath();
-	return registry.listProjects().filter((p) => p.wrkqEnabled !== false && (canonical || p.wrkqDbPath));
+	return registry
+		.listProjects()
+		.filter((p) => p.wrkqEnabled !== false && (canonical || p.wrkqDbPath));
 }
 
 export function parseLabels(raw: unknown): string[] {

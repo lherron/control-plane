@@ -1,77 +1,77 @@
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { promises as fs } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import {
+	type ContainerNode,
+	type ProjectTaskListItem,
+	type RunDetail,
+	type TaskComment,
+	type TaskDetail,
+	type TaskRelationWithTasks,
+	type TaskRunStatus,
+	ackTasksRequestSchema,
+	actorRoleSchema,
+	containersTreeResponseSchema,
+	createCommentRequestSchema,
+	createTaskRelationRequestSchema,
+	createTaskRequestSchema,
+	createWrkqActorRequestSchema,
+	crossProjectContainersTreeSchema,
+	crossProjectTaskMoveRequestSchema,
+	crossProjectTaskMoveResponseSchema,
+	crossProjectTasksResponseSchema,
+	projectTasksResponseSchema,
+	restoreTaskRequestSchema,
+	syncExportRequestSchema,
+	syncImportResponseSchema,
+	taskCommentsResponseSchema,
+	taskDetailResponseSchema,
+	taskKindSchema,
+	taskListQuerySchema,
+	taskProjectsResponseSchema,
+	taskRelationsResponseSchema,
+	taskRunStatusSchema,
+	taskStateSchema,
+	triageWrkqRequestSchema,
+	triageWrkqResponseSchema,
+	updateTaskRequestSchema,
+	updateWrkqActorRequestSchema,
+	wrkqActorResponseSchema,
+	wrkqActorsResponseSchema,
+	wrkqApiErrorSchema,
+} from '@lherron/shared';
 /**
  * WRKQ Router
  *
  * Express router for WRKQ task management endpoints.
  * Mounted at /admin/wrkq in the control-plane.
  */
-import { Router, raw, type Request, type Response, type NextFunction } from 'express';
-import { randomUUID } from 'node:crypto';
-import { promises as fs } from 'node:fs';
-import { execFile } from 'node:child_process';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
-import { promisify } from 'node:util';
+import { type NextFunction, type Request, type Response, Router, raw } from 'express';
 import { z } from 'zod';
-import {
-	taskStateSchema,
-	taskKindSchema,
-	taskRunStatusSchema,
-	triageWrkqRequestSchema,
-	triageWrkqResponseSchema,
-	actorRoleSchema,
-	taskListQuerySchema,
-	createTaskRequestSchema,
-	updateTaskRequestSchema,
-	ackTasksRequestSchema,
-	restoreTaskRequestSchema,
-	createCommentRequestSchema,
-	createTaskRelationRequestSchema,
-	containersTreeResponseSchema,
-	projectTasksResponseSchema,
-	crossProjectTasksResponseSchema,
-	taskProjectsResponseSchema,
-	taskDetailResponseSchema,
-	taskCommentsResponseSchema,
-	taskRelationsResponseSchema,
-	crossProjectContainersTreeSchema,
-	syncExportRequestSchema,
-	syncImportResponseSchema,
-	wrkqApiErrorSchema,
-	wrkqActorsResponseSchema,
-	wrkqActorResponseSchema,
-	createWrkqActorRequestSchema,
-	updateWrkqActorRequestSchema,
-	crossProjectTaskMoveRequestSchema,
-	crossProjectTaskMoveResponseSchema,
-	type ContainerNode,
-	type ProjectTaskListItem,
-	type TaskDetail,
-	type TaskComment,
-	type TaskRelationWithTasks,
-	type TaskRunStatus,
-	type RunDetail,
-} from '@lherron/shared';
 import type { ProjectRegistry } from './registry.js';
 import type { RunHistoryRepository } from './run-history-repository.js';
 import type { RunManager } from './run-manager.js';
-import type { SessionBackendRouter } from './session-backend-router.js';
-import type { SessionRepository } from './session-repository.js';
-import { WrkqCli, WrkqCliError } from './services/wrkq-cli.js';
-import { WrkqActorDirectory } from './services/wrkq-actor-directory.js';
-import { WrkqIndexService } from './services/wrkq-index.js';
-import { WrkqWriteQueue } from './services/wrkq-write-queue.js';
+import type { WrkqActorDirectory } from './services/wrkq-actor-directory.js';
+import { type WrkqCli, WrkqCliError } from './services/wrkq-cli.js';
+import type { WrkqIndexService } from './services/wrkq-index.js';
 import {
-	getWrkqEnabledProjects,
-	getWrkqProject,
-	getCanonicalWrkqDbPath,
-	resolveWrkqDbPath,
-	parseLabels,
-	parseMeta,
+	WrkqConflictError,
 	WrkqDbUnavailableError,
 	WrkqNotFoundError,
-	WrkqConflictError,
 	WrkqNotSupportedError,
+	getCanonicalWrkqDbPath,
+	getWrkqEnabledProjects,
+	getWrkqProject,
+	parseLabels,
+	parseMeta,
+	resolveWrkqDbPath,
 } from './services/wrkq-utils.js';
+import type { WrkqWriteQueue } from './services/wrkq-write-queue.js';
+import type { SessionBackendRouter } from './session-backend-router.js';
+import type { SessionRepository } from './session-repository.js';
 
 export interface WrkqRouterDeps {
 	registry: ProjectRegistry;
@@ -265,14 +265,17 @@ async function ensureProjectRoot(
 	wrkqCli: WrkqCli,
 	actorDirectory: WrkqActorDirectory | undefined,
 	dbPath: string,
-	projectId: string
+	projectId: string,
 ): Promise<void> {
 	const key = `${dbPath}::${projectId}`;
 	if (ensuredProjectRoots.has(key)) return;
 	const rootPath = projectRootPath(projectId);
 	try {
 		await ensureProjectActor(wrkqCli, actorDirectory, dbPath, SYSTEM_ACTOR_SLUG);
-		await wrkqCli.runText(['mkdir', '-p', `${rootPath}/inbox`], { dbPath, actor: SYSTEM_ACTOR_SLUG });
+		await wrkqCli.runText(['mkdir', '-p', `${rootPath}/inbox`], {
+			dbPath,
+			actor: SYSTEM_ACTOR_SLUG,
+		});
 		ensuredProjectRoots.add(key);
 	} catch (err) {
 		if (err instanceof WrkqCliError) {
@@ -334,12 +337,12 @@ async function getActorMaps(wrkqCli: WrkqCli, dbPath: string) {
 
 function mapAssignee(
 	detail: WrkqCatTask | undefined,
-	actorMaps: { bySlug: Map<string, WrkqActorRow>; byUuid: Map<string, WrkqActorRow> }
+	actorMaps: { bySlug: Map<string, WrkqActorRow>; byUuid: Map<string, WrkqActorRow> },
 ): ProjectTaskListItem['assignee'] {
 	const assigneeSlug = detail?.assignee ?? null;
 	const assigneeUuid = detail?.assignee_actor_uuid ?? null;
-	const assigneeBySlug = assigneeSlug ? actorMaps.bySlug.get(assigneeSlug) ?? null : null;
-	const assigneeByUuid = assigneeUuid ? actorMaps.byUuid.get(assigneeUuid) ?? null : null;
+	const assigneeBySlug = assigneeSlug ? (actorMaps.bySlug.get(assigneeSlug) ?? null) : null;
+	const assigneeByUuid = assigneeUuid ? (actorMaps.byUuid.get(assigneeUuid) ?? null) : null;
 	if (!assigneeBySlug && !assigneeByUuid && !assigneeUuid && !assigneeSlug) return null;
 	return {
 		uuid: assigneeByUuid?.uuid ?? assigneeUuid ?? assigneeBySlug?.uuid ?? '',
@@ -350,7 +353,7 @@ function mapAssignee(
 
 function mapActorSlug(
 	slug: string | undefined,
-	actorMaps: { bySlug: Map<string, WrkqActorRow> }
+	actorMaps: { bySlug: Map<string, WrkqActorRow> },
 ): { slug: string; role: 'human' | 'agent' | 'system' } {
 	const actor = slug ? actorMaps.bySlug.get(slug) : undefined;
 	return {
@@ -362,9 +365,11 @@ function mapActorSlug(
 async function fetchContainers(
 	wrkqCli: WrkqCli,
 	dbPath: string,
-	projectPath?: string
+	projectPath?: string,
 ): Promise<WrkqFindEntry[]> {
-	const data = (await wrkqCli.runJson(['find', '--type', 'p'], { dbPath })) as WrkqFindEntry[] | null;
+	const data = (await wrkqCli.runJson(['find', '--type', 'p'], { dbPath })) as
+		| WrkqFindEntry[]
+		| null;
 	const entries = data ?? [];
 	if (!projectPath) return entries;
 	return entries.filter((entry) => isInProjectPath(entry.path, projectPath));
@@ -373,7 +378,7 @@ async function fetchContainers(
 async function fetchTasks(
 	wrkqCli: WrkqCli,
 	dbPath: string,
-	projectPath?: string
+	projectPath?: string,
 ): Promise<WrkqFindEntry[]> {
 	const data = (await wrkqCli.runJson(['find'], { dbPath })) as WrkqFindEntry[] | null;
 	const entries = data ?? [];
@@ -384,9 +389,11 @@ async function fetchTasks(
 async function fetchArchivedTasks(
 	wrkqCli: WrkqCli,
 	dbPath: string,
-	projectPath?: string
+	projectPath?: string,
 ): Promise<WrkqFindEntry[]> {
-	const data = (await wrkqCli.runJson(['find', '--state', 'archived'], { dbPath })) as WrkqFindEntry[] | null;
+	const data = (await wrkqCli.runJson(['find', '--state', 'archived'], { dbPath })) as
+		| WrkqFindEntry[]
+		| null;
 	const entries = data ?? [];
 	if (!projectPath) return entries;
 	return entries.filter((entry) => isInProjectPath(entry.path, projectPath));
@@ -395,15 +402,21 @@ async function fetchArchivedTasks(
 async function fetchDeletedTasks(
 	wrkqCli: WrkqCli,
 	dbPath: string,
-	projectPath?: string
+	projectPath?: string,
 ): Promise<WrkqFindEntry[]> {
-	const data = (await wrkqCli.runJson(['find', '--state', 'deleted'], { dbPath })) as WrkqFindEntry[] | null;
+	const data = (await wrkqCli.runJson(['find', '--state', 'deleted'], { dbPath })) as
+		| WrkqFindEntry[]
+		| null;
 	const entries = data ?? [];
 	if (!projectPath) return entries;
 	return entries.filter((entry) => isInProjectPath(entry.path, projectPath));
 }
 
-async function fetchTaskByRef(wrkqCli: WrkqCli, dbPath: string, ref: string): Promise<WrkqCatTask | null> {
+async function fetchTaskByRef(
+	wrkqCli: WrkqCli,
+	dbPath: string,
+	ref: string,
+): Promise<WrkqCatTask | null> {
 	try {
 		// wrkq cat accepts UUID and finds task regardless of state
 		const data = (await wrkqCli.runJson(['cat', ref], { dbPath })) as WrkqCatTask[] | null;
@@ -418,11 +431,19 @@ async function fetchTaskByRef(wrkqCli: WrkqCli, dbPath: string, ref: string): Pr
 }
 
 // Find a task by UUID regardless of state (used to check if UUID exists in destination for cross-project move)
-async function findTaskByUuid(wrkqCli: WrkqCli, dbPath: string, uuid: string): Promise<WrkqCatTask | null> {
+async function findTaskByUuid(
+	wrkqCli: WrkqCli,
+	dbPath: string,
+	uuid: string,
+): Promise<WrkqCatTask | null> {
 	return fetchTaskByRef(wrkqCli, dbPath, uuid);
 }
 
-async function findTaskByPath(wrkqCli: WrkqCli, dbPath: string, path: string): Promise<WrkqCatTask | null> {
+async function findTaskByPath(
+	wrkqCli: WrkqCli,
+	dbPath: string,
+	path: string,
+): Promise<WrkqCatTask | null> {
 	return fetchTaskByRef(wrkqCli, dbPath, path);
 }
 
@@ -474,7 +495,7 @@ function buildContainerTree(containers: WrkqFindEntry[], tasks: WrkqFindEntry[])
 
 	nodes.forEach((node) => {
 		if (node.parent_uuid && nodes.has(node.parent_uuid)) {
-			nodes.get(node.parent_uuid)!.children.push(node);
+			nodes.get(node.parent_uuid)?.children.push(node);
 		} else {
 			roots.push(node);
 		}
@@ -516,7 +537,11 @@ function pruneProjectRoot(containers: ContainerNode[], root: string): ContainerN
 	return next.map((node) => stripContainerPrefix(node, root));
 }
 
-async function fetchTaskDetails(wrkqCli: WrkqCli, dbPath: string, ids: string[]): Promise<WrkqCatTask[]> {
+async function fetchTaskDetails(
+	wrkqCli: WrkqCli,
+	dbPath: string,
+	ids: string[],
+): Promise<WrkqCatTask[]> {
 	const results: WrkqCatTask[] = [];
 	const chunkSize = 40;
 	for (let i = 0; i < ids.length; i += chunkSize) {
@@ -536,7 +561,7 @@ type SortableTask = {
 
 function sortTasks<T extends SortableTask>(
 	tasks: T[],
-	query: z.infer<typeof taskListQuerySchema>
+	query: z.infer<typeof taskListQuerySchema>,
 ): T[] {
 	const dir = query.direction === 'desc' ? -1 : 1;
 	return [...tasks].sort((a, b) => {
@@ -559,7 +584,7 @@ async function listProjectTasks(
 	wrkqCli: WrkqCli,
 	registry: ProjectRegistry,
 	projectId: string,
-	query: z.infer<typeof taskListQuerySchema>
+	query: z.infer<typeof taskListQuerySchema>,
 ): Promise<ProjectTaskListItem[]> {
 	const project = getWrkqProject(registry, projectId);
 	const dbPath = resolveWrkqDbPath(project);
@@ -573,11 +598,15 @@ async function listProjectTasks(
 	const allTasks = [...tasks, ...archived, ...deleted].filter((entry) => entry.type === 'task');
 	const filtered = query.filter.length
 		? allTasks.filter((task) =>
-				task.state ? query.filter.includes(task.state as (typeof query.filter)[number]) : false
+				task.state ? query.filter.includes(task.state as (typeof query.filter)[number]) : false,
 			)
 		: allTasks;
 	const sorted = sortTasks(filtered, query).slice(0, query.limit);
-	const details = await fetchTaskDetails(wrkqCli, dbPath, sorted.map((task) => task.uuid));
+	const details = await fetchTaskDetails(
+		wrkqCli,
+		dbPath,
+		sorted.map((task) => task.uuid),
+	);
 	const detailMap = new Map(details.map((task) => [task.uuid, task]));
 	const containerMaps = buildContainerMaps(containers);
 	const actorMaps = await getActorMaps(wrkqCli, dbPath);
@@ -626,7 +655,7 @@ async function listProjectTasks(
 async function fetchTaskSummary(
 	wrkqCli: WrkqCli,
 	dbPath: string,
-	taskId: string
+	taskId: string,
 ): Promise<{ uuid: string; id: string; slug: string; title: string; state: string } | null> {
 	const data = (await wrkqCli.runJson(['cat', taskId], { dbPath })) as WrkqCatTask[] | null;
 	const task = data?.[0];
@@ -644,7 +673,7 @@ async function fetchTaskDetail(
 	wrkqCli: WrkqCli,
 	registry: ProjectRegistry,
 	projectId: string,
-	taskId: string
+	taskId: string,
 ): Promise<TaskDetail | null> {
 	const project = getWrkqProject(registry, projectId);
 	const dbPath = resolveWrkqDbPath(project);
@@ -657,14 +686,17 @@ async function fetchTaskDetail(
 		getActorMaps(wrkqCli, dbPath),
 	]);
 	const containerMaps = buildContainerMaps(containers);
-	const projectContainer = containerMaps.byUuid.get(task.project_uuid) ?? containerMaps.byId.get(task.project_id);
+	const projectContainer =
+		containerMaps.byUuid.get(task.project_uuid) ?? containerMaps.byId.get(task.project_id);
 	if (!projectContainer) return null;
 	if (projectContainer && !isInProjectPath(projectContainer.path, rootPath)) {
 		return null;
 	}
 	const taskPath = projectContainer ? `${projectContainer.path}/${task.slug}` : task.slug;
 	const relativeTaskPath = stripProjectPrefix(taskPath, rootPath) || task.slug;
-	const relativeProjectPath = projectContainer ? stripProjectPrefix(projectContainer.path, rootPath) : rootPath;
+	const relativeProjectPath = projectContainer
+		? stripProjectPrefix(projectContainer.path, rootPath)
+		: rootPath;
 	const parentTask = task.parent_task_uuid
 		? await fetchTaskSummary(wrkqCli, dbPath, task.parent_task_uuid)
 		: null;
@@ -695,11 +727,11 @@ async function fetchTaskDetail(
 		kind: taskKindSchema.parse(task.kind),
 		parent_task: parentTask
 			? {
-				uuid: parentTask.uuid,
-				id: parentTask.id,
-				slug: parentTask.slug,
-				title: parentTask.title,
-			}
+					uuid: parentTask.uuid,
+					id: parentTask.id,
+					slug: parentTask.slug,
+					title: parentTask.title,
+				}
 			: null,
 		subtasks: subtaskRefs,
 		assignee,
@@ -740,14 +772,19 @@ async function fetchTaskDetail(
 async function listTaskRelations(
 	wrkqCli: WrkqCli,
 	dbPath: string,
-	taskId: string
+	taskId: string,
 ): Promise<{ outgoing: TaskRelationWithTasks[]; incoming: TaskRelationWithTasks[] }> {
-	const relRows = (await wrkqCli.runJson(['relation', 'ls', taskId], { dbPath })) as WrkqRelationRow[] | null;
+	const relRows = (await wrkqCli.runJson(['relation', 'ls', taskId], { dbPath })) as
+		| WrkqRelationRow[]
+		| null;
 	const relations = relRows ?? [];
 	const current = await fetchTaskSummary(wrkqCli, dbPath, taskId);
 	if (!current) throw new WrkqNotFoundError('Task not found');
 
-	const summaries = new Map<string, { uuid: string; id: string; slug: string; title: string; state: string }>();
+	const summaries = new Map<
+		string,
+		{ uuid: string; id: string; slug: string; title: string; state: string }
+	>();
 	const getSummary = async (id: string) => {
 		if (summaries.has(id)) return summaries.get(id)!;
 		const summary = await fetchTaskSummary(wrkqCli, dbPath, id);
@@ -808,8 +845,14 @@ async function listTaskRelations(
 	return { outgoing, incoming };
 }
 
-async function listTaskComments(wrkqCli: WrkqCli, dbPath: string, taskId: string): Promise<TaskComment[]> {
-	const comments = (await wrkqCli.runJson(['comment', 'ls', taskId], { dbPath })) as WrkqCommentRow[] | null;
+async function listTaskComments(
+	wrkqCli: WrkqCli,
+	dbPath: string,
+	taskId: string,
+): Promise<TaskComment[]> {
+	const comments = (await wrkqCli.runJson(['comment', 'ls', taskId], { dbPath })) as
+		| WrkqCommentRow[]
+		| null;
 	return (comments ?? []).map((comment) => ({
 		uuid: comment.uuid,
 		id: comment.id,
@@ -826,7 +869,7 @@ async function listTaskComments(wrkqCli: WrkqCli, dbPath: string, taskId: string
 async function resolveAssigneeSlug(
 	wrkqCli: WrkqCli,
 	dbPath: string,
-	assigneeActorUuid: string | null | undefined
+	assigneeActorUuid: string | null | undefined,
 ): Promise<string | null> {
 	if (!assigneeActorUuid) return null;
 	const actorMaps = await getActorMaps(wrkqCli, dbPath);
@@ -841,7 +884,7 @@ async function ensureProjectActor(
 	wrkqCli: WrkqCli,
 	actorDirectory: WrkqActorDirectory | undefined,
 	dbPath: string,
-	slug: string
+	slug: string,
 ): Promise<WrkqActorRow | null> {
 	const actorMaps = await getActorMaps(wrkqCli, dbPath);
 	const existing = actorMaps.bySlug.get(slug);
@@ -852,7 +895,7 @@ async function ensureProjectActor(
 	try {
 		await wrkqCli.runAdmText(
 			['actors', 'add', slug, '--role', role, ...(displayName ? ['--name', displayName] : [])],
-			{ dbPath }
+			{ dbPath },
 		);
 	} catch (err) {
 		if (err instanceof WrkqCliError) {
@@ -873,7 +916,7 @@ async function ensureRequestActor(
 	wrkqCli: WrkqCli,
 	actorDirectory: WrkqActorDirectory | undefined,
 	dbPath: string,
-	slug: string
+	slug: string,
 ): Promise<void> {
 	if (!actorDirectory) return;
 	await ensureProjectActor(wrkqCli, actorDirectory, dbPath, slug);
@@ -881,7 +924,11 @@ async function ensureRequestActor(
 
 function mapCliError(err: WrkqCliError): Error {
 	const message = `${err.stderr}\n${err.stdout}`.toLowerCase();
-	if (message.includes('not found') || message.includes('unknown task') || message.includes('no such')) {
+	if (
+		message.includes('not found') ||
+		message.includes('unknown task') ||
+		message.includes('no such')
+	) {
 		return new WrkqNotFoundError('WRKQ resource not found');
 	}
 	if (message.includes('etag') || message.includes('if-match') || message.includes('modified')) {
@@ -953,7 +1000,11 @@ function isWrkqNotFound(err: unknown): boolean {
 	return false;
 }
 
-async function taskPathExists(wrkqCli: WrkqCli, dbPath: string, taskPath: string): Promise<boolean> {
+async function taskPathExists(
+	wrkqCli: WrkqCli,
+	dbPath: string,
+	taskPath: string,
+): Promise<boolean> {
 	try {
 		await wrkqCli.runJson(['cat', taskPath], { dbPath });
 		return true;
@@ -968,7 +1019,7 @@ async function resolveUniqueTaskPath(
 	dbPath: string,
 	containerPath: string,
 	baseSlug: string,
-	suffixSeed: string
+	suffixSeed: string,
 ): Promise<{ slug: string; path: string }> {
 	const suffix = suffixSeed.toLowerCase();
 	const candidates = [
@@ -989,7 +1040,11 @@ async function resolveUniqueTaskPath(
 	throw new WrkqConflictError('Unable to find unique task slug');
 }
 
-async function withWriteQueue<T>(queue: WrkqWriteQueue | undefined, projectId: string, fn: () => Promise<T>) {
+async function withWriteQueue<T>(
+	queue: WrkqWriteQueue | undefined,
+	projectId: string,
+	fn: () => Promise<T>,
+) {
 	if (!queue) return fn();
 	return queue.enqueue(projectId, fn);
 }
@@ -1066,7 +1121,7 @@ function formatRunResult(detail: RunDetail): string {
 		const errorText =
 			typeof detail.error === 'string'
 				? detail.error
-				: detail.error.message ?? JSON.stringify(detail.error, null, 2);
+				: (detail.error.message ?? JSON.stringify(detail.error, null, 2));
 		return `${header}\n\nError:\n${errorText}`;
 	}
 
@@ -1099,11 +1154,15 @@ function buildTriageMeta(options: {
 	status: TriageStatus;
 	runId: string;
 	triagedAt?: string;
+	triageAgent?: string;
+	triageModel?: string | null;
 }): Record<string, unknown> {
 	const next = {
 		...options.base,
 		triage_status: options.status,
 		triage_run_id: options.runId,
+		...(options.triageAgent ? { triage_agent: options.triageAgent } : {}),
+		...(options.triageModel !== undefined ? { triage_model: options.triageModel } : {}),
 	};
 	if (options.triagedAt) {
 		return { ...next, triaged_at: options.triagedAt };
@@ -1147,9 +1206,7 @@ async function updateTaskFieldsWithRetry(options: {
 			...(fields.sdk_session_id !== undefined
 				? ['--sdk-session-id', fields.sdk_session_id ?? '']
 				: []),
-			...(fields.run_status !== undefined
-				? ['--run-status', fields.run_status ?? '']
-				: []),
+			...(fields.run_status !== undefined ? ['--run-status', fields.run_status ?? ''] : []),
 			...(metaValue !== undefined
 				? ['--meta', metaValue === null ? 'null' : JSON.stringify(metaValue)]
 				: []),
@@ -1188,7 +1245,7 @@ async function updateTaskFieldsWithRetry(options: {
 async function fetchSdkSessionId(
 	sessionBackends: SessionBackendRouter | undefined,
 	projectId: string,
-	sessionId?: string
+	sessionId?: string,
 ): Promise<string | null> {
 	if (!sessionBackends || !sessionId) return null;
 	try {
@@ -1203,7 +1260,7 @@ async function fetchSdkSessionId(
 function resolveRunDetail(
 	runs: RunManager | undefined,
 	runHistory: RunHistoryRepository | undefined,
-	runId: string
+	runId: string,
 ): RunDetail | undefined {
 	return runs?.getRunDetail(runId) ?? runHistory?.getRunDetail(runId);
 }
@@ -1305,10 +1362,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						path: root?.path ?? rootPath,
 						enabled: project.wrkqEnabled ?? true,
 					};
-				})
+				}),
 			);
 			res.json(taskProjectsResponseSchema.parse({ projects: results }));
-		})
+		}),
 	);
 
 	// ==========================================================================
@@ -1329,10 +1386,14 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			]);
 			const containerTree = buildContainerTree(
 				containers,
-				[...tasks, ...archived].filter((t) => t.type === 'task')
+				[...tasks, ...archived].filter((t) => t.type === 'task'),
 			);
-			res.json(containersTreeResponseSchema.parse({ containers: pruneProjectRoot(containerTree, rootPath) }));
-		})
+			res.json(
+				containersTreeResponseSchema.parse({
+					containers: pruneProjectRoot(containerTree, rootPath),
+				}),
+			);
+		}),
 	);
 
 	router.get(
@@ -1362,9 +1423,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 							containers: pruneProjectRoot(
 								buildContainerTree(
 									containers,
-									[...tasks, ...archived].filter((t) => t.type === 'task')
+									[...tasks, ...archived].filter((t) => t.type === 'task'),
 								),
-								rootPath
+								rootPath,
 							),
 						};
 					} catch {
@@ -1374,10 +1435,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 							containers: [] as ContainerNode[],
 						};
 					}
-				})
+				}),
 			);
 			res.json(crossProjectContainersTreeSchema.parse({ projects: result }));
-		})
+		}),
 	);
 
 	// ==========================================================================
@@ -1390,7 +1451,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const parsedQuery = taskListQuerySchema.parse(req.query);
 			const tasks = await listProjectTasks(wrkqCli, registry, req.params.projectId, parsedQuery);
 			res.json(projectTasksResponseSchema.parse({ tasks }));
-		})
+		}),
 	);
 
 	router.get(
@@ -1419,12 +1480,14 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 							}),
 							projectCount: result.projectCount,
 							totalOpenTasks: result.totalOpenTasks,
-						})
+						}),
 					);
 					return;
 				}
 			}
-			const allTasks: Array<ProjectTaskListItem & { projectId: string; projectName: string; global_task_id: string }> = [];
+			const allTasks: Array<
+				ProjectTaskListItem & { projectId: string; projectName: string; global_task_id: string }
+			> = [];
 			let totalOpenTasks = 0;
 
 			for (const project of projects) {
@@ -1434,7 +1497,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					const rootPath = projectRootPath(project.projectId);
 					const openEntries = await fetchTasks(wrkqCli, dbPath, rootPath);
 					const openCount = openEntries.filter((task) =>
-						['open', 'in_progress', 'blocked'].includes(task.state ?? '')
+						['open', 'in_progress', 'blocked'].includes(task.state ?? ''),
 					).length;
 					const tasksWithProject = tasks.map((task) => ({
 						...task,
@@ -1459,9 +1522,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					tasks: limited,
 					projectCount: projects.length,
 					totalOpenTasks,
-				})
+				}),
 			);
-		})
+		}),
 	);
 
 	router.get(
@@ -1485,26 +1548,36 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 							}),
 							projectCount: result.projectCount,
 							totalOpenTasks: result.tasks.filter((task) =>
-								['open', 'in_progress', 'blocked'].includes(task.state)
+								['open', 'in_progress', 'blocked'].includes(task.state),
 							).length,
-						})
+						}),
 					);
 					return;
 				}
 			}
-			const tasks: Array<ProjectTaskListItem & { projectId: string; projectName: string; global_task_id: string }> = [];
+			const tasks: Array<
+				ProjectTaskListItem & { projectId: string; projectName: string; global_task_id: string }
+			> = [];
 			for (const project of projects) {
 				const dbPath = resolveWrkqDbPath(project);
 				await ensureProjectRoot(wrkqCli, actorDirectory, dbPath, project.projectId);
 				const rootPath = projectRootPath(project.projectId);
 				const inboxPath = `${rootPath}/inbox/**`;
-				const all = (await wrkqCli.runJson(['find', inboxPath], { dbPath })) as WrkqFindEntry[] | null;
-				const archived = (await wrkqCli.runJson(['find', inboxPath, '--state', 'archived'], { dbPath })) as
+				const all = (await wrkqCli.runJson(['find', inboxPath], { dbPath })) as
 					| WrkqFindEntry[]
 					| null;
-				const taskEntries = [...(all ?? []), ...(archived ?? [])].filter((entry) => entry.type === 'task');
+				const archived = (await wrkqCli.runJson(['find', inboxPath, '--state', 'archived'], {
+					dbPath,
+				})) as WrkqFindEntry[] | null;
+				const taskEntries = [...(all ?? []), ...(archived ?? [])].filter(
+					(entry) => entry.type === 'task',
+				);
 				if (!taskEntries.length) continue;
-				const details = await fetchTaskDetails(wrkqCli, dbPath, taskEntries.map((task) => task.uuid));
+				const details = await fetchTaskDetails(
+					wrkqCli,
+					dbPath,
+					taskEntries.map((task) => task.uuid),
+				);
 				const detailMap = new Map(details.map((task) => [task.uuid, task]));
 				const containerMaps = buildContainerMaps(await fetchContainers(wrkqCli, dbPath, rootPath));
 				const actorMaps = await getActorMaps(wrkqCli, dbPath);
@@ -1512,7 +1585,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					const detail = detailMap.get(entry.uuid);
 					const containerPath = entry.path.split('/').slice(0, -1).join('/');
 					const container = containerMaps.byPath.get(containerPath);
-					const relativeContainerPath = stripProjectPrefix(container?.path ?? containerPath, rootPath);
+					const relativeContainerPath = stripProjectPrefix(
+						container?.path ?? containerPath,
+						rootPath,
+					);
 					tasks.push({
 						uuid: entry.uuid,
 						id: entry.id,
@@ -1553,19 +1629,26 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 				crossProjectTasksResponseSchema.parse({
 					tasks: limited,
 					projectCount: projects.length,
-					totalOpenTasks: limited.filter((task) => ['open', 'in_progress', 'blocked'].includes(task.state)).length,
-				})
+					totalOpenTasks: limited.filter((task) =>
+						['open', 'in_progress', 'blocked'].includes(task.state),
+					).length,
+				}),
 			);
-		})
+		}),
 	);
 
 	router.get(
 		'/:projectId/tasks/:taskId',
 		asyncHandler(async (req, res) => {
-			const task = await fetchTaskDetail(wrkqCli, registry, req.params.projectId, req.params.taskId);
+			const task = await fetchTaskDetail(
+				wrkqCli,
+				registry,
+				req.params.projectId,
+				req.params.taskId,
+			);
 			if (!task) throw new WrkqNotFoundError('Task not found');
 			res.json(taskDetailResponseSchema.parse({ task }));
-		})
+		}),
 	);
 
 	router.post(
@@ -1580,14 +1663,25 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
 			const containers = await fetchContainers(wrkqCli, dbPath, rootPath);
 			const containerId = req.params.containerId;
-			let container = containers.find((entry) => entry.id === containerId || entry.uuid === containerId);
+			let container = containers.find(
+				(entry) => entry.id === containerId || entry.uuid === containerId,
+			);
 			if (!container && (containerId === project.projectId || containerId === rootPath)) {
 				container = containers.find((entry) => entry.path === rootPath);
 			}
 			if (!container) throw new WrkqNotFoundError('Container not found');
-			const slug = data.slug ?? data.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+			const slug =
+				data.slug ??
+				data.title
+					.toLowerCase()
+					.replace(/[^a-z0-9]+/g, '-')
+					.replace(/^-+|-+$/g, '');
 			const taskPath = `${container.path}/${slug}`;
-			const assigneeSlug = await resolveAssigneeSlug(wrkqCli, dbPath, data.assignee_actor_uuid ?? undefined);
+			const assigneeSlug = await resolveAssigneeSlug(
+				wrkqCli,
+				dbPath,
+				data.assignee_actor_uuid ?? undefined,
+			);
 			if (assigneeSlug) {
 				await ensureProjectActor(wrkqCli, actorDirectory, dbPath, assigneeSlug);
 			}
@@ -1610,9 +1704,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						? ['--meta', data.meta === null ? 'null' : JSON.stringify(data.meta)]
 						: []),
 					...(assigneeSlug ? ['--assignee', assigneeSlug] : []),
-					...(data.requested_by_project_id
-						? ['--requested-by', data.requested_by_project_id]
-						: []),
+					...(data.requested_by_project_id ? ['--requested-by', data.requested_by_project_id] : []),
 					...(data.assigned_project_id ? ['--assigned-project', data.assigned_project_id] : []),
 					...(data.resolution ? ['--resolution', data.resolution] : []),
 				];
@@ -1621,7 +1713,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const task = await fetchTaskDetail(wrkqCli, registry, project.projectId, taskPath);
 			if (!task) throw new WrkqNotFoundError('Task not found');
 			res.status(201).json(taskDetailResponseSchema.parse({ task }));
-		})
+		}),
 	);
 
 	router.patch(
@@ -1632,14 +1724,20 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const ifMatch = req.headers['if-match'] as string | undefined;
 			const project = getWrkqProject(registry, req.params.projectId);
 			const dbPath = resolveWrkqDbPath(project);
-			const existing = await fetchTaskDetail(wrkqCli, registry, project.projectId, req.params.taskId);
+			const existing = await fetchTaskDetail(
+				wrkqCli,
+				registry,
+				project.projectId,
+				req.params.taskId,
+			);
 			if (!existing) throw new WrkqNotFoundError('Task not found');
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
 			let assigneeArg: string | undefined;
 			if (data.assignee_actor_uuid === null) {
 				assigneeArg = '';
 			} else if (data.assignee_actor_uuid !== undefined) {
-				assigneeArg = (await resolveAssigneeSlug(wrkqCli, dbPath, data.assignee_actor_uuid)) ?? undefined;
+				assigneeArg =
+					(await resolveAssigneeSlug(wrkqCli, dbPath, data.assignee_actor_uuid)) ?? undefined;
 			}
 			if (assigneeArg) {
 				await ensureProjectActor(wrkqCli, actorDirectory, dbPath, assigneeArg);
@@ -1660,9 +1758,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						? ['--meta', data.meta === null ? 'null' : JSON.stringify(data.meta)]
 						: []),
 					...(assigneeArg !== undefined ? ['--assignee', assigneeArg] : []),
-					...(data.requested_by_project_id
-						? ['--requested-by', data.requested_by_project_id]
-						: []),
+					...(data.requested_by_project_id ? ['--requested-by', data.requested_by_project_id] : []),
 					...(data.assigned_project_id ? ['--assigned-project', data.assigned_project_id] : []),
 					...(data.resolution ? ['--resolution', data.resolution] : []),
 					...(data.cp_project_id !== undefined
@@ -1675,9 +1771,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					...(data.sdk_session_id !== undefined
 						? ['--sdk-session-id', data.sdk_session_id ?? '']
 						: []),
-					...(data.run_status !== undefined
-						? ['--run-status', data.run_status ?? '']
-						: []),
+					...(data.run_status !== undefined ? ['--run-status', data.run_status ?? ''] : []),
 					...(ifMatch ? ['--if-match', ifMatch] : []),
 				];
 				await wrkqCli.runText(args, { dbPath, actor: actorSlug });
@@ -1685,7 +1779,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const task = await fetchTaskDetail(wrkqCli, registry, project.projectId, req.params.taskId);
 			if (!task) throw new WrkqNotFoundError('Task not found');
 			res.json(taskDetailResponseSchema.parse({ task }));
-		})
+		}),
 	);
 
 	router.post(
@@ -1701,7 +1795,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const args = ['ack', ...data.task_ids, ...(data.force ? ['--force'] : [])];
 			await wrkqCli.runText(args, { dbPath, actor: actorSlug });
 			res.json({ ok: true });
-		})
+		}),
 	);
 
 	router.post(
@@ -1711,17 +1805,28 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const ifMatch = req.headers['if-match'] as string | undefined;
 			const project = getWrkqProject(registry, req.params.projectId);
 			const dbPath = resolveWrkqDbPath(project);
-			const existing = await fetchTaskDetail(wrkqCli, registry, project.projectId, req.params.taskId);
+			const existing = await fetchTaskDetail(
+				wrkqCli,
+				registry,
+				project.projectId,
+				req.params.taskId,
+			);
 			if (!existing) throw new WrkqNotFoundError('Task not found');
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
 			await withWriteQueue(writeQueue, project.projectId, async () => {
-				const args = ['set', req.params.taskId, '--state', 'archived', ...(ifMatch ? ['--if-match', ifMatch] : [])];
+				const args = [
+					'set',
+					req.params.taskId,
+					'--state',
+					'archived',
+					...(ifMatch ? ['--if-match', ifMatch] : []),
+				];
 				await wrkqCli.runText(args, { dbPath, actor: actorSlug });
 			});
 			const task = await fetchTaskDetail(wrkqCli, registry, project.projectId, req.params.taskId);
 			if (!task) throw new WrkqNotFoundError('Task not found');
 			res.json(taskDetailResponseSchema.parse({ task }));
-		})
+		}),
 	);
 
 	router.post(
@@ -1729,18 +1834,25 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 		asyncHandler(async (req, res) => {
 			const actorSlug = resolveActor(req);
 			const ifMatch = req.headers['if-match'] as string | undefined;
-			const data = Object.keys(req.body ?? {}).length > 0 ? restoreTaskRequestSchema.parse(req.body) : {};
+			const data =
+				Object.keys(req.body ?? {}).length > 0 ? restoreTaskRequestSchema.parse(req.body) : {};
 			const project = getWrkqProject(registry, req.params.projectId);
 			const dbPath = resolveWrkqDbPath(project);
 			const rootPath = projectRootPath(project.projectId);
-			const existing = await fetchTaskDetail(wrkqCli, registry, project.projectId, req.params.taskId);
+			const existing = await fetchTaskDetail(
+				wrkqCli,
+				registry,
+				project.projectId,
+				req.params.taskId,
+			);
 			if (!existing) throw new WrkqNotFoundError('Task not found');
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
 
 			// Resolve assignee if provided
 			let assigneeSlug: string | undefined;
 			if (data.assignee_actor_uuid) {
-				assigneeSlug = (await resolveAssigneeSlug(wrkqCli, dbPath, data.assignee_actor_uuid)) ?? undefined;
+				assigneeSlug =
+					(await resolveAssigneeSlug(wrkqCli, dbPath, data.assignee_actor_uuid)) ?? undefined;
 				if (assigneeSlug) {
 					await ensureProjectActor(wrkqCli, actorDirectory, dbPath, assigneeSlug);
 				}
@@ -1769,7 +1881,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const task = await fetchTaskDetail(wrkqCli, registry, project.projectId, taskRef);
 			if (!task) throw new WrkqNotFoundError('Task not found');
 			res.json(taskDetailResponseSchema.parse({ task }));
-		})
+		}),
 	);
 
 	router.delete(
@@ -1780,10 +1892,13 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const dbPath = resolveWrkqDbPath(project);
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
 			await withWriteQueue(writeQueue, project.projectId, async () => {
-				await wrkqCli.runText(['rm', req.params.taskId, '--purge', '--yes'], { dbPath, actor: actorSlug });
+				await wrkqCli.runText(['rm', req.params.taskId, '--purge', '--yes'], {
+					dbPath,
+					actor: actorSlug,
+				});
 			});
 			res.status(204).send();
-		})
+		}),
 	);
 
 	// ==========================================================================
@@ -1800,7 +1915,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					wrkqApiErrorSchema.parse({
 						message: 'Invalid request parameters',
 						details: parseResult.error.flatten(),
-					})
+					}),
 				);
 				return;
 			}
@@ -1817,10 +1932,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
 
 			const backendKind = 'agent-sdk-session';
+			const triageAgent = 'agent-sdk';
+			const triageModel = null;
 			if (!sessionBackends.isKindSupported(backendKind)) {
-				res
-					.status(400)
-					.json({ error: `Unsupported backendKind: ${backendKind}` });
+				res.status(400).json({ error: `Unsupported backendKind: ${backendKind}` });
 				return;
 			}
 
@@ -1872,7 +1987,13 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					etag: currentEtag,
 					metaBuilder: (current) => {
 						const base = normalizeMeta(current?.meta ?? task.meta);
-						return buildTriageMeta({ base, status: initialTriageStatus, runId: run.runId });
+						return buildTriageMeta({
+							base,
+							status: initialTriageStatus,
+							runId: run.runId,
+							triageAgent,
+							triageModel,
+						});
 					},
 				});
 				if (updatedEtag !== undefined) currentEtag = updatedEtag;
@@ -1909,7 +2030,13 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 									metaBuilder: triageStatus
 										? (current) => {
 												const base = normalizeMeta(current?.meta ?? task.meta);
-												return buildTriageMeta({ base, status: triageStatus, runId: run.runId });
+												return buildTriageMeta({
+													base,
+													status: triageStatus,
+													runId: run.runId,
+													triageAgent,
+													triageModel,
+												});
 											}
 										: undefined,
 								});
@@ -1946,6 +2073,8 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 												status: finalTriageStatus,
 												runId: run.runId,
 												triagedAt,
+												triageAgent,
+												triageModel,
 											});
 										}
 									: undefined,
@@ -1959,7 +2088,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					const fallbackComment = `Async triage result (${run.runId}, status: unknown)\n\nNo response captured.`;
 					const commentBody = truncateForComment(
 						detail ? formatRunResult(detail) : fallbackComment,
-						ASYNC_TRIAGE_COMMENT_MAX_CHARS
+						ASYNC_TRIAGE_COMMENT_MAX_CHARS,
 					);
 					await withWriteQueue(writeQueue, project.projectId, async () => {
 						await wrkqCli.runText(['comment', 'add', task.id, '-m', commentBody], {
@@ -1978,9 +2107,222 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					sessionId: sessionRecord.sessionId,
 					status: initialStatus,
 					task: { id: task.id, uuid: task.uuid },
-				})
+				}),
 			);
-		})
+		}),
+	);
+
+	// Gemini variant: uses pi backend with gemini-3-pro-high model
+	router.post(
+		'/:projectId/tasks/:taskId/triage_wrkq_gemini',
+		asyncHandler(async (req, res) => {
+			const actorSlug = resolveActor(req);
+			const parseResult = triageWrkqRequestSchema.safeParse(req.body);
+			if (!parseResult.success) {
+				res.status(400).json(
+					wrkqApiErrorSchema.parse({
+						message: 'Invalid request parameters',
+						details: parseResult.error.flatten(),
+					}),
+				);
+				return;
+			}
+
+			if (!runs || !sessionRepo || !sessionBackends) {
+				throw new WrkqNotSupportedError('Async triage requires run manager + session services');
+			}
+
+			const project = getWrkqProject(registry, req.params.projectId);
+			const dbPath = resolveWrkqDbPath(project);
+			const task = await fetchTaskDetail(wrkqCli, registry, project.projectId, req.params.taskId);
+			if (!task) throw new WrkqNotFoundError('Task not found');
+
+			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
+
+			const backendKind = 'pi';
+			const triageAgent = 'pi';
+			const triageModel = 'gemini-3-pro-high';
+			if (!sessionBackends.isKindSupported(backendKind)) {
+				res.status(400).json({ error: `Unsupported backendKind: ${backendKind}` });
+				return;
+			}
+
+			const sessionRecord = sessionRepo.createSession({
+				projectId: project.projectId,
+				backendKind,
+				name: `Triage (Gemini) ${task.id}`,
+				source: { kind: 'batch' },
+				backend: {
+					config: {
+						model: triageModel,
+						provider: 'google-antigravity',
+					},
+				},
+			});
+
+			const prompt = `Use skill triage-shaping to triage task ${task.id}`;
+			const normalizedInput = {
+				gatewayId: 'internal',
+				conversation: { kind: 'terminal' as const },
+				projectId: project.projectId,
+				ui: { gatewayId: 'internal', kind: 'stream' as const, id: 'batch' },
+				content: prompt,
+				metadata: {
+					origin: 'webwrkq-triage-gemini',
+					taskId: task.id,
+					taskSlug: task.path,
+					taskTitle: task.title,
+					sessionId: sessionRecord.sessionId,
+					mode: 'detached',
+				},
+				receivedAt: Date.now(),
+			};
+
+			const run = runs.enqueue(normalizedInput);
+			const initialStatus = mapRunStatus(run.status) ?? 'queued';
+			const initialTriageStatus = normalizeTriageStatus(initialStatus) ?? 'queued';
+			let currentEtag = task.etag;
+
+			try {
+				const updatedEtag = await updateTaskFieldsWithRetry({
+					wrkqCli,
+					writeQueue,
+					projectId: project.projectId,
+					dbPath,
+					actorSlug,
+					taskId: task.id,
+					fields: {
+						cp_project_id: project.projectId,
+						cp_run_id: run.runId,
+						cp_session_id: sessionRecord.sessionId,
+						run_status: initialStatus,
+					},
+					etag: currentEtag,
+					metaBuilder: (current) => {
+						const base = normalizeMeta(current?.meta ?? task.meta);
+						return buildTriageMeta({
+							base,
+							status: initialTriageStatus,
+							runId: run.runId,
+							triageAgent,
+							triageModel,
+						});
+					},
+				});
+				if (updatedEtag !== undefined) currentEtag = updatedEtag;
+			} catch (err) {
+				console.warn('Failed to update async triage (gemini) fields:', err);
+			}
+
+			void (async () => {
+				try {
+					const { detail, sdkSessionId } = await waitForRunCompletion({
+						runs,
+						runHistory,
+						sessionBackends,
+						projectId: project.projectId,
+						sessionId: sessionRecord.sessionId,
+						runId: run.runId,
+						onUpdate: async (detailUpdate, sdkId) => {
+							const mappedStatus = mapRunStatus(detailUpdate.status);
+							const triageStatus = normalizeTriageStatus(detailUpdate.status);
+							if (!mappedStatus && !sdkId) return;
+							try {
+								const updatedEtag = await updateTaskFieldsWithRetry({
+									wrkqCli,
+									writeQueue,
+									projectId: project.projectId,
+									dbPath,
+									actorSlug,
+									taskId: task.id,
+									fields: {
+										...(mappedStatus ? { run_status: mappedStatus } : {}),
+										...(sdkId ? { sdk_session_id: sdkId } : {}),
+									},
+									etag: currentEtag,
+									metaBuilder: triageStatus
+										? (current) => {
+												const base = normalizeMeta(current?.meta ?? task.meta);
+												return buildTriageMeta({
+													base,
+													status: triageStatus,
+													runId: run.runId,
+													triageAgent,
+													triageModel,
+												});
+											}
+										: undefined,
+								});
+								if (updatedEtag !== undefined) currentEtag = updatedEtag;
+							} catch (err) {
+								console.warn('Failed to update async triage (gemini) status:', err);
+							}
+						},
+					});
+
+					const finalStatus = mapRunStatus(detail?.status);
+					const finalTriageStatus = normalizeTriageStatus(detail?.status);
+					if (finalStatus || sdkSessionId || finalTriageStatus) {
+						try {
+							const triagedAt =
+								finalTriageStatus === 'completed' ? new Date().toISOString() : undefined;
+							const updatedEtag = await updateTaskFieldsWithRetry({
+								wrkqCli,
+								writeQueue,
+								projectId: project.projectId,
+								dbPath,
+								actorSlug,
+								taskId: task.id,
+								fields: {
+									...(finalStatus ? { run_status: finalStatus } : {}),
+									...(sdkSessionId ? { sdk_session_id: sdkSessionId } : {}),
+								},
+								etag: currentEtag,
+								metaBuilder: finalTriageStatus
+									? (current) => {
+											const base = normalizeMeta(current?.meta ?? task.meta);
+											return buildTriageMeta({
+												base,
+												status: finalTriageStatus,
+												runId: run.runId,
+												triagedAt,
+												triageAgent,
+												triageModel,
+											});
+										}
+									: undefined,
+							});
+							if (updatedEtag !== undefined) currentEtag = updatedEtag;
+						} catch (err) {
+							console.warn('Failed to update async triage (gemini) completion status:', err);
+						}
+					}
+
+					const fallbackComment = `Async triage (gemini) result (${run.runId}, status: unknown)\n\nNo response captured.`;
+					const commentBody = truncateForComment(
+						detail ? formatRunResult(detail) : fallbackComment,
+						ASYNC_TRIAGE_COMMENT_MAX_CHARS,
+					);
+					await withWriteQueue(writeQueue, project.projectId, async () => {
+						await wrkqCli.runText(['comment', 'add', task.id, '-m', commentBody], {
+							dbPath,
+							actor: actorSlug,
+						});
+					});
+				} catch (err) {
+					console.warn('Async triage (gemini) follow-up failed:', err);
+				}
+			})();
+
+			res.json(
+				triageWrkqResponseSchema.parse({
+					runId: run.runId,
+					sessionId: sessionRecord.sessionId,
+					status: initialStatus,
+					task: { id: task.id, uuid: task.uuid },
+				}),
+			);
+		}),
 	);
 
 	// ==========================================================================
@@ -1995,8 +2337,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const task = await fetchTaskSummary(wrkqCli, dbPath, req.params.taskId);
 			if (!task) throw new WrkqNotFoundError('Task not found');
 			const comments = await listTaskComments(wrkqCli, dbPath, req.params.taskId);
-			res.json(taskCommentsResponseSchema.parse({ task: { id: task.id, uuid: task.uuid }, comments }));
-		})
+			res.json(
+				taskCommentsResponseSchema.parse({ task: { id: task.id, uuid: task.uuid }, comments }),
+			);
+		}),
 	);
 
 	router.post(
@@ -2008,13 +2352,20 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const dbPath = resolveWrkqDbPath(project);
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
 			await withWriteQueue(writeQueue, project.projectId, async () => {
-				const args = ['comment', 'add', req.params.taskId, '-m', data.body, ...(data.meta ? ['--meta', JSON.stringify(data.meta)] : [])];
+				const args = [
+					'comment',
+					'add',
+					req.params.taskId,
+					'-m',
+					data.body,
+					...(data.meta ? ['--meta', JSON.stringify(data.meta)] : []),
+				];
 				await wrkqCli.runText(args, { dbPath, actor: actorSlug });
 			});
 			const comments = await listTaskComments(wrkqCli, dbPath, req.params.taskId);
 			const comment = comments[comments.length - 1];
 			res.status(201).json(comment);
-		})
+		}),
 	);
 
 	// ==========================================================================
@@ -2025,28 +2376,28 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 		'/:projectId/containers/:containerId/sections',
 		asyncHandler(async (_req, _res) => {
 			throw new WrkqNotSupportedError('Sections are not supported via WRKQ CLI');
-		})
+		}),
 	);
 
 	router.post(
 		'/:projectId/containers/:containerId/sections',
 		asyncHandler(async (_req, _res) => {
 			throw new WrkqNotSupportedError('Sections are not supported via WRKQ CLI');
-		})
+		}),
 	);
 
 	router.get(
 		'/:projectId/sections/:sectionId',
 		asyncHandler(async (_req, _res) => {
 			throw new WrkqNotSupportedError('Sections are not supported via WRKQ CLI');
-		})
+		}),
 	);
 
 	router.patch(
 		'/:projectId/sections/:sectionId',
 		asyncHandler(async (_req, _res) => {
 			throw new WrkqNotSupportedError('Sections are not supported via WRKQ CLI');
-		})
+		}),
 	);
 
 	// ==========================================================================
@@ -2061,8 +2412,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const task = await fetchTaskSummary(wrkqCli, dbPath, req.params.taskId);
 			if (!task) throw new WrkqNotFoundError('Task not found');
 			const relations = await listTaskRelations(wrkqCli, dbPath, req.params.taskId);
-			res.json(taskRelationsResponseSchema.parse({ task: { uuid: task.uuid, id: task.id }, ...relations }));
-		})
+			res.json(
+				taskRelationsResponseSchema.parse({ task: { uuid: task.uuid, id: task.id }, ...relations }),
+			);
+		}),
 	);
 
 	router.post(
@@ -2074,16 +2427,24 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const dbPath = resolveWrkqDbPath(project);
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
 			await withWriteQueue(writeQueue, project.projectId, async () => {
-				await wrkqCli.runText(['relation', 'add', req.params.taskId, data.kind, data.to_task_uuid], {
-					dbPath,
-					actor: actorSlug,
-				});
+				await wrkqCli.runText(
+					['relation', 'add', req.params.taskId, data.kind, data.to_task_uuid],
+					{
+						dbPath,
+						actor: actorSlug,
+					},
+				);
 			});
 			const relations = await listTaskRelations(wrkqCli, dbPath, req.params.taskId);
 			const task = await fetchTaskSummary(wrkqCli, dbPath, req.params.taskId);
 			if (!task) throw new WrkqNotFoundError('Task not found');
-			res.status(201).json(taskRelationsResponseSchema.parse({ task: { uuid: task.uuid, id: task.id }, ...relations }));
-		})
+			res.status(201).json(
+				taskRelationsResponseSchema.parse({
+					task: { uuid: task.uuid, id: task.id },
+					...relations,
+				}),
+			);
+		}),
 	);
 
 	router.delete(
@@ -2094,16 +2455,21 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const dbPath = resolveWrkqDbPath(project);
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
 			await withWriteQueue(writeQueue, project.projectId, async () => {
-				await wrkqCli.runText(['relation', 'rm', req.params.taskId, req.params.kind, req.params.toTaskId], {
-					dbPath,
-					actor: actorSlug,
-				});
+				await wrkqCli.runText(
+					['relation', 'rm', req.params.taskId, req.params.kind, req.params.toTaskId],
+					{
+						dbPath,
+						actor: actorSlug,
+					},
+				);
 			});
 			const relations = await listTaskRelations(wrkqCli, dbPath, req.params.taskId);
 			const task = await fetchTaskSummary(wrkqCli, dbPath, req.params.taskId);
 			if (!task) throw new WrkqNotFoundError('Task not found');
-			res.json(taskRelationsResponseSchema.parse({ task: { uuid: task.uuid, id: task.id }, ...relations }));
-		})
+			res.json(
+				taskRelationsResponseSchema.parse({ task: { uuid: task.uuid, id: task.id }, ...relations }),
+			);
+		}),
 	);
 
 	// ==========================================================================
@@ -2116,7 +2482,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			if (!actorDirectory) throw new WrkqNotSupportedError('Actor directory not configured');
 			const actors = actorDirectory.list();
 			res.json(wrkqActorsResponseSchema.parse({ actors }));
-		})
+		}),
 	);
 
 	router.post(
@@ -2131,7 +2497,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 				meta: data.meta,
 			});
 			res.status(201).json(wrkqActorResponseSchema.parse({ actor }));
-		})
+		}),
 	);
 
 	router.patch(
@@ -2141,7 +2507,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const data = updateWrkqActorRequestSchema.parse(req.body);
 			const actor = actorDirectory.update(req.params.actorId, data);
 			res.json(wrkqActorResponseSchema.parse({ actor }));
-		})
+		}),
 	);
 
 	// ==========================================================================
@@ -2210,7 +2576,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					console.warn('Failed to send wrkq export archive', err);
 				}
 			});
-		})
+		}),
 	);
 
 	router.post(
@@ -2222,7 +2588,8 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			}
 			const canonicalDbPath = getCanonicalWrkqDbPath();
 			const fallbackProject = getWrkqEnabledProjects(registry)[0];
-			const dbPath = canonicalDbPath ?? (fallbackProject ? resolveWrkqDbPath(fallbackProject) : undefined);
+			const dbPath =
+				canonicalDbPath ?? (fallbackProject ? resolveWrkqDbPath(fallbackProject) : undefined);
 			if (!dbPath) throw new WrkqDbUnavailableError('No wrkq database configured');
 
 			const importDir = await createTempDir(stateDir, 'import-');
@@ -2241,9 +2608,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 				const applyFrom = bundleExists ? bundleDir : importDir;
 
 				try {
-					const result = (await wrkqCli.runAdmJson(['bundle', 'apply', '--from', applyFrom], { dbPath })) as
-						| Record<string, unknown>
-						| null;
+					const result = (await wrkqCli.runAdmJson(['bundle', 'apply', '--from', applyFrom], {
+						dbPath,
+					})) as Record<string, unknown> | null;
 					responseBody = syncImportResponseSchema.parse({
 						applied: Number(result?.tasks_applied ?? 0),
 						skipped: Number(result?.tasks_failed ?? 0),
@@ -2276,7 +2643,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			}
 
 			res.status(status).json(responseBody);
-		})
+		}),
 	);
 
 	// ==========================================================================
@@ -2324,7 +2691,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 								error: err instanceof Error ? err.message : 'unknown error',
 							};
 						}
-					})
+					}),
 				);
 			}
 
@@ -2333,7 +2700,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 				index: index?.getStatus() ?? null,
 				projects: health,
 			});
-		})
+		}),
 	);
 
 	// ==========================================================================
@@ -2345,7 +2712,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 		asyncHandler(async (req, res) => {
 			const actorSlug = resolveActor(req);
 			const data = crossProjectTaskMoveRequestSchema.parse(req.body);
-			const { projectId: sourceProjectId, taskId: sourceTaskId } = parseGlobalTaskId(req.params.globalTaskId);
+			const { projectId: sourceProjectId, taskId: sourceTaskId } = parseGlobalTaskId(
+				req.params.globalTaskId,
+			);
 			const sourceProject = getWrkqProject(registry, sourceProjectId);
 			const destProject = getWrkqProject(registry, data.toProjectId);
 			const sourceDb = resolveWrkqDbPath(sourceProject);
@@ -2400,7 +2769,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						destDb,
 						destContainerPath,
 						sourceTask.slug,
-						sourceTask.id
+						sourceTask.id,
 					));
 				}
 			}
@@ -2408,7 +2777,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			if (existingInDest) {
 				// UUID exists in destination
 				if (existingInDest.state !== 'deleted') {
-					throw new WrkqConflictError('Task with this UUID already exists and is active in destination project');
+					throw new WrkqConflictError(
+						'Task with this UUID already exists and is active in destination project',
+					);
 				}
 			}
 
@@ -2420,7 +2791,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					});
 				});
 
-				const deletedSource = await fetchTaskDetail(wrkqCli, registry, sourceProjectId, sourceTask.id);
+				const deletedSource = await fetchTaskDetail(
+					wrkqCli,
+					registry,
+					sourceProjectId,
+					sourceTask.id,
+				);
 				if (!deletedSource) throw new WrkqNotFoundError('Task not found');
 
 				await withWriteQueue(writeQueue, destProject.projectId, async () => {
@@ -2434,20 +2810,30 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						...(sourceTask.description ? ['--description', sourceTask.description] : []),
 						...(sourceTask.priority ? ['--priority', String(sourceTask.priority)] : []),
 						...(sourceTask.labels.length ? ['--labels', JSON.stringify(sourceTask.labels)] : []),
-						...(data.preserveAssignee && sourceTask.assignee?.slug ? ['--assignee', sourceTask.assignee.slug] : []),
+						...(data.preserveAssignee && sourceTask.assignee?.slug
+							? ['--assignee', sourceTask.assignee.slug]
+							: []),
 						'--comment',
 						`Moved from project ${sourceProjectId}`,
 					];
 					await wrkqCli.runText(args, { dbPath: destDb, actor: actorSlug });
 					const metaArgs = buildMetaArg(sourceTask.meta);
 					if (metaArgs.length > 0) {
-						await wrkqCli.runText(['set', sourceTask.uuid, ...metaArgs], { dbPath: destDb, actor: actorSlug });
+						await wrkqCli.runText(['set', sourceTask.uuid, ...metaArgs], {
+							dbPath: destDb,
+							actor: actorSlug,
+						});
 					}
 				});
 
 				const destTask = await fetchTaskDetail(wrkqCli, registry, destProject.projectId, destPath);
 				if (!destTask) throw new WrkqNotFoundError('Destination task not found');
-				res.json(crossProjectTaskMoveResponseSchema.parse({ source: deletedSource, destination: destTask }));
+				res.json(
+					crossProjectTaskMoveResponseSchema.parse({
+						source: deletedSource,
+						destination: destTask,
+					}),
+				);
 				return;
 			}
 
@@ -2481,18 +2867,26 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						const args = [
 							'restore',
 							existingInDest.uuid,
-							'--to', restorePath,
-							'--title', sourceTask.title,
+							'--to',
+							restorePath,
+							'--title',
+							sourceTask.title,
 							...(sourceTask.description ? ['--description', sourceTask.description] : []),
 							...(sourceTask.priority ? ['--priority', String(sourceTask.priority)] : []),
 							...(sourceTask.labels.length ? ['--labels', JSON.stringify(sourceTask.labels)] : []),
-							...(data.preserveAssignee && sourceTask.assignee?.slug ? ['--assignee', sourceTask.assignee.slug] : []),
-							'--comment', `Restored from project ${sourceProjectId}`,
+							...(data.preserveAssignee && sourceTask.assignee?.slug
+								? ['--assignee', sourceTask.assignee.slug]
+								: []),
+							'--comment',
+							`Restored from project ${sourceProjectId}`,
 						];
 						await wrkqCli.runText(args, { dbPath: destDb, actor: actorSlug });
 						const metaArgs = buildMetaArg(sourceTask.meta);
 						if (metaArgs.length > 0) {
-							await wrkqCli.runText(['set', existingInDest.uuid, ...metaArgs], { dbPath: destDb, actor: actorSlug });
+							await wrkqCli.runText(['set', existingInDest.uuid, ...metaArgs], {
+								dbPath: destDb,
+								actor: actorSlug,
+							});
 						}
 					});
 					destTaskRef = existingInDest.uuid;
@@ -2502,8 +2896,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						const args = [
 							'touch',
 							destPath,
-							'--force-uuid', sourceTask.uuid,
-							'-t', sourceTask.title,
+							'--force-uuid',
+							sourceTask.uuid,
+							'-t',
+							sourceTask.title,
 							...(sourceTask.description ? ['-d', sourceTask.description] : []),
 							...(sourceTask.priority ? ['--priority', String(sourceTask.priority)] : []),
 							...(sourceTask.kind ? ['--kind', sourceTask.kind] : []),
@@ -2511,12 +2907,15 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 							...(sourceTask.start_at ? ['--start-at', sourceTask.start_at] : []),
 							...(sourceTask.labels.length ? ['--labels', JSON.stringify(sourceTask.labels)] : []),
 							...buildMetaArg(sourceTask.meta),
-							...(data.preserveAssignee && sourceTask.assignee?.slug ? ['--assignee', sourceTask.assignee.slug] : []),
+							...(data.preserveAssignee && sourceTask.assignee?.slug
+								? ['--assignee', sourceTask.assignee.slug]
+								: []),
 						];
 						await wrkqCli.runText(args, { dbPath: destDb, actor: actorSlug });
 					};
 
 					// Retry with suffix if slug conflict (different UUID at same path)
+					// biome-ignore lint/correctness/noUnreachable: loop exits via break/throw, increment unused but clarifies intent
 					for (let attempt = 0; attempt < 3; attempt += 1) {
 						try {
 							await withWriteQueue(writeQueue, destProject.projectId, createDestTask);
@@ -2528,16 +2927,22 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 								const altArgs = [
 									'touch',
 									altPath,
-									'--force-uuid', sourceTask.uuid,
-									'-t', sourceTask.title,
+									'--force-uuid',
+									sourceTask.uuid,
+									'-t',
+									sourceTask.title,
 									...(sourceTask.description ? ['-d', sourceTask.description] : []),
 									...(sourceTask.priority ? ['--priority', String(sourceTask.priority)] : []),
 									...(sourceTask.kind ? ['--kind', sourceTask.kind] : []),
 									...(sourceTask.due_at ? ['--due-at', sourceTask.due_at] : []),
 									...(sourceTask.start_at ? ['--start-at', sourceTask.start_at] : []),
-									...(sourceTask.labels.length ? ['--labels', JSON.stringify(sourceTask.labels)] : []),
+									...(sourceTask.labels.length
+										? ['--labels', JSON.stringify(sourceTask.labels)]
+										: []),
 									...buildMetaArg(sourceTask.meta),
-									...(data.preserveAssignee && sourceTask.assignee?.slug ? ['--assignee', sourceTask.assignee.slug] : []),
+									...(data.preserveAssignee && sourceTask.assignee?.slug
+										? ['--assignee', sourceTask.assignee.slug]
+										: []),
 								];
 								await wrkqCli.runText(altArgs, { dbPath: destDb, actor: actorSlug });
 								break;
@@ -2557,7 +2962,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						});
 					});
 				} catch (rollbackError) {
-					console.error('Failed to restore source task after destination creation failed:', rollbackError);
+					console.error(
+						'Failed to restore source task after destination creation failed:',
+						rollbackError,
+					);
 				}
 				throw destCreateError;
 			}
@@ -2570,7 +2978,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const existingCommentIds = new Set(
 				destComments
 					.filter((c) => c.meta && typeof c.meta === 'object' && 'source_comment_id' in c.meta)
-					.map((c) => (c.meta as Record<string, unknown>).source_comment_id as string)
+					.map((c) => (c.meta as Record<string, unknown>).source_comment_id as string),
 			);
 
 			for (const comment of sourceComments) {
@@ -2587,16 +2995,8 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					copied_at: new Date().toISOString(),
 				};
 				await wrkqCli.runText(
-					[
-						'comment',
-						'add',
-						destTask.id,
-						'-m',
-						comment.body,
-						'--meta',
-						JSON.stringify(meta),
-					],
-					{ dbPath: destDb, actor: comment.actor_slug }
+					['comment', 'add', destTask.id, '-m', comment.body, '--meta', JSON.stringify(meta)],
+					{ dbPath: destDb, actor: comment.actor_slug },
 				);
 			}
 
@@ -2608,10 +3008,17 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 				});
 			}
 
-			const updatedSource = await fetchTaskDetail(wrkqCli, registry, sourceProjectId, sourceTask.id);
+			const updatedSource = await fetchTaskDetail(
+				wrkqCli,
+				registry,
+				sourceProjectId,
+				sourceTask.id,
+			);
 			if (!updatedSource) throw new WrkqNotFoundError('Task not found');
-			res.json(crossProjectTaskMoveResponseSchema.parse({ source: updatedSource, destination: destTask }));
-		})
+			res.json(
+				crossProjectTaskMoveResponseSchema.parse({ source: updatedSource, destination: destTask }),
+			);
+		}),
 	);
 
 	router.post(
@@ -2619,7 +3026,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 		asyncHandler(async (req, res) => {
 			const actorSlug = resolveActor(req);
 			const data = crossProjectTaskMoveRequestSchema.parse(req.body);
-			const { projectId: sourceProjectId, taskId: sourceTaskId } = parseGlobalTaskId(req.params.globalTaskId);
+			const { projectId: sourceProjectId, taskId: sourceTaskId } = parseGlobalTaskId(
+				req.params.globalTaskId,
+			);
 			const sourceProject = getWrkqProject(registry, sourceProjectId);
 			const destProject = getWrkqProject(registry, data.toProjectId);
 			const sourceDb = resolveWrkqDbPath(sourceProject);
@@ -2650,7 +3059,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 				destDb,
 				destContainer.path,
 				sourceTask.slug,
-				sourceTask.id
+				sourceTask.id,
 			));
 
 			const createDestTask = async () => {
@@ -2666,7 +3075,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					...(sourceTask.start_at ? ['--start-at', sourceTask.start_at] : []),
 					...(sourceTask.labels.length ? ['--labels', JSON.stringify(sourceTask.labels)] : []),
 					...buildMetaArg(sourceTask.meta),
-					...(data.preserveAssignee && sourceTask.assignee?.slug ? ['--assignee', sourceTask.assignee.slug] : []),
+					...(data.preserveAssignee && sourceTask.assignee?.slug
+						? ['--assignee', sourceTask.assignee.slug]
+						: []),
 				];
 				await wrkqCli.runText(args, { dbPath: destDb, actor: actorSlug });
 			};
@@ -2682,7 +3093,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 							destDb,
 							destContainer.path,
 							sourceTask.slug,
-							sourceTask.id
+							sourceTask.id,
 						));
 						continue;
 					}
@@ -2705,16 +3116,8 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					copied_at: new Date().toISOString(),
 				};
 				await wrkqCli.runText(
-					[
-						'comment',
-						'add',
-						destTask.id,
-						'-m',
-						comment.body,
-						'--meta',
-						JSON.stringify(meta),
-					],
-					{ dbPath: destDb, actor: comment.actor_slug }
+					['comment', 'add', destTask.id, '-m', comment.body, '--meta', JSON.stringify(meta)],
+					{ dbPath: destDb, actor: comment.actor_slug },
 				);
 			}
 
@@ -2725,8 +3128,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 				});
 			}
 
-			res.json(crossProjectTaskMoveResponseSchema.parse({ source: sourceTask, destination: destTask }));
-		})
+			res.json(
+				crossProjectTaskMoveResponseSchema.parse({ source: sourceTask, destination: destTask }),
+			);
+		}),
 	);
 
 	// ==========================================================================
@@ -2748,7 +3153,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 		}
 
 		if (err instanceof WrkqDbUnavailableError) {
-			return res.status(503).json(wrkqApiErrorSchema.parse({ message: err.message, details: err.cause?.message }));
+			return res
+				.status(503)
+				.json(wrkqApiErrorSchema.parse({ message: err.message, details: err.cause?.message }));
 		}
 
 		if (err instanceof WrkqNotFoundError) {
@@ -2764,9 +3171,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 		}
 
 		if (err instanceof z.ZodError) {
-			return res
-				.status(400)
-				.json(wrkqApiErrorSchema.parse({ message: 'Invalid request parameters', details: err.flatten() }));
+			return res.status(400).json(
+				wrkqApiErrorSchema.parse({
+					message: 'Invalid request parameters',
+					details: err.flatten(),
+				}),
+			);
 		}
 
 		console.error('Unhandled WRKQ API error', err);

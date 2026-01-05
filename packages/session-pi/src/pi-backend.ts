@@ -2,9 +2,9 @@ import { resolve as resolvePath } from 'node:path';
 import type {
 	AttachmentRef,
 	HookPermissionResponse,
-	PromptContext,
 	ProjectConfig,
 	ProjectId,
+	PromptContext,
 	SessionBackend,
 	SessionId,
 	SessionRecord,
@@ -216,9 +216,7 @@ export class PiSessionBackend implements SessionBackend {
 				: resolvePath(project.rootDir, materializedDir)
 			: undefined;
 		const resolvedCwd =
-			codeSource === 'materialized' &&
-			resolvedMaterializedDir &&
-			materializedCwd === 'materialized'
+			codeSource === 'materialized' && resolvedMaterializedDir && materializedCwd === 'materialized'
 				? resolvedMaterializedDir
 				: project.rootDir;
 
@@ -230,12 +228,21 @@ export class PiSessionBackend implements SessionBackend {
 			customSessionPath = `${this.options.stateDir}/pi/${project.projectId}/${session.sessionId}`;
 		}
 
+		// Session-level config overrides (like agent-sdk-session supports)
+		const sessionConfig = session?.backend?.config as
+			| { model?: string; provider?: string; thinkingLevel?: string }
+			| undefined;
+
 		return {
 			projectId: project.projectId,
 			cwd: resolvedCwd,
-			model: piConfig?.model ?? this.options.defaultModel,
-			provider: piConfig?.provider ?? this.options.defaultProvider,
-			thinkingLevel: piConfig?.thinkingLevel ?? this.options.defaultThinkingLevel ?? 'none',
+			model: sessionConfig?.model ?? piConfig?.model ?? this.options.defaultModel,
+			provider: sessionConfig?.provider ?? piConfig?.provider ?? this.options.defaultProvider,
+			thinkingLevel:
+				(sessionConfig?.thinkingLevel as 'none' | 'low' | 'medium' | 'high') ??
+				piConfig?.thinkingLevel ??
+				this.options.defaultThinkingLevel ??
+				'none',
 			additionalTools: piConfig?.additionalTools,
 			persistSessions: piConfig?.persistSessions ?? true,
 			systemPrompt: piConfig?.systemPrompt,

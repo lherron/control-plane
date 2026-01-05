@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import {
+	type HookIngressBody,
 	HookIngressBodySchema,
+	type HookPermissionResponse,
 	HookPermissionResponseSchema,
 	HookStdinBaseSchema,
-	type HookIngressBody,
-	type HookPermissionResponse,
 } from '@lherron/shared';
 
 export function readStdinJson(): unknown {

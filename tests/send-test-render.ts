@@ -12,7 +12,7 @@ import WebSocket from 'ws';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const WS_URL = process.env.CP_WS_URL || 'ws://127.0.0.1:7420/ws';
+const WS_URL = process.env.CP_WS_URL || 'ws://127.0.0.1:18420/ws';
 const TOKEN = process.env.CP_TOKEN || 'dev';
 const GATEWAY_ID = process.argv[2] || 'discord-795e8a21';
 const CHANNEL_ID = process.argv[3] || '1450887352795795526';
@@ -79,7 +79,7 @@ console.log('\nSending chunks to Discord...');
 
 for (let i = 0; i < chunks.length; i++) {
 	const chunk = chunks[i];
-	const res = await fetch('http://127.0.0.1:7420/admin/send', {
+	const res = await fetch('http://127.0.0.1:18420/admin/send', {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',

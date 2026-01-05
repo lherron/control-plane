@@ -47,6 +47,11 @@ program
 	.option('--project <id>', 'Project ID to observe')
 	.option('--space <id>', 'Space ID to observe (deprecated)')
 	.option('--ws <url>', 'WebSocket URL', process.env.CP_WS_URL || 'ws://localhost:5150')
+	.option(
+		'--transport <mode>',
+		'Transport mode (ws or sse)',
+		process.env.CP_TRANSPORT || 'ws',
+	)
 	.option('--token <token>', 'Auth token', process.env.CP_TOKEN)
 	.option('--attach <runId>', 'Attach to a specific run instead of watching')
 	.option('--gateway-id <id>', 'Custom gateway ID')
@@ -55,9 +60,10 @@ program
 	.option('--width <n>', 'Terminal width override', (v) => Number.parseInt(v, 10))
 	.option('--verbose', 'Show verbose event info (seq numbers, event types)')
 	.option('--tool-output', 'Include tool output in display')
+	.option('--tool-lines <n>', 'Max lines of tool output', (v) => Number.parseInt(v, 10))
 	.option(
 		'--max-tool-output-lines <n>',
-		'Max lines of tool output',
+		'Max lines of tool output (deprecated: use --tool-lines)',
 		(v) => Number.parseInt(v, 10),
 		20,
 	)
@@ -87,6 +93,7 @@ interface Options {
 	project?: string;
 	space?: string;
 	ws: string;
+	transport: string;
 	token?: string;
 	attach?: string;
 	gatewayId?: string;
@@ -95,6 +102,7 @@ interface Options {
 	width?: number;
 	verbose: boolean;
 	toolOutput: boolean;
+	toolLines?: number;
 	maxToolOutputLines: number;
 	finalOnly: boolean;
 	stream: string;
@@ -123,6 +131,7 @@ interface ViewerHandle {
 
 async function main(opts: Options): Promise<void> {
 	const noAnsi = getNoAnsi(opts);
+	const transport = normalizeTransport(opts.transport);
 
 	// P1: Fail fast on missing auth
 	if (!opts.token) {
@@ -131,9 +140,20 @@ async function main(opts: Options): Promise<void> {
 	}
 
 	// P1: Validate WebSocket URL
-	if (!opts.ws) {
+	if (!opts.ws && transport === 'ws') {
 		console.error('[text-viewer] ERROR: --ws or CP_WS_URL is required');
 		process.exit(1);
+	}
+
+	if (transport === 'sse') {
+		if (opts.allEverything) {
+			console.error('[text-viewer] ERROR: --all-everything is not supported with SSE transport');
+			process.exit(1);
+		}
+		if (opts.allSessions) {
+			console.error('[text-viewer] ERROR: --all-sessions is not supported with SSE transport');
+			process.exit(1);
+		}
 	}
 
 	if (opts.allEverything) {
@@ -198,11 +218,13 @@ function startViewerForProject(
 	overrides: ViewerOverrides = {},
 ): ViewerHandle {
 	const noAnsi = getNoAnsi(opts);
+	const transport = normalizeTransport(opts.transport);
 	const attach = overrides.attach ?? opts.attach;
-	const prompt = overrides.prompt ?? opts.prompt;
-	const interactive = overrides.interactive ?? opts.interactive;
+	let prompt = overrides.prompt ?? opts.prompt;
+	let interactive = overrides.interactive ?? opts.interactive;
 	const allSessions = overrides.allSessions ?? opts.allSessions;
-	const gatewayId = overrides.gatewayId ?? opts.gatewayId ?? `text-viewer-${randomUUID().slice(0, 8)}`;
+	const gatewayId =
+		overrides.gatewayId ?? opts.gatewayId ?? `text-viewer-${randomUUID().slice(0, 8)}`;
 	const prefix = overrides.prefix;
 
 	const printerOpts: Partial<PrinterOptions> = {
@@ -210,7 +232,7 @@ function startViewerForProject(
 		noAnsi,
 		width: opts.width ?? process.stdout.columns ?? 80,
 		verbose: opts.verbose,
-		maxToolOutputLines: opts.maxToolOutputLines,
+		maxToolOutputLines: opts.toolLines ?? opts.maxToolOutputLines,
 		coalesceMs: opts.coalesce,
 		finalOnly: opts.finalOnly,
 		prefix,
@@ -224,27 +246,55 @@ function startViewerForProject(
 	const mode = attach ? 'attach' : 'watch';
 	const attachedRunId = attach;
 	const streamId = allSessions ? 'main' : opts.stream;
-	const promptSessionId =
-		allSessions || streamId === 'main' ? undefined : streamId;
+	const promptSessionId = allSessions || streamId === 'main' ? undefined : streamId;
 	const promptLabel = buildPromptLabel(project, promptSessionId);
+	const cpUrl = resolveCpBaseUrl(opts);
 
 	let state = createInitialState(mode, attachedRunId);
 	let backoff = INITIAL_BACKOFF_MS;
 	let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 	let lastSeq = 0;
 	let promptSent = false;
+	let sseAbort: AbortController | null = null;
 
 	// Print startup info (to stderr for clean stdout piping)
 	if (!noAnsi) {
-		console.error(`\x1b[2m[text-viewer] Connecting to ${opts.ws}\x1b[0m`);
+		const target =
+			transport === 'sse'
+				? `${cpUrl ?? 'missing-cp-url'}/sessions/${streamId}/events/stream`
+				: opts.ws;
+		console.error(`\x1b[2m[text-viewer] Connecting to ${target}\x1b[0m`);
 		console.error(`\x1b[2m[text-viewer] Project: ${project}\x1b[0m`);
 		console.error(
 			`\x1b[2m[text-viewer] Mode: ${mode}${attachedRunId ? ` (${attachedRunId})` : ''}\x1b[0m`,
 		);
 	} else {
-		console.error(`[text-viewer] Connecting to ${opts.ws}`);
+		const target =
+			transport === 'sse'
+				? `${cpUrl ?? 'missing-cp-url'}/sessions/${streamId}/events/stream`
+				: opts.ws;
+		console.error(`[text-viewer] Connecting to ${target}`);
 		console.error(`[text-viewer] Project: ${project}`);
 		console.error(`[text-viewer] Mode: ${mode}${attachedRunId ? ` (${attachedRunId})` : ''}`);
+	}
+
+	if (transport === 'sse') {
+		if (!cpUrl) {
+			logError('SSE transport requires --cp-url or a valid --ws URL', noAnsi);
+			process.exit(1);
+		}
+		if (streamId === 'main') {
+			logError('SSE transport requires --stream <sessionId> (main stream not supported)', noAnsi);
+			process.exit(1);
+		}
+		if (interactive) {
+			logWarn('Interactive mode is disabled for SSE transport', noAnsi);
+			interactive = false;
+		}
+		if (prompt) {
+			logWarn('Prompt sending is disabled for SSE transport', noAnsi);
+			prompt = undefined;
+		}
 	}
 
 	if (interactive) {
@@ -290,7 +340,7 @@ function startViewerForProject(
 
 	const printer = createPrinter(printerOpts);
 
-	const connect = () => {
+	const connectWs = () => {
 		client = new GatewayWsClient({
 			url: opts.ws,
 			hello: {
@@ -406,6 +456,106 @@ function startViewerForProject(
 		});
 	};
 
+	const connectSse = async () => {
+		if (!cpUrl) {
+			logErrorWithPrompt('Missing control-plane URL for SSE transport');
+			scheduleReconnect();
+			return;
+		}
+
+		const baseUrl = cpUrl.replace(/\/$/, '');
+		const url = buildSseUrl(baseUrl, streamId, opts.token, mode, attachedRunId);
+
+		logInfoWithPrompt('Connected, awaiting SSE stream...');
+		backoff = INITIAL_BACKOFF_MS;
+
+		sseAbort?.abort();
+		sseAbort = new AbortController();
+
+		let response: Response;
+		try {
+			response = await fetch(url, {
+				headers: { accept: 'text/event-stream' },
+				signal: sseAbort.signal,
+			});
+		} catch (err) {
+			logErrorWithPrompt(`SSE connection failed: ${(err as Error).message}`);
+			scheduleReconnect();
+			return;
+		}
+
+		if (!response.ok || !response.body) {
+			const fallback = await trySseFallback(
+				response,
+				baseUrl,
+				streamId,
+				opts.token,
+				mode,
+				attachedRunId,
+				logWarnWithPrompt,
+				sseAbort.signal,
+			);
+			if (!fallback) {
+				scheduleReconnect();
+				return;
+			}
+			response = fallback;
+		}
+
+		const body = response.body;
+		if (!body) {
+			logErrorWithPrompt('SSE response missing body');
+			scheduleReconnect();
+			return;
+		}
+
+		try {
+			await consumeSseStream(body, (msg) => {
+				if (msg.event === 'ack') {
+					const ack = JSON.parse(msg.data) as ControlPlaneSessionSubscribeAck;
+					logInfoWithPrompt(`Subscribed (seq: ${ack.snapshot?.seq ?? 0})`);
+					if (ack.snapshot) {
+						lastSeq = ack.snapshot.seq;
+						state = viewerReducer(state, { type: 'APPLY_SNAPSHOT', snapshot: ack.snapshot });
+						printer.update(state);
+					}
+					return;
+				}
+
+				if (!msg.data) return;
+				const payload = JSON.parse(msg.data) as ControlPlaneSessionEvent;
+
+				if (payload.seq > lastSeq) {
+					lastSeq = payload.seq;
+				}
+
+				if (opts.verbose) {
+					logInfoWithPrompt(
+						`Event: ${payload.event.type} seq=${payload.seq} runId=${payload.runId ?? '-'}`,
+					);
+				}
+
+				state = viewerReducer(state, {
+					type: 'EVENT',
+					event: payload.event,
+					runId: payload.runId,
+					seq: payload.seq,
+				});
+				printer.update(state);
+			});
+		} catch (err) {
+			if (!sseAbort?.signal.aborted) {
+				logErrorWithPrompt(`SSE stream error: ${(err as Error).message}`);
+			}
+		}
+
+		if (!sseAbort?.signal.aborted) {
+			logWarnWithPrompt('SSE stream closed');
+			printer.flush();
+			scheduleReconnect();
+		}
+	};
+
 	const scheduleReconnect = () => {
 		// P0: Guard against multiple reconnect timers
 		if (reconnectTimer) {
@@ -416,9 +566,16 @@ function startViewerForProject(
 			client.close();
 			client = null;
 		}
+		if (sseAbort) {
+			sseAbort.abort();
+			sseAbort = null;
+		}
 
 		// Reset printer state but preserve lastSeq
 		printer.reset();
+		if (transport !== 'ws') {
+			lastSeq = 0;
+		}
 		state = createInitialState(mode, attachedRunId);
 
 		const jitter = backoff * BACKOFF_JITTER * (Math.random() * 2 - 1);
@@ -427,7 +584,11 @@ function startViewerForProject(
 
 		reconnectTimer = setTimeout(() => {
 			reconnectTimer = null;
-			connect();
+			if (transport === 'sse') {
+				void connectSse();
+			} else {
+				connectWs();
+			}
 		}, delayMs);
 
 		backoff = Math.min(backoff * BACKOFF_MULTIPLIER, MAX_BACKOFF_MS);
@@ -448,10 +609,18 @@ function startViewerForProject(
 			client.close();
 			client = null;
 		}
+		if (sseAbort) {
+			sseAbort.abort();
+			sseAbort = null;
+		}
 	};
 
 	// Start connection
-	connect();
+	if (transport === 'sse') {
+		void connectSse();
+	} else {
+		connectWs();
+	}
 	return { shutdown };
 }
 
@@ -507,6 +676,148 @@ async function fetchProjectIds(cpUrl: string, token: string): Promise<string[]> 
 		.filter((id): id is string => typeof id === 'string' && id.length > 0);
 
 	return Array.from(new Set(ids));
+}
+
+function normalizeTransport(transport?: string): 'ws' | 'sse' {
+	if (!transport) return 'ws';
+	return transport.toLowerCase() === 'sse' ? 'sse' : 'ws';
+}
+
+function resolveCpBaseUrl(opts: Options): string | undefined {
+	if (opts.cpUrl) {
+		return opts.cpUrl.replace(/\/$/, '');
+	}
+	if (!opts.ws) return undefined;
+	try {
+		const url = new URL(opts.ws);
+		if (url.protocol === 'ws:') {
+			url.protocol = 'http:';
+		} else if (url.protocol === 'wss:') {
+			url.protocol = 'https:';
+		} else {
+			return undefined;
+		}
+		url.pathname = '';
+		url.search = '';
+		url.hash = '';
+		return url.toString().replace(/\/$/, '');
+	} catch {
+		return undefined;
+	}
+}
+
+function buildSseUrl(
+	baseUrl: string,
+	streamId: string,
+	token: string | undefined,
+	mode: 'watch' | 'attach',
+	runId?: string,
+	prefix: string = '',
+): URL {
+	const normalizedPrefix = prefix ? `/${prefix.replace(/^\/+/, '').replace(/\/+$/, '')}` : '';
+	const url = new URL(
+		`${normalizedPrefix}/sessions/${encodeURIComponent(streamId)}/events/stream`,
+		baseUrl,
+	);
+	if (token) {
+		url.searchParams.set('token', token);
+	}
+	if (mode === 'attach') {
+		url.searchParams.set('mode', 'attach');
+		if (runId) {
+			url.searchParams.set('runId', runId);
+		}
+	}
+	return url;
+}
+
+async function trySseFallback(
+	response: Response,
+	baseUrl: string,
+	streamId: string,
+	token: string | undefined,
+	mode: 'watch' | 'attach',
+	runId: string | undefined,
+	logWarnWithPrompt: (msg: string) => void,
+	signal: AbortSignal,
+): Promise<Response | null> {
+	if (response.status !== 404) {
+		const text = await response.text().catch(() => '');
+		logWarnWithPrompt(
+			`SSE connection failed (${response.status}): ${text || response.statusText}`,
+		);
+		return null;
+	}
+
+	const text = await response.text().catch(() => '');
+	logWarnWithPrompt(
+		`SSE endpoint missing (${response.status}); trying /admin fallback: ${text || response.statusText}`,
+	);
+
+	try {
+		const fallbackUrl = buildSseUrl(baseUrl, streamId, token, mode, runId, '/admin');
+		const fallback = await fetch(fallbackUrl, {
+			headers: { accept: 'text/event-stream' },
+			signal,
+		});
+		if (!fallback.ok || !fallback.body) {
+			const fallbackText = await fallback.text().catch(() => '');
+			logWarnWithPrompt(
+				`SSE /admin fallback failed (${fallback.status}): ${
+					fallbackText || fallback.statusText
+				}`,
+			);
+			return null;
+		}
+		return fallback;
+	} catch (err) {
+		logWarnWithPrompt(`SSE /admin fallback error: ${(err as Error).message}`);
+		return null;
+	}
+}
+
+function parseSseMessage(raw: string): { event?: string; data: string } | null {
+	const lines = raw.replace(/\r\n/g, '\n').split('\n');
+	let event: string | undefined;
+	const dataLines: string[] = [];
+	for (const line of lines) {
+		if (!line) continue;
+		if (line.startsWith(':')) continue;
+		if (line.startsWith('event:')) {
+			event = line.slice('event:'.length).trim();
+			continue;
+		}
+		if (line.startsWith('data:')) {
+			dataLines.push(line.slice('data:'.length).trimStart());
+		}
+	}
+	if (!event && dataLines.length === 0) return null;
+	return { event, data: dataLines.join('\n') };
+}
+
+async function consumeSseStream(
+	body: ReadableStream<Uint8Array>,
+	onMessage: (msg: { event?: string; data: string }) => void,
+): Promise<void> {
+	const reader = body.getReader();
+	const decoder = new TextDecoder();
+	let buffer = '';
+
+	for (;;) {
+		const { value, done } = await reader.read();
+		if (done) return;
+		buffer += decoder.decode(value, { stream: true });
+		let idx = buffer.indexOf('\n\n');
+		while (idx !== -1) {
+			const raw = buffer.slice(0, idx);
+			buffer = buffer.slice(idx + 2);
+			const msg = parseSseMessage(raw);
+			if (msg) {
+				onMessage(msg);
+			}
+			idx = buffer.indexOf('\n\n');
+		}
+	}
 }
 
 // P1: All diagnostic logs go to stderr so stdout stays cleanly pipeable

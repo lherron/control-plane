@@ -1,19 +1,19 @@
-import { randomUUID, createHash } from 'node:crypto';
-import ts from 'typescript';
+import { createHash, randomUUID } from 'node:crypto';
 import type {
 	ProjectCode,
 	ProjectCodeResult,
+	ProjectConfig,
 	ProjectHookCode,
+	ProjectId,
 	ProjectSkillCode,
 	ProjectToolCode,
-	ProjectConfig,
-	ProjectId,
 } from '@lherron/shared';
-import { HookCatalogStore } from './catalog/hook-catalog-store.js';
-import { SkillCatalogStore } from './catalog/skill-catalog-store.js';
-import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
-import { parseSkillFrontmatter, validateSkillFrontmatter } from './skills/frontmatter.js';
+import ts from 'typescript';
+import type { HookCatalogStore } from './catalog/hook-catalog-store.js';
+import type { SkillCatalogStore } from './catalog/skill-catalog-store.js';
+import type { ToolCatalogStore } from './catalog/tool-catalog-store.js';
 import type { ProjectRegistry } from './registry.js';
+import { parseSkillFrontmatter, validateSkillFrontmatter } from './skills/frontmatter.js';
 
 export type ProjectCodeCreateInput =
 	| {
@@ -49,23 +49,21 @@ export type ProjectCodeCreateInput =
 			actor?: string;
 	  };
 
-export type ProjectCodeUpdateInput = Partial<
-	{
-		name: string;
-		description: string;
-		markdown: string;
-		events: string[];
-		typescript: string;
-		schema: Record<string, unknown>;
-		skillId: string;
-		hookId: string;
-		toolId: string;
-		resources: ProjectSkillCode['resources'];
-		enabled: boolean;
-		priority: number;
-		actor: string;
-	}
->;
+export type ProjectCodeUpdateInput = Partial<{
+	name: string;
+	description: string;
+	markdown: string;
+	events: string[];
+	typescript: string;
+	schema: Record<string, unknown>;
+	skillId: string;
+	hookId: string;
+	toolId: string;
+	resources: ProjectSkillCode['resources'];
+	enabled: boolean;
+	priority: number;
+	actor: string;
+}>;
 
 function hashContent(content: string): string {
 	return createHash('sha256').update(content).digest('hex');
@@ -116,7 +114,11 @@ function ensureUniqueName(
 	if (!enabled) return;
 	const normalized = normalizeName(name);
 	const candidates =
-		kind === 'skill' ? project.code.skills : kind === 'hook' ? project.code.hooks : project.code.tools;
+		kind === 'skill'
+			? project.code.skills
+			: kind === 'hook'
+				? project.code.hooks
+				: project.code.tools;
 	for (const existing of candidates) {
 		if (existing.codeId === codeId) continue;
 		if (!existing.enabled) continue;
@@ -319,7 +321,13 @@ export class ProjectCodeStore {
 				// Allow promotion from inline to catalog-backed.
 			}
 			const skillId = updates.skillId ?? existing.skillId;
-			ensureUniqueName(project, 'skill', frontName, updates.enabled ?? existing.enabled, existing.codeId);
+			ensureUniqueName(
+				project,
+				'skill',
+				frontName,
+				updates.enabled ?? existing.enabled,
+				existing.codeId,
+			);
 			updated = {
 				...existing,
 				name: frontName,
@@ -347,7 +355,13 @@ export class ProjectCodeStore {
 				// Allow promotion from inline to catalog-backed.
 			}
 			const hookId = updates.hookId ?? existing.hookId;
-			ensureUniqueName(project, 'hook', updates.name ?? existing.name, updates.enabled ?? existing.enabled, existing.codeId);
+			ensureUniqueName(
+				project,
+				'hook',
+				updates.name ?? existing.name,
+				updates.enabled ?? existing.enabled,
+				existing.codeId,
+			);
 			updated = {
 				...existing,
 				name: updates.name ?? existing.name,
@@ -378,7 +392,13 @@ export class ProjectCodeStore {
 				// Allow promotion from inline to catalog-backed.
 			}
 			const toolId = updates.toolId ?? existing.toolId;
-			ensureUniqueName(project, 'tool', updates.name ?? existing.name, updates.enabled ?? existing.enabled, existing.codeId);
+			ensureUniqueName(
+				project,
+				'tool',
+				updates.name ?? existing.name,
+				updates.enabled ?? existing.enabled,
+				existing.codeId,
+			);
 			updated = {
 				...existing,
 				name: updates.name ?? existing.name,

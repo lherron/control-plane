@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import process from 'node:process';
 
-const DEFAULT_BASE_URL = 'http://127.0.0.1:7420';
+const DEFAULT_BASE_URL = 'http://127.0.0.1:18420';
 const DEFAULT_SOURCE_PROJECT = 'dnd-friends';
 const DEFAULT_DEST_PROJECT = 'agent-spaces';
 const DEFAULT_ACTOR = 'move-repro';
@@ -59,7 +59,7 @@ function usage() {
 		'  node scripts/wrkq-move-roundtrip.mjs --token $CP_TOKEN',
 		'',
 		'Options:',
-		'  --base-url   Control-plane base URL (default http://127.0.0.1:7420)',
+		'  --base-url   Control-plane base URL (default http://127.0.0.1:18420)',
 		'  --token      REX token (or set CP_TOKEN)',
 		'  --source     Source project id (default dnd-friends)',
 		'  --dest       Destination project id (default agent-spaces)',
@@ -125,7 +125,7 @@ async function main() {
 	}
 
 	const baseUrl = normalizeBaseUrl(
-		args.baseUrl || process.env.CP_URL || process.env.CP_BASE_URL || DEFAULT_BASE_URL
+		args.baseUrl || process.env.CP_URL || process.env.CP_BASE_URL || DEFAULT_BASE_URL,
 	);
 	const token = args.token || process.env.CP_TOKEN;
 	const sourceProjectId = args.sourceProjectId || DEFAULT_SOURCE_PROJECT;
@@ -189,7 +189,10 @@ async function main() {
 					console.log(`- missing ${projectId}:${taskId}`);
 				}
 			} catch (err) {
-				console.error(`- cleanup failed for ${projectId}:${taskId}`, err?.detail ?? err?.message ?? err);
+				console.error(
+					`- cleanup failed for ${projectId}:${taskId}`,
+					err?.detail ?? err?.message ?? err,
+				);
 			}
 		}
 	};
@@ -210,9 +213,13 @@ async function main() {
 			console.warn('Actor creation skipped:', err?.detail ?? err?.message ?? err);
 		}
 
-		const sourceTree = await requestJson(baseUrl, `/admin/wrkq/${sourceProjectId}/containers/tree`, {
-			headers: baseHeaders,
-		});
+		const sourceTree = await requestJson(
+			baseUrl,
+			`/admin/wrkq/${sourceProjectId}/containers/tree`,
+			{
+				headers: baseHeaders,
+			},
+		);
 		const destTree = await requestJson(baseUrl, `/admin/wrkq/${destProjectId}/containers/tree`, {
 			headers: baseHeaders,
 		});
@@ -236,7 +243,7 @@ async function main() {
 					labels: ['move-repro', runId],
 				},
 				expect: [201],
-			}
+			},
 		);
 		const sourceTask = created.json?.task;
 		if (!sourceTask?.id) throw new Error('Task creation failed');
@@ -244,16 +251,20 @@ async function main() {
 		logStep('Created task', sourceTask);
 
 		console.log('\nMove A -> B');
-		const move1 = await requestJson(baseUrl, `/admin/wrkq/tasks/${sourceProjectId}:${sourceTask.id}/move`, {
-			method: 'POST',
-			headers: actorHeaders,
-			body: {
-				toProjectId: destProjectId,
-				toContainerPath: destInbox.path,
-				preserveAssignee: false,
+		const move1 = await requestJson(
+			baseUrl,
+			`/admin/wrkq/tasks/${sourceProjectId}:${sourceTask.id}/move`,
+			{
+				method: 'POST',
+				headers: actorHeaders,
+				body: {
+					toProjectId: destProjectId,
+					toContainerPath: destInbox.path,
+					preserveAssignee: false,
+				},
+				expect: [200],
 			},
-			expect: [200],
-		});
+		);
 		rememberTask(move1.json?.source, sourceProjectId);
 		rememberTask(move1.json?.destination, destProjectId);
 		logStep('Move A -> B', move1.json);
@@ -271,7 +282,7 @@ async function main() {
 					preserveAssignee: false,
 				},
 				expect: [200],
-			}
+			},
 		);
 		rememberTask(move2.json?.source, destProjectId);
 		rememberTask(move2.json?.destination, sourceProjectId);
@@ -290,7 +301,7 @@ async function main() {
 					preserveAssignee: false,
 				},
 				expect: [200],
-			}
+			},
 		);
 		rememberTask(move3.json?.source, sourceProjectId);
 		rememberTask(move3.json?.destination, destProjectId);

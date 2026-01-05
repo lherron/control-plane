@@ -14,10 +14,10 @@ Most CP logs include these in `trace`.
 ## 1) CP health + connectivity
 ```bash
 # CP health + active run summary
-curl -s -H "x-cp-token: $CP_TOKEN" http://127.0.0.1:7420/admin/status
+curl -s -H "x-cp-token: $CP_TOKEN" http://127.0.0.1:18420/admin/status
 
 # Connected gateways
-curl -s -H "x-cp-token: $CP_TOKEN" http://127.0.0.1:7420/admin/gateways
+curl -s -H "x-cp-token: $CP_TOKEN" http://127.0.0.1:18420/admin/gateways
 ```
 
 Look for CP log events:
@@ -27,10 +27,10 @@ Look for CP log events:
 ```bash
 # Confirm session streams and run summary
 curl -s -H "x-cp-token: $CP_TOKEN" \
-  "http://127.0.0.1:7420/admin/runs?spaceId=<spaceId>"
+  "http://127.0.0.1:18420/admin/runs?spaceId=<spaceId>"
 
 # Session-scoped SSE stream (EventSource-style)
-curl -N "http://127.0.0.1:7420/admin/sessions/<sessionId>/events/stream?token=$CP_TOKEN"
+curl -N "http://127.0.0.1:18420/admin/sessions/<sessionId>/events/stream?token=$CP_TOKEN"
 ```
 
 CP log signals:
@@ -43,7 +43,7 @@ Common cause: wrong `streamId` or no subscribe.
 ```bash
 # Single run detail
 curl -s -H "x-cp-token: $CP_TOKEN" \
-  http://127.0.0.1:7420/admin/runs/<runId>
+  http://127.0.0.1:18420/admin/runs/<runId>
 ```
 
 Key statuses:
@@ -57,7 +57,7 @@ Key statuses:
 ```bash
 # Recent ledger entries
 curl -s -H "x-cp-token: $CP_TOKEN" \
-  "http://127.0.0.1:7420/debug/ledger?tail=200"
+  "http://127.0.0.1:18420/debug/ledger?tail=200"
 
 # Or via CLI
 rex tail-ledger
@@ -69,16 +69,16 @@ Ledger events are **not full session events**; they show only core CP actions.
 ```bash
 # Start recording hooks for a space
 curl -s -H "x-cp-token: $CP_TOKEN" -X POST \
-  http://127.0.0.1:7420/debug/recordings/start \
+  http://127.0.0.1:18420/debug/recordings/start \
   -d '{"spaceId":"<spaceId>","name":"debug-<timestamp>"}'
 
 # Stop recording
 curl -s -H "x-cp-token: $CP_TOKEN" -X POST \
-  http://127.0.0.1:7420/debug/recordings/stop \
+  http://127.0.0.1:18420/debug/recordings/stop \
   -d '{"spaceId":"<spaceId>"}'
 
 # List recordings
-curl -s -H "x-cp-token: $CP_TOKEN" http://127.0.0.1:7420/debug/recordings
+curl -s -H "x-cp-token: $CP_TOKEN" http://127.0.0.1:18420/debug/recordings
 ```
 
 Recordings write to `CP_STATE_DIR/recordings/<recordingId>/events.jsonl`.

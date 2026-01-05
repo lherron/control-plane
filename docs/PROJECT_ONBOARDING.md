@@ -4,7 +4,7 @@ Steps to add a new project to the Rex control plane with wrkq task tracking.
 
 ## Prerequisites
 
-- Control plane running (`just up` or `CP_TOKEN=dev CP_PORT=7420 npm run start:cp`)
+- Control plane running (`just up` or `CP_TOKEN=dev CP_PORT=18420 npm run start:cp`)
 - Project directory exists (e.g., `/Users/lherron/projects/<project-name>`)
 
 ## Steps
@@ -20,7 +20,7 @@ just add-project /Users/lherron/projects/<project-name> <project-id>
 Update the project to use the shared wrkq database:
 
 ```bash
-curl -s -X PATCH "http://localhost:7420/admin/projects/<project-id>" \
+curl -s -X PATCH "http://localhost:18420/admin/projects/<project-id>" \
   -H "X-CP-Token: dev" \
   -H "Content-Type: application/json" \
   -d '{
@@ -64,6 +64,12 @@ Expected output:
 <project-id>
 └── inbox/ [P-XXXXX] (All done)
 ```
+
+### 6. Add webhook to container
+```
+wrkq container --help
+```
+
 
 ## Optional: Discord Binding
 

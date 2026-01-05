@@ -1,5 +1,5 @@
-import type { Envelope } from '../types.js';
 import { z } from 'zod';
+import type { Envelope } from '../types.js';
 
 export const GatewayCapabilitiesSchema = z.object({
 	supportsEdits: z.boolean(),

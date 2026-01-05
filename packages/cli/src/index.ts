@@ -1,15 +1,20 @@
 #!/usr/bin/env node
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
-import type { Binding, ProjectConfig, SessionBackendConfig, SessionBackendKind } from '@lherron/shared';
 import {
+	type BackfillBackend,
 	buildBackfillSource,
 	runBackfill,
-	type BackfillBackend,
 } from '@lherron/control-plane/backfill';
 import { RecordingsRepository } from '@lherron/control-plane/recordings/repository';
 import { RunHistoryRepository } from '@lherron/control-plane/run-history-repository';
+import type {
+	Binding,
+	ProjectConfig,
+	SessionBackendConfig,
+	SessionBackendKind,
+} from '@lherron/shared';
 import { Command } from 'commander';
 import { rexFetchJson } from './http.js';
 
@@ -59,7 +64,10 @@ space
 		'Model for agent-sdk backend: haiku, sonnet, opus, opus-4-5 (default: opus)',
 	)
 	.option('--recording <recordingId>', 'Recording id for playback backend')
-	.option('--agent-spaces <spaces>', 'Comma-separated list of agent spaces to compose (e.g., coding,dnd,imagegen)')
+	.option(
+		'--agent-spaces <spaces>',
+		'Comma-separated list of agent spaces to compose (e.g., coding,dnd,imagegen)',
+	)
 	.action(async (rootDir, options) => {
 		const sessionBackend = buildSessionBackend(options.backend, options.model, options.recording);
 
@@ -182,7 +190,9 @@ record.command('list').action(async () => {
 });
 
 // Backfill command - runs locally without requiring control plane
-const backfill = program.command('backfill').description('Backfill run history and recordings from JSONL files');
+const backfill = program
+	.command('backfill')
+	.description('Backfill run history and recordings from JSONL files');
 
 backfill
 	.command('run')
@@ -195,7 +205,11 @@ backfill
 	.option('--recording-name <name>', 'Name for the recording')
 	.option('--since <timestamp>', 'Only process events after this timestamp (ms)')
 	.option('--dry-run', 'Show what would be done without writing', false)
-	.option('--state-dir <path>', 'Control plane state directory', join(homedir(), '.control-plane', 'state'))
+	.option(
+		'--state-dir <path>',
+		'Control plane state directory',
+		join(homedir(), '.control-plane', 'state'),
+	)
 	.action(async (options) => {
 		const stateDir = options.stateDir;
 		const backend = options.backend as BackfillBackend;

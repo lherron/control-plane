@@ -411,37 +411,38 @@ export class DeltaPrinter {
 	}
 
 	private formatToolInput(toolName: string, input: Record<string, unknown>): string {
+		const previewChars = 500;
 		const truncate = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}...` : s);
 
 		switch (toolName) {
 			case 'Bash':
 				if (typeof input.command === 'string') {
-					return this.styles.code(truncate(input.command, 60));
+					return this.styles.code(truncate(input.command, previewChars));
 				}
 				break;
 			case 'Read':
 				if (typeof input.file_path === 'string') {
-					return `read ${this.styles.code(truncate(input.file_path, 50))}`;
+					return `read ${this.styles.code(truncate(input.file_path, previewChars))}`;
 				}
 				break;
 			case 'Write':
 				if (typeof input.file_path === 'string') {
-					return `write ${this.styles.code(truncate(input.file_path, 50))}`;
+					return `write ${this.styles.code(truncate(input.file_path, previewChars))}`;
 				}
 				break;
 			case 'Edit':
 				if (typeof input.file_path === 'string') {
-					return `edit ${this.styles.code(truncate(input.file_path, 50))}`;
+					return `edit ${this.styles.code(truncate(input.file_path, previewChars))}`;
 				}
 				break;
 			case 'Glob':
 				if (typeof input.pattern === 'string') {
-					return `glob ${this.styles.code(truncate(input.pattern, 50))}`;
+					return `glob ${this.styles.code(truncate(input.pattern, previewChars))}`;
 				}
 				break;
 			case 'Grep':
 				if (typeof input.pattern === 'string') {
-					return `grep ${this.styles.code(truncate(input.pattern, 50))}`;
+					return `grep ${this.styles.code(truncate(input.pattern, previewChars))}`;
 				}
 				break;
 		}
@@ -449,7 +450,7 @@ export class DeltaPrinter {
 		// Generic fallback
 		const keys = Object.keys(input).slice(0, 2);
 		if (keys.length === 0) return '';
-		const preview = keys.map((k) => `${k}=${truncate(String(input[k]), 20)}`).join(', ');
+		const preview = keys.map((k) => `${k}=${truncate(String(input[k]), previewChars)}`).join(', ');
 		return this.styles.dim(`(${preview})`);
 	}
 

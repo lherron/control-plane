@@ -13,13 +13,7 @@ export interface NormalizedEvent {
 	projectId: ProjectId;
 	sessionId?: SessionId;
 	ts: number;
-	kind:
-		| 'user_message'
-		| 'assistant_message'
-		| 'tool_start'
-		| 'tool_end'
-		| 'stop'
-		| 'notice';
+	kind: 'user_message' | 'assistant_message' | 'tool_start' | 'tool_end' | 'stop' | 'notice';
 	toolUseId?: string;
 	toolName?: string;
 	toolInput?: unknown;
