@@ -13,7 +13,7 @@ and should ride the existing webhook delivery path.
 
 - Add a JSON metadata field on tasks that can hold arbitrary keys/values.
 - **Replace semantics**: updates replace the entire metadata object (no merges).
-- **No explicit size limit** enforced by application code.
+- **No explicit size limit** in wrkq storage; webwrkq webhook endpoint remains **1MB**.
 - Metadata must be included in webhook payloads so webwrkq can update UI in real time.
 - Provide an end-to-end path (wrkq -> control-plane -> webwrkq) with clear tests.
 
@@ -30,15 +30,15 @@ and should ride the existing webhook delivery path.
 
 Add a `meta` column to the tasks table.
 
-- Type: JSON stored as TEXT (SQLite) with JSON validity check.
-- Default: NULL (absence is allowed; treat as empty object in clients).
-- **No explicit size limit** (bounded only by SQLite row limits and transport).
+- Type: JSON stored as TEXT (SQLite).
+- Default: NULL (absence is allowed; **clients emit `{}`** for display/APIs).
+- **No explicit size limit** in wrkq storage (bounded by SQLite row limits/transport).
+- Webwrkq webhook endpoint stays at **1MB**; no change required.
 
 Proposed migration snippet:
 
 ```sql
 ALTER TABLE tasks ADD COLUMN meta TEXT;
--- Optional: add a json_valid check if pattern is already used in wrkq.
 ```
 
 If wrkq already uses views (ex: `v_task_paths`), include `meta` in those view
@@ -74,6 +74,14 @@ Expose `meta` on task read payloads and allow it on create/update.
   ```
 - CLI: add `--meta` flag (JSON string) and optional `--meta-file` for large payloads.
   - `--meta null` clears.
+  - **Scope:** `touch` and `set` only (for now). Bundle import/export carries meta via frontmatter.
+- Validate JSON on entry for `touch`/`set` (object or `null`).
+
+#### Emission Defaults (resolved)
+
+- **API shape:** `meta` is emitted as a JSON object (parsed).
+- **When absent:** emit `{}` (not `null`, not omitted).
+- **Exposure:** `meta` is included on **list** payloads and details (including `cat` JSON).
 
 ### Webhooks (wrkq)
 
@@ -81,6 +89,7 @@ Include `meta` in task objects in all webhook payloads.
 
 - No new webhook events.
 - Real-time updates should reflect `meta` changes when tasks are updated.
+- Payload always includes `meta` (use `{}` when unset).
 
 ## Rex Control-Plane (CP)
 
@@ -98,7 +107,7 @@ Add `meta` to the shared wrkq task schema so CP can read and pass it through.
 
 ### Triage Integration (future use of meta)
 
-On triage completion, CP may set metadata to enable UI differentiation:
+On triage completion, CP sets metadata to enable UI differentiation:
 
 ```json
 {
@@ -109,6 +118,13 @@ On triage completion, CP may set metadata to enable UI differentiation:
   }
 }
 ```
+
+Resolved statuses for `triage_status`: `queued`, `running`, `completed`, `failed`.
+Recommended behavior:
+- On enqueue: `triage_status: "queued"`, `triage_run_id`.
+- On start: `triage_status: "running"`, `triage_run_id`.
+- On success: `triage_status: "completed"`, `triage_run_id`, `triaged_at` (RFC3339).
+- On failure: `triage_status: "failed"`, `triage_run_id`.
 
 This uses `meta` rather than new top-level fields. If CP does not set these, webwrkq
 can still rely on `run_status`, but metadata enables additional UI cues.
@@ -125,7 +141,8 @@ Use `task.meta` to visually differentiate triaged tasks.
 
 Suggested rules:
 
-- If `meta.triaged_at` exists, show a "Triaged" badge or subtle indicator.
+- If `meta.triaged_at` exists, show a `triaged` label (lowercase).
+- Label should be green (same theme as "open") and appear in **both** inbox card + task detail header.
 - Optionally show status from `meta.triage_status` if present.
 
 No new webhook logic is required beyond consuming the existing wrkq webhooks.
@@ -142,14 +159,15 @@ No new webhook logic is required beyond consuming the existing wrkq webhooks.
 
 - Create task with `meta` -> read back exactly same JSON.
 - Update task with new `meta` -> verify replacement (old keys removed).
-- Update task with `meta: null` -> storage clears; webhook omits or sets null.
-- Webhook payload includes `meta`.
+- Update task with `meta: null` -> storage clears; webhook uses `{}`.
+- Webhook payload includes `meta` on every task (never omitted).
+- `touch`/`set` rejects invalid JSON for `meta`.
 
 ### CP
 
 - Fetch task with `meta` -> schema parses.
 - Update task with `meta` replacement -> `meta` changed as expected.
-- Triage flow: update `meta` for triage completion (if implemented).
+- Triage flow: update `meta` for queued/running/completed/failed.
 
 ### webwrkq
 
@@ -160,5 +178,11 @@ No new webhook logic is required beyond consuming the existing wrkq webhooks.
 
 - Adding `meta` is backward-compatible (new field is optional).
 - Replace semantics require clients to avoid "blind updates" that include stale meta.
-- No explicit size limit; operators should be aware that extremely large metadata
-  increases webhook payload size.
+- No explicit size limit in wrkq storage; webwrkq webhooks still cap at **1MB**.
+
+## Bundles / Offline Use
+
+- Bundle export must include `meta` in task frontmatter.
+- Bundle import should apply `meta` from frontmatter with replace semantics.
+- Minimal encoding: store `meta` as a single-line JSON value in frontmatter
+  (like `labels`). Import may accept either JSON string or YAML map.

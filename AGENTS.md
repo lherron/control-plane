@@ -3,6 +3,63 @@
 ## Talking to the user
 If you have questions, number them for easier responses.
 
+## Finding your way around
+Almost every project has a Justfile.  `just --list` will help a lot when you look at other projects.
+Every project should have a 'just install' for installing things.  If your Justfile doesn't have it, add it.
+
+## Stackctl + Local Stack Context
+These tools are dogfooded while they're being developed. The goal is **dev running inside `~/projects`** while a **stable stack runs outside** that tree, with shared canonical state where needed.
+
+### What stackctl is
+- Repo: `~/projects/stackctl`
+- Installed to: `~/.tooling/bin/stackctl` (via `just install` in that repo)
+- Purpose: manage **dev** and **stable** stacks side-by-side without breaking the running environment.
+- Worktrees: stable lives in `~/.tooling/stacks/stable/<repo>` on branch `stable`, dev lives in `~/projects/<repo>` on branch `main`.
+
+### Stack composition
+- `rex` (this repo): control-plane + discord gateway + admin UI.
+- `webwrkq`: API + web UI.
+- `wrkq`: CLI + DB access (shared canonical DB).
+- `agent-spaces`: TS watcher + API + UI.
+
+### Ports (fixed, no auto-increment)
+- **Stable (84xx):** CP 8420, Admin 8430, Spaces 8421/8422, webwrkq 8451/8450.
+- **Dev (184xx):** CP 18420, Admin 18430, Spaces 18421/18422, webwrkq 18451/18450.
+- Vite servers run with `--strictPort` to avoid +1 drift.
+
+### Env + state layout
+- Templates: `~/.tooling/stacks/env/*.env`
+- Generated: `~/.tooling/stacks/env/generated/*.env`
+- Each repo’s `.env.local` is **symlinked** to the generated file.
+- `TOOL_STACK=dev|stable` is injected into base env files (available to all services).
+  - If a UI needs it via Vite, ensure `envPrefix` includes `TOOL_`.
+- Canonical DB: `~/.control-plane/projects-wrkq.db` (shared).
+- CP state/logs: `~/.control-plane/dev/state` + `~/.control-plane/dev/logs` (dev), `~/.control-plane/state` + `~/.control-plane/logs` (stable).
+- `projects.json` is **symlinked** from dev → stable so CP only sees dev project roots.
+
+### Logs + tmux
+- File logs: `~/.tooling/stacks/logs/<stack>/stack-<stack>-*.log`
+  - Each line is prefixed with `[stack:service]`.
+- tmux sessions: `stack-<stack>-<service>` (used to run long-lived services).
+
+### Useful stackctl commands
+- `stackctl init` (creates worktrees, env, symlinks)
+- `stackctl up|down|restart <dev|stable>`
+- `stackctl status <dev|stable>` (URLs + health checks + tmux)
+- `stackctl logs <dev|stable>` (tail all logs)
+- `stackctl doctor` (env/symlink/port/bin checks)
+- `stackctl clean <dev|stable>` (stop + lsof ports)
+- `stackctl runs <dev|stable> [limit]` (recent CP runs)
+- `stackctl cd <dev|stable> <repo>` (prints repo path)
+- `stackctl promote` (commit/push dev via `clod` then fast-forward stable from origin/main)
+
+### Diagnosing stackctl issues
+- `stackctl status` first: confirms URLs + health + tmux sessions.
+- Check `.env.local` is a symlink to `~/.tooling/stacks/env/generated/...`.
+- Verify log files exist and are updating under `~/.tooling/stacks/logs/<stack>`.
+- Use `stackctl doctor` to confirm required binaries + ports.
+- If a service isn’t logging requests, verify the app actually emits access logs (not all do).
+
 
 
 ## Space Structure & Module Organization

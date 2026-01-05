@@ -1,20 +1,22 @@
 # Control Plane Development Justfile
 
 set dotenv-load := true
+set dotenv-filename := ".env.local"
 
 # List available recipes
 default:
     @just --list
 
 # Directories
-log_dir := env_var_or_default("CP_LOG_DIR", "~/.control-plane/logs")
-state_dir := env_var_or_default("CP_STATE_DIR", "~/.control-plane/state")
+log_dir := env_var_or_default("CP_LOG_DIR", "~/.control-plane/dev/logs")
+state_dir := env_var_or_default("CP_STATE_DIR", "~/.control-plane/dev/state")
 wrkq_db := env_var_or_default("CP_WRKQ_DB_PATH", "~/.control-plane/projects-wrkq.db")
 
-# Default tokens/ports (override via .env or environment)
+# Default tokens/ports (override via .env.local or environment)
 token := env_var_or_default("CP_TOKEN", "dev")
-cp_port := env_var_or_default("CP_PORT", "7420")
+cp_port := env_var_or_default("CP_PORT", "18420")
 cp_host := env_var_or_default("CP_HOST", "127.0.0.1")
+admin_port := env_var_or_default("REX_ADMIN_PORT", "18430")
 gateway_id := env_var_or_default("CP_GATEWAY_ID", "discord-main")
 use_blockquotes := env_var_or_default("CP_DISCORD_USE_BLOCKQUOTES", "1")
 
@@ -106,8 +108,8 @@ start-admin: ensure-logs
     fi
     mkdir -p {{log_dir}}
     tmux new-session -d -s rex-admin \
-        "npm run dev --workspace=@rex/admin-ui 2>&1 | tee -a {{log_dir}}/admin.log"
-    echo "Started rex-admin on http://localhost:5173 (logging to {{log_dir}}/admin.log)"
+        "npm run dev --workspace=@rex/admin-ui -- --host 0.0.0.0 --port {{admin_port}} --strictPort 2>&1 | tee -a {{log_dir}}/admin.log"
+    echo "Started rex-admin on http://localhost:{{admin_port}} (logging to {{log_dir}}/admin.log)"
 
 # Start all infrastructure (CP + Gateway + Admin UI)
 [group('infra')]
@@ -167,7 +169,7 @@ status:
     curl -s http://{{cp_host}}:{{cp_port}}/health 2>/dev/null || echo "CP not responding"
     echo ""
     echo "=== Admin UI ==="
-    curl -s http://localhost:5173 >/dev/null 2>&1 && echo "Admin UI: http://localhost:5173 ✓" || echo "Admin UI not responding"
+    curl -s http://localhost:{{admin_port}} >/dev/null 2>&1 && echo "Admin UI: http://localhost:{{admin_port}} ✓" || echo "Admin UI not responding"
     echo ""
     echo "=== Active runs ==="
     curl -s -H "X-CP-Token: {{token}}" http://{{cp_host}}:{{cp_port}}/admin/status 2>/dev/null | jq . || echo "Could not fetch status"

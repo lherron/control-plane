@@ -714,6 +714,7 @@ export interface WrkqTaskListItem {
 	assignee: WrkqTaskAssignee | null;
 	due_at: string | null;
 	labels: string[];
+	meta: Record<string, unknown>;
 	updated_at: string;
 	etag: number;
 	requested_by_project_id: string | null;

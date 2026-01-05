@@ -146,6 +146,7 @@ type WrkqCatTask = {
 	start_at?: string | null;
 	due_at?: string | null;
 	labels?: string | string[];
+	meta?: string | Record<string, unknown> | null;
 	description?: string;
 	etag: number;
 	created_at: string;
@@ -215,6 +216,16 @@ function normalizeRunStatus(value: string | null | undefined): TaskRunStatus | n
 	return parsed.success ? parsed.data : null;
 }
 
+function normalizeMeta(value: unknown): Record<string, unknown> {
+	const parsed = parseMeta(value);
+	return parsed ?? {};
+}
+
+function buildMetaArg(meta: Record<string, unknown> | null | undefined): string[] {
+	if (!meta || Object.keys(meta).length === 0) return [];
+	return ['--meta', JSON.stringify(meta)];
+}
+
 function mapRunStatus(value?: string | null): TaskRunStatus | null {
 	if (!value) return null;
 	if (value === 'queued') return 'queued';
@@ -225,6 +236,17 @@ function mapRunStatus(value?: string | null): TaskRunStatus | null {
 	if (value === 'failed') return 'failed';
 	if (value === 'cancelled') return 'cancelled';
 	if (value === 'timed_out') return 'timed_out';
+	return null;
+}
+
+type TriageStatus = 'queued' | 'running' | 'completed' | 'failed';
+
+function normalizeTriageStatus(value?: string | null): TriageStatus | null {
+	if (!value) return null;
+	if (value === 'queued') return 'queued';
+	if (value === 'running') return 'running';
+	if (value === 'completed') return 'completed';
+	if (value === 'failed') return 'failed';
 	return null;
 }
 
@@ -577,6 +599,7 @@ async function listProjectTasks(
 			assignee: mapAssignee(detail, actorMaps),
 			due_at: normalizeDate(detail?.due_at ?? task.due_at),
 			labels: parseLabels(detail?.labels),
+			meta: normalizeMeta(detail?.meta),
 			updated_at: detail?.updated_at ?? task.updated_at ?? new Date().toISOString(),
 			etag: Number(detail?.etag ?? task.etag ?? 1),
 			requested_by_project_id:
@@ -683,6 +706,7 @@ async function fetchTaskDetail(
 		start_at: normalizeDate(task.start_at),
 		due_at: normalizeDate(task.due_at),
 		labels: parseLabels(task.labels),
+		meta: normalizeMeta(task.meta),
 		description: task.description ?? '',
 		etag: Number(task.etag),
 		created_at: task.created_at,
@@ -1070,12 +1094,30 @@ function buildTriagePrompt(task: TaskDetail): string {
 	].join('\n');
 }
 
+function buildTriageMeta(options: {
+	base: Record<string, unknown>;
+	status: TriageStatus;
+	runId: string;
+	triagedAt?: string;
+}): Record<string, unknown> {
+	const next = {
+		...options.base,
+		triage_status: options.status,
+		triage_run_id: options.runId,
+	};
+	if (options.triagedAt) {
+		return { ...next, triaged_at: options.triagedAt };
+	}
+	return next;
+}
+
 type AsyncTriageTaskFields = {
 	cp_project_id?: string | null;
 	cp_run_id?: string | null;
 	cp_session_id?: string | null;
 	sdk_session_id?: string | null;
 	run_status?: TaskRunStatus | null;
+	meta?: Record<string, unknown> | null;
 };
 
 async function updateTaskFieldsWithRetry(options: {
@@ -1087,10 +1129,11 @@ async function updateTaskFieldsWithRetry(options: {
 	taskId: string;
 	fields: AsyncTriageTaskFields;
 	etag?: number;
+	metaBuilder?: (current: WrkqCatTask | null) => Record<string, unknown> | null;
 }): Promise<number | undefined> {
 	const { wrkqCli, writeQueue, projectId, dbPath, actorSlug, taskId, fields } = options;
 
-	const buildArgs = (match?: number) => {
+	const buildArgs = (match?: number, metaValue?: Record<string, unknown> | null) => {
 		const args = [
 			'set',
 			taskId,
@@ -1107,14 +1150,19 @@ async function updateTaskFieldsWithRetry(options: {
 			...(fields.run_status !== undefined
 				? ['--run-status', fields.run_status ?? '']
 				: []),
+			...(metaValue !== undefined
+				? ['--meta', metaValue === null ? 'null' : JSON.stringify(metaValue)]
+				: []),
 			...(match !== undefined ? ['--if-match', String(match)] : []),
 		];
 		return args;
 	};
 
 	const applyUpdate = async (match?: number) => {
+		const current = options.metaBuilder ? await fetchTaskByRef(wrkqCli, dbPath, taskId) : null;
+		const metaValue = options.metaBuilder ? options.metaBuilder(current) : fields.meta;
 		await withWriteQueue(writeQueue, projectId, async () => {
-			await wrkqCli.runText(buildArgs(match), { dbPath, actor: actorSlug });
+			await wrkqCli.runText(buildArgs(match, metaValue), { dbPath, actor: actorSlug });
 		});
 		const refreshed = await fetchTaskByRef(wrkqCli, dbPath, taskId);
 		return refreshed?.etag;
@@ -1477,6 +1525,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						assignee: mapAssignee(detail, actorMaps),
 						due_at: normalizeDate(detail?.due_at ?? entry.due_at),
 						labels: parseLabels(detail?.labels),
+						meta: normalizeMeta(detail?.meta),
 						updated_at: detail?.updated_at ?? entry.updated_at ?? new Date().toISOString(),
 						etag: Number(detail?.etag ?? entry.etag ?? 1),
 						requested_by_project_id:
@@ -1557,6 +1606,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					...(data.due_at ? ['--due-at', data.due_at] : []),
 					...(data.start_at ? ['--start-at', data.start_at] : []),
 					...(data.labels ? ['--labels', JSON.stringify(data.labels)] : []),
+					...(data.meta !== undefined
+						? ['--meta', data.meta === null ? 'null' : JSON.stringify(data.meta)]
+						: []),
 					...(assigneeSlug ? ['--assignee', assigneeSlug] : []),
 					...(data.requested_by_project_id
 						? ['--requested-by', data.requested_by_project_id]
@@ -1604,6 +1656,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					...(data.due_at !== undefined ? ['--due-at', data.due_at ?? ''] : []),
 					...(data.start_at !== undefined ? ['--start-at', data.start_at ?? ''] : []),
 					...(data.labels !== undefined ? ['--labels', JSON.stringify(data.labels)] : []),
+					...(data.meta !== undefined
+						? ['--meta', data.meta === null ? 'null' : JSON.stringify(data.meta)]
+						: []),
 					...(assigneeArg !== undefined ? ['--assignee', assigneeArg] : []),
 					...(data.requested_by_project_id
 						? ['--requested-by', data.requested_by_project_id]
@@ -1797,6 +1852,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 
 			const run = runs.enqueue(normalizedInput);
 			const initialStatus = mapRunStatus(run.status) ?? 'queued';
+			const initialTriageStatus = normalizeTriageStatus(initialStatus) ?? 'queued';
 			let currentEtag = task.etag;
 
 			try {
@@ -1814,6 +1870,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						run_status: initialStatus,
 					},
 					etag: currentEtag,
+					metaBuilder: (current) => {
+						const base = normalizeMeta(current?.meta ?? task.meta);
+						return buildTriageMeta({ base, status: initialTriageStatus, runId: run.runId });
+					},
 				});
 				if (updatedEtag !== undefined) currentEtag = updatedEtag;
 			} catch (err) {
@@ -1831,6 +1891,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						runId: run.runId,
 						onUpdate: async (detailUpdate, sdkId) => {
 							const mappedStatus = mapRunStatus(detailUpdate.status);
+							const triageStatus = normalizeTriageStatus(detailUpdate.status);
 							if (!mappedStatus && !sdkId) return;
 							try {
 								const updatedEtag = await updateTaskFieldsWithRetry({
@@ -1845,6 +1906,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 										...(sdkId ? { sdk_session_id: sdkId } : {}),
 									},
 									etag: currentEtag,
+									metaBuilder: triageStatus
+										? (current) => {
+												const base = normalizeMeta(current?.meta ?? task.meta);
+												return buildTriageMeta({ base, status: triageStatus, runId: run.runId });
+											}
+										: undefined,
 								});
 								if (updatedEtag !== undefined) currentEtag = updatedEtag;
 							} catch (err) {
@@ -1854,8 +1921,11 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					});
 
 					const finalStatus = mapRunStatus(detail?.status);
-					if (finalStatus || sdkSessionId) {
+					const finalTriageStatus = normalizeTriageStatus(detail?.status);
+					if (finalStatus || sdkSessionId || finalTriageStatus) {
 						try {
+							const triagedAt =
+								finalTriageStatus === 'completed' ? new Date().toISOString() : undefined;
 							const updatedEtag = await updateTaskFieldsWithRetry({
 								wrkqCli,
 								writeQueue,
@@ -1868,6 +1938,17 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 									...(sdkSessionId ? { sdk_session_id: sdkSessionId } : {}),
 								},
 								etag: currentEtag,
+								metaBuilder: finalTriageStatus
+									? (current) => {
+											const base = normalizeMeta(current?.meta ?? task.meta);
+											return buildTriageMeta({
+												base,
+												status: finalTriageStatus,
+												runId: run.runId,
+												triagedAt,
+											});
+										}
+									: undefined,
 							});
 							if (updatedEtag !== undefined) currentEtag = updatedEtag;
 						} catch (err) {
@@ -2358,6 +2439,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						`Moved from project ${sourceProjectId}`,
 					];
 					await wrkqCli.runText(args, { dbPath: destDb, actor: actorSlug });
+					const metaArgs = buildMetaArg(sourceTask.meta);
+					if (metaArgs.length > 0) {
+						await wrkqCli.runText(['set', sourceTask.uuid, ...metaArgs], { dbPath: destDb, actor: actorSlug });
+					}
 				});
 
 				const destTask = await fetchTaskDetail(wrkqCli, registry, destProject.projectId, destPath);
@@ -2405,6 +2490,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 							'--comment', `Restored from project ${sourceProjectId}`,
 						];
 						await wrkqCli.runText(args, { dbPath: destDb, actor: actorSlug });
+						const metaArgs = buildMetaArg(sourceTask.meta);
+						if (metaArgs.length > 0) {
+							await wrkqCli.runText(['set', existingInDest.uuid, ...metaArgs], { dbPath: destDb, actor: actorSlug });
+						}
 					});
 					destTaskRef = existingInDest.uuid;
 				} else {
@@ -2421,6 +2510,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 							...(sourceTask.due_at ? ['--due-at', sourceTask.due_at] : []),
 							...(sourceTask.start_at ? ['--start-at', sourceTask.start_at] : []),
 							...(sourceTask.labels.length ? ['--labels', JSON.stringify(sourceTask.labels)] : []),
+							...buildMetaArg(sourceTask.meta),
 							...(data.preserveAssignee && sourceTask.assignee?.slug ? ['--assignee', sourceTask.assignee.slug] : []),
 						];
 						await wrkqCli.runText(args, { dbPath: destDb, actor: actorSlug });
@@ -2446,6 +2536,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 									...(sourceTask.due_at ? ['--due-at', sourceTask.due_at] : []),
 									...(sourceTask.start_at ? ['--start-at', sourceTask.start_at] : []),
 									...(sourceTask.labels.length ? ['--labels', JSON.stringify(sourceTask.labels)] : []),
+									...buildMetaArg(sourceTask.meta),
 									...(data.preserveAssignee && sourceTask.assignee?.slug ? ['--assignee', sourceTask.assignee.slug] : []),
 								];
 								await wrkqCli.runText(altArgs, { dbPath: destDb, actor: actorSlug });
@@ -2574,6 +2665,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 					...(sourceTask.due_at ? ['--due-at', sourceTask.due_at] : []),
 					...(sourceTask.start_at ? ['--start-at', sourceTask.start_at] : []),
 					...(sourceTask.labels.length ? ['--labels', JSON.stringify(sourceTask.labels)] : []),
+					...buildMetaArg(sourceTask.meta),
 					...(data.preserveAssignee && sourceTask.assignee?.slug ? ['--assignee', sourceTask.assignee.slug] : []),
 				];
 				await wrkqCli.runText(args, { dbPath: destDb, actor: actorSlug });

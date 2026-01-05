@@ -63,13 +63,15 @@ export function parseLabels(raw: unknown): string[] {
 }
 
 export function parseMeta(raw: unknown): Record<string, unknown> | null {
-	if (raw && typeof raw === 'object') {
+	if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
 		return raw as Record<string, unknown>;
 	}
 	if (typeof raw !== 'string' || raw.trim() === '') return null;
 	try {
 		const parsed = JSON.parse(raw);
-		return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+		return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+			? (parsed as Record<string, unknown>)
+			: null;
 	} catch {
 		return null;
 	}

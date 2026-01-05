@@ -14,7 +14,7 @@ import { atomicWriteJson, ensureDir } from '../fs.js';
 import type { ProjectRegistry } from '../registry.js';
 import { WrkqCli } from './wrkq-cli.js';
 import { getWrkqEnabledProjects, resolveWrkqDbPath } from './wrkq-utils.js';
-import { parseLabels } from './wrkq-utils.js';
+import { parseLabels, parseMeta } from './wrkq-utils.js';
 
 type WrkqFindEntry = {
 	type: 'task' | 'container';
@@ -54,6 +54,7 @@ type WrkqCatTask = {
 	start_at?: string | null;
 	due_at?: string | null;
 	labels?: string | string[];
+	meta?: string | Record<string, unknown> | null;
 	etag: number;
 	updated_at: string;
 	requested_by_project_id?: string | null;
@@ -109,6 +110,11 @@ function normalizeRunStatus(value: string | null | undefined): TaskRunStatus | n
 	if (!value) return null;
 	const parsed = taskRunStatusSchema.safeParse(value);
 	return parsed.success ? parsed.data : null;
+}
+
+function normalizeMeta(value: unknown): Record<string, unknown> {
+	const parsed = parseMeta(value);
+	return parsed ?? {};
 }
 
 export class WrkqIndexService {
@@ -243,7 +249,7 @@ export class WrkqIndexService {
 		).length;
 
 		return {
-			tasks: limited,
+			tasks: limited.map((task) => ({ ...task, meta: task.meta ?? {} })),
 			projectCount: this.projects.size,
 			totalOpenTasks,
 		};
@@ -275,7 +281,7 @@ export class WrkqIndexService {
 			return (new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime()) * dir;
 		});
 		return {
-			tasks: sorted.slice(0, options.limit),
+			tasks: sorted.slice(0, options.limit).map((task) => ({ ...task, meta: task.meta ?? {} })),
 			projectCount: this.projects.size,
 		};
 	}
@@ -525,6 +531,7 @@ export class WrkqIndexService {
 				assignee,
 				due_at: normalizeDate(detail?.due_at ?? task.due_at),
 				labels: parseLabels(detail?.labels),
+				meta: normalizeMeta(detail?.meta),
 				updated_at: detail?.updated_at ?? task.updated_at ?? new Date().toISOString(),
 				etag: Number(detail?.etag ?? task.etag ?? 1),
 				requested_by_project_id:
