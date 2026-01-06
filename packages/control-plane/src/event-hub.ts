@@ -67,9 +67,9 @@ type OnRexEvent = (
 ) => void;
 
 /** Max events to cache per space for replay */
-const MAX_EVENTS_PER_SPACE = 100;
-/** Max age of cached events (10 minutes) */
-const MAX_EVENT_AGE_MS = 10 * 60 * 1000;
+const MAX_EVENTS_PER_SPACE = 1000;
+/** Max age of cached events (60 minutes) */
+const MAX_EVENT_AGE_MS = 60 * 60 * 1000;
 
 export class EventHub {
 	private readonly subscriptions = new Map<GatewayId, Subscription[]>();

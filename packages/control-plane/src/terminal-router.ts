@@ -5,14 +5,23 @@
  * Proxies requests to the local Ghostty terminal emulator.
  */
 
+import { join, isAbsolute } from 'node:path';
 import { createLogger } from '@lherron/shared';
 import express from 'express';
 import { z } from 'zod';
+import type { ProjectRegistry } from './registry.js';
 import type {
 	CreateTerminalRequest,
 	GhosttyClient,
 	StatusBarRequest,
 } from './services/ghostty-client.js';
+import { WrkqCliError, type WrkqCli } from './services/wrkq-cli.js';
+import {
+	WrkqDbUnavailableError,
+	WrkqNotFoundError,
+	parseMeta,
+	resolveWrkqDbPath,
+} from './services/wrkq-utils.js';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -24,6 +33,8 @@ const StatusBarSchema = z.object({
 	visible: z.boolean().optional(),
 	toggle: z.boolean().optional(),
 	scope: z.enum(['surface', 'window']).optional(),
+	fgColor: z.string().optional(),
+	bgColor: z.string().optional(),
 });
 
 const CreateTerminalSchema = z.object({
@@ -35,6 +46,46 @@ const CreateTerminalSchema = z.object({
 	statusbar: StatusBarSchema.optional(),
 });
 
+const TitleSchema = z.object({
+	mode: z.enum(['auto', 'custom', 'off']).optional(),
+	text: z.string().optional(),
+	maxLen: z.number().int().positive().optional(),
+});
+
+const ToolSchema = z.object({
+	kind: z.enum(['clod', 'codex', 'shell']).optional(),
+	command: z.string().optional(),
+	resume: z
+		.object({
+			policy: z.enum(['auto', 'force', 'never']).optional(),
+			sdkSessionId: z.string().optional(),
+		})
+		.optional(),
+});
+
+const TaskSchema = z.object({
+	id: z.string(),
+	slug: z.string().optional(),
+	title: z.string().optional(),
+});
+
+const LaunchSchema = z.object({
+	projectId: z.string(),
+	location: z.enum(['window', 'tab']).optional(),
+	cwd: z.string().optional(),
+	origin: z.string().optional(),
+	preset: z.enum(['wrkq.triage', 'wrkq.implement', 'interactive']).optional(),
+	prompt: z.string().optional(),
+	tool: ToolSchema.optional(),
+	task: TaskSchema.optional(),
+	env: z.record(z.string()).optional(),
+	keepOpen: z.boolean().optional(),
+	title: TitleSchema.optional(),
+	statusbar: StatusBarSchema.optional(),
+	foregroundColor: z.string().optional(),
+	backgroundColor: z.string().optional(),
+});
+
 function tokenOk(req: express.Request, expected: string): boolean {
 	const token = req.header('x-cp-token');
 	return Boolean(token && token === expected);
@@ -43,11 +94,205 @@ function tokenOk(req: express.Request, expected: string): boolean {
 export interface TerminalRouterDeps {
 	authToken: string;
 	ghosttyClient: GhosttyClient;
+	registry: ProjectRegistry;
+	wrkqCli: WrkqCli;
+}
+
+const DEFAULT_TITLE_MAX_LEN = 50;
+const TASK_TITLE_TRUNCATE = 30;
+
+type LaunchPreset = 'wrkq.triage' | 'wrkq.implement' | 'interactive';
+
+type LaunchToolKind = 'clod' | 'codex' | 'shell';
+
+type ResumePolicy = 'auto' | 'force' | 'never';
+
+type WrkqTaskSummary = {
+	id: string;
+	slug?: string;
+	title?: string;
+	meta?: Record<string, unknown> | null;
+	sdk_session_id?: string | null;
+};
+
+type StatusBarInput = z.infer<typeof StatusBarSchema>;
+
+function escapeSingleQuotes(input: string): string {
+	return input.replace(/'/g, "'\\''");
+}
+
+function escapeDoubleQuotes(input: string): string {
+	return input.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+function truncateText(value: string, maxLen: number): string {
+	if (value.length <= maxLen) return value;
+	return `${value.slice(0, Math.max(0, maxLen - 3))}...`;
+}
+
+function normalizeHexColor(input: string): string | null {
+	let value = input.trim();
+	if (value.startsWith('#')) value = value.slice(1);
+	if (value.length !== 6) return null;
+	if (!/^[0-9a-fA-F]{6}$/.test(value)) return null;
+	return `#${value.toLowerCase()}`;
+}
+
+function buildColorOsc(options: {
+	foreground?: string | null;
+	background?: string | null;
+}): string | null {
+	let payload = '';
+	if (options.foreground) {
+		payload += `\u001b]10;${options.foreground}\u0007`;
+	}
+	if (options.background) {
+		payload += `\u001b]11;${options.background}\u0007`;
+	}
+	return payload ? payload : null;
+}
+
+function buildTitleValue(options: {
+	mode?: 'auto' | 'custom' | 'off';
+	text?: string;
+	maxLen?: number;
+	projectName: string;
+	task?: WrkqTaskSummary | null;
+	toolKind: LaunchToolKind;
+}): string | null {
+	const mode = options.mode ?? 'auto';
+	if (mode === 'off') return null;
+	if (mode === 'custom') {
+		if (!options.text) return null;
+		return truncateText(options.text, options.maxLen ?? DEFAULT_TITLE_MAX_LEN);
+	}
+	const base = options.task?.id
+		? `${options.projectName} - ${options.task.id} - ${options.task.title ?? options.task.id}`
+		: `${options.projectName} - ${options.toolKind}`;
+	return truncateText(base, options.maxLen ?? DEFAULT_TITLE_MAX_LEN);
+}
+
+function buildPresetDefaults(preset?: LaunchPreset, taskId?: string): {
+	prompt?: string;
+	statusCenter?: string;
+} {
+	if (!preset) return {};
+	switch (preset) {
+		case 'wrkq.triage':
+			return {
+				prompt: taskId
+					? `Task ${taskId}: Run /triage-shaping on:\n\n  $(wrkq cat ${taskId})\n`
+					: undefined,
+				statusCenter: 'triage',
+			};
+		case 'wrkq.implement':
+			return {
+				prompt: taskId ? `run /implement-features for ${taskId}` : undefined,
+				statusCenter: 'implement',
+			};
+		case 'interactive':
+			return { statusCenter: 'interactive' };
+		default:
+			return {};
+	}
+}
+
+function resolveWorkingDirectory(rootDir: string, cwd?: string): string | undefined {
+	if (!cwd) return rootDir;
+	return isAbsolute(cwd) ? cwd : join(rootDir, cwd);
+}
+
+function shouldResumeAuto(task: WrkqTaskSummary | null | undefined): boolean {
+	if (!task?.meta || !task.sdk_session_id) return false;
+	return task.meta.triage_agent === 'agent-sdk';
+}
+
+function buildCommand(options: {
+	toolKind: LaunchToolKind;
+	prompt?: string;
+	command?: string;
+	keepOpen: boolean;
+	titleValue?: string | null;
+	resumePolicy: ResumePolicy;
+	resumeSessionId?: string;
+	autoResumeSessionId?: string;
+}): string | null {
+	const setTitleCmd = options.titleValue
+		? `echo -ne '\\\\033]0;${escapeSingleQuotes(options.titleValue)}\\\\007'`
+		: null;
+	let baseCommand: string | null = null;
+
+	if (options.toolKind === 'shell') {
+		baseCommand = options.command ?? null;
+	} else {
+		const toolBin = options.toolKind === 'clod' ? 'clod' : 'codex';
+		const prompt = options.prompt ? escapeDoubleQuotes(options.prompt) : '';
+		let resumeFlag = '';
+		if (options.toolKind === 'clod') {
+			if (options.resumePolicy === 'force' && options.resumeSessionId) {
+				resumeFlag = `--resume ${options.resumeSessionId} `;
+			} else if (options.resumePolicy === 'auto' && options.autoResumeSessionId) {
+				resumeFlag = `--resume ${options.autoResumeSessionId} `;
+			}
+		}
+		baseCommand = prompt ? `${toolBin} ${resumeFlag}"${prompt}"` : `${toolBin} ${resumeFlag}`.trim();
+	}
+
+	if (!baseCommand) return null;
+	const segments = [setTitleCmd, baseCommand].filter(Boolean);
+	let finalCommand = segments.join('; ');
+	if (options.keepOpen) {
+		finalCommand = `${finalCommand}; exec $SHELL -l`;
+	}
+	return finalCommand;
+}
+
+function buildStatusbarRequest(
+	input?: StatusBarInput,
+	options: { autoShow?: boolean } = {},
+): StatusBarRequest | null {
+	if (!input) return null;
+	const { fgColor, bgColor, ...rest } = input;
+	const hasText = rest.left !== undefined || rest.center !== undefined || rest.right !== undefined;
+	const hasColors = fgColor !== undefined || bgColor !== undefined;
+	const shouldAutoShow =
+		options.autoShow === true &&
+		(hasText || hasColors) &&
+		rest.visible === undefined &&
+		rest.toggle === undefined;
+	const request: StatusBarRequest = {
+		...rest,
+		...(fgColor !== undefined ? { fg: fgColor } : {}),
+		...(bgColor !== undefined ? { bg: bgColor } : {}),
+		...(shouldAutoShow ? { visible: true } : {}),
+	};
+	if (Object.keys(request).length === 0) return null;
+	return request;
+}
+
+async function fetchWrkqTask(
+	wrkqCli: WrkqCli,
+	dbPath: string,
+	taskId: string,
+): Promise<WrkqTaskSummary | null> {
+	const data = (await wrkqCli.runJson(['cat', taskId], { dbPath })) as
+		| Array<Record<string, unknown>>
+		| null;
+	const row = data?.[0];
+	if (!row) return null;
+	const meta = parseMeta(row.meta);
+	return {
+		id: String(row.id ?? taskId),
+		slug: typeof row.slug === 'string' ? row.slug : undefined,
+		title: typeof row.title === 'string' ? row.title : undefined,
+		meta,
+		sdk_session_id: typeof row.sdk_session_id === 'string' ? row.sdk_session_id : undefined,
+	};
 }
 
 export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	const router = express.Router();
-	const { authToken, ghosttyClient } = deps;
+	const { authToken, ghosttyClient, registry, wrkqCli } = deps;
 
 	/**
 	 * POST /terminal/new
@@ -81,6 +326,7 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 
 		const { statusbar, ...terminalData } = parseResult.data;
 		const request: CreateTerminalRequest = { ...terminalData };
+		const statusbarRequest = buildStatusbarRequest(statusbar, { autoShow: true });
 
 		// For tabs, auto-resolve parent to focused terminal if not provided
 		// If no windows exist (no focused terminal), fall back to creating a window
@@ -114,9 +360,9 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 			const terminal = await ghosttyClient.createTerminal(request);
 
 			// Set statusbar if provided
-			if (statusbar && Object.keys(statusbar).length > 0) {
+			if (statusbarRequest) {
 				try {
-					await ghosttyClient.setStatusBar(terminal.id, statusbar as StatusBarRequest);
+					await ghosttyClient.setStatusBar(terminal.id, statusbarRequest);
 				} catch (statusbarError) {
 					// Log but don't fail terminal creation if statusbar fails
 					log.warn('terminal.statusbar-failed', {
@@ -146,6 +392,260 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 
 			log.error('terminal.create-failed', {
 				message: 'Failed to create terminal',
+				err: { message },
+			});
+			return res.status(500).json({ error: message });
+		}
+	});
+
+	/**
+	 * POST /terminal/launch
+	 *
+	 * High-level terminal launch endpoint with preset-driven defaults.
+	 *
+	 * Request body additions:
+	 * - foregroundColor: Terminal foreground color (RRGGBB or #RRGGBB)
+	 * - backgroundColor: Terminal background color (RRGGBB or #RRGGBB)
+	 */
+	router.post('/launch', async (req, res) => {
+		if (!tokenOk(req, authToken)) {
+			return res.status(401).json({ error: 'unauthorized' });
+		}
+
+		const parseResult = LaunchSchema.safeParse(req.body ?? {});
+		if (!parseResult.success) {
+			return res.status(400).json({
+				error: 'Validation error',
+				details: parseResult.error.errors.map((e) => ({
+					path: e.path.join('.'),
+					message: e.message,
+				})),
+			});
+		}
+
+		const data = parseResult.data;
+		if (data.title?.mode === 'custom' && !data.title.text) {
+			return res.status(400).json({ error: 'title.text is required when title.mode=custom' });
+		}
+		const foregroundColor = data.foregroundColor
+			? normalizeHexColor(data.foregroundColor)
+			: null;
+		if (data.foregroundColor && !foregroundColor) {
+			return res.status(400).json({
+				error: 'foregroundColor must be a hex color like RRGGBB or #RRGGBB',
+			});
+		}
+		const backgroundColor = data.backgroundColor
+			? normalizeHexColor(data.backgroundColor)
+			: null;
+		if (data.backgroundColor && !backgroundColor) {
+			return res.status(400).json({
+				error: 'backgroundColor must be a hex color like RRGGBB or #RRGGBB',
+			});
+		}
+		const project = registry.getProject(data.projectId);
+		if (!project) {
+			return res.status(404).json({ error: `Project not found: ${data.projectId}` });
+		}
+
+		const toolKind = (data.tool?.kind ?? 'clod') as LaunchToolKind;
+		const resumePolicy = (data.tool?.resume?.policy ?? 'auto') as ResumePolicy;
+		if (toolKind === 'shell' && !data.tool?.command) {
+			return res.status(400).json({ error: 'tool.command is required when tool.kind=shell' });
+		}
+		if (resumePolicy === 'force' && !data.tool?.resume?.sdkSessionId) {
+			return res.status(400).json({ error: 'tool.resume.sdkSessionId is required when policy=force' });
+		}
+
+		let preset = data.preset as LaunchPreset | undefined;
+		if (!preset && !data.prompt && toolKind !== 'shell') {
+			preset = 'interactive';
+		}
+
+		if ((preset === 'wrkq.triage' || preset === 'wrkq.implement') && !data.task?.id) {
+			return res.status(400).json({ error: 'task.id is required for wrkq presets' });
+		}
+
+		const projectName = project.wrkqDisplayName || project.projectId;
+		const workingDirectory = resolveWorkingDirectory(project.rootDir, data.cwd);
+
+		let taskSummary: WrkqTaskSummary | null = null;
+		if (data.task?.id) {
+			taskSummary = {
+				id: data.task.id,
+				slug: data.task.slug,
+				title: data.task.title,
+			};
+		}
+
+		const presetDefaults = buildPresetDefaults(preset, taskSummary?.id);
+		const needsTaskDetail =
+			!!taskSummary?.id &&
+			(!taskSummary.title ||
+				!taskSummary.slug ||
+				(data.title?.mode ?? 'auto') === 'auto' ||
+				(toolKind === 'clod' && resumePolicy === 'auto'));
+
+		if (needsTaskDetail && taskSummary?.id) {
+			try {
+				const dbPath = resolveWrkqDbPath(project);
+				const fetched = await fetchWrkqTask(wrkqCli, dbPath, taskSummary.id);
+				if (!fetched) {
+					return res.status(404).json({ error: `Task not found: ${taskSummary.id}` });
+				}
+				taskSummary = {
+					...fetched,
+					id: taskSummary.id,
+					slug: taskSummary.slug ?? fetched.slug,
+					title: taskSummary.title ?? fetched.title,
+				};
+			} catch (error) {
+				if (error instanceof WrkqDbUnavailableError) {
+					return res.status(503).json({ error: error.message });
+				}
+				if (error instanceof WrkqNotFoundError) {
+					return res.status(404).json({ error: error.message });
+				}
+				if (error instanceof WrkqCliError) {
+					return res.status(500).json({ error: error.stderr.trim() || error.message });
+				}
+				throw error;
+			}
+		}
+
+		const statusbarInput: StatusBarInput = { ...(data.statusbar ?? {}) };
+		if (taskSummary) {
+			const truncatedTitle = truncateText(
+				taskSummary.title ?? taskSummary.id,
+				TASK_TITLE_TRUNCATE,
+			);
+			if (statusbarInput.left === undefined) {
+				statusbarInput.left = `${taskSummary.id}: ${truncatedTitle}`;
+			}
+			if (statusbarInput.right === undefined) {
+				statusbarInput.right = projectName;
+			}
+		} else if (statusbarInput.left === undefined) {
+			statusbarInput.left = projectName;
+		}
+
+		if (statusbarInput.center === undefined && presetDefaults.statusCenter) {
+			statusbarInput.center = presetDefaults.statusCenter;
+		}
+
+		const statusbarRequest = buildStatusbarRequest(
+			Object.keys(statusbarInput).length > 0 ? statusbarInput : undefined,
+			{ autoShow: true },
+		);
+
+		const envDefaults: Record<string, string> = {};
+		if (taskSummary) {
+			envDefaults.WRKQ_TASK_ID = taskSummary.id;
+			envDefaults.WRKQ_TASK_TITLE = taskSummary.title ?? taskSummary.id;
+			if (taskSummary.slug) {
+				envDefaults.WRKQ_TASK_SLUG = taskSummary.slug;
+			}
+		}
+		const env =
+			data.env || Object.keys(envDefaults).length > 0
+				? { ...envDefaults, ...(data.env ?? {}) }
+				: undefined;
+
+		const titleValue = buildTitleValue({
+			mode: data.title?.mode,
+			text: data.title?.text,
+			maxLen: data.title?.maxLen,
+			projectName,
+			task: taskSummary,
+			toolKind,
+		});
+
+		const command = buildCommand({
+			toolKind,
+			prompt: data.prompt ?? presetDefaults.prompt,
+			command: data.tool?.command,
+			keepOpen: data.keepOpen ?? true,
+			titleValue,
+			resumePolicy,
+			resumeSessionId: data.tool?.resume?.sdkSessionId,
+			autoResumeSessionId: shouldResumeAuto(taskSummary)
+				? taskSummary?.sdk_session_id ?? undefined
+				: undefined,
+		});
+
+		if (!command) {
+			return res.status(400).json({ error: 'Unable to build command for terminal launch' });
+		}
+
+		const request: CreateTerminalRequest = {
+			location: data.location,
+			working_directory: workingDirectory,
+			command,
+			env,
+		};
+
+		log.info('terminal.launch', {
+			message: 'Launching terminal',
+			data: {
+				projectId: data.projectId,
+				location: request.location ?? 'window',
+				preset,
+				toolKind,
+				origin: data.origin,
+			},
+		});
+
+		try {
+			const terminal = await ghosttyClient.createTerminal(request);
+
+			if (statusbarRequest) {
+				try {
+					await ghosttyClient.setStatusBar(terminal.id, statusbarRequest);
+				} catch (statusbarError) {
+					log.warn('terminal.statusbar-failed', {
+						message: 'Failed to set statusbar on new terminal',
+						data: { terminalId: terminal.id },
+						err: {
+							message: statusbarError instanceof Error ? statusbarError.message : 'Unknown error',
+						},
+					});
+				}
+			}
+
+			const colorPayload = buildColorOsc({
+				foreground: foregroundColor,
+				background: backgroundColor,
+			});
+			if (colorPayload) {
+				try {
+					await ghosttyClient.sendOutput(terminal.id, colorPayload);
+				} catch (outputError) {
+					log.warn('terminal.color-output-failed', {
+						message: 'Failed to send terminal color output',
+						data: { terminalId: terminal.id },
+						err: {
+							message: outputError instanceof Error ? outputError.message : 'Unknown error',
+						},
+					});
+				}
+			}
+
+			return res.json({ success: true, terminalId: terminal.id });
+		} catch (error) {
+			const message = error instanceof Error ? error.message : 'Failed to create terminal';
+
+			if (message.includes('ECONNREFUSED') || message.includes('fetch failed')) {
+				log.warn('terminal.ghostty-unavailable', {
+					message: 'Ghostty API not available',
+				});
+				return res.status(503).json({
+					error: 'Ghostty not available',
+					message: 'The Ghostty terminal emulator is not running or the API is not enabled',
+				});
+			}
+
+			log.error('terminal.launch-failed', {
+				message: 'Failed to launch terminal',
 				err: { message },
 			});
 			return res.status(500).json({ error: message });
@@ -346,6 +846,8 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	 * - visible: Show/hide the status bar
 	 * - toggle: Toggle visibility (takes precedence over visible)
 	 * - scope: "surface" (default) or "window"
+	 * - fgColor: Foreground (text) color
+	 * - bgColor: Background color
 	 *
 	 * Response: { success: true }
 	 */
@@ -367,12 +869,12 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 			});
 		}
 
-		const statusbarRequest = parseResult.data;
+		const statusbarRequest = buildStatusbarRequest(parseResult.data);
 
 		// Require at least one field
-		if (Object.keys(statusbarRequest).length === 0) {
+		if (!statusbarRequest || Object.keys(statusbarRequest).length === 0) {
 			return res.status(400).json({
-				error: 'At least one of left, center, right, visible, or toggle is required',
+				error: 'At least one of left, center, right, visible, toggle, fgColor, or bgColor is required',
 			});
 		}
 
@@ -382,7 +884,7 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 		});
 
 		try {
-			await ghosttyClient.setStatusBar(id, statusbarRequest as StatusBarRequest);
+			await ghosttyClient.setStatusBar(id, statusbarRequest);
 			return res.json({ success: true });
 		} catch (error) {
 			const message = error instanceof Error ? error.message : 'Failed to set statusbar';

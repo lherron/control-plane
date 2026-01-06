@@ -750,6 +750,8 @@ async function main(): Promise<void> {
 		createTerminalRouter({
 			authToken: cfg.authToken,
 			ghosttyClient,
+			registry,
+			wrkqCli,
 		}),
 	);
 

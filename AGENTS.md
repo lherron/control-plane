@@ -22,6 +22,10 @@ These tools are dogfooded while they're being developed. The goal is **dev runni
 - `wrkq`: CLI + DB access (shared canonical DB).
 - `agent-spaces`: TS watcher + API + UI.
 
+## Create a task under a different project (overrides WRKQ_PROJECT_ROOT)
+wrkq touch --project webwrkq inbox/new-task -t "New Task"
+
+
 ### Ports (fixed, no auto-increment)
 - **Stable (84xx):** CP 8420, Admin 8430, Spaces 8421/8422, webwrkq 8451/8450.
 - **Dev (184xx):** CP 18420, Admin 18430, Spaces 18421/18422, webwrkq 18451/18450.

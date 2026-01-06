@@ -43,6 +43,10 @@ export interface StatusBarRequest {
 	toggle?: boolean;
 	/** Scope: "surface" (default) or "window" */
 	scope?: StatusBarScope;
+	/** Foreground (text) color */
+	fg?: string;
+	/** Background color */
+	bg?: string;
 }
 
 /** Terminal object returned by Ghostty API */
@@ -278,6 +282,61 @@ export class GhosttyClient {
 
 		log.info('ghostty.statusbar-set', {
 			message: 'Statusbar set successfully',
+			data: { terminalId },
+		});
+	}
+
+	/**
+	 * Send raw output data to a terminal (e.g., OSC escape sequences).
+	 */
+	async sendOutput(terminalId: string, data: string): Promise<void> {
+		const url = `${this.baseUrl}/api/v2/terminals/${terminalId}/output`;
+
+		log.info('ghostty.send-output', {
+			message: 'Sending terminal output',
+			data: { terminalId },
+		});
+
+		const response = await fetch(url, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+			},
+			body: JSON.stringify({ data }),
+		});
+
+		if (!response.ok) {
+			const errorText = await response.text();
+			let errorMessage: string;
+			try {
+				const errorJson = JSON.parse(errorText) as GhosttyError;
+				errorMessage = errorJson.message ?? errorJson.error ?? errorText;
+			} catch {
+				errorMessage = errorText;
+			}
+
+			log.error('ghostty.send-output-failed', {
+				message: 'Failed to send terminal output',
+				data: { terminalId, status: response.status, error: errorMessage },
+			});
+
+			throw new Error(`Ghostty API error (${response.status}): ${errorMessage}`);
+		}
+
+		let success = true;
+		try {
+			const payload = (await response.json()) as { success?: boolean };
+			if (payload && payload.success === false) success = false;
+		} catch {
+			// ignore non-JSON responses
+		}
+
+		if (!success) {
+			throw new Error('Ghostty output failed');
+		}
+
+		log.info('ghostty.output-sent', {
+			message: 'Terminal output sent successfully',
 			data: { terminalId },
 		});
 	}

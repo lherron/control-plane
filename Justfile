@@ -7,6 +7,12 @@ set dotenv-filename := ".env.local"
 default:
     @just --list
 
+# Session prefix for tmux (set by stackctl via TOOL_STACK env var)
+# Standalone: rex-cp, rex-gateway, rex-admin
+# With stackctl: stack-dev-rex-cp, stack-stable-rex-cp, etc.
+stack := env_var_or_default("TOOL_STACK", "")
+session_prefix := if stack == "" { "" } else { "stack-" + stack + "-" }
+
 # Directories
 log_dir := env_var_or_default("CP_LOG_DIR", "~/.control-plane/dev/logs")
 state_dir := env_var_or_default("CP_STATE_DIR", "~/.control-plane/dev/state")
@@ -58,8 +64,9 @@ ensure-logs:
 start-cp: ensure-logs build
     #!/usr/bin/env bash
     set -euo pipefail
-    if tmux has-session -t rex-cp 2>/dev/null; then
-        echo "rex-cp already running"
+    session="{{session_prefix}}rex-cp"
+    if tmux has-session -t "$session" 2>/dev/null; then
+        echo "$session already running"
         exit 0
     fi
     if lsof -nP -iTCP:{{cp_port}} -sTCP:LISTEN >/dev/null 2>&1; then
@@ -67,18 +74,18 @@ start-cp: ensure-logs build
         exit 1
     fi
     mkdir -p {{log_dir}}
-    tmux new-session -d -s rex-cp \
+    tmux new-session -d -s "$session" \
         "CP_TOKEN={{token}} CP_PORT={{cp_port}} CP_HOST={{cp_host}} \
          npm run start:cp 2>&1 | tee -a {{log_dir}}/cp.log"
     for _ in {1..20}; do
         if lsof -nP -iTCP:{{cp_port}} -sTCP:LISTEN >/dev/null 2>&1; then
-            echo "Started rex-cp on http://{{cp_host}}:{{cp_port}} (logging to {{log_dir}}/cp.log)"
+            echo "Started $session on http://{{cp_host}}:{{cp_port}} (logging to {{log_dir}}/cp.log)"
             exit 0
         fi
         sleep 0.25
     done
     echo "Failed to bind CP on {{cp_host}}:{{cp_port}}"
-    tmux kill-session -t rex-cp 2>/dev/null || true
+    tmux kill-session -t "$session" 2>/dev/null || true
     exit 1
 
 # Start Discord Gateway in tmux session with logging
@@ -86,30 +93,32 @@ start-cp: ensure-logs build
 [group('infra')]
 start-gateway: ensure-logs build
     #!/usr/bin/env bash
-    if tmux has-session -t rex-gateway 2>/dev/null; then
-        echo "rex-gateway already running"
+    session="{{session_prefix}}rex-gateway"
+    if tmux has-session -t "$session" 2>/dev/null; then
+        echo "$session already running"
         exit 0
     fi
     mkdir -p {{log_dir}}
-    tmux new-session -d -s rex-gateway \
+    tmux new-session -d -s "$session" \
         "CP_TOKEN={{token}} CP_GATEWAY_ID={{gateway_id}} \
          CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws \
          CP_DISCORD_USE_BLOCKQUOTES={{use_blockquotes}} \
          npm run start:discord 2>&1 | tee -a {{log_dir}}/gateway.log"
-    echo "Started rex-gateway connected to ws://{{cp_host}}:{{cp_port}}/ws (logging to {{log_dir}}/gateway.log)"
+    echo "Started $session connected to ws://{{cp_host}}:{{cp_port}}/ws (logging to {{log_dir}}/gateway.log)"
 
 # Start Admin UI in tmux session (Vite dev server)
 [group('infra')]
 start-admin: ensure-logs
     #!/usr/bin/env bash
-    if tmux has-session -t rex-admin 2>/dev/null; then
-        echo "rex-admin already running"
+    session="{{session_prefix}}rex-admin"
+    if tmux has-session -t "$session" 2>/dev/null; then
+        echo "$session already running"
         exit 0
     fi
     mkdir -p {{log_dir}}
-    tmux new-session -d -s rex-admin \
+    tmux new-session -d -s "$session" \
         "npm run dev --workspace=@rex/admin-ui -- --host 0.0.0.0 --port {{admin_port}} --strictPort 2>&1 | tee -a {{log_dir}}/admin.log"
-    echo "Started rex-admin on http://localhost:{{admin_port}} (logging to {{log_dir}}/admin.log)"
+    echo "Started $session on http://localhost:{{admin_port}} (logging to {{log_dir}}/admin.log)"
 
 # Start all infrastructure (CP + Gateway + Admin UI)
 [group('infra')]
@@ -120,33 +129,36 @@ up: start-cp start-gateway start-admin
 [group('infra')]
 stop-cp:
     #!/usr/bin/env bash
-    if tmux has-session -t rex-cp 2>/dev/null; then
-        tmux kill-session -t rex-cp
-        echo "Stopped rex-cp"
+    session="{{session_prefix}}rex-cp"
+    if tmux has-session -t "$session" 2>/dev/null; then
+        tmux kill-session -t "$session"
+        echo "Stopped $session"
     else
-        echo "rex-cp not running"
+        echo "$session not running"
     fi
 
 # Stop Discord Gateway
 [group('infra')]
 stop-gateway:
     #!/usr/bin/env bash
-    if tmux has-session -t rex-gateway 2>/dev/null; then
-        tmux kill-session -t rex-gateway
-        echo "Stopped rex-gateway"
+    session="{{session_prefix}}rex-gateway"
+    if tmux has-session -t "$session" 2>/dev/null; then
+        tmux kill-session -t "$session"
+        echo "Stopped $session"
     else
-        echo "rex-gateway not running"
+        echo "$session not running"
     fi
 
 # Stop Admin UI
 [group('infra')]
 stop-admin:
     #!/usr/bin/env bash
-    if tmux has-session -t rex-admin 2>/dev/null; then
-        tmux kill-session -t rex-admin
-        echo "Stopped rex-admin"
+    session="{{session_prefix}}rex-admin"
+    if tmux has-session -t "$session" 2>/dev/null; then
+        tmux kill-session -t "$session"
+        echo "Stopped $session"
     else
-        echo "rex-admin not running"
+        echo "$session not running"
     fi
 
 # Stop all infrastructure
@@ -163,7 +175,12 @@ restart: down up
 status:
     #!/usr/bin/env bash
     echo "=== tmux sessions ==="
-    tmux list-sessions 2>/dev/null | grep -E '^rex-' || echo "No rex sessions"
+    prefix="{{session_prefix}}"
+    if [ -n "$prefix" ]; then
+        tmux list-sessions 2>/dev/null | grep -E "^${prefix}rex-" || echo "No $prefix rex sessions"
+    else
+        tmux list-sessions 2>/dev/null | grep -E '^rex-' || echo "No rex sessions"
+    fi
     echo ""
     echo "=== CP health ==="
     curl -s http://{{cp_host}}:{{cp_port}}/health 2>/dev/null || echo "CP not responding"
@@ -479,7 +496,8 @@ record-stop project:
 [group('debug')]
 terminal project:
     #!/usr/bin/env bash
-    tmux new-session -s "rex-term-{{project}}" \
+    session="{{session_prefix}}rex-term-{{project}}"
+    tmux new-session -s "$session" \
         "CP_TOKEN={{token}} CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --space {{project}}" \; \
         set-option status off
 
