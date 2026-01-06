@@ -567,8 +567,18 @@ npm run lint:fix
 ## Documentation
 
 See the `docs/` directory for detailed architecture and design docs:
-- `CLAWDIS-OVERVIEW.md` — High-level architecture overview
-- `HOOKS-OVERVIEW.md` — Claude Code hooks integration
-- `PI-OVERVIEW.md` / `PI-ARCH.md` — Pi session backend details
-- `admin-web-console-spec.md` — Admin UI specification
-- `REX-MAX.md` — Extended capability documentation
+
+**Architecture:**
+- `architecture/OVERVIEW.md` — Control plane data model and system graph
+- `architecture/CLAWDIS-OVERVIEW.md` — Clawdis architecture (predecessor system)
+- `architecture/SIDECAR_REWORK.md` — Master/Blaster preprocessing router design
+- `architecture/admin-web-console-spec.md` — Admin UI specification
+
+**Reference:**
+- `reference/HOOKS-OVERVIEW.md` — Claude Code hooks integration
+- `reference/PI-ARCH.md` / `reference/PI-OVERVIEW.md` — Pi session backend details
+- `reference/CONTROL_PLANE_API.md` — Control plane REST API guide
+- `reference/DEBUG_DISCORD_PI.md` — Discord + pi-session debugging
+
+**Specs:**
+- `specs/` — Active specifications for task management features

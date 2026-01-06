@@ -245,7 +245,7 @@ just restart
 
 ### Discord + Pi-Session Debugging
 
-For debugging the Discord gateway with pi-session backends, see [docs/DEBUG_DISCORD_PI.md](docs/DEBUG_DISCORD_PI.md).
+For debugging the Discord gateway with pi-session backends, see [docs/reference/DEBUG_DISCORD_PI.md](docs/reference/DEBUG_DISCORD_PI.md).
 
 Quick reference:
 ```bash
