@@ -11,7 +11,7 @@ export interface TranspiledModule<T> {
 	module: T;
 }
 
-type LegacyToolFactory = (pi: unknown) => ToolDefinition | void;
+type LegacyToolFactory = (pi: unknown) => ToolDefinition | undefined;
 
 const cache = new TranspilerCache();
 const require = createRequire(import.meta.url);

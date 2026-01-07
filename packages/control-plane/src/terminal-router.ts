@@ -5,7 +5,7 @@
  * Proxies requests to the local Ghostty terminal emulator.
  */
 
-import { join, isAbsolute } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { createLogger } from '@lherron/shared';
 import express from 'express';
 import { z } from 'zod';
@@ -15,7 +15,7 @@ import type {
 	GhosttyClient,
 	StatusBarRequest,
 } from './services/ghostty-client.js';
-import { WrkqCliError, type WrkqCli } from './services/wrkq-cli.js';
+import { type WrkqCli, WrkqCliError } from './services/wrkq-cli.js';
 import {
 	WrkqDbUnavailableError,
 	WrkqNotFoundError,
@@ -172,7 +172,10 @@ function buildTitleValue(options: {
 	return truncateText(base, options.maxLen ?? DEFAULT_TITLE_MAX_LEN);
 }
 
-function buildPresetDefaults(preset?: LaunchPreset, taskId?: string): {
+function buildPresetDefaults(
+	preset?: LaunchPreset,
+	taskId?: string,
+): {
 	prompt?: string;
 	statusCenter?: string;
 } {
@@ -235,7 +238,9 @@ function buildCommand(options: {
 				resumeFlag = `--resume ${options.autoResumeSessionId} `;
 			}
 		}
-		baseCommand = prompt ? `${toolBin} ${resumeFlag}"${prompt}"` : `${toolBin} ${resumeFlag}`.trim();
+		baseCommand = prompt
+			? `${toolBin} ${resumeFlag}"${prompt}"`
+			: `${toolBin} ${resumeFlag}`.trim();
 	}
 
 	if (!baseCommand) return null;
@@ -275,9 +280,9 @@ async function fetchWrkqTask(
 	dbPath: string,
 	taskId: string,
 ): Promise<WrkqTaskSummary | null> {
-	const data = (await wrkqCli.runJson(['cat', taskId], { dbPath })) as
-		| Array<Record<string, unknown>>
-		| null;
+	const data = (await wrkqCli.runJson(['cat', taskId], { dbPath })) as Array<
+		Record<string, unknown>
+	> | null;
 	const row = data?.[0];
 	if (!row) return null;
 	const meta = parseMeta(row.meta);
@@ -427,17 +432,13 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 		if (data.title?.mode === 'custom' && !data.title.text) {
 			return res.status(400).json({ error: 'title.text is required when title.mode=custom' });
 		}
-		const foregroundColor = data.foregroundColor
-			? normalizeHexColor(data.foregroundColor)
-			: null;
+		const foregroundColor = data.foregroundColor ? normalizeHexColor(data.foregroundColor) : null;
 		if (data.foregroundColor && !foregroundColor) {
 			return res.status(400).json({
 				error: 'foregroundColor must be a hex color like RRGGBB or #RRGGBB',
 			});
 		}
-		const backgroundColor = data.backgroundColor
-			? normalizeHexColor(data.backgroundColor)
-			: null;
+		const backgroundColor = data.backgroundColor ? normalizeHexColor(data.backgroundColor) : null;
 		if (data.backgroundColor && !backgroundColor) {
 			return res.status(400).json({
 				error: 'backgroundColor must be a hex color like RRGGBB or #RRGGBB',
@@ -454,7 +455,9 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 			return res.status(400).json({ error: 'tool.command is required when tool.kind=shell' });
 		}
 		if (resumePolicy === 'force' && !data.tool?.resume?.sdkSessionId) {
-			return res.status(400).json({ error: 'tool.resume.sdkSessionId is required when policy=force' });
+			return res
+				.status(400)
+				.json({ error: 'tool.resume.sdkSessionId is required when policy=force' });
 		}
 
 		let preset = data.preset as LaunchPreset | undefined;
@@ -515,10 +518,7 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 
 		const statusbarInput: StatusBarInput = { ...(data.statusbar ?? {}) };
 		if (taskSummary) {
-			const truncatedTitle = truncateText(
-				taskSummary.title ?? taskSummary.id,
-				TASK_TITLE_TRUNCATE,
-			);
+			const truncatedTitle = truncateText(taskSummary.title ?? taskSummary.id, TASK_TITLE_TRUNCATE);
 			if (statusbarInput.left === undefined) {
 				statusbarInput.left = `${taskSummary.id}: ${truncatedTitle}`;
 			}
@@ -569,7 +569,7 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 			resumePolicy,
 			resumeSessionId: data.tool?.resume?.sdkSessionId,
 			autoResumeSessionId: shouldResumeAuto(taskSummary)
-				? taskSummary?.sdk_session_id ?? undefined
+				? (taskSummary?.sdk_session_id ?? undefined)
 				: undefined,
 		});
 
@@ -874,7 +874,8 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 		// Require at least one field
 		if (!statusbarRequest || Object.keys(statusbarRequest).length === 0) {
 			return res.status(400).json({
-				error: 'At least one of left, center, right, visible, toggle, fgColor, or bgColor is required',
+				error:
+					'At least one of left, center, right, visible, toggle, fgColor, or bgColor is required',
 			});
 		}
 

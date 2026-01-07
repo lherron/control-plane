@@ -150,6 +150,67 @@ test('POST /admin/runs creates detached session and rejects resume before comple
 	assert.equal(resumeRun.status, 409);
 });
 
+test('POST /admin/runs with session.name sets session name', async () => {
+	const headers = {
+		'Content-Type': 'application/json',
+		'x-cp-token': token,
+	};
+
+	const projectId = `batch-name-${randomUUID().slice(0, 6)}`;
+	const createSpace = await fetch(`${baseUrl}/admin/spaces`, {
+		method: 'POST',
+		headers,
+		body: JSON.stringify({ projectId, rootDir: projectRoot }),
+	});
+	assert.equal(createSpace.status, 200);
+
+	// Test 1: With custom name
+	const customName = 'My Custom Session';
+	const createRun = await fetch(`${baseUrl}/admin/runs`, {
+		method: 'POST',
+		headers,
+		body: JSON.stringify({
+			projectId,
+			prompt: 'Test prompt.',
+			mode: 'detached',
+			session: { policy: 'new', backendKind: 'mock', name: customName },
+		}),
+	});
+	assert.equal(createRun.status, 200);
+	const runPayload = await createRun.json();
+
+	const sessionRes = await fetch(`${baseUrl}/admin/sessions/${runPayload.sessionId}`, {
+		headers: { 'x-cp-token': token },
+	});
+	assert.equal(sessionRes.status, 200);
+	const sessionJson = await sessionRes.json();
+	assert.equal(sessionJson.name, customName, 'session name should match provided name');
+
+	// Test 2: Without name should fall back to "Batch <timestamp>"
+	const createRun2 = await fetch(`${baseUrl}/admin/runs`, {
+		method: 'POST',
+		headers,
+		body: JSON.stringify({
+			projectId,
+			prompt: 'Another test prompt.',
+			mode: 'detached',
+			session: { policy: 'new', backendKind: 'mock' },
+		}),
+	});
+	assert.equal(createRun2.status, 200);
+	const runPayload2 = await createRun2.json();
+
+	const sessionRes2 = await fetch(`${baseUrl}/admin/sessions/${runPayload2.sessionId}`, {
+		headers: { 'x-cp-token': token },
+	});
+	assert.equal(sessionRes2.status, 200);
+	const sessionJson2 = await sessionRes2.json();
+	assert.ok(
+		sessionJson2.name.startsWith('Batch '),
+		`session name should start with "Batch " when not provided, got: ${sessionJson2.name}`,
+	);
+});
+
 test('POST /admin/runs can resume after completion', async () => {
 	const headers = {
 		'Content-Type': 'application/json',

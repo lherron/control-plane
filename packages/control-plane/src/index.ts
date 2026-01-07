@@ -55,9 +55,9 @@ import { WrkqWriteQueue } from './services/wrkq-write-queue.js';
 import { type SessionBackendFactory, SessionBackendRouter } from './session-backend-router.js';
 import { MockSessionBackend } from './session-backends/mock.js';
 import { PlaybackSessionBackend } from './session-backends/playback.js';
+import { handleSessionEventsStream } from './session-events-sse.js';
 import { SessionObserver } from './session-observer.js';
 import { SessionRepository } from './session-repository.js';
-import { handleSessionEventsStream } from './session-events-sse.js';
 import { createTerminalRouter } from './terminal-router.js';
 import { createWrkqRouter } from './wrkq-router.js';
 

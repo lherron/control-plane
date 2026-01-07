@@ -158,6 +158,7 @@ const PostRunSchema = z.object({
 			sessionId: z.string().optional(),
 			backendKind: z.string().optional(),
 			model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+			name: z.string().optional(),
 		})
 		.optional(),
 	maxTurns: z.number().int().positive().optional(),
@@ -220,9 +221,9 @@ import type { RunHistoryRepository } from './run-history-repository.js';
 import type { RunManager } from './run-manager.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
 import type { WrkqIndexService } from './services/wrkq-index.js';
-import { handleSessionEventsStream } from './session-events-sse.js';
 import { getCanonicalWrkqDbPath } from './services/wrkq-utils.js';
 import type { SessionBackendRouter } from './session-backend-router.js';
+import { handleSessionEventsStream } from './session-events-sse.js';
 import type { SessionRepository } from './session-repository.js';
 
 function tokenOk(req: express.Request, expected: string): boolean {
@@ -1117,7 +1118,8 @@ export function createAdminRouter(deps: {
 			sessionRecord = deps.sessionRepo.createSession({
 				projectId,
 				backendKind,
-				name: `Batch ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`,
+				name:
+					sessionReq?.name ?? `Batch ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`,
 				source: { kind: 'batch' },
 				backend: backendConfig,
 			});
@@ -1297,6 +1299,126 @@ export function createAdminRouter(deps: {
 		if (!runDetail) return res.status(404).json({ error: 'run not found' });
 
 		return res.json(runDetail);
+	});
+
+	// GET /runs/:runId/wait - Wait for run to complete
+	router.get('/runs/:runId/wait', async (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+
+		const { runId } = req.params;
+		const timeoutMsParam = req.query.timeoutMs as string | undefined;
+
+		// Parse and validate timeoutMs
+		const DEFAULT_TIMEOUT_MS = 30000;
+		const MAX_TIMEOUT_MS = 300000; // 5 minutes
+		let timeoutMs = DEFAULT_TIMEOUT_MS;
+		if (timeoutMsParam !== undefined) {
+			const parsed = Number.parseInt(timeoutMsParam, 10);
+			if (Number.isNaN(parsed) || parsed <= 0) {
+				return res.status(400).json({ error: 'timeoutMs must be a positive integer' });
+			}
+			timeoutMs = Math.min(parsed, MAX_TIMEOUT_MS);
+		}
+
+		// Check if run exists
+		const runDetail = deps.runs.getRunDetail(runId) ?? deps.runHistory?.getRunDetail(runId);
+		if (!runDetail) {
+			return res.status(404).json({ error: 'run not found' });
+		}
+
+		// Terminal states - return immediately
+		const terminalStates: RunStatus[] = ['completed', 'failed', 'cancelled'];
+		if (terminalStates.includes(runDetail.status)) {
+			const response: {
+				status: 'completed' | 'failed' | 'cancelled';
+				completedAt?: number;
+				error?: { code: string; message: string };
+			} = {
+				status: runDetail.status as 'completed' | 'failed' | 'cancelled',
+				completedAt: runDetail.completedAt,
+			};
+			if (runDetail.status === 'failed' && runDetail.error) {
+				response.error = runDetail.error;
+			}
+			return res.json(response);
+		}
+
+		// Run is still active - subscribe to events and wait
+		let subscriptionId: string | undefined;
+		let cleanedUp = false;
+
+		const cleanup = () => {
+			if (cleanedUp) return;
+			cleanedUp = true;
+			if (subscriptionId) {
+				deps.eventHub.unsubscribe(subscriptionId);
+			}
+		};
+
+		// Handle client disconnect
+		req.on('close', cleanup);
+
+		try {
+			const result = await new Promise<{
+				status: 'completed' | 'failed' | 'cancelled' | 'timeout';
+				completedAt?: number;
+				error?: { code: string; message: string };
+			}>((resolve) => {
+				// Set up timeout
+				const timeoutHandle = setTimeout(() => {
+					cleanup();
+					resolve({ status: 'timeout' });
+				}, timeoutMs);
+
+				// Subscribe to events for this run
+				const { subscriptionId: subId } = deps.eventHub.subscribeExternal(
+					{
+						projectId: runDetail.projectId,
+						mode: 'attach',
+						runId,
+						wantSnapshot: false,
+					},
+					(payload) => {
+						const event = payload.event;
+						// Check for terminal events
+						if (event.type === 'run_completed' && payload.runId === runId) {
+							clearTimeout(timeoutHandle);
+							cleanup();
+							resolve({
+								status: 'completed',
+								completedAt: event.completedAt,
+							});
+						} else if (event.type === 'run_failed' && payload.runId === runId) {
+							clearTimeout(timeoutHandle);
+							cleanup();
+							resolve({
+								status: 'failed',
+								completedAt: event.failedAt,
+								error: event.error,
+							});
+						} else if (event.type === 'run_cancelled' && payload.runId === runId) {
+							clearTimeout(timeoutHandle);
+							cleanup();
+							resolve({
+								status: 'cancelled',
+								completedAt: event.cancelledAt,
+							});
+						}
+					},
+				);
+				subscriptionId = subId;
+			});
+
+			return res.json(result);
+		} catch (error) {
+			cleanup();
+			log.error('admin.runs.wait.error', {
+				message: 'Error waiting for run',
+				trace: { runId },
+				err: { message: error instanceof Error ? error.message : String(error) },
+			});
+			return res.status(500).json({ error: 'Internal error waiting for run' });
+		}
 	});
 
 	// POST /runs/:runId/cancel - Cancel a run

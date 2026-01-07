@@ -286,9 +286,7 @@ test('POST /api/terminal/launch builds command and statusbar for wrkq triage', a
 	assert.equal(createdTerminal.body.env.WRKQ_TASK_ID, task.id);
 	assert.equal(createdTerminal.body.env.WRKQ_TASK_TITLE, task.title);
 	assert.ok(createdTerminal.body.command.includes('clod'));
-	assert.ok(
-		createdTerminal.body.command.includes(`Task ${task.id}: Run /triage-shaping on:`),
-	);
+	assert.ok(createdTerminal.body.command.includes(`Task ${task.id}: Run /triage-shaping on:`));
 	assert.ok(createdTerminal.body.command.includes(`$(wrkq cat ${task.id})`));
 	assert.ok(createdTerminal.body.command.includes('exec $SHELL -l'));
 
@@ -305,8 +303,5 @@ test('POST /api/terminal/launch builds command and statusbar for wrkq triage', a
 	assert.equal(ghosttyRequests.outputs.length, 1);
 	const output = ghosttyRequests.outputs[0];
 	assert.equal(output.terminalId, 'term-1');
-	assert.equal(
-		output.body.data,
-		'\x1b]10;#aabbcc\x07\x1b]11;#112233\x07',
-	);
+	assert.equal(output.body.data, '\x1b]10;#aabbcc\x07\x1b]11;#112233\x07');
 });

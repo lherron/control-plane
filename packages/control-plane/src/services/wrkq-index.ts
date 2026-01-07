@@ -452,12 +452,17 @@ export class WrkqIndexService {
 			const taskEntries = (await this.wrkqCli.runJson(['find'], { dbPath })) as
 				| WrkqFindEntry[]
 				| null;
+			const ideaEntries = (await this.wrkqCli.runJson(['find', '--state', 'idea'], { dbPath })) as
+				| WrkqFindEntry[]
+				| null;
 			const archivedEntries = (await this.wrkqCli.runJson(['find', '--state', 'archived'], {
 				dbPath,
 			})) as WrkqFindEntry[] | null;
-			const tasks = [...(taskEntries ?? []), ...(archivedEntries ?? [])].filter(
-				(t) => t.type === 'task',
-			);
+			const tasks = [
+				...(taskEntries ?? []),
+				...(ideaEntries ?? []),
+				...(archivedEntries ?? []),
+			].filter((t) => t.type === 'task');
 
 			const actorRows = (await this.wrkqCli.runAdmJson(['actors', 'ls'], { dbPath })) as
 				| WrkqAdmActor[]

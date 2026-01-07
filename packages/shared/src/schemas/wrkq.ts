@@ -660,6 +660,7 @@ export const crossProjectTaskMoveRequestSchema = z.object({
 	toContainerPath: z.string(),
 	copyAttachments: z.boolean().optional(),
 	preserveAssignee: z.boolean().optional(),
+	preserveState: z.boolean().optional(),
 	linkRelation: z.boolean().optional(),
 });
 

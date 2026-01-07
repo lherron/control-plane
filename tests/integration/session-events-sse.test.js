@@ -201,9 +201,7 @@ test('SSE stream sends ack and raw session event payloads', { timeout: 20_000 },
 	const runPayload = await createSession(projectId);
 	const sessionId = runPayload.sessionId;
 
-	const res = await fetch(
-		`${baseUrl}/admin/sessions/${sessionId}/events/stream?token=${token}`,
-	);
+	const res = await fetch(`${baseUrl}/admin/sessions/${sessionId}/events/stream?token=${token}`);
 	assert.equal(res.status, 200);
 
 	const sse = createSseReader(res);

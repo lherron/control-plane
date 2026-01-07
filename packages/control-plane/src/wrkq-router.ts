@@ -260,6 +260,27 @@ const SYSTEM_ACTOR_SLUG = 'control-plane';
 const ASYNC_TRIAGE_POLL_MS = 1000;
 const ASYNC_TRIAGE_MAX_WAIT_MS = 10 * 60 * 1000;
 const ASYNC_TRIAGE_COMMENT_MAX_CHARS = 8000;
+const NON_ARCHIVED_TASK_STATES = [
+	'idea',
+	'draft',
+	'open',
+	'in_progress',
+	'blocked',
+	'completed',
+	'cancelled',
+] as const;
+const NON_ARCHIVED_TASK_STATE_SET = new Set(NON_ARCHIVED_TASK_STATES);
+
+function resolveFindStates(filter: string[]): string[] {
+	const base = filter.length ? filter : NON_ARCHIVED_TASK_STATES;
+	const resolved = new Set<string>();
+	for (const state of base) {
+		if (NON_ARCHIVED_TASK_STATE_SET.has(state as (typeof NON_ARCHIVED_TASK_STATES)[number])) {
+			resolved.add(state);
+		}
+	}
+	return [...resolved];
+}
 
 async function ensureProjectRoot(
 	wrkqCli: WrkqCli,
@@ -379,9 +400,25 @@ async function fetchTasks(
 	wrkqCli: WrkqCli,
 	dbPath: string,
 	projectPath?: string,
+	states?: string[],
 ): Promise<WrkqFindEntry[]> {
-	const data = (await wrkqCli.runJson(['find'], { dbPath })) as WrkqFindEntry[] | null;
-	const entries = data ?? [];
+	let entries: WrkqFindEntry[] = [];
+	if (states) {
+		const uniqueStates = [...new Set(states)];
+		if (uniqueStates.length === 0) return [];
+		const results = await Promise.all(
+			uniqueStates.map(async (state) => {
+				const data = (await wrkqCli.runJson(['find', '--state', state], { dbPath })) as
+					| WrkqFindEntry[]
+					| null;
+				return data ?? [];
+			}),
+		);
+		entries = results.flat();
+	} else {
+		const data = (await wrkqCli.runJson(['find'], { dbPath })) as WrkqFindEntry[] | null;
+		entries = data ?? [];
+	}
 	if (!projectPath) return entries;
 	return entries.filter((entry) => isInProjectPath(entry.path, projectPath));
 }
@@ -589,9 +626,10 @@ async function listProjectTasks(
 	const project = getWrkqProject(registry, projectId);
 	const dbPath = resolveWrkqDbPath(project);
 	const rootPath = projectRootPath(project.projectId);
+	const findStates = resolveFindStates(query.filter);
 	const [containers, tasks, archived, deleted] = await Promise.all([
 		fetchContainers(wrkqCli, dbPath, rootPath),
-		fetchTasks(wrkqCli, dbPath, rootPath),
+		fetchTasks(wrkqCli, dbPath, rootPath, findStates),
 		fetchArchivedTasks(wrkqCli, dbPath, rootPath),
 		fetchDeletedTasks(wrkqCli, dbPath, rootPath),
 	]);
@@ -1295,7 +1333,14 @@ async function waitForRunCompletion(options: {
 				await onUpdate?.(detail, sdkSessionId);
 			}
 		}
-		if (detail && detail.status !== 'queued' && detail.status !== 'running') {
+		// Wait for terminal states - continue polling for in-progress states
+		const isInProgress =
+			!detail ||
+			detail.status === 'queued' ||
+			detail.status === 'running' ||
+			detail.status === 'injecting' ||
+			detail.status === 'awaiting_permission';
+		if (!isInProgress) {
 			return { detail, sdkSessionId };
 		}
 		if (Date.now() - start > ASYNC_TRIAGE_MAX_WAIT_MS) {
@@ -1562,16 +1607,13 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 				const dbPath = resolveWrkqDbPath(project);
 				await ensureProjectRoot(wrkqCli, actorDirectory, dbPath, project.projectId);
 				const rootPath = projectRootPath(project.projectId);
-				const inboxPath = `${rootPath}/inbox/**`;
-				const all = (await wrkqCli.runJson(['find', inboxPath], { dbPath })) as
-					| WrkqFindEntry[]
-					| null;
-				const archived = (await wrkqCli.runJson(['find', inboxPath, '--state', 'archived'], {
-					dbPath,
-				})) as WrkqFindEntry[] | null;
-				const taskEntries = [...(all ?? []), ...(archived ?? [])].filter(
-					(entry) => entry.type === 'task',
-				);
+				const inboxRootPath = `${rootPath}/inbox`;
+				const findStates = resolveFindStates(parsedQuery.filter);
+				const [all, archived] = await Promise.all([
+					fetchTasks(wrkqCli, dbPath, inboxRootPath, findStates),
+					fetchArchivedTasks(wrkqCli, dbPath, inboxRootPath),
+				]);
+				const taskEntries = [...all, ...archived].filter((entry) => entry.type === 'task');
 				if (!taskEntries.length) continue;
 				const details = await fetchTaskDetails(
 					wrkqCli,
@@ -1623,7 +1665,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 				}
 			}
 
-			const sorted = sortTasks(tasks, parsedQuery);
+			const filtered = parsedQuery.filter.length
+				? tasks.filter((task) => parsedQuery.filter.includes(task.state))
+				: tasks;
+			const sorted = sortTasks(filtered, parsedQuery);
 			const limited = sorted.slice(0, parsedQuery.limit);
 			res.json(
 				crossProjectTasksResponseSchema.parse({
@@ -2784,53 +2829,27 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			}
 
 			if (sameDb) {
+				// Same-DB move: use wrkq mv for atomic move preserving all fields
 				await withWriteQueue(writeQueue, sourceProject.projectId, async () => {
-					await wrkqCli.runText(['set', sourceTask.id, '--state', 'deleted'], {
+					await wrkqCli.runText(['mv', sourceTask.id, destPath], {
 						dbPath: sourceDb,
 						actor: actorSlug,
 					});
-				});
-
-				const deletedSource = await fetchTaskDetail(
-					wrkqCli,
-					registry,
-					sourceProjectId,
-					sourceTask.id,
-				);
-				if (!deletedSource) throw new WrkqNotFoundError('Task not found');
-
-				await withWriteQueue(writeQueue, destProject.projectId, async () => {
-					const args = [
-						'restore',
-						sourceTask.uuid,
-						'--to',
-						destPath,
-						'--title',
-						sourceTask.title,
-						...(sourceTask.description ? ['--description', sourceTask.description] : []),
-						...(sourceTask.priority ? ['--priority', String(sourceTask.priority)] : []),
-						...(sourceTask.labels.length ? ['--labels', JSON.stringify(sourceTask.labels)] : []),
-						...(data.preserveAssignee && sourceTask.assignee?.slug
-							? ['--assignee', sourceTask.assignee.slug]
-							: []),
-						'--comment',
-						`Moved from project ${sourceProjectId}`,
-					];
-					await wrkqCli.runText(args, { dbPath: destDb, actor: actorSlug });
-					const metaArgs = buildMetaArg(sourceTask.meta);
-					if (metaArgs.length > 0) {
-						await wrkqCli.runText(['set', sourceTask.uuid, ...metaArgs], {
-							dbPath: destDb,
-							actor: actorSlug,
-						});
-					}
+					// Add comment noting the move
+					await wrkqCli.runText(
+						['comment', 'add', sourceTask.id, '-m', `Moved from project ${sourceProjectId}`],
+						{ dbPath: sourceDb, actor: actorSlug },
+					);
 				});
 
 				const destTask = await fetchTaskDetail(wrkqCli, registry, destProject.projectId, destPath);
 				if (!destTask) throw new WrkqNotFoundError('Destination task not found');
+
+				// For same-DB moves, source and destination are the same task (same UUID).
+				// Return sourceTask (pre-move snapshot) as source for API consistency.
 				res.json(
 					crossProjectTaskMoveResponseSchema.parse({
-						source: deletedSource,
+						source: sourceTask,
 						destination: destTask,
 					}),
 				);
@@ -2877,6 +2896,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 							...(data.preserveAssignee && sourceTask.assignee?.slug
 								? ['--assignee', sourceTask.assignee.slug]
 								: []),
+							...(data.preserveState !== false && sourceTask.state !== 'open'
+								? ['--state', sourceTask.state]
+								: []),
 							'--comment',
 							`Restored from project ${sourceProjectId}`,
 						];
@@ -2910,6 +2932,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 							...(data.preserveAssignee && sourceTask.assignee?.slug
 								? ['--assignee', sourceTask.assignee.slug]
 								: []),
+							...(data.preserveState !== false && sourceTask.state !== 'open'
+								? ['--state', sourceTask.state]
+								: []),
 						];
 						await wrkqCli.runText(args, { dbPath: destDb, actor: actorSlug });
 					};
@@ -2942,6 +2967,9 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 									...buildMetaArg(sourceTask.meta),
 									...(data.preserveAssignee && sourceTask.assignee?.slug
 										? ['--assignee', sourceTask.assignee.slug]
+										: []),
+									...(data.preserveState !== false && sourceTask.state !== 'open'
+										? ['--state', sourceTask.state]
 										: []),
 								];
 								await wrkqCli.runText(altArgs, { dbPath: destDb, actor: actorSlug });

@@ -87,24 +87,14 @@ export class MasterRouter {
 			cwd,
 			stateDir: this.config.stateDir,
 			master: masterConfig,
-			getBlasterStatus: getBlasterStatus
-				? () => getBlasterStatus(projectId)
-				: undefined,
-			getProjectInfo: getProjectInfo
-				? () => getProjectInfo(projectId)
-				: undefined,
-			cancelRun: cancelRun
-				? (runId) => cancelRun(projectId, runId)
-				: undefined,
-			getPreference: getPreference
-				? (key) => getPreference(projectId, key)
-				: undefined,
+			getBlasterStatus: getBlasterStatus ? () => getBlasterStatus(projectId) : undefined,
+			getProjectInfo: getProjectInfo ? () => getProjectInfo(projectId) : undefined,
+			cancelRun: cancelRun ? (runId) => cancelRun(projectId, runId) : undefined,
+			getPreference: getPreference ? (key) => getPreference(projectId, key) : undefined,
 			setPreference: setPreference
 				? (key, value) => setPreference(projectId, key, value)
 				: undefined,
-			listPreferences: listPreferences
-				? () => listPreferences(projectId)
-				: undefined,
+			listPreferences: listPreferences ? () => listPreferences(projectId) : undefined,
 		});
 
 		this.sessions.set(projectId, session);

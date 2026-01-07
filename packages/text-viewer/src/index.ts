@@ -47,11 +47,7 @@ program
 	.option('--project <id>', 'Project ID to observe')
 	.option('--space <id>', 'Space ID to observe (deprecated)')
 	.option('--ws <url>', 'WebSocket URL', process.env.CP_WS_URL || 'ws://localhost:5150')
-	.option(
-		'--transport <mode>',
-		'Transport mode (ws or sse)',
-		process.env.CP_TRANSPORT || 'ws',
-	)
+	.option('--transport <mode>', 'Transport mode (ws or sse)', process.env.CP_TRANSPORT || 'ws')
 	.option('--token <token>', 'Auth token', process.env.CP_TOKEN)
 	.option('--attach <runId>', 'Attach to a specific run instead of watching')
 	.option('--gateway-id <id>', 'Custom gateway ID')
@@ -712,7 +708,7 @@ function buildSseUrl(
 	token: string | undefined,
 	mode: 'watch' | 'attach',
 	runId?: string,
-	prefix: string = '',
+	prefix = '',
 ): URL {
 	const normalizedPrefix = prefix ? `/${prefix.replace(/^\/+/, '').replace(/\/+$/, '')}` : '';
 	const url = new URL(
@@ -743,9 +739,7 @@ async function trySseFallback(
 ): Promise<Response | null> {
 	if (response.status !== 404) {
 		const text = await response.text().catch(() => '');
-		logWarnWithPrompt(
-			`SSE connection failed (${response.status}): ${text || response.statusText}`,
-		);
+		logWarnWithPrompt(`SSE connection failed (${response.status}): ${text || response.statusText}`);
 		return null;
 	}
 
@@ -763,9 +757,7 @@ async function trySseFallback(
 		if (!fallback.ok || !fallback.body) {
 			const fallbackText = await fallback.text().catch(() => '');
 			logWarnWithPrompt(
-				`SSE /admin fallback failed (${fallback.status}): ${
-					fallbackText || fallback.statusText
-				}`,
+				`SSE /admin fallback failed (${fallback.status}): ${fallbackText || fallback.statusText}`,
 			);
 			return null;
 		}
