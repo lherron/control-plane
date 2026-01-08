@@ -1,47 +1,48 @@
 {
-	"name": "@lherron/control-plane",
-	"version": "0.2.0",
-	"type": "module",
-	"main": "./dist/index.js",
-	"types": "./dist/index.d.ts",
-	"bin": {
-		"rex-control-plane": "./dist/index.js"
-	},
-	"exports": {
-		".": {
-			"import": "./dist/index.js",
-			"types": "./dist/index.d.ts"
-		},
-		"./backfill": {
-			"import": "./dist/backfill/index.js",
-			"types": "./dist/backfill/index.d.ts"
-		},
-		"./recordings/repository": {
-			"import": "./dist/recordings/repository.js",
-			"types": "./dist/recordings/repository.d.ts"
-		},
-		"./run-history-repository": {
-			"import": "./dist/run-history-repository.js",
-			"types": "./dist/run-history-repository.d.ts"
-		}
-	},
-	"scripts": {
-		"build": "tsc --build",
-		"dev": "tsc --build --watch",
-		"start": "node dist/index.js",
-		"test": "tsc --build && node --test --test-reporter spec dist/tests/*.test.js"
-	},
-	"dependencies": {
-		"@lherron/agent-spaces": "^0.0.3",
-		"@lherron/session-agent-sdk": "*",
-		"@lherron/session-pi": "*",
-		"@lherron/shared": "*",
-		"@lherron/sidecar": "*",
-		"diff": "^8.0.2",
-		"express": "^4.21.0",
-		"ws": "^8.18.0"
-	},
-	"devDependencies": {
-		"@types/express": "^5.0.0"
-	}
+  "name": "@lherron/control-plane",
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "rex-control-plane": "./dist/index.js"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    },
+    "./backfill": {
+      "import": "./dist/backfill/index.js",
+      "types": "./dist/backfill/index.d.ts"
+    },
+    "./recordings/repository": {
+      "import": "./dist/recordings/repository.js",
+      "types": "./dist/recordings/repository.d.ts"
+    },
+    "./run-history-repository": {
+      "import": "./dist/run-history-repository.js",
+      "types": "./dist/run-history-repository.d.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "dev": "tsc --build --watch",
+    "start": "node dist/index.js",
+    "test": "tsc --build && node --test --test-reporter spec dist/tests/*.test.js"
+  },
+  "dependencies": {
+    "@lherron/agent-spaces": "^0.0.3",
+    "@lherron/session-agent-sdk": "*",
+    "@lherron/session-pi": "*",
+    "@lherron/shared": "*",
+    "@lherron/sidecar": "*",
+    "diff": "^8.0.2",
+    "express": "^4.21.0",
+    "ws": "^8.18.0",
+    "playwright-core": "^1.57.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0"
+  }
 }

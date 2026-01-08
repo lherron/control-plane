@@ -60,6 +60,7 @@ import { SessionObserver } from './session-observer.js';
 import { SessionRepository } from './session-repository.js';
 import { createTerminalRouter } from './terminal-router.js';
 import { createWrkqRouter } from './wrkq-router.js';
+import { createBrowserRouter } from './browser/index.js';
 
 async function main(): Promise<void> {
 	// Prevent unhandled promise rejections from crashing the process
@@ -734,6 +735,7 @@ async function main(): Promise<void> {
 	});
 	app.use('/admin/wrkq', wrkqRouter);
 	app.use('/admin/tasks', wrkqRouter);
+	app.use('/browser', createBrowserRouter());
 	app.use(
 		'/debug',
 		createDebugRouter({
