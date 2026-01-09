@@ -16,6 +16,29 @@ function getToken(): string | undefined {
 	return process.env.CP_TOKEN;
 }
 
+function getCpRunId(): string | undefined {
+	return process.env.CP_RUN_ID || undefined;
+}
+
+function getCpTerminalId(): string | undefined {
+	return process.env.CP_TERMINAL_ID || undefined;
+}
+
+/**
+ * Augment hook payload with CP context from environment variables.
+ * Only adds fields if the corresponding env var is set (avoids null/undefined).
+ */
+function augmentHookWithContext(hook: Record<string, unknown>): Record<string, unknown> {
+	const cpRunId = getCpRunId();
+	const cpTerminalId = getCpTerminalId();
+
+	const augmented = { ...hook };
+	if (cpRunId) augmented.cp_run_id = cpRunId;
+	if (cpTerminalId) augmented.cp_terminal_id = cpTerminalId;
+
+	return augmented;
+}
+
 function createHookLogger(): Logger {
 	const logDir = process.env.CP_LOG_DIR || process.env.CP_HOOK_LOG_DIR;
 
@@ -51,11 +74,18 @@ async function main(): Promise<void> {
 	const hook = validateHookStdin(raw);
 	const hookEventName = String(hook.hook_event_name);
 
+	// Augment hook with CP context from environment
+	const augmentedHook = augmentHookWithContext(hook);
+	const cpRunId = getCpRunId();
+	const cpTerminalId = getCpTerminalId();
+
 	// Create trace context for correlation
 	const trace = {
 		sessionId: typeof hook.session_id === 'string' ? hook.session_id : undefined,
 		toolUseId: typeof hook.tool_use_id === 'string' ? hook.tool_use_id : undefined,
 		hookEventName,
+		cpRunId,
+		cpTerminalId,
 	};
 
 	if (hookEventName === 'PermissionRequest') {
@@ -66,7 +96,7 @@ async function main(): Promise<void> {
 		});
 
 		try {
-			const decision = await requestPermissionDecision(cpUrl, token, raw, {
+			const decision = await requestPermissionDecision(cpUrl, token, augmentedHook, {
 				timeoutMs:
 					Number.parseInt(process.env.CP_HOOK_PERMISSION_TIMEOUT_MS || '', 10) || 10 * 60 * 1000,
 			});
@@ -107,7 +137,7 @@ async function main(): Promise<void> {
 		},
 	});
 
-	await postEventBestEffort(cpUrl, token, raw, {
+	await postEventBestEffort(cpUrl, token, augmentedHook, {
 		timeoutMs: Number.parseInt(process.env.CP_HOOK_EVENT_TIMEOUT_MS || '', 10) || 1000,
 		retries: Number.parseInt(process.env.CP_HOOK_EVENT_RETRIES || '', 10) || 1,
 		debug,

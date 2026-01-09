@@ -190,6 +190,7 @@ export const RunCompletedEventSchema = z.object({
 	projectId: z.string(),
 	completedAt: z.number(),
 	finalOutput: z.string().optional(),
+	sdkSessionId: z.string().optional(),
 });
 
 export const RunFailedEventSchema = z.object({

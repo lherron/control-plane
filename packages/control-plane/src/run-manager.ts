@@ -750,6 +750,56 @@ export class RunManager {
 		return run;
 	}
 
+	/**
+	 * Create a terminal-launched run without starting it.
+	 * Used for tracking terminal sessions before hooks arrive.
+	 * Does NOT emit run_queued or run_started events - those come when hooks arrive.
+	 */
+	createTerminalRun(projectId: ProjectId, sessionId?: SessionId): Run {
+		const runId = randomUUID();
+		const now = Date.now();
+		const ui: Run['ui'] = { gatewayId: 'terminal', kind: 'stream', id: 'main' };
+		const input: NormalizedInput = {
+			gatewayId: 'terminal',
+			conversation: { kind: 'terminal' },
+			projectId,
+			ui,
+			content: '[terminal-launched]',
+			metadata: sessionId ? { sessionId } : undefined,
+			receivedAt: now,
+			inputKind: 'message',
+		};
+
+		const run: Run = {
+			runId,
+			projectId,
+			sessionId,
+			createdAt: now,
+			input,
+			ui,
+			status: 'launched',
+		};
+
+		this.byRunId.set(runId, run);
+		this.persistRun(run);
+
+		this.deps.ledger.append({
+			t: now,
+			k: 'gateway.input',
+			projectId,
+			runId,
+			gatewayId: 'terminal',
+			ui: JSON.stringify(ui),
+		});
+
+		log.info('run.terminal-created', {
+			message: 'Terminal run created',
+			trace: { projectId, runId, sessionId },
+		});
+
+		return run;
+	}
+
 	setStatus(projectId: ProjectId, runId: RunId, to: Run['status']): void {
 		const run = this.byRunId.get(runId);
 		if (!run || run.projectId !== projectId) return;
@@ -783,11 +833,50 @@ export class RunManager {
 	}
 
 	onHookEvent(projectId: ProjectId, hook: Record<string, unknown>, sessionId?: SessionId): void {
-		// If sessionId is provided (from CP session resolution), use it for precise routing
-		// Otherwise, fall back to finding any active run for the space
-		const run = sessionId
-			? this.getActiveRunForSession(projectId, sessionId)
-			: this.getActiveRun(projectId);
+		// Check for cp_run_id in hook payload for terminal-launched runs
+		const cpRunId = typeof hook.cp_run_id === 'string' ? hook.cp_run_id : undefined;
+
+		let run: Run | undefined;
+
+		if (cpRunId) {
+			// Look up run by cp_run_id for terminal-launched runs
+			run = this.byRunId.get(cpRunId);
+			if (run && run.projectId === projectId) {
+				// If this is the first hook for a 'launched' run, activate it
+				if (run.status === 'launched') {
+					const now = Date.now();
+					// Associate session if provided
+					if (sessionId && !run.sessionId) {
+						run.sessionId = sessionId;
+					}
+					// Add to activeBySession map
+					const key = sessionKey(projectId, run.sessionId);
+					this.activeBySession.set(key, run);
+					// Transition to running
+					this.setStatus(projectId, run.runId, 'running');
+					// Emit start events
+					this.emitRunStartEvents(run, run.sessionId, now);
+					log.info('run.terminal-activated', {
+						message: 'Terminal run activated by first hook',
+						trace: { projectId, runId: run.runId, sessionId: run.sessionId },
+						data: { cpRunId },
+					});
+				}
+			} else {
+				// cp_run_id didn't match a valid run for this project
+				run = undefined;
+			}
+		}
+
+		// Fall back to session-based lookup if no cp_run_id or cp_run_id didn't match
+		if (!run) {
+			// If sessionId is provided (from CP session resolution), use it for precise routing
+			// Otherwise, fall back to finding any active run for the space
+			run = sessionId
+				? this.getActiveRunForSession(projectId, sessionId)
+				: this.getActiveRun(projectId);
+		}
+
 		if (!run) return;
 		run.lastHookAt = Date.now();
 
@@ -1661,6 +1750,7 @@ export class RunManager {
 				projectId,
 				completedAt: now,
 				...(output !== '[completed]' && { finalOutput: output }),
+				...(sdkSessionId && { sdkSessionId }),
 			},
 			run.runId,
 			sessionId,

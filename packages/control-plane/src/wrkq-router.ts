@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
+	type BatchTriageBlockedItem,
+	type BatchTriageResponse,
+	type BatchTriageSkippedItem,
+	type BatchTriageStartedItem,
 	type ContainerNode,
 	type ProjectTaskListItem,
 	type RunDetail,
@@ -14,8 +18,12 @@ import {
 	type TaskRunStatus,
 	ackTasksRequestSchema,
 	actorRoleSchema,
+	batchTriageRequestSchema,
+	batchTriageResponseSchema,
+	containerDetailResponseSchema,
 	containersTreeResponseSchema,
 	createCommentRequestSchema,
+	createContainerRequestSchema,
 	createTaskRelationRequestSchema,
 	createTaskRequestSchema,
 	createWrkqActorRequestSchema,
@@ -132,6 +140,18 @@ type WrkqFindEntry = {
 	run_status?: string | null;
 };
 
+type WrkqCatTaskRelation = {
+	direction: 'outgoing' | 'incoming';
+	kind: string;
+	task_id: string;
+	task_uuid: string;
+	task_slug: string;
+	task_title: string;
+	task_state?: string;
+	created_at: string;
+	created_by_id?: string;
+};
+
 type WrkqCatTask = {
 	uuid: string;
 	id: string;
@@ -167,6 +187,7 @@ type WrkqCatTask = {
 	project_id: string;
 	created_by?: string;
 	updated_by?: string;
+	relations?: WrkqCatTaskRelation[];
 };
 
 type WrkqCommentRow = {
@@ -706,11 +727,50 @@ async function listProjectTasks(
 	const containerMaps = buildContainerMaps(containers);
 	const actorMaps = await getActorMaps(wrkqCli, dbPath);
 
+	// States that no longer block (completed tasks don't block anymore)
+	const COMPLETED_STATES = new Set(['completed', 'archived', 'deleted']);
+
+	// Collect all unique blocker task IDs to fetch their current state
+	const allBlockerIds = new Set<string>();
+	for (const task of sorted) {
+		const detail = detailMap.get(task.uuid);
+		const incomingBlocks = (detail?.relations ?? []).filter(
+			(rel) => rel.direction === 'incoming' && rel.kind === 'blocks',
+		);
+		for (const rel of incomingBlocks) {
+			allBlockerIds.add(rel.task_id);
+		}
+	}
+
+	// Batch fetch current state of all blocking tasks
+	const blockerDetails = await fetchTaskDetails(wrkqCli, dbPath, [...allBlockerIds]);
+	const blockerStateMap = new Map(blockerDetails.map((t) => [t.id, t.state]));
+
 	return sorted.map((task) => {
 		const detail = detailMap.get(task.uuid);
 		const containerPath = task.path.split('/').slice(0, -1).join('/');
 		const container = containerMaps.byPath.get(containerPath);
 		const relativeContainerPath = stripProjectPrefix(container?.path ?? containerPath, rootPath);
+
+		// Build blocked_by from incoming "blocks" relations
+		// Filter out completed/archived/deleted tasks (they no longer block)
+		// Use fresh state from blockerStateMap for accurate filtering
+		const incomingBlocks = (detail?.relations ?? []).filter(
+			(rel) => rel.direction === 'incoming' && rel.kind === 'blocks',
+		);
+		const blockedBy = incomingBlocks
+			.filter((rel) => {
+				const currentState = blockerStateMap.get(rel.task_id) ?? rel.task_state;
+				return !currentState || !COMPLETED_STATES.has(currentState);
+			})
+			.map((rel) => ({
+				uuid: rel.task_uuid,
+				id: rel.task_id,
+				slug: rel.task_slug,
+				title: rel.task_title,
+				state: taskStateSchema.parse(blockerStateMap.get(rel.task_id) ?? rel.task_state ?? 'open'),
+			}));
+
 		return {
 			uuid: task.uuid,
 			id: task.id,
@@ -736,6 +796,7 @@ async function listProjectTasks(
 			cp_session_id: detail?.cp_session_id ?? task.cp_session_id ?? null,
 			sdk_session_id: detail?.sdk_session_id ?? task.sdk_session_id ?? null,
 			run_status: normalizeRunStatus(detail?.run_status ?? task.run_status),
+			blocked_by: blockedBy,
 			project: {
 				uuid: container?.uuid ?? '',
 				id: container?.id ?? '',
@@ -813,6 +874,28 @@ async function fetchTaskDetail(
 			state: taskStateSchema.parse(entry.state ?? 'open'),
 			priority: Number(entry.priority ?? 3),
 		}));
+
+	// Build blocked_by array from incoming "blocks" relations
+	// Filter out completed/archived/deleted tasks (they no longer block)
+	const COMPLETED_STATES = new Set(['completed', 'archived', 'deleted']);
+	const incomingBlocks = (task.relations ?? []).filter(
+		(rel) => rel.direction === 'incoming' && rel.kind === 'blocks',
+	);
+	const blockedByRefs: { uuid: string; id: string; slug: string; title: string; state: string }[] =
+		[];
+	for (const rel of incomingBlocks) {
+		const blocker = await fetchTaskSummary(wrkqCli, dbPath, rel.task_id);
+		if (blocker && !COMPLETED_STATES.has(blocker.state)) {
+			blockedByRefs.push({
+				uuid: blocker.uuid,
+				id: blocker.id,
+				slug: blocker.slug,
+				title: blocker.title,
+				state: blocker.state,
+			});
+		}
+	}
+
 	const createdBy = mapActorSlug(task.created_by, actorMaps);
 	const updatedBy = mapActorSlug(task.updated_by, actorMaps);
 	const assignee = mapAssignee(task, actorMaps);
@@ -834,6 +917,13 @@ async function fetchTaskDetail(
 				}
 			: null,
 		subtasks: subtaskRefs,
+		blocked_by: blockedByRefs.map((ref) => ({
+			uuid: ref.uuid,
+			id: ref.id,
+			slug: ref.slug,
+			title: ref.title,
+			state: taskStateSchema.parse(ref.state),
+		})),
 		assignee,
 		start_at: normalizeDate(task.start_at),
 		due_at: normalizeDate(task.due_at),
@@ -1548,6 +1638,414 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 		}),
 	);
 
+	// Create container within a project
+	router.post(
+		'/:projectId/containers',
+		asyncHandler(async (req, res) => {
+			const actorSlug = resolveActor(req);
+			const data = createContainerRequestSchema.parse(req.body);
+			const project = getWrkqProject(registry, req.params.projectId);
+			const dbPath = resolveWrkqDbPath(project);
+			await ensureProjectRoot(wrkqCli, actorDirectory, dbPath, project.projectId);
+			const rootPath = projectRootPath(project.projectId);
+			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
+
+			// Build the full path for the new container
+			const containerPath = applyProjectPrefix(data.slug, rootPath);
+
+			await withWriteQueue(writeQueue, project.projectId, async () => {
+				const args = [
+					'mkdir',
+					containerPath,
+					...(data.parents ? ['-p'] : []),
+					...(data.kind ? ['--kind', data.kind] : []),
+				];
+				await wrkqCli.runText(args, { dbPath, actor: actorSlug });
+			});
+
+			// Fetch the created container to return its details
+			const containers = await fetchContainers(wrkqCli, dbPath, rootPath);
+			const created = containers.find((c) => c.path === containerPath);
+			if (!created) throw new WrkqNotFoundError('Container not found after creation');
+
+			// If title was provided and differs from slug, we'd need to update it
+			// For now, wrkq mkdir doesn't support --title, so title = slug
+			res.status(201).json(
+				containerDetailResponseSchema.parse({
+					container: {
+						uuid: created.uuid,
+						id: created.id,
+						slug: created.slug,
+						title: data.title ?? created.title,
+						path: stripProjectPrefix(created.path, rootPath),
+						parent_uuid: created.path.includes('/')
+							? (containers.find(
+									(c) => c.path === created.path.split('/').slice(0, -1).join('/'),
+								)?.uuid ?? null)
+							: null,
+						kind: 'feature', // Sub-containers default to feature
+						etag: created.etag ?? 1,
+					},
+				}),
+			);
+		}),
+	);
+
+	// Create container within a parent container
+	router.post(
+		'/:projectId/containers/:containerId/containers',
+		asyncHandler(async (req, res) => {
+			const actorSlug = resolveActor(req);
+			const data = createContainerRequestSchema.parse(req.body);
+			const project = getWrkqProject(registry, req.params.projectId);
+			const dbPath = resolveWrkqDbPath(project);
+			await ensureProjectRoot(wrkqCli, actorDirectory, dbPath, project.projectId);
+			const rootPath = projectRootPath(project.projectId);
+			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
+
+			// Find the parent container
+			const containers = await fetchContainers(wrkqCli, dbPath, rootPath);
+			const containerId = req.params.containerId;
+			let parentContainer = containers.find(
+				(entry) => entry.id === containerId || entry.uuid === containerId,
+			);
+			if (!parentContainer && (containerId === project.projectId || containerId === rootPath)) {
+				parentContainer = containers.find((entry) => entry.path === rootPath);
+			}
+			if (!parentContainer) {
+				// Try as path
+				const fullPath = applyProjectPrefix(containerId, rootPath);
+				parentContainer = containers.find((entry) => entry.path === fullPath);
+			}
+			if (!parentContainer) throw new WrkqNotFoundError('Parent container not found');
+
+			// Build the full path for the new container
+			const containerPath = `${parentContainer.path}/${data.slug}`;
+
+			await withWriteQueue(writeQueue, project.projectId, async () => {
+				const args = [
+					'mkdir',
+					containerPath,
+					...(data.parents ? ['-p'] : []),
+					...(data.kind ? ['--kind', data.kind] : []),
+				];
+				await wrkqCli.runText(args, { dbPath, actor: actorSlug });
+			});
+
+			// Fetch the created container to return its details
+			const updatedContainers = await fetchContainers(wrkqCli, dbPath, rootPath);
+			const created = updatedContainers.find((c) => c.path === containerPath);
+			if (!created) throw new WrkqNotFoundError('Container not found after creation');
+
+			res.status(201).json(
+				containerDetailResponseSchema.parse({
+					container: {
+						uuid: created.uuid,
+						id: created.id,
+						slug: created.slug,
+						title: data.title ?? created.title,
+						path: stripProjectPrefix(created.path, rootPath),
+						parent_uuid: parentContainer.uuid,
+						kind: data.kind ?? 'feature',
+						etag: created.etag ?? 1,
+					},
+				}),
+			);
+		}),
+	);
+
+	// ==========================================================================
+	// CONTAINER BATCH TRIAGE ENDPOINT (1 route)
+	// ==========================================================================
+
+	router.post(
+		'/:projectId/containers/:containerId/triage',
+		asyncHandler(async (req, res) => {
+			const actorSlug = resolveActor(req);
+			const parseResult = batchTriageRequestSchema.safeParse(req.body);
+			if (!parseResult.success) {
+				res.status(400).json(
+					wrkqApiErrorSchema.parse({
+						message: 'Invalid request parameters',
+						details: parseResult.error.flatten(),
+					}),
+				);
+				return;
+			}
+
+			const dryRun = parseResult.data?.dryRun ?? false;
+
+			if (!runs || !sessionRepo || !sessionBackends) {
+				throw new WrkqNotSupportedError('Batch triage requires run manager + session services');
+			}
+
+			const project = getWrkqProject(registry, req.params.projectId);
+			const dbPath = resolveWrkqDbPath(project);
+			await ensureProjectRoot(wrkqCli, actorDirectory, dbPath, project.projectId);
+			const rootPath = projectRootPath(project.projectId);
+
+			// Resolve container - accept UUID, ID, slug, or path
+			const containerId = req.params.containerId;
+			const containers = await fetchContainers(wrkqCli, dbPath, rootPath);
+			const containerMaps = buildContainerMaps(containers);
+
+			let containerPath: string | undefined;
+			const containerByUuid = containerMaps.byUuid.get(containerId);
+			const containerById = containerMaps.byId.get(containerId);
+			if (containerByUuid) {
+				containerPath = containerByUuid.path;
+			} else if (containerById) {
+				containerPath = containerById.path;
+			} else {
+				// Try as path or slug
+				const fullPath = applyProjectPrefix(containerId, rootPath);
+				const containerByPath = containerMaps.byPath.get(fullPath);
+				if (containerByPath) {
+					containerPath = containerByPath.path;
+				} else {
+					// Try as bare slug within project
+					const matching = containers.find((c) => c.slug === containerId);
+					if (matching) {
+						containerPath = matching.path;
+					}
+				}
+			}
+
+			if (!containerPath) {
+				throw new WrkqNotFoundError('Container not found');
+			}
+
+			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
+
+			// Fetch all tasks in this specific container (not nested)
+			const allTasks = await fetchTasks(wrkqCli, dbPath, containerPath);
+			const tasksInContainer = allTasks.filter((task) => {
+				if (task.type !== 'task') return false;
+				// Task path should be containerPath/slug (direct child only)
+				const parts = task.path.split('/');
+				const parentPath = parts.slice(0, -1).join('/');
+				return parentPath === containerPath;
+			});
+
+			const started: BatchTriageStartedItem[] = [];
+			const skipped: BatchTriageSkippedItem[] = [];
+			const blocked: BatchTriageBlockedItem[] = [];
+
+			// Fetch details for all tasks to check state, run_status, and relations
+			const taskDetails = await fetchTaskDetails(
+				wrkqCli,
+				dbPath,
+				tasksInContainer.map((t) => t.uuid),
+			);
+			const detailMap = new Map(taskDetails.map((t) => [t.uuid, t]));
+
+			const COMPLETED_STATES = new Set(['completed', 'archived', 'deleted']);
+
+			for (const task of tasksInContainer) {
+				const detail = detailMap.get(task.uuid);
+				const taskId = task.id;
+				const state = detail?.state ?? task.state;
+				const runStatus = detail?.run_status ?? task.run_status;
+
+				// Check if task is eligible (only 'open' state tasks)
+				if (state !== 'open') {
+					skipped.push({ taskId, reason: 'not_eligible' });
+					continue;
+				}
+
+				// Check if task already has a run in progress
+				if (runStatus === 'queued' || runStatus === 'running') {
+					skipped.push({ taskId, reason: 'already_running' });
+					continue;
+				}
+
+				// Check blocked_by relations
+				const relations = detail?.relations ?? [];
+				const incomingBlocks = relations.filter(
+					(rel) => rel.direction === 'incoming' && rel.kind === 'blocks',
+				);
+
+				const blockerIds: string[] = [];
+				for (const rel of incomingBlocks) {
+					// Fetch the blocker task to check its state
+					const blocker = await fetchTaskSummary(wrkqCli, dbPath, rel.task_id);
+					if (blocker && !COMPLETED_STATES.has(blocker.state)) {
+						blockerIds.push(blocker.id);
+					}
+				}
+
+				if (blockerIds.length > 0) {
+					blocked.push({ taskId, blockedBy: blockerIds });
+					continue;
+				}
+
+				// Task is eligible and unblocked - start triage (unless dry run)
+				if (dryRun) {
+					// In dry run, report what would be started
+					started.push({ taskId, runId: 'dry-run', sessionId: 'dry-run' });
+					continue;
+				}
+
+				// Fetch full task detail for triage prompt
+				const fullTask = await fetchTaskDetail(wrkqCli, registry, project.projectId, taskId);
+				if (!fullTask) {
+					skipped.push({ taskId, reason: 'not_eligible' });
+					continue;
+				}
+
+				const backendKind = 'agent-sdk-session';
+				const triageAgent = 'agent-sdk';
+				const triageModel = null;
+				if (!sessionBackends.isKindSupported(backendKind)) {
+					skipped.push({ taskId, reason: 'not_eligible' });
+					continue;
+				}
+
+				const sessionRecord = sessionRepo.createSession({
+					projectId: project.projectId,
+					backendKind,
+					name: `Triage ${fullTask.id}`,
+					source: { kind: 'batch' },
+					backend: { config: { maxTurns: 30 } },
+				});
+
+				const prompt = buildTriagePrompt(fullTask);
+				const normalizedInput = {
+					gatewayId: 'internal',
+					conversation: { kind: 'terminal' as const },
+					projectId: project.projectId,
+					ui: { gatewayId: 'internal', kind: 'stream' as const, id: 'batch' },
+					content: prompt,
+					metadata: {
+						origin: 'webwrkq-batch-triage',
+						taskId: fullTask.id,
+						taskSlug: fullTask.path,
+						taskTitle: fullTask.title,
+						sessionId: sessionRecord.sessionId,
+						mode: 'detached',
+					},
+					receivedAt: Date.now(),
+				};
+
+				const run = runs.enqueue(normalizedInput);
+				const initialStatus = mapRunStatus(run.status) ?? 'queued';
+				const initialTriageStatus = normalizeTriageStatus(initialStatus) ?? 'queued';
+
+				// Update task with triage fields (fire-and-forget)
+				void (async () => {
+					try {
+						await updateTaskFieldsWithRetry({
+							wrkqCli,
+							writeQueue,
+							projectId: project.projectId,
+							dbPath,
+							actorSlug,
+							taskId: fullTask.id,
+							fields: {
+								cp_project_id: project.projectId,
+								cp_run_id: run.runId,
+								cp_session_id: sessionRecord.sessionId,
+								run_status: initialStatus,
+							},
+							etag: fullTask.etag,
+							metaBuilder: (current) => {
+								const base = normalizeMeta(current?.meta ?? fullTask.meta);
+								return buildTriageMeta({
+									base,
+									status: initialTriageStatus,
+									runId: run.runId,
+									triageAgent,
+									triageModel,
+								});
+							},
+						});
+					} catch (err) {
+						console.warn(`Failed to update batch triage fields for ${fullTask.id}:`, err);
+					}
+				})();
+
+				// Start async follow-up (fire-and-forget)
+				void (async () => {
+					try {
+						const { detail: runDetail, sdkSessionId } = await waitForRunCompletion({
+							runs,
+							runHistory,
+							sessionBackends,
+							projectId: project.projectId,
+							sessionId: sessionRecord.sessionId,
+							runId: run.runId,
+						});
+
+						const finalStatus = mapRunStatus(runDetail?.status);
+						const finalTriageStatus = normalizeTriageStatus(runDetail?.status);
+						if (finalStatus || sdkSessionId || finalTriageStatus) {
+							try {
+								const triagedAt =
+									finalTriageStatus === 'completed' ? new Date().toISOString() : undefined;
+								await updateTaskFieldsWithRetry({
+									wrkqCli,
+									writeQueue,
+									projectId: project.projectId,
+									dbPath,
+									actorSlug,
+									taskId: fullTask.id,
+									fields: {
+										...(finalStatus ? { run_status: finalStatus } : {}),
+										...(sdkSessionId ? { sdk_session_id: sdkSessionId } : {}),
+									},
+									etag: fullTask.etag,
+									metaBuilder: finalTriageStatus
+										? (current) => {
+												const base = normalizeMeta(current?.meta ?? fullTask.meta);
+												return buildTriageMeta({
+													base,
+													status: finalTriageStatus,
+													runId: run.runId,
+													triagedAt,
+													triageAgent,
+													triageModel,
+												});
+											}
+										: undefined,
+								});
+							} catch (err) {
+								console.warn(`Failed to update batch triage completion for ${fullTask.id}:`, err);
+							}
+						}
+
+						const fallbackComment = `Async triage result (${run.runId}, status: unknown)\n\nNo response captured.`;
+						const commentBody = truncateForComment(
+							runDetail ? formatRunResult(runDetail) : fallbackComment,
+							ASYNC_TRIAGE_COMMENT_MAX_CHARS,
+						);
+						await withWriteQueue(writeQueue, project.projectId, async () => {
+							await wrkqCli.runText(['comment', 'add', fullTask.id, '-m', commentBody], {
+								dbPath,
+								actor: actorSlug,
+							});
+						});
+					} catch (err) {
+						console.warn(`Batch triage follow-up failed for ${fullTask.id}:`, err);
+					}
+				})();
+
+				started.push({
+					taskId: fullTask.id,
+					runId: run.runId,
+					sessionId: sessionRecord.sessionId,
+				});
+			}
+
+			res.json(
+				batchTriageResponseSchema.parse({
+					started,
+					skipped,
+					blocked,
+				}),
+			);
+		}),
+	);
+
 	// ==========================================================================
 	// TASK ENDPOINTS (8 routes)
 	// ==========================================================================
@@ -1685,6 +2183,25 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 				const detailMap = new Map(details.map((task) => [task.uuid, task]));
 				const containerMaps = buildContainerMaps(await fetchContainers(wrkqCli, dbPath, rootPath));
 				const actorMaps = await getActorMaps(wrkqCli, dbPath);
+				// States that no longer block (completed tasks don't block anymore)
+				const COMPLETED_STATES = new Set(['completed', 'archived', 'deleted']);
+
+				// Collect all unique blocker task IDs to fetch their current state
+				const allBlockerIds = new Set<string>();
+				for (const entry of taskEntries) {
+					const detail = detailMap.get(entry.uuid);
+					const incomingBlocks = (detail?.relations ?? []).filter(
+						(rel) => rel.direction === 'incoming' && rel.kind === 'blocks',
+					);
+					for (const rel of incomingBlocks) {
+						allBlockerIds.add(rel.task_id);
+					}
+				}
+
+				// Batch fetch current state of all blocking tasks
+				const blockerDetails = await fetchTaskDetails(wrkqCli, dbPath, [...allBlockerIds]);
+				const blockerStateMap = new Map(blockerDetails.map((t) => [t.id, t.state]));
+
 				for (const entry of taskEntries) {
 					const detail = detailMap.get(entry.uuid);
 					const containerPath = entry.path.split('/').slice(0, -1).join('/');
@@ -1693,6 +2210,27 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						container?.path ?? containerPath,
 						rootPath,
 					);
+
+					// Build blocked_by from incoming "blocks" relations
+					// Use fresh state from blockerStateMap for accurate filtering
+					const incomingBlocks = (detail?.relations ?? []).filter(
+						(rel) => rel.direction === 'incoming' && rel.kind === 'blocks',
+					);
+					const blockedBy = incomingBlocks
+						.filter((rel) => {
+							const currentState = blockerStateMap.get(rel.task_id) ?? rel.task_state;
+							return !currentState || !COMPLETED_STATES.has(currentState);
+						})
+						.map((rel) => ({
+							uuid: rel.task_uuid,
+							id: rel.task_id,
+							slug: rel.task_slug,
+							title: rel.task_title,
+							state: taskStateSchema.parse(
+								blockerStateMap.get(rel.task_id) ?? rel.task_state ?? 'open',
+							),
+						}));
+
 					tasks.push({
 						uuid: entry.uuid,
 						id: entry.id,
@@ -1713,6 +2251,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						assigned_project_id: detail?.assigned_project_id ?? entry.assigned_project_id ?? null,
 						acknowledged_at: normalizeDate(detail?.acknowledged_at ?? entry.acknowledged_at),
 						resolution: detail?.resolution ?? entry.resolution ?? null,
+						blocked_by: blockedBy,
 						project: {
 							uuid: container?.uuid ?? '',
 							id: container?.id ?? '',
@@ -2566,13 +3105,10 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
 			await withWriteQueue(writeQueue, project.projectId, async () => {
-				await wrkqCli.runText(
-					['relation', 'add', resolvedTaskId, data.kind, data.to_task_uuid],
-					{
-						dbPath,
-						actor: actorSlug,
-					},
-				);
+				await wrkqCli.runText(['relation', 'add', resolvedTaskId, data.kind, data.to_task_uuid], {
+					dbPath,
+					actor: actorSlug,
+				});
 			});
 			const relations = await listTaskRelations(wrkqCli, dbPath, resolvedTaskId);
 			const task = await fetchTaskSummary(wrkqCli, dbPath, resolvedTaskId);

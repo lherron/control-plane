@@ -180,6 +180,8 @@ export interface RunCompletedEvent {
 	completedAt: number;
 	/** Final assistant response (optional; may be in message_end instead) */
 	finalOutput?: string;
+	/** SDK session ID for resume capability */
+	sdkSessionId?: string;
 }
 
 /** Emitted when a run fails */

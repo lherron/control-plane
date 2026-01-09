@@ -22,6 +22,7 @@ import { AgentSpacesService } from './agent-spaces-integration.js';
 
 const log = createLogger({ component: 'control-plane' });
 import { createAdminRouter } from './admin-router.js';
+import { createBrowserRouter } from './browser/index.js';
 import { CatalogIntegrityChecker } from './catalog-integrity.js';
 import { HookCatalogStore } from './catalog/hook-catalog-store.js';
 import { SkillCatalogStore } from './catalog/skill-catalog-store.js';
@@ -60,7 +61,6 @@ import { SessionObserver } from './session-observer.js';
 import { SessionRepository } from './session-repository.js';
 import { createTerminalRouter } from './terminal-router.js';
 import { createWrkqRouter } from './wrkq-router.js';
-import { createBrowserRouter } from './browser/index.js';
 
 async function main(): Promise<void> {
 	// Prevent unhandled promise rejections from crashing the process
@@ -754,6 +754,7 @@ async function main(): Promise<void> {
 			ghosttyClient,
 			registry,
 			wrkqCli,
+			runManager: runs,
 		}),
 	);
 

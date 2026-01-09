@@ -1332,11 +1332,25 @@ export function createAdminRouter(deps: {
 			const response: {
 				status: 'completed' | 'failed' | 'cancelled';
 				completedAt?: number;
+				finalOutput?: string;
+				sdkSessionId?: string;
 				error?: { code: string; message: string };
 			} = {
 				status: runDetail.status as 'completed' | 'failed' | 'cancelled',
 				completedAt: runDetail.completedAt,
 			};
+			if (runDetail.status === 'completed') {
+				if (runDetail.response?.content) {
+					response.finalOutput = runDetail.response.content;
+				}
+				// Look up sdkSessionId from session if available
+				if (runDetail.sessionId) {
+					const session = deps.sessionRepo?.getSession(runDetail.sessionId);
+					if (session?.backend?.sessionId) {
+						response.sdkSessionId = session.backend.sessionId;
+					}
+				}
+			}
 			if (runDetail.status === 'failed' && runDetail.error) {
 				response.error = runDetail.error;
 			}
@@ -1362,6 +1376,8 @@ export function createAdminRouter(deps: {
 			const result = await new Promise<{
 				status: 'completed' | 'failed' | 'cancelled' | 'timeout';
 				completedAt?: number;
+				finalOutput?: string;
+				sdkSessionId?: string;
 				error?: { code: string; message: string };
 			}>((resolve) => {
 				// Set up timeout
@@ -1387,6 +1403,8 @@ export function createAdminRouter(deps: {
 							resolve({
 								status: 'completed',
 								completedAt: event.completedAt,
+								finalOutput: event.finalOutput,
+								sdkSessionId: event.sdkSessionId,
 							});
 						} else if (event.type === 'run_failed' && payload.runId === runId) {
 							clearTimeout(timeoutHandle);

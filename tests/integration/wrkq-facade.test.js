@@ -492,3 +492,527 @@ test('wrkq cross-project move round-trip restores slug without conflict', async 
 	assert.equal(move3Json.destination.slug, slug);
 	assert.equal(move3Json.destination.uuid, sourceTask.uuid);
 });
+
+test('task detail includes blocked_by array for incomplete blocking tasks', async () => {
+	const proj = await createProject({
+		baseDir: projectBase,
+		projectId: 'wrkq-blocked',
+		dbPath: canonicalDbPath,
+	});
+
+	const addProject = async (projectId, rootDir, dbPath) => {
+		const res = await fetch(`${baseUrl}/admin/projects`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				projectId,
+				rootDir,
+				wrkqDbPath: dbPath,
+				wrkqEnabled: true,
+				wrkqDisplayName: projectId,
+			}),
+		});
+		assert.equal(res.status, 200);
+	};
+
+	await addProject('wrkq-blocked', proj.rootDir, proj.dbPath);
+
+	// Get inbox container
+	const treeRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-blocked/containers/tree`, {
+		headers: { 'x-cp-token': token },
+	});
+	assert.equal(treeRes.status, 200);
+	const treeJson = await treeRes.json();
+	const inbox = findContainer(treeJson.containers, 'inbox');
+	assert.ok(inbox, 'expected inbox container');
+
+	// Create blocker task
+	const blockerRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-blocked/containers/${inbox.id}/tasks`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				title: 'Blocker Task',
+				description: 'This task blocks another',
+			}),
+		},
+	);
+	assert.equal(blockerRes.status, 201);
+	const blockerJson = await blockerRes.json();
+	const blockerTask = blockerJson.task;
+
+	// Create blocked task
+	const blockedRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-blocked/containers/${inbox.id}/tasks`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				title: 'Blocked Task',
+				description: 'This task is blocked by another',
+			}),
+		},
+	);
+	assert.equal(blockedRes.status, 201);
+	const blockedJson = await blockedRes.json();
+	const blockedTask = blockedJson.task;
+
+	// Create blocking relation: blocker blocks blocked
+	const relationRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-blocked/tasks/${blockerTask.id}/relations`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				to_task_uuid: blockedTask.uuid,
+				kind: 'blocks',
+			}),
+		},
+	);
+	assert.equal(relationRes.status, 201);
+
+	// Fetch blocked task detail - should have blocker in blocked_by
+	const detailRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-blocked/tasks/${blockedTask.id}`, {
+		headers: { 'x-cp-token': token },
+	});
+	assert.equal(detailRes.status, 200);
+	const detailJson = await detailRes.json();
+
+	assert.ok(Array.isArray(detailJson.task.blocked_by), 'blocked_by should be an array');
+	assert.equal(detailJson.task.blocked_by.length, 1, 'should have one blocker');
+	assert.equal(detailJson.task.blocked_by[0].id, blockerTask.id);
+	assert.equal(detailJson.task.blocked_by[0].title, 'Blocker Task');
+	assert.ok(detailJson.task.blocked_by[0].state, 'blocker should have state');
+
+	// Complete the blocker task
+	const completeRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-blocked/tasks/${blockerTask.id}`, {
+		method: 'PATCH',
+		headers: {
+			'content-type': 'application/json',
+			'x-cp-token': token,
+		},
+		body: JSON.stringify({ state: 'completed' }),
+	});
+	assert.equal(completeRes.status, 200);
+
+	// Fetch blocked task detail again - blocked_by should now be empty
+	const detailRes2 = await fetch(`${baseUrl}/admin/wrkq/wrkq-blocked/tasks/${blockedTask.id}`, {
+		headers: { 'x-cp-token': token },
+	});
+	assert.equal(detailRes2.status, 200);
+	const detailJson2 = await detailRes2.json();
+
+	assert.ok(Array.isArray(detailJson2.task.blocked_by), 'blocked_by should still be an array');
+	assert.equal(
+		detailJson2.task.blocked_by.length,
+		0,
+		'blocked_by should be empty when blocker is completed',
+	);
+});
+
+test('task list endpoint includes blocked_by array for blocked tasks', async () => {
+	const proj = await createProject({
+		baseDir: projectBase,
+		projectId: 'wrkq-list-blocked',
+		dbPath: canonicalDbPath,
+	});
+
+	const addProject = async (projectId, rootDir, dbPath) => {
+		const res = await fetch(`${baseUrl}/admin/projects`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				projectId,
+				rootDir,
+				wrkqDbPath: dbPath,
+				wrkqEnabled: true,
+				wrkqDisplayName: projectId,
+			}),
+		});
+		assert.equal(res.status, 200);
+	};
+
+	await addProject('wrkq-list-blocked', proj.rootDir, proj.dbPath);
+
+	// Get inbox container
+	const treeRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-list-blocked/containers/tree`, {
+		headers: { 'x-cp-token': token },
+	});
+	assert.equal(treeRes.status, 200);
+	const treeJson = await treeRes.json();
+	const inbox = findContainer(treeJson.containers, 'inbox');
+	assert.ok(inbox, 'expected inbox container');
+
+	// Create blocker task
+	const blockerRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-list-blocked/containers/${inbox.id}/tasks`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				title: 'List Blocker Task',
+				description: 'This task blocks another',
+			}),
+		},
+	);
+	assert.equal(blockerRes.status, 201);
+	const blockerJson = await blockerRes.json();
+	const blockerTask = blockerJson.task;
+
+	// Create blocked task
+	const blockedRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-list-blocked/containers/${inbox.id}/tasks`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				title: 'List Blocked Task',
+				description: 'This task is blocked by another',
+			}),
+		},
+	);
+	assert.equal(blockedRes.status, 201);
+	const blockedJson = await blockedRes.json();
+	const blockedTask = blockedJson.task;
+
+	// Create blocking relation: blocker blocks blocked
+	const relationRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-list-blocked/tasks/${blockerTask.id}/relations`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				to_task_uuid: blockedTask.uuid,
+				kind: 'blocks',
+			}),
+		},
+	);
+	assert.equal(relationRes.status, 201);
+
+	// Fetch task list - blocked task should have blocked_by populated
+	const listRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-list-blocked/tasks?source=live`, {
+		headers: { 'x-cp-token': token },
+	});
+	assert.equal(listRes.status, 200);
+	const listJson = await listRes.json();
+
+	// Find the blocked task in the list
+	const blockedInList = listJson.tasks.find((t) => t.id === blockedTask.id);
+	assert.ok(blockedInList, 'blocked task should be in list');
+	assert.ok(Array.isArray(blockedInList.blocked_by), 'blocked_by should be an array');
+	assert.equal(blockedInList.blocked_by.length, 1, 'should have one blocker');
+	assert.equal(blockedInList.blocked_by[0].id, blockerTask.id);
+	assert.equal(blockedInList.blocked_by[0].title, 'List Blocker Task');
+	assert.ok(blockedInList.blocked_by[0].state, 'blocker should have state');
+
+	// Find the blocker task in the list - it should have empty blocked_by
+	const blockerInList = listJson.tasks.find((t) => t.id === blockerTask.id);
+	assert.ok(blockerInList, 'blocker task should be in list');
+	assert.ok(Array.isArray(blockerInList.blocked_by), 'blocked_by should be an array');
+	assert.equal(blockerInList.blocked_by.length, 0, 'blocker should have no blockers');
+
+	// Complete the blocker task
+	const completeRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-list-blocked/tasks/${blockerTask.id}`, {
+		method: 'PATCH',
+		headers: {
+			'content-type': 'application/json',
+			'x-cp-token': token,
+		},
+		body: JSON.stringify({ state: 'completed' }),
+	});
+	assert.equal(completeRes.status, 200);
+
+	// Fetch task list again - blocked_by should now be empty for blocked task
+	const listRes2 = await fetch(`${baseUrl}/admin/wrkq/wrkq-list-blocked/tasks?source=live`, {
+		headers: { 'x-cp-token': token },
+	});
+	assert.equal(listRes2.status, 200);
+	const listJson2 = await listRes2.json();
+
+	const blockedInList2 = listJson2.tasks.find((t) => t.id === blockedTask.id);
+	assert.ok(blockedInList2, 'blocked task should still be in list');
+	assert.ok(Array.isArray(blockedInList2.blocked_by), 'blocked_by should still be an array');
+	assert.equal(
+		blockedInList2.blocked_by.length,
+		0,
+		'blocked_by should be empty when blocker is completed',
+	);
+});
+
+test('container batch triage endpoint partitions tasks by eligibility', async () => {
+	const proj = await createProject({
+		baseDir: projectBase,
+		projectId: 'wrkq-batch-triage',
+		dbPath: canonicalDbPath,
+	});
+
+	const addProject = async (projectId, rootDir, dbPath) => {
+		const res = await fetch(`${baseUrl}/admin/projects`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				projectId,
+				rootDir,
+				wrkqDbPath: dbPath,
+				wrkqEnabled: true,
+				wrkqDisplayName: projectId,
+			}),
+		});
+		assert.equal(res.status, 200);
+	};
+
+	await addProject('wrkq-batch-triage', proj.rootDir, proj.dbPath);
+
+	// Get inbox container
+	const treeRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-batch-triage/containers/tree`, {
+		headers: { 'x-cp-token': token },
+	});
+	assert.equal(treeRes.status, 200);
+	const treeJson = await treeRes.json();
+	const inbox = findContainer(treeJson.containers, 'inbox');
+	assert.ok(inbox, 'expected inbox container');
+
+	// Create an open task (eligible for triage)
+	const openTaskRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-batch-triage/containers/${inbox.id}/tasks`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				title: 'Open Task',
+				description: 'This task is open and eligible',
+				state: 'open',
+			}),
+		},
+	);
+	assert.equal(openTaskRes.status, 201);
+	const openTaskJson = await openTaskRes.json();
+	const openTask = openTaskJson.task;
+
+	// Create a completed task (not eligible)
+	const completedTaskRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-batch-triage/containers/${inbox.id}/tasks`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				title: 'Completed Task',
+				description: 'This task is completed',
+				state: 'completed',
+			}),
+		},
+	);
+	assert.equal(completedTaskRes.status, 201);
+	const completedTaskJson = await completedTaskRes.json();
+	const completedTask = completedTaskJson.task;
+
+	// Create a blocker task
+	const blockerTaskRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-batch-triage/containers/${inbox.id}/tasks`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				title: 'Blocker Task',
+				description: 'This task blocks another',
+				state: 'open',
+			}),
+		},
+	);
+	assert.equal(blockerTaskRes.status, 201);
+	const blockerTaskJson = await blockerTaskRes.json();
+	const blockerTask = blockerTaskJson.task;
+
+	// Create a blocked task
+	const blockedTaskRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-batch-triage/containers/${inbox.id}/tasks`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				title: 'Blocked Task',
+				description: 'This task is blocked',
+				state: 'open',
+			}),
+		},
+	);
+	assert.equal(blockedTaskRes.status, 201);
+	const blockedTaskJson = await blockedTaskRes.json();
+	const blockedTask = blockedTaskJson.task;
+
+	// Create blocking relation: blocker blocks blockedTask
+	const relationRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-batch-triage/tasks/${blockerTask.id}/relations`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				to_task_uuid: blockedTask.uuid,
+				kind: 'blocks',
+			}),
+		},
+	);
+	assert.equal(relationRes.status, 201);
+
+	// Call batch triage with dryRun to test partitioning without starting runs
+	const triageRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-batch-triage/containers/${inbox.id}/triage`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({ dryRun: true }),
+		},
+	);
+	assert.equal(triageRes.status, 200);
+	const triageJson = await triageRes.json();
+
+	// Check response shape
+	assert.ok(Array.isArray(triageJson.started), 'started should be array');
+	assert.ok(Array.isArray(triageJson.skipped), 'skipped should be array');
+	assert.ok(Array.isArray(triageJson.blocked), 'blocked should be array');
+
+	// Check that open unblocked tasks are in started
+	// Note: openTask and blockerTask are both open and unblocked
+	const startedIds = triageJson.started.map((item) => item.taskId);
+	assert.ok(startedIds.includes(openTask.id), 'open task should be in started');
+	assert.ok(startedIds.includes(blockerTask.id), 'blocker task should be in started');
+
+	// Check that completed task is in skipped
+	const skippedIds = triageJson.skipped.map((item) => item.taskId);
+	assert.ok(skippedIds.includes(completedTask.id), 'completed task should be in skipped');
+
+	// Check that blocked task is in blocked array
+	const blockedIds = triageJson.blocked.map((item) => item.taskId);
+	assert.ok(blockedIds.includes(blockedTask.id), 'blocked task should be in blocked');
+
+	// Check that blocked item has blockedBy array
+	const blockedItem = triageJson.blocked.find((item) => item.taskId === blockedTask.id);
+	assert.ok(blockedItem, 'blocked item should exist');
+	assert.ok(Array.isArray(blockedItem.blockedBy), 'blockedBy should be array');
+	assert.ok(blockedItem.blockedBy.includes(blockerTask.id), 'blockedBy should include blocker id');
+
+	// In dry run mode, started items should have placeholder values
+	const startedItem = triageJson.started.find((item) => item.taskId === openTask.id);
+	assert.ok(startedItem, 'started item should exist');
+	assert.equal(startedItem.runId, 'dry-run', 'dry run should have placeholder runId');
+	assert.equal(startedItem.sessionId, 'dry-run', 'dry run should have placeholder sessionId');
+});
+
+test('container batch triage returns 404 for non-existent container', async () => {
+	// Use existing project from previous test
+	const triageRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-batch-triage/containers/non-existent-container/triage`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({}),
+		},
+	);
+	assert.equal(triageRes.status, 404);
+});
+
+test('container batch triage handles empty container', async () => {
+	const proj = await createProject({
+		baseDir: projectBase,
+		projectId: 'wrkq-batch-empty',
+		dbPath: canonicalDbPath,
+	});
+
+	const addProject = async (projectId, rootDir, dbPath) => {
+		const res = await fetch(`${baseUrl}/admin/projects`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				projectId,
+				rootDir,
+				wrkqDbPath: dbPath,
+				wrkqEnabled: true,
+				wrkqDisplayName: projectId,
+			}),
+		});
+		assert.equal(res.status, 200);
+	};
+
+	await addProject('wrkq-batch-empty', proj.rootDir, proj.dbPath);
+
+	// Get inbox container (will be empty since we just created the project)
+	const treeRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-batch-empty/containers/tree`, {
+		headers: { 'x-cp-token': token },
+	});
+	assert.equal(treeRes.status, 200);
+	const treeJson = await treeRes.json();
+	const inbox = findContainer(treeJson.containers, 'inbox');
+	assert.ok(inbox, 'expected inbox container');
+
+	// Call batch triage on empty container
+	const triageRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-batch-empty/containers/${inbox.id}/triage`,
+		{
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({ dryRun: true }),
+		},
+	);
+	assert.equal(triageRes.status, 200);
+	const triageJson = await triageRes.json();
+
+	// All arrays should be empty
+	assert.equal(triageJson.started.length, 0, 'started should be empty');
+	assert.equal(triageJson.skipped.length, 0, 'skipped should be empty');
+	assert.equal(triageJson.blocked.length, 0, 'blocked should be empty');
+});

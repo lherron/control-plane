@@ -40,6 +40,18 @@ type WrkqFindEntry = {
 	run_status?: string | null;
 };
 
+type WrkqCatTaskRelation = {
+	direction: 'outgoing' | 'incoming';
+	kind: string;
+	task_id: string;
+	task_uuid: string;
+	task_slug: string;
+	task_title: string;
+	task_state?: string;
+	created_at: string;
+	created_by_id?: string;
+};
+
 type WrkqCatTask = {
 	uuid: string;
 	id: string;
@@ -68,6 +80,7 @@ type WrkqCatTask = {
 	run_status?: string | null;
 	project_uuid: string;
 	project_id: string;
+	relations?: WrkqCatTaskRelation[];
 };
 
 type WrkqAdmActor = {
@@ -545,6 +558,32 @@ export class WrkqIndexService {
 					: null;
 
 			const projectRef = projectNode ?? container;
+
+			// Build blocked_by from incoming "blocks" relations
+			// Filter out completed/archived/deleted tasks (they no longer block)
+			// Look up current state from detailedByUuid for accurate filtering
+			const COMPLETED_STATES = new Set(['completed', 'archived', 'deleted']);
+			const incomingBlocks = (detail?.relations ?? []).filter(
+				(rel) => rel.direction === 'incoming' && rel.kind === 'blocks',
+			);
+			const blockedBy = incomingBlocks
+				.filter((rel) => {
+					// Look up the blocker's current state from the detailed tasks map
+					const blockerDetail = detailedByUuid.get(rel.task_uuid);
+					const currentState = blockerDetail?.state ?? rel.task_state;
+					return !currentState || !COMPLETED_STATES.has(currentState);
+				})
+				.map((rel) => {
+					const blockerDetail = detailedByUuid.get(rel.task_uuid);
+					return {
+						uuid: rel.task_uuid,
+						id: rel.task_id,
+						slug: rel.task_slug,
+						title: rel.task_title,
+						state: taskStateSchema.parse(blockerDetail?.state ?? rel.task_state ?? 'open'),
+					};
+				});
+
 			return {
 				uuid: task.uuid,
 				id: task.id,
@@ -570,6 +609,7 @@ export class WrkqIndexService {
 				cp_session_id: detail?.cp_session_id ?? task.cp_session_id ?? null,
 				sdk_session_id: detail?.sdk_session_id ?? task.sdk_session_id ?? null,
 				run_status: normalizeRunStatus(detail?.run_status ?? task.run_status),
+				blocked_by: blockedBy,
 				project: {
 					uuid: projectRef?.uuid ?? '',
 					id: projectRef?.id ?? '',

@@ -581,7 +581,8 @@ export type RunStatus =
 	| 'awaiting_permission'
 	| 'completed'
 	| 'failed'
-	| 'cancelled';
+	| 'cancelled'
+	| 'launched';
 
 export interface ToolHistoryEntry {
 	toolUseId?: string;
@@ -787,6 +788,8 @@ export type LedgerEvent = {
 			runId?: RunId;
 			hook: string;
 			toolUseId?: string;
+			cpRunId?: string;
+			cpTerminalId?: string;
 	  }
 	| { t: number; k: 'perm.request'; projectId: ProjectId; runId: RunId; toolUseId?: string }
 	| {

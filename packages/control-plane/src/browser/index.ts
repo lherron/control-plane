@@ -1,2 +1,2 @@
-export { createBrowserRouter } from "./router.js";
-export * from "./client.js";
+export { createBrowserRouter } from './router.js';
+export * from './client.js';

@@ -121,9 +121,50 @@ export const crossProjectContainersTreeSchema = z.object({
 
 export type CrossProjectContainersTreeResponse = z.infer<typeof crossProjectContainersTreeSchema>;
 
+// Container detail (flat representation without children for API responses)
+export const containerDetailSchema = z.object({
+	uuid: z.string(),
+	id: z.string(),
+	slug: z.string(),
+	title: z.string(),
+	path: z.string(),
+	parent_uuid: z.string().nullable(),
+	kind: containerKindSchema,
+	etag: z.number(),
+});
+
+export type ContainerDetail = z.infer<typeof containerDetailSchema>;
+
+export const containerDetailResponseSchema = z.object({
+	container: containerDetailSchema,
+});
+
+export type ContainerDetailResponse = z.infer<typeof containerDetailResponseSchema>;
+
+// Create container request
+export const createContainerRequestSchema = z.object({
+	slug: z.string().min(1),
+	title: z.string().optional(),
+	kind: containerKindSchema.optional(),
+	parents: z.boolean().optional(), // Create parent containers as needed (-p flag)
+});
+
+export type CreateContainerRequest = z.infer<typeof createContainerRequestSchema>;
+
 // ============================================================================
 // TASK SCHEMAS
 // ============================================================================
+
+// Blocking task reference for blocked_by array (defined here for use in taskListItemSchema)
+export const blockingTaskReferenceSchema = z.object({
+	uuid: z.string(),
+	id: z.string(),
+	slug: z.string(),
+	title: z.string(),
+	state: taskStateSchema,
+});
+
+export type BlockingTaskReference = z.infer<typeof blockingTaskReferenceSchema>;
 
 export const taskListItemSchema = z.object({
 	uuid: z.string(),
@@ -155,6 +196,7 @@ export const taskListItemSchema = z.object({
 	cp_session_id: z.string().nullable().optional(),
 	sdk_session_id: z.string().nullable().optional(),
 	run_status: taskRunStatusSchema.nullable().optional(),
+	blocked_by: z.array(blockingTaskReferenceSchema),
 });
 
 export type TaskListItem = z.infer<typeof taskListItemSchema>;
@@ -262,6 +304,7 @@ export const taskDetailSchema = z.object({
 	kind: taskKindSchema,
 	parent_task: parentTaskReferenceSchema.nullable(),
 	subtasks: z.array(subtaskReferenceSchema),
+	blocked_by: z.array(blockingTaskReferenceSchema),
 	assignee: z
 		.object({
 			uuid: z.string(),
@@ -672,6 +715,47 @@ export const crossProjectTaskMoveResponseSchema = z.object({
 });
 
 export type CrossProjectTaskMoveResponse = z.infer<typeof crossProjectTaskMoveResponseSchema>;
+
+// ============================================================================
+// BATCH TRIAGE SCHEMAS
+// ============================================================================
+
+export const batchTriageSkipReasonSchema = z.enum(['already_running', 'not_eligible']);
+export type BatchTriageSkipReason = z.infer<typeof batchTriageSkipReasonSchema>;
+
+export const batchTriageStartedItemSchema = z.object({
+	taskId: z.string(),
+	runId: z.string(),
+	sessionId: z.string(),
+});
+export type BatchTriageStartedItem = z.infer<typeof batchTriageStartedItemSchema>;
+
+export const batchTriageSkippedItemSchema = z.object({
+	taskId: z.string(),
+	reason: batchTriageSkipReasonSchema,
+});
+export type BatchTriageSkippedItem = z.infer<typeof batchTriageSkippedItemSchema>;
+
+export const batchTriageBlockedItemSchema = z.object({
+	taskId: z.string(),
+	blockedBy: z.array(z.string()),
+});
+export type BatchTriageBlockedItem = z.infer<typeof batchTriageBlockedItemSchema>;
+
+export const batchTriageRequestSchema = z
+	.object({
+		dryRun: z.boolean().optional(),
+	})
+	.strict()
+	.optional();
+export type BatchTriageRequest = z.infer<typeof batchTriageRequestSchema>;
+
+export const batchTriageResponseSchema = z.object({
+	started: z.array(batchTriageStartedItemSchema),
+	skipped: z.array(batchTriageSkippedItemSchema),
+	blocked: z.array(batchTriageBlockedItemSchema),
+});
+export type BatchTriageResponse = z.infer<typeof batchTriageResponseSchema>;
 
 // ============================================================================
 // ERROR SCHEMA

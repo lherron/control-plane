@@ -46,15 +46,25 @@ export class HookEventBus {
 	/**
 	 * Resolve CP sessionId from hook payload's session_id.
 	 * Handles multiple cases:
-	 * 1. Direct CP sessionId (e.g., from pi-session which uses CP canonical IDs)
-	 * 2. Backend session ID that needs mapping via SessionRepository
+	 * 1. cp_run_id present: resolve session from the Run directly
+	 * 2. Direct CP sessionId (e.g., from pi-session which uses CP canonical IDs)
+	 * 3. Backend session ID that needs mapping via SessionRepository
 	 */
 	resolveSessionId(hook: Record<string, unknown>): SessionId | undefined {
+		// First, check if cp_run_id is present (terminal-launched sessions)
+		const cpRunId = typeof hook.cp_run_id === 'string' ? hook.cp_run_id : undefined;
+		if (cpRunId) {
+			const run = this.deps.runs.getRun(cpRunId);
+			if (run?.sessionId) {
+				return run.sessionId;
+			}
+		}
+
 		if (!this.deps.sessionRepo) return undefined;
 		const hookSessionId = typeof hook.session_id === 'string' ? hook.session_id : undefined;
 		if (!hookSessionId) return undefined;
 
-		// First, check if this IS a CP sessionId directly (pi-session uses CP IDs)
+		// Check if this IS a CP sessionId directly (pi-session uses CP IDs)
 		const directSession = this.deps.sessionRepo.getSession(hookSessionId);
 		if (directSession) {
 			return directSession.sessionId;
@@ -121,16 +131,22 @@ export class HookEventBus {
 		const toolUseId = typeof hook.tool_use_id === 'string' ? hook.tool_use_id : undefined;
 		const hookSessionId = typeof hook.session_id === 'string' ? hook.session_id : undefined;
 		const prompt = typeof hook.prompt === 'string' ? hook.prompt : undefined;
+		const cpRunId = typeof hook.cp_run_id === 'string' ? hook.cp_run_id : undefined;
+		const cpTerminalId = typeof hook.cp_terminal_id === 'string' ? hook.cp_terminal_id : undefined;
 
 		// Resolve sessionId from hook if not provided
 		const resolvedSessionId = sessionId ?? this.resolveSessionId(hook);
 		const hasUnresolvedSession = Boolean(hookSessionId && !resolvedSessionId);
 
-		let run = !hasUnresolvedSession
-			? resolvedSessionId
+		// If cp_run_id is present, use that run directly (terminal-launched sessions)
+		let run = cpRunId ? this.deps.runs.getRun(cpRunId) : undefined;
+
+		// Otherwise, find active run by session or project
+		if (!run && !hasUnresolvedSession) {
+			run = resolvedSessionId
 				? this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId)
-				: this.deps.runs.getActiveRun(projectId)
-			: undefined;
+				: this.deps.runs.getActiveRun(projectId);
+		}
 
 		if (hookName === 'UserPromptSubmit' && resolvedSessionId && prompt) {
 			run = this.deps.runs.startHookRun(projectId, resolvedSessionId, prompt) ?? run;
@@ -145,6 +161,8 @@ export class HookEventBus {
 			runId,
 			hook: hookName,
 			toolUseId,
+			cpRunId,
+			cpTerminalId,
 		});
 
 		// Update session observer tracking
@@ -174,16 +192,22 @@ export class HookEventBus {
 		const hookName = typeof hook.hook_event_name === 'string' ? hook.hook_event_name : 'unknown';
 		const toolUseId = typeof hook.tool_use_id === 'string' ? hook.tool_use_id : undefined;
 		const hookSessionId = typeof hook.session_id === 'string' ? hook.session_id : undefined;
+		const cpRunId = typeof hook.cp_run_id === 'string' ? hook.cp_run_id : undefined;
+		const cpTerminalId = typeof hook.cp_terminal_id === 'string' ? hook.cp_terminal_id : undefined;
 
 		// Resolve sessionId from hook if not provided
 		const resolvedSessionId = sessionId ?? this.resolveSessionId(hook);
 		const hasUnresolvedSession = Boolean(hookSessionId && !resolvedSessionId);
 
-		const run = !hasUnresolvedSession
-			? resolvedSessionId
+		// If cp_run_id is present, use that run directly (terminal-launched sessions)
+		let run = cpRunId ? this.deps.runs.getRun(cpRunId) : undefined;
+
+		// Otherwise, find active run by session or project
+		if (!run && !hasUnresolvedSession) {
+			run = resolvedSessionId
 				? this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId)
-				: this.deps.runs.getActiveRun(projectId)
-			: undefined;
+				: this.deps.runs.getActiveRun(projectId);
+		}
 		const runId = hasUnresolvedSession ? undefined : run?.runId;
 
 		// Log to ledger
@@ -194,6 +218,8 @@ export class HookEventBus {
 			runId,
 			hook: hookName,
 			toolUseId,
+			cpRunId,
+			cpTerminalId,
 		});
 
 		// Update session observer tracking

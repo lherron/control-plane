@@ -96,6 +96,9 @@ export interface TerminalRouterDeps {
 	ghosttyClient: GhosttyClient;
 	registry: ProjectRegistry;
 	wrkqCli: WrkqCli;
+	runManager?: {
+		createTerminalRun: (projectId: string, sessionId?: string) => { runId: string };
+	};
 }
 
 const DEFAULT_TITLE_MAX_LEN = 50;
@@ -297,7 +300,7 @@ async function fetchWrkqTask(
 
 export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	const router = express.Router();
-	const { authToken, ghosttyClient, registry, wrkqCli } = deps;
+	const { authToken, ghosttyClient, registry, wrkqCli, runManager } = deps;
 
 	/**
 	 * POST /terminal/new
@@ -577,11 +580,21 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 			return res.status(400).json({ error: 'Unable to build command for terminal launch' });
 		}
 
+		// Create run record for tracking if runManager is available
+		let runId: string | undefined;
+		if (runManager) {
+			const run = runManager.createTerminalRun(data.projectId);
+			runId = run.runId;
+		}
+
+		// Add CP_RUN_ID to env if we created a run
+		const finalEnv = runId ? { ...env, CP_RUN_ID: runId } : env;
+
 		const request: CreateTerminalRequest = {
 			location: data.location,
 			working_directory: workingDirectory,
 			command,
-			env,
+			env: finalEnv,
 		};
 
 		log.info('terminal.launch', {
@@ -592,6 +605,7 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 				preset,
 				toolKind,
 				origin: data.origin,
+				runId,
 			},
 		});
 
@@ -630,7 +644,7 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 				}
 			}
 
-			return res.json({ success: true, terminalId: terminal.id });
+			return res.json({ success: true, terminalId: terminal.id, runId });
 		} catch (error) {
 			const message = error instanceof Error ? error.message : 'Failed to create terminal';
 
