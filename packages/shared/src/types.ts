@@ -363,12 +363,16 @@ export type SessionBackendConfig =
 			model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' | 'inherit';
 			allowedTools?: string[];
 			cwdMode?: 'space_root' | 'rex_state_dir';
+			/** Custom system prompt to override default Claude Code prompt */
+			systemPrompt?: string;
 	  }
 	| {
 			kind: 'agent-sdk-session';
 			model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' | 'inherit';
 			allowedTools?: string[];
 			cwdMode?: 'space_root' | 'rex_state_dir';
+			/** Custom system prompt to override default Claude Code prompt */
+			systemPrompt?: string;
 	  }
 	| { kind: 'mock' }
 	| {

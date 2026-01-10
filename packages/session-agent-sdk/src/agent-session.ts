@@ -15,6 +15,8 @@ export interface AgentSessionConfig {
 	maxTurns?: number;
 	sessionId?: string;
 	plugins?: Array<{ type: 'local'; path: string }>;
+	/** Custom system prompt to override default Claude Code prompt */
+	systemPrompt?: string;
 }
 
 /**
@@ -71,19 +73,30 @@ export class AgentSession {
 		// Store PID of current process (the SDK runs in-process)
 		this.pid = process.pid;
 
+		// Map short model names to full SDK model names
+		const modelMap: Record<string, string> = {
+			haiku: 'claude-haiku',
+			sonnet: 'claude-sonnet',
+			opus: 'claude-opus-4',
+			'opus-4-5': 'claude-opus-4-5',
+		};
+		const sdkModel = modelMap[this.config.model] ?? this.config.model;
+
 		// Initialize the SDK query with the prompt queue as input
 		const result = query({
 			// biome-ignore lint/suspicious/noExplicitAny: SDK type compatibility - accepts simpler message formats at runtime
 			prompt: this.promptQueue as any,
 			options: {
 				maxTurns: this.config.maxTurns ?? 100,
-				model: this.config.model,
+				model: sdkModel,
 				allowedTools: this.config.allowedTools,
 				plugins: this.config.plugins,
 				cwd: this.config.cwd,
 				permissionMode: 'default',
 				// biome-ignore lint/suspicious/noExplicitAny: SDK type compatibility for canUseTool callback
 				canUseTool: this.hooksBridge.createCanUseToolCallback() as any,
+				// Custom system prompt if provided
+				...(this.config.systemPrompt ? { systemPrompt: this.config.systemPrompt } : {}),
 			},
 		});
 
@@ -300,10 +313,17 @@ export function resolveSessionConfig(project: ProjectConfig): AgentSessionConfig
 		cwd = project.rootDir;
 	}
 
+	// Get custom system prompt
+	let systemPrompt: string | undefined;
+	if (backend?.kind === 'agent-sdk' && backend.systemPrompt) {
+		systemPrompt = backend.systemPrompt;
+	}
+
 	return {
 		projectId: project.projectId,
 		cwd,
 		model,
 		allowedTools,
+		systemPrompt,
 	};
 }
