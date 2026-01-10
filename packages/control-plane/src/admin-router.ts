@@ -60,6 +60,7 @@ const MasterConfigSchema = z
 		model: z.string().optional(),
 		provider: z.string().optional(),
 		maxTokens: z.number().optional(),
+		systemPrompt: z.string().optional(),
 	})
 	.optional();
 

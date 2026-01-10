@@ -413,6 +413,8 @@ export interface MasterConfig {
 	provider?: string;
 	/** Max tokens for Master responses. Default: 1024 */
 	maxTokens?: number;
+	/** Custom system prompt for Master */
+	systemPrompt?: string;
 }
 
 export type MasterAction = 'respond' | 'escalate' | 'mixed';
