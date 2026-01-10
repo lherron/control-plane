@@ -44,32 +44,47 @@ EOF
 
 ### 4. Create wrkq Containers
 
-From the project directory, create the project root and inbox:
+Create the project root and standard containers. Run without `WRKQ_PROJECT_ROOT` set to create at top level:
 
 ```bash
-cd /Users/lherron/projects/<project-name>
-wrkq mkdir <project-id>
-wrkq mkdir inbox
+WRKQ_PROJECT_ROOT= wrkq mkdir <project-id>
+WRKQ_PROJECT_ROOT=<project-id> wrkq mkdir inbox backlog active roadmap
 ```
 
 ### 5. Verify Setup
 
 ```bash
 cd /Users/lherron/projects/<project-name>
+source .env.local
 wrkq tree
 ```
 
 Expected output:
 ```
 <project-id>
-└── inbox/ [P-XXXXX] (All done)
+├── active/ [P-XXXXX] (All done)
+├── backlog/ [P-XXXXX] (All done)
+├── inbox/ [P-XXXXX] (All done)
+└── roadmap/ [P-XXXXX] (All done)
 ```
 
-### 6. Add webhook to container
-```
-wrkq container --help
+### 6. Configure Webhooks
+
+Webhooks notify webwrkq when tasks change, enabling real-time UI updates. Set them on the project root container (not inbox):
+
+```bash
+wrkq container set <project-id> \
+  --webhook-url "http://127.0.0.1:8451/api/webhooks/wrkq" \
+  --webhook-url "http://127.0.0.1:18451/api/webhooks/wrkq"
 ```
 
+- Port 8451: Production webwrkq instance
+- Port 18451: Dev webwrkq instance
+
+Verify with:
+```bash
+wrkq container cat <project-id> --json | jq '{slug, webhook_urls}'
+```
 
 ## Optional: Discord Binding
 
@@ -86,8 +101,18 @@ just bindings
 
 ## Verification
 
-Confirm the project appears in the projects list:
+Confirm the project appears in both CP and wrkq:
 
 ```bash
-just projects | jq '.[] | select(.projectId == "<project-id>")'
+# Control plane
+curl -s "http://localhost:18420/admin/projects" -H "X-CP-Token: dev" | jq '.[] | select(.projectId == "<project-id>")'
+
+# wrkq (lists all top-level projects regardless of WRKQ_PROJECT_ROOT)
+wrkq projects
 ```
+
+## Tips
+
+- Use `wrkq projects` to list all projects (ignores `WRKQ_PROJECT_ROOT`)
+- Use `--project <id>` flag to operate on a different project without switching directories
+- Webhooks must be set on the **project root**, not subcontainers
