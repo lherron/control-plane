@@ -1323,27 +1323,26 @@ export class RunManager {
 				const materialized = await this.deps.agentSpaces.materializeForProject(space);
 				if (materialized) {
 					log.info('run.agent-spaces.materialized', {
-						message: `Materialized ${materialized.spaces.length} agent spaces`,
+						message: `Materialized ${materialized.pluginDirs.length} agent space plugins`,
 						trace: { projectId: run.projectId, runId: run.runId },
 						data: {
-							spaces: materialized.spaces,
-							skills: materialized.manifest.skills.length,
-							hooks: materialized.manifest.hooks.length,
-							tools: materialized.manifest.tools.length,
+							refs: materialized.refs,
+							envHash: materialized.envHash,
+							plugins: materialized.pluginDirs.length,
+							skills: materialized.skills.length,
 						},
 					});
 
 					// Read skill files and prepare for injection
 					// Skills are directories with a SKILL.md file inside
-					for (const skill of materialized.manifest.skills) {
+					for (const skill of materialized.skills) {
 						try {
-							const skillPath = join(skill.outputPath, 'SKILL.md');
-							const markdown = await readFile(skillPath, 'utf8');
+							const markdown = await readFile(skill.sourcePath, 'utf8');
 							if (agentSpaceSkills.some((entry) => entry.name === skill.name)) {
 								log.warn('run.agent-spaces.skill-duplicate', {
 									message: `Duplicate agent space skill name: ${skill.name}`,
 									trace: { projectId: run.projectId, runId: run.runId },
-									data: { name: skill.name, path: skillPath },
+									data: { name: skill.name, path: skill.sourcePath },
 								});
 								continue;
 							}
@@ -1352,12 +1351,12 @@ export class RunManager {
 								name: skill.name,
 								markdown,
 								contentHash,
-								sourcePath: skillPath,
+								sourcePath: skill.sourcePath,
 							});
 							log.info('run.agent-spaces.skill-loaded', {
 								message: `Loaded agent space skill: ${skill.name}`,
 								trace: { projectId: run.projectId, runId: run.runId },
-								data: { name: skill.name, path: skillPath },
+								data: { name: skill.name, path: skill.sourcePath },
 							});
 						} catch (err) {
 							log.warn('run.agent-spaces.skill-read-failed', {
@@ -1369,9 +1368,23 @@ export class RunManager {
 					}
 
 					if (sessionId) {
-						const pluginManifest = join(materialized.outputDir, '.claude-plugin', 'plugin.json');
-						try {
-							await stat(pluginManifest);
+						const validPluginDirs: string[] = [];
+						for (const pluginDir of materialized.pluginDirs) {
+							const pluginManifest = join(pluginDir, '.claude-plugin', 'plugin.json');
+							try {
+								await stat(pluginManifest);
+								validPluginDirs.push(pluginDir);
+							} catch (err) {
+								log.warn('run.agent-spaces.plugin-missing', {
+									message: 'Agent space plugin manifest missing',
+									trace: { projectId: run.projectId, runId: run.runId, sessionId },
+									data: { pluginDir, pluginManifest },
+									err: { message: err instanceof Error ? err.message : String(err) },
+								});
+							}
+						}
+
+						if (validPluginDirs.length > 0) {
 							const existingConfig = (sessionRecord?.backend?.config ?? {}) as Record<
 								string,
 								unknown
@@ -1379,9 +1392,12 @@ export class RunManager {
 							const existingDirs = Array.isArray(existingConfig.pluginDirs)
 								? existingConfig.pluginDirs.filter((entry) => typeof entry === 'string')
 								: [];
-							const nextDirs = existingDirs.includes(materialized.outputDir)
-								? existingDirs
-								: [...existingDirs, materialized.outputDir];
+							const nextDirs = [...existingDirs];
+							for (const pluginDir of validPluginDirs) {
+								if (!nextDirs.includes(pluginDir)) {
+									nextDirs.push(pluginDir);
+								}
+							}
 							const nextConfig = { ...existingConfig, pluginDirs: nextDirs };
 							sessionRecord = this.deps.sessionRepo.updateSession(sessionId, {
 								backend: {
@@ -1389,18 +1405,19 @@ export class RunManager {
 								},
 							});
 							log.info('run.agent-spaces.plugin-configured', {
-								message: 'Configured agent space plugin for session',
+								message: 'Configured agent space plugins for session',
 								trace: { projectId: run.projectId, runId: run.runId, sessionId },
-								data: { pluginDir: materialized.outputDir, pluginDirs: nextDirs },
-							});
-						} catch (err) {
-							log.warn('run.agent-spaces.plugin-config-failed', {
-								message: 'Failed to configure agent space plugin',
-								trace: { projectId: run.projectId, runId: run.runId, sessionId },
-								data: { pluginManifest },
-								err: { message: err instanceof Error ? err.message : String(err) },
+								data: { pluginDirs: nextDirs },
 							});
 						}
+					}
+
+					if (materialized.pluginDirs.length === 0) {
+						log.warn('run.agent-spaces.materialize-empty', {
+							message: 'Agent spaces returned no Claude plugins',
+							trace: { projectId: run.projectId, runId: run.runId, sessionId },
+							data: { refs: materialized.refs },
+						});
 					}
 				} else {
 					log.warn('run.agent-spaces.materialize-empty', {

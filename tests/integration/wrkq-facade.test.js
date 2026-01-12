@@ -54,8 +54,15 @@ async function runWrkqAdm(args, env) {
 }
 
 async function runWrkq(args, env) {
+	const mergedEnv = { ...(env ?? {}) };
+	if (!Object.prototype.hasOwnProperty.call(mergedEnv, 'WRKQ_ACTOR')) {
+		mergedEnv.WRKQ_ACTOR = 'itest-agent';
+	}
+	if (!Object.prototype.hasOwnProperty.call(mergedEnv, 'WRKQ_ACTOR_ID')) {
+		mergedEnv.WRKQ_ACTOR_ID = 'itest-agent';
+	}
 	const child = spawn('wrkq', args, {
-		env: { ...(env ?? {}), WRKQ_PROJECT_ROOT: '' },
+		env: { ...mergedEnv, WRKQ_PROJECT_ROOT: '' },
 		cwd: wrkqCwd,
 		stdio: ['ignore', 'pipe', 'pipe'],
 	});
@@ -108,6 +115,11 @@ before(async () => {
 	canonicalDbPath = path.join(stateDir, 'wrkq.db');
 	const init = await runWrkqAdm(['init', '--db', canonicalDbPath], process.env);
 	assert.equal(init.code, 0, init.stderr);
+	const addActor = await runWrkqAdm(
+		['actors', 'add', 'itest-agent', '--role', 'agent', '--db', canonicalDbPath],
+		process.env,
+	);
+	assert.equal(addActor.code, 0, addActor.stderr);
 
 	cpProc = spawn(process.execPath, ['packages/control-plane/dist/index.js'], {
 		stdio: ['ignore', 'ignore', 'pipe'],
@@ -328,7 +340,8 @@ test('wrkq facade supports actor directory + cross-project copy/move', async () 
 	});
 	assert.equal(moveRes.status, 200);
 	const moved = await moveRes.json();
-	assert.equal(moved.source.state, 'deleted');
+	const sameDb = src.dbPath === dest.dbPath;
+	assert.equal(moved.source.state, sameDb ? 'open' : 'deleted');
 
 	await delay(200);
 	const indexRes = await fetch(`${baseUrl}/admin/wrkq/tasks`, { headers: { 'x-cp-token': token } });

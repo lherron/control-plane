@@ -183,8 +183,8 @@ async function main(): Promise<void> {
 	const wrkqWriteQueue = new WrkqWriteQueue();
 
 	// Agent Spaces service for composable expertise modules
-	const agentSpaces = new AgentSpacesService();
-	agentSpaces.start();
+	const agentSpaces = cfg.agentSpaces.enabled ? new AgentSpacesService(cfg.agentSpaces) : null;
+	agentSpaces?.start();
 
 	// Ghostty terminal API client
 	const ghosttyClient = new GhosttyClient(cfg.ghosttyApiHost, cfg.ghosttyApiPort);
@@ -460,7 +460,7 @@ async function main(): Promise<void> {
 		runHistory: runHistory ?? undefined,
 		runtimePatches,
 		injections: injectionRegistry,
-		agentSpaces,
+		agentSpaces: agentSpaces ?? undefined,
 		sessionRepo,
 		getGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		getProject: (projectId) => registry.getProject(projectId),

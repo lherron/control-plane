@@ -66,7 +66,7 @@ space
 	.option('--recording <recordingId>', 'Recording id for playback backend')
 	.option(
 		'--agent-spaces <spaces>',
-		'Comma-separated list of agent spaces to compose (e.g., coding,dnd,imagegen)',
+		'Comma-separated list of agent spaces to compose (e.g., space:rex@stable,space:tools@^1.0.0)',
 	)
 	.action(async (rootDir, options) => {
 		const sessionBackend = buildSessionBackend(options.backend, options.model, options.recording);

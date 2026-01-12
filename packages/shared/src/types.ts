@@ -462,9 +462,9 @@ export interface ProjectConfig {
 	personas?: PersonaConfig;
 	sidecar?: SidecarConfig;
 	/**
-	 * Composable space names. When multiple spaces are specified, they are
+	 * Composable space references. When multiple spaces are specified, they are
 	 * merged at runtime with later spaces taking precedence for conflicts.
-	 * Example: ["coding", "dnd", "imagegen"]
+	 * Example: ["space:rex@stable", "space:tools@^1.0.0"]
 	 */
 	agentSpaces?: string[];
 	/** Inline code: skills, hooks, and tools embedded in the project. */

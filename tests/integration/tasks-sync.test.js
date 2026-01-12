@@ -55,7 +55,14 @@ async function runWrkqAdm(args, env) {
 }
 
 async function runWrkq(args, env) {
-	const cleanEnv = { ...env, WRKQ_PROJECT_ROOT: '' };
+	const cleanEnv = { ...env };
+	if (!Object.prototype.hasOwnProperty.call(cleanEnv, 'WRKQ_ACTOR')) {
+		cleanEnv.WRKQ_ACTOR = 'itest-agent';
+	}
+	if (!Object.prototype.hasOwnProperty.call(cleanEnv, 'WRKQ_ACTOR_ID')) {
+		cleanEnv.WRKQ_ACTOR_ID = 'itest-agent';
+	}
+	cleanEnv.WRKQ_PROJECT_ROOT = '';
 	return await runCommand('wrkq', args, cleanEnv, wrkqCwd);
 }
 
@@ -101,6 +108,11 @@ before(async () => {
 
 	const init = await runWrkqAdm(['init', '--db', canonicalDbPath], process.env);
 	assert.equal(init.code, 0, init.stderr);
+	const addActor = await runWrkqAdm(
+		['actors', 'add', 'itest-agent', '--role', 'agent', '--db', canonicalDbPath],
+		process.env,
+	);
+	assert.equal(addActor.code, 0, addActor.stderr);
 
 	cpProc = spawn(process.execPath, ['packages/control-plane/dist/index.js'], {
 		stdio: ['ignore', 'ignore', 'pipe'],
@@ -382,6 +394,11 @@ test('admin/tasks sync export/import handles bundles', async () => {
 	const offlineDb = path.join(offlineDir, 'wrkq.db');
 	const offlineInit = await runWrkqAdm(['init', '--db', offlineDb], process.env);
 	assert.equal(offlineInit.code, 0, offlineInit.stderr);
+	const offlineActor = await runWrkqAdm(
+		['actors', 'add', 'itest-agent', '--role', 'agent', '--db', offlineDb],
+		process.env,
+	);
+	assert.equal(offlineActor.code, 0, offlineActor.stderr);
 	const offlineMkdir = await runWrkq(
 		['mkdir', '-p', `${projectId}/inbox`, '--db', offlineDb],
 		process.env,

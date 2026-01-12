@@ -27,5 +27,15 @@
 		"@mariozechner/pi-agent-core": "^0.31.1",
 		"@mariozechner/pi-ai": "^0.31.1",
 		"@mariozechner/pi-coding-agent": "^0.31.1"
+	},
+	"overrides": {
+		"@agent-spaces/claude": "file:../../agents/spaces/packages/claude",
+		"@agent-spaces/core": "file:../../agents/spaces/packages/core",
+		"@agent-spaces/engine": "file:../../agents/spaces/packages/engine",
+		"@agent-spaces/git": "file:../../agents/spaces/packages/git",
+		"@agent-spaces/lint": "file:../../agents/spaces/packages/lint",
+		"@agent-spaces/materializer": "file:../../agents/spaces/packages/materializer",
+		"@agent-spaces/resolver": "file:../../agents/spaces/packages/resolver",
+		"@agent-spaces/store": "file:../../agents/spaces/packages/store"
 	}
 }

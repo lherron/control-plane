@@ -25,7 +25,15 @@ export function handleSessionEventsStream(
 		return;
 	}
 
-	const session = deps.sessionRepo.getSession(req.params.sessionId);
+	const sessionId = Array.isArray(req.params.sessionId)
+		? req.params.sessionId[0]
+		: req.params.sessionId;
+	if (!sessionId) {
+		res.status(404).json({ error: 'session not found' });
+		return;
+	}
+
+	const session = deps.sessionRepo.getSession(sessionId);
 	if (!session) {
 		res.status(404).json({ error: 'session not found' });
 		return;
@@ -38,7 +46,7 @@ export function handleSessionEventsStream(
 	res.flushHeaders();
 
 	const projectId = session.projectId;
-	const streamId = req.params.sessionId;
+	const streamId = sessionId;
 	const modeParam = typeof req.query.mode === 'string' ? req.query.mode : undefined;
 	const mode: 'watch' | 'attach' = modeParam === 'attach' ? 'attach' : 'watch';
 	const runId = typeof req.query.runId === 'string' ? req.query.runId : undefined;

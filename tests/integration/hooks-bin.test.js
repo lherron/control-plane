@@ -58,8 +58,16 @@ async function cpFetchJson(baseUrl, token, pathname, { method = 'GET', body } = 
  */
 async function runHooksBin(hookJson, env) {
 	const hooksBinPath = path.resolve('packages/hooks-bin/dist/index.js');
+	const mergedEnv = { ...process.env, ...env };
+	const envOverrides = env ?? {};
+	if (!Object.prototype.hasOwnProperty.call(envOverrides, 'CP_RUN_ID')) {
+		delete mergedEnv.CP_RUN_ID;
+	}
+	if (!Object.prototype.hasOwnProperty.call(envOverrides, 'CP_TERMINAL_ID')) {
+		delete mergedEnv.CP_TERMINAL_ID;
+	}
 	const child = spawn(process.execPath, [hooksBinPath], {
-		env: { ...process.env, ...env },
+		env: mergedEnv,
 		stdio: ['pipe', 'pipe', 'pipe'],
 	});
 
