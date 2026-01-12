@@ -69,7 +69,7 @@ function renderBlock(block: RenderBlock): string {
 			let result = `${icon} **${block.toolName}**(${truncatedSummary})`;
 			if (block.output) {
 				const lines = block.output.split('\n');
-				const maxLines = 15;
+				const maxLines = 3;
 				const truncatedOutput =
 					lines.length > maxLines
 						? `${lines.slice(0, maxLines).join('\n')}\n... (${lines.length - maxLines} more lines)`
