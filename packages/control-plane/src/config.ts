@@ -17,15 +17,13 @@ export interface ControlPlaneConfig {
 	// Ghostty terminal API configuration
 	ghosttyApiPort: number;
 	ghosttyApiHost: string;
-	// Agent Spaces configuration
+	// Agent Spaces configuration (always enabled)
 	agentSpaces: {
-		/** Enable agent-spaces integration for composable expertise modules. */
-		enabled: boolean;
-		/** ASP_HOME directory for agent-spaces v2. Default: ~/.asp */
+		/** Spaces home directory. Reads CP_SPACES_HOME or ASP_HOME. Default: ~/.asp */
 		aspHome: string;
 		/** Registry git repo path override (defaults to <aspHome>/repo). */
 		registryPath?: string;
-		/** Directory for storing per-project agent-spaces lock files. */
+		/** Directory for storing per-project spaces lock files. */
 		lockDir: string;
 		/** How long to keep materialized spaces (ms). Default: 1 hour */
 		materializeTtlMs: number;
@@ -55,19 +53,18 @@ export function loadConfig(): ControlPlaneConfig {
 	const ghosttyApiPort = Number.parseInt(process.env.GHOSTTY_API_PORT || '19999', 10);
 	const ghosttyApiHost = process.env.GHOSTTY_API_HOST || '127.0.0.1';
 
-	// Agent Spaces configuration - shared with asp CLI
-	const aspHome = process.env.ASP_HOME || process.env.ASP_ROOT_DIR || join(os.homedir(), '.asp');
+	// Agent Spaces configuration - CP_SPACES_HOME preferred, ASP_HOME for compat
+	const aspHome = process.env.CP_SPACES_HOME || process.env.ASP_HOME || join(os.homedir(), '.asp');
 	const agentSpacesRegistryPath =
-		process.env.ASP_REGISTRY_PATH || process.env.CP_AGENT_SPACES_REGISTRY_PATH;
+		process.env.CP_SPACES_REGISTRY_PATH || process.env.ASP_REGISTRY_PATH;
 	const agentSpaces = {
-		enabled: process.env.CP_AGENT_SPACES_ENABLED === '1',
 		aspHome,
 		registryPath: agentSpacesRegistryPath || undefined,
 		lockDir:
-			process.env.CP_AGENT_SPACES_LOCK_DIR || join(stateDir, 'agent-spaces'),
+			process.env.CP_SPACES_LOCK_DIR || join(stateDir, 'spaces'),
 		materializeTtlMs: Number(process.env.CP_SPACES_MATERIALIZE_TTL_MS) || 3600000, // 1 hour
-		fetchRegistry: process.env.CP_AGENT_SPACES_FETCH_REGISTRY !== '0',
-		refresh: process.env.CP_AGENT_SPACES_REFRESH === '1',
+		fetchRegistry: process.env.CP_SPACES_FETCH_REGISTRY !== '0',
+		refresh: process.env.CP_SPACES_REFRESH === '1',
 	};
 
 	return {

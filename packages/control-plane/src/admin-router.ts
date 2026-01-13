@@ -75,12 +75,20 @@ const SidecarConfigSchema = z
 	})
 	.optional();
 
+const AspTargetSchema = z
+	.object({
+		projectPath: z.string(),
+		target: z.string(),
+	})
+	.optional();
+
 const CreateSpaceSchema = z.object({
 	projectId: z.string().optional(),
 	rootDir: z.string({ required_error: 'rootDir is required' }),
 	sessionBackend: SessionBackendConfigSchema,
 	permissionPolicy: PermissionPolicySchema,
 	agentSpaces: z.array(z.string()).optional(),
+	aspTarget: AspTargetSchema,
 	personas: PersonaConfigSchema,
 	sidecar: SidecarConfigSchema,
 	// WRKQ workspace fields
@@ -94,6 +102,7 @@ const UpdateSpaceSchema = z.object({
 	sessionBackend: SessionBackendConfigSchema,
 	permissionPolicy: PermissionPolicySchema,
 	agentSpaces: z.array(z.string()).optional(),
+	aspTarget: AspTargetSchema,
 	personas: PersonaConfigSchema,
 	sidecar: SidecarConfigSchema,
 	// WRKQ workspace fields

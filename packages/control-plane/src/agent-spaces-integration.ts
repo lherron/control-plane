@@ -4,57 +4,38 @@
  * Provides integration between control-plane and @agent-spaces v2 for
  * composable space management and Claude plugin materialization.
  *
- * Projects own the agentSpaces array which lists the spaces to merge at runtime.
+ * Projects can specify spaces via:
+ * - agentSpaces: inline array of space refs
+ * - aspTarget: passthrough to an asp-targets.toml target
  */
 
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 import type { ProjectConfig, ProjectId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 import {
-	parseLockJson,
 	parseSpaceRef,
-	resolveSpaceManifest,
-	serializeLockJson,
-	type CommitSha,
-	type LockFile,
+	readTargetsToml,
 	type Sha256Integrity,
-	type SpaceId,
 	type SpaceKey,
-	type SpaceManifest,
 	type SpaceRefString,
 } from '@lherron/agent-spaces/core';
-import { fetch as gitFetch } from '@lherron/agent-spaces/git';
 import {
-	linkInstructionsFile,
-	materializeSpace,
-	type MaterializeInput,
-} from '@lherron/agent-spaces/materializer';
-import {
-	computeClosure,
-	DEV_COMMIT_MARKER,
-	DEV_INTEGRITY,
-	generateLockFileForTarget,
-	type ClosureResult,
-} from '@lherron/agent-spaces/resolver';
-import {
-	PathResolver,
-	createSnapshot,
-	ensureDir,
-	snapshotExists,
-} from '@lherron/agent-spaces/store';
+	materializeFromRefs,
+	type SkillMetadata,
+} from '@lherron/agent-spaces/engine';
+import { PathResolver, ensureDir } from '@lherron/agent-spaces/store';
 
 const log = createLogger({ component: 'control-plane' });
 
 export interface AgentSpacesConfig {
-	/** ASP_HOME directory for agent-spaces v2. */
+	/** Spaces home directory. Reads CP_SPACES_HOME or ASP_HOME. */
 	aspHome: string;
 	/** Registry git repo path override (defaults to <aspHome>/repo). */
 	registryPath?: string;
-	/** Directory for storing per-project agent-spaces lock files. */
+	/** Directory for storing per-project spaces lock files. */
 	lockDir: string;
 	/** How long to keep cached materializations in memory (ms). Default: 1 hour */
 	materializeTtlMs: number;
@@ -65,15 +46,15 @@ export interface AgentSpacesConfig {
 }
 
 export function defaultAgentSpacesConfig(): AgentSpacesConfig {
-	const aspHome = process.env.ASP_HOME || process.env.ASP_ROOT_DIR || join(homedir(), '.asp');
+	const aspHome = process.env.CP_SPACES_HOME || process.env.ASP_HOME || join(homedir(), '.asp');
 	const stateDir = process.env.CP_STATE_DIR || join(homedir(), '.control-plane', 'state');
 	return {
 		aspHome,
-		registryPath: process.env.ASP_REGISTRY_PATH || process.env.CP_AGENT_SPACES_REGISTRY_PATH,
-		lockDir: process.env.CP_AGENT_SPACES_LOCK_DIR || join(stateDir, 'agent-spaces'),
+		registryPath: process.env.CP_SPACES_REGISTRY_PATH || process.env.ASP_REGISTRY_PATH,
+		lockDir: process.env.CP_SPACES_LOCK_DIR || join(stateDir, 'spaces'),
 		materializeTtlMs: Number(process.env.CP_SPACES_MATERIALIZE_TTL_MS) || 3600000,
-		fetchRegistry: process.env.CP_AGENT_SPACES_FETCH_REGISTRY !== '0',
-		refresh: process.env.CP_AGENT_SPACES_REFRESH === '1',
+		fetchRegistry: process.env.CP_SPACES_FETCH_REGISTRY !== '0',
+		refresh: process.env.CP_SPACES_REFRESH === '1',
 	};
 }
 
@@ -147,20 +128,27 @@ export class AgentSpacesService {
 	 * If cached and not expired, returns cached version.
 	 */
 	async materializeForProject(project: ProjectConfig): Promise<MaterializedAgentSpaces | null> {
+		// Ensure directories exist
 		await this.ensureAspHome();
-		const registryPath = await this.ensureRegistry();
-		const refs = this.getAgentSpacesFromProject(project, registryPath);
+
+		// Get registry path
+		const registryPath = this.config.registryPath ?? this.paths.repo;
+
+		// Get refs from project (either from aspTarget or agentSpaces)
+		const refs = await this.getRefsFromProject(project, registryPath);
 		if (refs.length === 0) {
 			return null;
 		}
 
+		// Check cache
 		const cacheKey = this.getCacheKey(project.projectId, refs);
 		const cached = this.materialized.get(cacheKey);
-		if (cached && cached.expiresAt > Date.now()) {
-			const lockSummary = await this.loadLockSummary(project.projectId, refs);
-			if (!lockSummary || lockSummary.envHash === cached.envHash) {
-				return cached;
-			}
+		if (cached && cached.expiresAt > Date.now() && !this.config.refresh) {
+			log.info('agent-spaces.cache.hit', {
+				message: 'Using cached materialization',
+				data: { projectId: project.projectId, refs },
+			});
+			return cached;
 		}
 
 		log.info('agent-spaces.materialize.start', {
@@ -168,220 +156,101 @@ export class AgentSpacesService {
 			data: { refs, projectId: project.projectId },
 		});
 
-		const lockInfo = await this.loadLock(project.projectId, refs);
-		const pinnedSpaces = lockInfo?.pinnedSpaces;
-		if (lockInfo) {
-			log.info('agent-spaces.lock.loaded', {
-				message: 'Loaded agent-spaces lock file',
-				data: { lockPath: lockInfo.lockPath, projectId: project.projectId },
-			});
-		}
+		// Determine lock path and project path for asp_modules output
+		const lockPath = this.getLockPath(project.projectId);
+		const aspModulesProjectPath = project.aspTarget?.projectPath ?? project.rootDir;
 
-		const closure = await computeClosure(refs, { cwd: registryPath, pinnedSpaces });
-
-		const lock = await generateLockFileForTarget(project.projectId, refs, closure, {
-			cwd: registryPath,
-			registry: { type: 'git', url: registryPath },
+		// Call the low-level helper from agent-spaces/engine
+		const result = await materializeFromRefs({
+			targetName: project.projectId,
+			refs,
+			registryPath,
+			aspHome: this.config.aspHome,
+			lockPath,
+			harness: 'claude',
+			fetchRegistry: this.config.fetchRegistry,
+			refresh: this.config.refresh,
+			projectPath: aspModulesProjectPath,
 		});
 
-		const target = lock.targets[project.projectId];
+		// Get target from lock for spaceKeys and envHash
+		const target = result.lock.targets[project.projectId];
 		if (!target) {
 			throw new Error(`Agent spaces lock missing target: ${project.projectId}`);
 		}
 
-		const lockPath = await this.writeLock(project.projectId, lock);
-		await this.populateSnapshots(lock, registryPath);
-
-		const pluginDirs = await this.materializePlugins(project.projectId, lock, closure, registryPath);
-		const skills = await this.collectSkills(pluginDirs);
+		// Map skills to AgentSpaceSkill format
+		const skills: AgentSpaceSkill[] = result.skills.map((s: SkillMetadata) => ({
+			name: s.name,
+			sourcePath: s.sourcePath,
+			pluginDir: s.pluginDir,
+		}));
 
 		const now = Date.now();
-		const result: MaterializedAgentSpaces = {
+		const materialized: MaterializedAgentSpaces = {
 			materializeId: randomUUID(),
 			refs,
 			spaceKeys: target.loadOrder,
 			envHash: target.envHash,
-			pluginDirs,
+			pluginDirs: result.pluginDirs,
 			skills,
 			materializedAt: now,
 			expiresAt: now + this.config.materializeTtlMs,
-			lockPath,
+			lockPath: result.lockPath,
 		};
 
-		this.materialized.set(cacheKey, result);
+		// Cache result
+		this.materialized.set(cacheKey, materialized);
 
 		log.info('agent-spaces.materialize.complete', {
-			message: `Materialized ${pluginDirs.length} plugin(s)`,
+			message: `Materialized ${result.pluginDirs.length} plugin(s)`,
 			data: {
 				projectId: project.projectId,
 				refs,
-				plugins: pluginDirs.length,
+				plugins: result.pluginDirs.length,
 				skills: skills.length,
+				snapshotsCreated: result.snapshotsCreated,
 				envHash: target.envHash,
 			},
 		});
 
-		return result;
+		return materialized;
 	}
 
 	/**
-	 * Materialize spaces into plugin cache directories.
+	 * Get space refs from project config.
+	 * Priority: aspTarget > agentSpaces > auto-detect from registry
 	 */
-	private async materializePlugins(
-		targetName: string,
-		lock: LockFile,
-		closure: ClosureResult,
+	private async getRefsFromProject(
+		project: ProjectConfig,
 		registryPath: string,
-	): Promise<string[]> {
-		const target = lock.targets[targetName];
-		if (!target) {
-			throw new Error(`Agent spaces lock missing target: ${targetName}`);
-		}
-
-		const pluginDirs: string[] = [];
-		for (const spaceKey of target.loadOrder) {
-			const entry = lock.spaces[spaceKey];
-			if (!entry) {
-				log.warn('agent-spaces.lock.missing-space', {
-					message: 'Lock file missing space entry',
-					data: { spaceKey, target: targetName },
-				});
-				continue;
-			}
-
-			const resolved = closure.spaces.get(spaceKey);
-			const manifest = resolved?.manifest ?? this.buildFallbackManifest(entry);
-
-			const supports = manifest.harness?.supports;
-			if (supports && !supports.includes('claude')) {
-				continue;
-			}
-
-			const resolvedManifest = resolveSpaceManifest(manifest);
-			const isDev = entry.commit === DEV_COMMIT_MARKER || entry.integrity === DEV_INTEGRITY;
-			const snapshotPath = isDev
-				? join(registryPath, 'spaces', entry.id)
-				: this.paths.snapshot(entry.integrity);
-			const input: MaterializeInput = {
-				spaceKey,
-				manifest: resolvedManifest,
-				integrity: entry.integrity,
-				snapshotPath,
-			};
-
-			const materialized = await materializeSpace(input, {
-				paths: this.paths,
-				force: this.config.refresh,
-			});
-
-			const claudeInstructions = join(materialized.pluginPath, 'CLAUDE.md');
-			if (!existsSync(claudeInstructions)) {
-				await linkInstructionsFile(snapshotPath, materialized.pluginPath, 'claude', {
-					forceCopy: isDev,
-				});
-			}
-
-			const pluginManifest = join(materialized.pluginPath, '.claude-plugin', 'plugin.json');
+	): Promise<SpaceRefString[]> {
+		// Priority 1: aspTarget - load from asp-targets.toml
+		if (project.aspTarget) {
 			try {
-				await stat(pluginManifest);
-				pluginDirs.push(materialized.pluginPath);
+				const refs = await this.loadRefsFromAspTarget(project.aspTarget);
+				if (refs.length > 0) {
+					log.info('agent-spaces.refs.from-asp-target', {
+						message: `Loaded ${refs.length} refs from asp-targets.toml`,
+						data: {
+							projectId: project.projectId,
+							aspTarget: project.aspTarget,
+							refs,
+						},
+					});
+					return refs;
+				}
 			} catch (err) {
-				log.warn('agent-spaces.plugin-manifest-missing', {
-					message: 'Plugin manifest missing after materialization',
-					data: { spaceKey, pluginManifest },
+				log.error('agent-spaces.asp-target.load-failed', {
+					message: 'Failed to load refs from asp-targets.toml',
+					data: { projectId: project.projectId, aspTarget: project.aspTarget },
 					err: { message: err instanceof Error ? err.message : String(err) },
 				});
+				// Fall through to agentSpaces
 			}
 		}
 
-		return pluginDirs;
-	}
-
-	/**
-	 * Discover skill files from plugin directories.
-	 */
-	private async collectSkills(pluginDirs: string[]): Promise<AgentSpaceSkill[]> {
-		const skills: AgentSpaceSkill[] = [];
-
-		for (const pluginDir of pluginDirs) {
-			const skillsDir = join(pluginDir, 'skills');
-			if (!existsSync(skillsDir)) continue;
-
-			const files = await this.findSkillFiles(skillsDir);
-			files.sort();
-
-			for (const file of files) {
-				const name = this.getSkillName(skillsDir, pluginDir, file);
-				skills.push({ name, sourcePath: file, pluginDir });
-			}
-		}
-
-		return skills;
-	}
-
-	/**
-	 * Recursively find SKILL.md files under a skills directory.
-	 */
-	private async findSkillFiles(rootDir: string): Promise<string[]> {
-		const results: string[] = [];
-		const entries = await readdir(rootDir, { withFileTypes: true });
-		for (const entry of entries) {
-			const fullPath = join(rootDir, entry.name);
-			if (entry.isDirectory()) {
-				const nested = await this.findSkillFiles(fullPath);
-				results.push(...nested);
-				continue;
-			}
-			if (entry.isFile() && entry.name === 'SKILL.md') {
-				results.push(fullPath);
-			}
-		}
-		return results;
-	}
-
-	private getSkillName(skillsDir: string, pluginDir: string, filePath: string): string {
-		const rel = relative(skillsDir, filePath).split(sep).join('/');
-		if (rel === 'SKILL.md') {
-			return basename(pluginDir);
-		}
-		if (rel.endsWith('/SKILL.md')) {
-			return rel.slice(0, -'/SKILL.md'.length);
-		}
-		return rel.replace(/SKILL\.md$/, '').replace(/\/$/, '');
-	}
-
-	/**
-	 * Ensure ASP_HOME directories exist.
-	 */
-	private async ensureAspHome(): Promise<void> {
-		await Promise.all([
-			ensureDir(this.paths.repo),
-			ensureDir(this.paths.snapshots),
-			ensureDir(this.paths.cache),
-			ensureDir(this.paths.temp),
-			ensureDir(this.config.lockDir),
-		]);
-	}
-
-	/**
-	 * Ensure registry repo is available and optionally fetch updates.
-	 */
-	private async ensureRegistry(): Promise<string> {
-		const registryPath = this.config.registryPath ?? this.paths.repo;
-		if (this.config.fetchRegistry) {
-			try {
-				await gitFetch('origin', { cwd: registryPath, all: true });
-			} catch {
-				// Repository may not exist yet, that's ok
-			}
-		}
-		return registryPath;
-	}
-
-	/**
-	 * Get normalized space references from a project.
-	 */
-	private getAgentSpacesFromProject(project: ProjectConfig, registryPath: string): SpaceRefString[] {
+		// Priority 2: agentSpaces array
 		const rawSpaces = project.agentSpaces ?? [];
 		const normalized = rawSpaces
 			.map((space) => this.normalizeSpaceRef(space))
@@ -399,11 +268,34 @@ export class AgentSpacesService {
 			return [];
 		}
 
+		// Priority 3: Auto-detect from registry
 		if (this.hasSpace(project.projectId, registryPath)) {
 			return [`space:${project.projectId}@stable`];
 		}
 
 		return [];
+	}
+
+	/**
+	 * Load space refs from an asp-targets.toml target.
+	 */
+	private async loadRefsFromAspTarget(
+		aspTarget: { projectPath: string; target: string },
+	): Promise<SpaceRefString[]> {
+		const targetsPath = join(aspTarget.projectPath, 'asp-targets.toml');
+
+		if (!existsSync(targetsPath)) {
+			throw new Error(`asp-targets.toml not found at ${targetsPath}`);
+		}
+
+		const manifest = await readTargetsToml(targetsPath);
+		const targetDef = manifest.targets[aspTarget.target];
+
+		if (!targetDef) {
+			throw new Error(`Target '${aspTarget.target}' not found in ${targetsPath}`);
+		}
+
+		return (targetDef.compose ?? []) as SpaceRefString[];
 	}
 
 	private normalizeSpaceRef(raw: string): SpaceRefString | null {
@@ -445,92 +337,17 @@ export class AgentSpacesService {
 		return join(this.config.lockDir, projectId, 'asp-lock.json');
 	}
 
-	private async loadLockSummary(
-		projectId: ProjectId,
-		refs: SpaceRefString[],
-	): Promise<{ envHash: Sha256Integrity } | null> {
-		const lock = await this.readLock(projectId);
-		if (!lock) return null;
-		const target = lock.targets[projectId];
-		if (!target) return null;
-		if (!this.composeMatches(target.compose, refs)) return null;
-		return { envHash: target.envHash };
-	}
-
-	private async loadLock(
-		projectId: ProjectId,
-		refs: SpaceRefString[],
-	): Promise<{ lock: LockFile; lockPath: string; pinnedSpaces: Map<SpaceId, CommitSha> } | null> {
-		const lock = await this.readLock(projectId);
-		if (!lock) return null;
-		const target = lock.targets[projectId];
-		if (!target || !this.composeMatches(target.compose, refs)) {
-			return null;
-		}
-
-		const pinnedSpaces = new Map<SpaceId, CommitSha>();
-		const spaceEntries = Object.values(lock.spaces) as Array<LockFile['spaces'][SpaceKey]>;
-		for (const entry of spaceEntries) {
-			pinnedSpaces.set(entry.id, entry.commit);
-		}
-
-		return { lock, lockPath: this.getLockPath(projectId), pinnedSpaces };
-	}
-
-	private async readLock(projectId: ProjectId): Promise<LockFile | null> {
-		const lockPath = this.getLockPath(projectId);
-		if (!existsSync(lockPath)) return null;
-		try {
-			const content = await readFile(lockPath, 'utf8');
-			return parseLockJson(content, lockPath);
-		} catch (err) {
-			log.warn('agent-spaces.lock.read-failed', {
-				message: 'Failed to read agent-spaces lock file',
-				data: { projectId, lockPath },
-				err: { message: err instanceof Error ? err.message : String(err) },
-			});
-			return null;
-		}
-	}
-
-	private async writeLock(projectId: ProjectId, lock: LockFile): Promise<string> {
-		const lockPath = this.getLockPath(projectId);
-		await ensureDir(this.config.lockDir);
-		await mkdir(join(this.config.lockDir, projectId), { recursive: true });
-		await writeFile(lockPath, serializeLockJson(lock));
-		return lockPath;
-	}
-
-	private async populateSnapshots(lock: LockFile, registryPath: string): Promise<void> {
-		const spaceEntries = Object.values(lock.spaces) as Array<LockFile['spaces'][SpaceKey]>;
-		for (const entry of spaceEntries) {
-			if (entry.commit === DEV_COMMIT_MARKER || entry.integrity === DEV_INTEGRITY) {
-				continue;
-			}
-			const exists = await snapshotExists(entry.integrity, {
-				paths: this.paths,
-				cwd: registryPath,
-			});
-			if (exists) continue;
-			await createSnapshot(entry.id, entry.commit, { paths: this.paths, cwd: registryPath });
-		}
-	}
-
-	private buildFallbackManifest(entry: { id: SpaceId; plugin: { name: string; version?: string } }): SpaceManifest {
-		return {
-			schema: 1,
-			id: entry.id,
-			version: entry.plugin.version,
-			plugin: {
-				name: entry.plugin.name,
-				version: entry.plugin.version,
-			},
-		};
-	}
-
-	private composeMatches(a: SpaceRefString[], b: SpaceRefString[]): boolean {
-		if (a.length !== b.length) return false;
-		return a.every((ref, i) => ref === b[i]);
+	/**
+	 * Ensure ASP_HOME directories exist.
+	 */
+	private async ensureAspHome(): Promise<void> {
+		await Promise.all([
+			ensureDir(this.paths.repo),
+			ensureDir(this.paths.snapshots),
+			ensureDir(this.paths.cache),
+			ensureDir(this.paths.temp),
+			ensureDir(this.config.lockDir),
+		]);
 	}
 
 	/**

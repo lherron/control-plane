@@ -182,9 +182,9 @@ async function main(): Promise<void> {
 	await wrkqActorDirectory.load();
 	const wrkqWriteQueue = new WrkqWriteQueue();
 
-	// Agent Spaces service for composable expertise modules
-	const agentSpaces = cfg.agentSpaces.enabled ? new AgentSpacesService(cfg.agentSpaces) : null;
-	agentSpaces?.start();
+	// Agent Spaces service for composable expertise modules (always enabled)
+	const agentSpaces = new AgentSpacesService(cfg.agentSpaces);
+	agentSpaces.start();
 
 	// Ghostty terminal API client
 	const ghosttyClient = new GhosttyClient(cfg.ghosttyApiHost, cfg.ghosttyApiPort);

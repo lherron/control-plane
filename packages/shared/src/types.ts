@@ -467,6 +467,17 @@ export interface ProjectConfig {
 	 * Example: ["space:rex@stable", "space:tools@^1.0.0"]
 	 */
 	agentSpaces?: string[];
+	/**
+	 * Passthrough to an asp-targets.toml target. When set, loads space refs
+	 * from the specified target instead of using agentSpaces directly.
+	 * If both aspTarget and agentSpaces are set, aspTarget takes precedence.
+	 */
+	aspTarget?: {
+		/** Path to directory containing asp-targets.toml */
+		projectPath: string;
+		/** Target name to use (e.g., "dev", "production") */
+		target: string;
+	};
 	/** Inline code: skills, hooks, and tools embedded in the project. */
 	code: {
 		skills: ProjectSkillCode[];

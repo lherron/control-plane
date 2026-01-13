@@ -393,12 +393,11 @@ asp run coding,writing -p "Help me refactor this code"
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `ASP_ROOT_DIR` | Root directory for asp data | `~/.asp` |
-| `ASP_CATALOG_DIR` | Catalog directory | `~/.asp/catalog` |
-| `ASP_SPACES_DIR` | Spaces directory | `~/.asp/spaces` |
-| `ASP_TEMP_DIR` | Temp directory for builds | `~/.asp/tmp` |
+| `CP_SPACES_HOME` | Spaces home directory (or `ASP_HOME`) | `~/.asp` |
+| `CP_SPACES_REGISTRY_PATH` | Registry repo path override | `<aspHome>/repo` |
+| `CP_SPACES_LOCK_DIR` | Per-project lock files | `<stateDir>/spaces` |
 
-**Dependencies:** `@lherron/agent-spaces`, `commander`, `chalk`, `ora`
+**Dependencies:** `@agent-spaces/*`, `commander`, `chalk`, `ora`
 
 ## Quickstart (Development)
 
@@ -536,18 +535,12 @@ CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
 | `DISCORD_TOKEN` | Legacy single-bot token (fallback) | — |
 | `CP_HOOK_EVENT_TIMEOUT_MS` | Hook event timeout | `1000` |
 | `CP_HOOK_PERMISSION_TIMEOUT_MS` | Permission request timeout | `600000` |
-| `CP_AGENT_SPACES_ENABLED` | Enable agent-spaces integration | `0` |
-| `ASP_ROOT_DIR` | Agent Spaces root directory | `~/.asp` |
-| `ASP_CATALOG_DIR` | Catalog directory | `~/.asp/catalog` |
-| `ASP_SPACES_DIR` | Spaces directory | `~/.asp/spaces` |
-| `CP_SPACES_TEMP_DIR` | CP materialized spaces temp dir | `/tmp/rex-spaces` |
-| `ASP_TEMP_DIR` | Agent Spaces temp directory | `/tmp/asp` |
-| `ASP_CONFIG_PATH` | Agent Spaces config file | `~/.asp/config.json` |
-| `ASP_CLAUDE_PATH` | Claude binary path used for materialize/run | `claude` |
-| `SPACES_API_HOST` | Spaces API bind host | `127.0.0.1` |
-| `SPACES_API_PORT` | Spaces API port | `7421` |
-| `SPACES_API_ALLOWED_ORIGINS` | Allowed UI origins (CSV) | `http://localhost:5174,http://127.0.0.1:5174` |
-| `SPACES_UI_PORT` | Spaces UI dev port | `5174` |
+| `CP_SPACES_HOME` | Spaces home directory (or `ASP_HOME`) | `~/.asp` |
+| `CP_SPACES_REGISTRY_PATH` | Registry repo path override | `<aspHome>/repo` |
+| `CP_SPACES_LOCK_DIR` | Per-project lock files | `<stateDir>/spaces` |
+| `CP_SPACES_MATERIALIZE_TTL_MS` | Materialization cache TTL | `3600000` |
+| `CP_SPACES_FETCH_REGISTRY` | Fetch registry updates | `1` |
+| `CP_SPACES_REFRESH` | Force re-materialization | `0` |
 | `VITE_SPACES_API_BASE` | Spaces UI API base URL | `''` (same origin) |
 
 ## Testing

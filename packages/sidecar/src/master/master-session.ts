@@ -391,21 +391,18 @@ export class MasterSession {
 	}
 
 	/**
-	 * Clear Master conversation history.
+	 * Clear Master conversation history by restarting the session.
 	 */
 	async reset(): Promise<void> {
-		await this.ensureStarted();
-		if (!this.session) return;
-
 		if (this.pendingRequest) {
 			const pending = this.pendingRequest;
 			this.pendingRequest = null;
-			this.state = 'ready';
 			pending.reject(new Error('Master session reset'));
 		}
 
-		await this.session.reset();
-		this.state = 'ready';
+		// Stop and restart to clear conversation history
+		await this.stop();
+		await this.ensureStarted();
 	}
 
 	/**
