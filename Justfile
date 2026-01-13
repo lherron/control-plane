@@ -75,7 +75,8 @@ start-cp: ensure-logs build
     fi
     mkdir -p {{log_dir}}
     tmux new-session -d -s "$session" \
-        "CP_TOKEN={{token}} CP_PORT={{cp_port}} CP_HOST={{cp_host}} \
+        "set -a; [ -f .env.local ] && source .env.local; set +a; \
+         CP_TOKEN={{token}} CP_PORT={{cp_port}} CP_HOST={{cp_host}} \
          npm run start:cp 2>&1 | tee -a {{log_dir}}/cp.log"
     for _ in {1..20}; do
         if lsof -nP -iTCP:{{cp_port}} -sTCP:LISTEN >/dev/null 2>&1; then
