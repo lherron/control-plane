@@ -448,7 +448,7 @@ export class RunManager {
 			}
 		}
 
-		// Check if run can be cancelled
+		// Check if run is already in a terminal state (idempotent check)
 		if (
 			targetRun.status === 'completed' ||
 			targetRun.status === 'failed' ||
@@ -461,17 +461,60 @@ export class RunManager {
 			};
 		}
 
-		// Cancel the run
-		targetRun.status = 'cancelled';
-		targetRun.completedAt = Date.now();
+		const sessionId = getSessionIdFromRun(targetRun);
+		const key = sessionKey(projectId, sessionId);
+		const now = Date.now();
+		const wasQueued = targetRun.status === 'queued';
+
+		// Transition status through setStatus() for proper ledger/persistence
+		this.setStatus(projectId, targetRun.runId, 'cancelled');
+
+		// Remove from queue if it was queued
+		if (wasQueued) {
+			const queue = this.queueBySession.get(key);
+			if (queue) {
+				const filtered = queue.filter((r) => r.runId !== targetRun!.runId);
+				this.queueBySession.set(key, filtered);
+			}
+		}
+
+		// Clear from active if it was active
+		const activeRun = this.activeBySession.get(key);
+		if (activeRun && activeRun.runId === targetRun.runId) {
+			this.activeBySession.delete(key);
+		}
+
+		// Track in completed history (most recent first)
+		const completed = this.completedBySession.get(key) ?? [];
+		completed.unshift(targetRun);
+		if (completed.length > MAX_COMPLETED_RUNS_PER_SESSION) {
+			const evicted = completed.pop();
+			if (evicted) this.byRunId.delete(evicted.runId);
+		}
+		this.completedBySession.set(key, completed);
+
+		// Emit run_cancelled event
+		this.deps.emitEvent(
+			projectId,
+			{
+				type: 'run_cancelled',
+				runId: targetRun.runId,
+				projectId,
+				cancelledAt: now,
+			},
+			targetRun.runId,
+			sessionId,
+		);
 
 		log.info('run.cancelled', {
 			message: 'Run cancelled by user',
-			trace: { projectId, runId: targetRun.runId },
+			trace: { projectId, runId: targetRun.runId, sessionId },
+			data: { wasQueued, wasActive: !wasQueued },
 		});
 
-		// Emit cancellation event if we have ledger access
-		// (The actual abort signal is handled by the session backend)
+		// Start next queued run if any
+		this.maybeStartNext(projectId, sessionId);
+		this.notifyRunCompleted(projectId);
 
 		return {
 			success: true,
@@ -872,10 +915,21 @@ export class RunManager {
 		// Fall back to session-based lookup if no cp_run_id or cp_run_id didn't match
 		if (!run) {
 			// If sessionId is provided (from CP session resolution), use it for precise routing
-			// Otherwise, fall back to finding any active run for the space
-			run = sessionId
-				? this.getActiveRunForSession(projectId, sessionId)
-				: this.getActiveRun(projectId);
+			if (sessionId) {
+				run = this.getActiveRunForSession(projectId, sessionId);
+			} else {
+				// SAFETY: Do NOT fall back to getActiveRun(projectId) without a sessionId
+				// as this could route hooks from session A to session B's run.
+				// Log and drop the hook instead.
+				const hookName =
+					typeof hook.hook_event_name === 'string' ? hook.hook_event_name : 'unknown';
+				log.warn('run.hook.dropped-no-session', {
+					message: 'Hook dropped: no sessionId or cp_run_id for deterministic routing',
+					trace: { projectId },
+					data: { hookName },
+				});
+				return;
+			}
 		}
 
 		if (!run) return;
@@ -1658,6 +1712,17 @@ export class RunManager {
 		run: Run,
 		hook: Record<string, unknown>,
 	): Promise<void> {
+		// Terminal state guard: prevent completing an already-terminal run
+		// This guards against double-completion, which could corrupt history and emit duplicate events
+		if (run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled') {
+			log.warn('run.complete.already-terminal', {
+				message: `Attempted to complete run that is already ${run.status}`,
+				trace: { projectId, runId: run.runId },
+				data: { currentStatus: run.status },
+			});
+			return;
+		}
+
 		const sessionId = getSessionIdFromRun(run);
 		const key = sessionKey(projectId, sessionId);
 		const transcriptPath =

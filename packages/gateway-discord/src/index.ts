@@ -609,7 +609,8 @@ async function main(): Promise<void> {
 					if (primaryChanged || primaryHasFiles) {
 						await message.edit({
 							content: primaryContent,
-							components: buildComponents(),
+							// biome-ignore lint/suspicious/noExplicitAny: discord.js type incompatibility workaround
+							components: buildComponents() as any,
 							files: primaryHasFiles ? discordFiles : undefined,
 						});
 					} else {
@@ -847,7 +848,8 @@ async function main(): Promise<void> {
 				try {
 					const message = await channel.messages.fetch(ui.id);
 					if (message) {
-						await message.edit({ content, components });
+						// biome-ignore lint/suspicious/noExplicitAny: discord.js type incompatibility workaround
+						await message.edit({ content, components: components as any });
 						edited = true;
 					}
 				} catch {
@@ -855,7 +857,8 @@ async function main(): Promise<void> {
 				}
 			}
 			if (!edited) {
-				await channel.send({ content, components });
+				// biome-ignore lint/suspicious/noExplicitAny: discord.js type incompatibility workaround
+				await channel.send({ content, components: components as any });
 				if (shouldDeletePlaceholder) {
 					await deleteMessageWithAnyClient(ui);
 				}
@@ -1268,10 +1271,12 @@ async function renderToDiscord(
 			content.length > maxChars ? `${content.slice(0, maxChars - 3)}...` : content;
 
 		if (message) {
-			await message.edit({ content: truncatedContent, components: buildComponents() });
+			// biome-ignore lint/suspicious/noExplicitAny: discord.js type incompatibility workaround
+			await message.edit({ content: truncatedContent, components: buildComponents() as any });
 			return { chunks: 1, edited: true, sentExtraCount: 0 };
 		}
-		await channel.send({ content: truncatedContent, components: buildComponents() });
+		// biome-ignore lint/suspicious/noExplicitAny: discord.js type incompatibility workaround
+		await channel.send({ content: truncatedContent, components: buildComponents() as any });
 		return { chunks: 1, edited: false, sentExtraCount: 0 };
 	}
 
@@ -1286,7 +1291,8 @@ async function renderToDiscord(
 	if (message) {
 		// Edit existing message with first chunk (including buttons), send rest as new messages
 		const firstChunk = chunks[0] || '';
-		await message.edit({ content: firstChunk, components: buildChunkComponents(true) });
+		// biome-ignore lint/suspicious/noExplicitAny: discord.js type incompatibility workaround
+		await message.edit({ content: firstChunk, components: buildChunkComponents(true) as any });
 
 		for (let i = 1; i < chunks.length; i++) {
 			await channel.send({ content: chunks[i] });
@@ -1295,7 +1301,8 @@ async function renderToDiscord(
 	}
 	// No existing message - send first chunk with buttons, rest without
 	for (let i = 0; i < chunks.length; i++) {
-		await channel.send({ content: chunks[i], components: buildChunkComponents(i === 0) });
+		// biome-ignore lint/suspicious/noExplicitAny: discord.js type incompatibility workaround
+		await channel.send({ content: chunks[i], components: buildChunkComponents(i === 0) as any });
 	}
 	return { chunks: chunks.length, edited: false, sentExtraCount: chunks.length - 1 };
 }
