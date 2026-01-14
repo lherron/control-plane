@@ -9,6 +9,7 @@ import { isAbsolute, join } from 'node:path';
 import { createLogger } from '@lherron/shared';
 import express from 'express';
 import { z } from 'zod';
+import { requireAuth } from './middleware/auth.js';
 import type { IProjectRepository } from './repository-interfaces.js';
 import type {
 	CreateTerminalRequest,
@@ -85,11 +86,6 @@ const LaunchSchema = z.object({
 	foregroundColor: z.string().optional(),
 	backgroundColor: z.string().optional(),
 });
-
-function tokenOk(req: express.Request, expected: string): boolean {
-	const token = req.header('x-cp-token');
-	return Boolean(token && token === expected);
-}
 
 export interface TerminalRouterDeps {
 	authToken: string;
@@ -302,6 +298,8 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	const router = express.Router();
 	const { authToken, ghosttyClient, registry, wrkqCli, runManager } = deps;
 
+	router.use(requireAuth(authToken));
+
 	/**
 	 * POST /terminal/new
 	 *
@@ -317,10 +315,6 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	 * Response: Ghostty terminal object
 	 */
 	router.post('/new', async (req, res) => {
-		if (!tokenOk(req, authToken)) {
-			return res.status(401).json({ error: 'unauthorized' });
-		}
-
 		const parseResult = CreateTerminalSchema.safeParse(req.body ?? {});
 		if (!parseResult.success) {
 			return res.status(400).json({
@@ -416,10 +410,6 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	 * - backgroundColor: Terminal background color (RRGGBB or #RRGGBB)
 	 */
 	router.post('/launch', async (req, res) => {
-		if (!tokenOk(req, authToken)) {
-			return res.status(401).json({ error: 'unauthorized' });
-		}
-
 		const parseResult = LaunchSchema.safeParse(req.body ?? {});
 		if (!parseResult.success) {
 			return res.status(400).json({
@@ -674,10 +664,6 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	 * Response: Array of Ghostty terminal objects
 	 */
 	router.get('/list', async (req, res) => {
-		if (!tokenOk(req, authToken)) {
-			return res.status(401).json({ error: 'unauthorized' });
-		}
-
 		try {
 			const terminals = await ghosttyClient.listTerminals();
 			return res.json({ terminals });
@@ -703,10 +689,6 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	 * Response: Ghostty terminal object or null
 	 */
 	router.get('/focused', async (req, res) => {
-		if (!tokenOk(req, authToken)) {
-			return res.status(401).json({ error: 'unauthorized' });
-		}
-
 		try {
 			const terminal = await ghosttyClient.getFocusedTerminal();
 			if (!terminal) {
@@ -735,10 +717,6 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	 * Response: { available: boolean }
 	 */
 	router.get('/status', async (req, res) => {
-		if (!tokenOk(req, authToken)) {
-			return res.status(401).json({ error: 'unauthorized' });
-		}
-
 		const available = await ghosttyClient.isAvailable();
 		return res.json({ available });
 	});
@@ -751,10 +729,6 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	 * Response: { id: string, contents: string }
 	 */
 	router.get('/screen/:id', async (req, res) => {
-		if (!tokenOk(req, authToken)) {
-			return res.status(401).json({ error: 'unauthorized' });
-		}
-
 		const { id } = req.params;
 
 		try {
@@ -786,10 +760,6 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	 * Response: { contents: string }
 	 */
 	router.get('/visible/:id', async (req, res) => {
-		if (!tokenOk(req, authToken)) {
-			return res.status(401).json({ error: 'unauthorized' });
-		}
-
 		const { id } = req.params;
 
 		try {
@@ -821,10 +791,6 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	 * Response: { selection: string | null }
 	 */
 	router.get('/selection/:id', async (req, res) => {
-		if (!tokenOk(req, authToken)) {
-			return res.status(401).json({ error: 'unauthorized' });
-		}
-
 		const { id } = req.params;
 
 		try {
@@ -866,10 +832,6 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	 * Response: { success: true }
 	 */
 	router.post('/statusbar/:id', async (req, res) => {
-		if (!tokenOk(req, authToken)) {
-			return res.status(401).json({ error: 'unauthorized' });
-		}
-
 		const { id } = req.params;
 
 		const parseResult = StatusBarSchema.safeParse(req.body ?? {});

@@ -1,8 +1,5 @@
 /**
  * SQLite-backed repository implementations.
- *
- * These provide the same interfaces as the file-based implementations
- * but persist to SQLite instead.
  */
 
 export { ProjectRepositoryDb, SpaceRepositoryDb } from './project-repository.js';
@@ -26,5 +23,5 @@ export { ToolCatalogStoreDb } from './tool-catalog-store.js';
 
 // Phase 6: Preferences and Media
 export { PreferenceStoreDb } from './preference-store.js';
-export { MediaRepositoryDb, MediaRepositoryFile } from './media-repository.js';
+export { MediaRepositoryDb } from './media-repository.js';
 export { SessionOutputsRepositoryDb, resolveStorageRoot } from './session-outputs-repository.js';

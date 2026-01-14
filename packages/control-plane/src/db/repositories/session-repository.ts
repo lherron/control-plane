@@ -1,9 +1,8 @@
 /**
  * SessionRepositoryDb: SQLite-backed implementation of session storage.
  *
- * This replaces the file-based SessionRepository for persistence while maintaining
- * the same public interface. Sessions are stored in the SQLite sessions table
- * with JSON columns for complex nested structures.
+ * Sessions are stored in the SQLite sessions table with JSON columns for complex
+ * nested structures.
  *
  * Key behaviors:
  * - Session resolution logic for bindings and Discord threads

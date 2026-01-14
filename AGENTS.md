@@ -148,6 +148,7 @@ Run these after implementing to get immediate feedback:
 ## Operational Notes
 
 Learnings about how to run this project (updated by Ralph):
+- If SQLite tests fail with `ERR_DLOPEN_FAILED` for better-sqlite3, run `npm rebuild better-sqlite3`.
 
 ## Codebase Patterns
 

@@ -24,14 +24,10 @@ const log = createLogger({ component: 'control-plane' });
 import { createAdminRouter } from './admin-router.js';
 import { createBrowserRouter } from './browser/index.js';
 import { CatalogIntegrityChecker } from './catalog-integrity.js';
-import { HookCatalogStore } from './catalog/hook-catalog-store.js';
-import { SkillCatalogStore } from './catalog/skill-catalog-store.js';
-import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
 import { type ControlPlaneConfig, loadConfig } from './config.js';
 import {
 	HookCatalogStoreDb,
 	MediaRepositoryDb,
-	MediaRepositoryFile,
 	PreferenceStoreDb,
 	ProjectRepositoryDb,
 	RecordingsRepositoryDb,
@@ -42,8 +38,6 @@ import {
 	SqliteState,
 	ToolCatalogStoreDb,
 	WrkqActorDirectoryDb,
-	WrkqIndexServiceDb,
-	importLegacyData,
 	resolveStateDbPath,
 	sqliteDbExists,
 } from './db/index.js';
@@ -58,12 +52,9 @@ import { Ledger } from './ledger.js';
 import { MasterRouter } from './master-router.js';
 import { createMediaRouter } from './media-router.js';
 import { PermissionManager } from './permission-manager.js';
-import { PreferenceStore } from './preference-store.js';
 import { ProjectCodeMaterializer } from './project-code-materializer.js';
 import { ProjectCodeStore } from './project-code-store.js';
 import { RecordingsManager } from './recordings/manager.js';
-import { RecordingsRepository } from './recordings/repository.js';
-import { ProjectRegistry } from './registry.js';
 import type {
 	Catalogs,
 	IMediaRepository,
@@ -73,13 +64,11 @@ import type {
 	ISessionOutputsRepository,
 	ISessionRepository,
 } from './repository-interfaces.js';
-import { RunHistoryRepository } from './run-history-repository.js';
 import { RunManager } from './run-manager.js';
 import { RuntimePatchStore } from './runtime-patch-store.js';
 import { GhosttyClient } from './services/ghostty-client.js';
-import { WrkqActorDirectory } from './services/wrkq-actor-directory.js';
 import { WrkqCli } from './services/wrkq-cli.js';
-import { getWrkqEnabledProjects, resolveWrkqDbPath } from './services/wrkq-utils.js';
+import { getWrkqEnabledProjects } from './services/wrkq-utils.js';
 import { WrkqWriteQueue } from './services/wrkq-write-queue.js';
 import { type SessionBackendFactory, SessionBackendRouter } from './session-backend-router.js';
 import { MockSessionBackend } from './session-backends/mock.js';
@@ -87,24 +76,15 @@ import { PlaybackSessionBackend } from './session-backends/playback.js';
 import { handleSessionEventsStream } from './session-events-sse.js';
 import { SessionLogManager } from './session-log-manager.js';
 import { SessionObserver } from './session-observer.js';
-import { SessionRepository } from './session-repository.js';
 import { createTerminalRouter } from './terminal-router.js';
 import { createWrkqRouter } from './wrkq-router.js';
 
-function initSqliteState(cfg: ControlPlaneConfig, logger: Logger): SqliteState | null {
-	if (cfg.stateStorage === 'files') {
-		logger.info('cp.db.storage.disabled', {
-			message: 'SQLite storage disabled by configuration',
-			data: { mode: cfg.stateStorage },
-		});
-		return null;
-	}
-
+function initSqliteState(cfg: ControlPlaneConfig, logger: Logger): SqliteState {
 	const dbPath = resolveStateDbPath(cfg.stateDir, cfg.stateDbPath);
 	const existed = sqliteDbExists(cfg.stateDir, cfg.stateDbPath);
 	logger.info('cp.db.storage.init', {
 		message: existed ? 'Opening existing SQLite database' : 'Creating SQLite database',
-		data: { dbPath, mode: cfg.stateStorage },
+		data: { dbPath },
 	});
 
 	return SqliteState.open({ stateDir: cfg.stateDir, dbPath: cfg.stateDbPath, logger });
@@ -134,7 +114,7 @@ async function main(): Promise<void> {
 
 	const cfg = loadConfig();
 	const sqliteState = initSqliteState(cfg, log);
-	process.on('beforeExit', () => sqliteState?.close());
+	process.on('beforeExit', () => sqliteState.close());
 	const app = express();
 	const __dirname = dirname(fileURLToPath(import.meta.url));
 	const adminUiPath = join(__dirname, '../../admin-ui');
@@ -172,39 +152,21 @@ async function main(): Promise<void> {
 	app.use('/admin/ui', express.static(adminUiPath));
 	app.use(express.json({ limit: '2mb' }));
 
-	// Initialize registry - select file or DB implementation based on config
-	let registry: IProjectRepository;
-	if (sqliteState) {
-		// Import legacy data if not already imported
-		importLegacyData(sqliteState.db, cfg.stateDir, log);
-		registry = new ProjectRepositoryDb(sqliteState.db, cfg.stateDir);
-		await registry.load();
-		log.info('cp.registry.sqlite', {
-			message: 'Using SQLite-backed project registry',
-			data: { projectCount: registry.listProjects().length },
-		});
-	} else {
-		registry = new ProjectRegistry(cfg.stateDir);
-		await registry.load();
-		log.info('cp.registry.files', {
-			message: 'Using file-backed project registry',
-			data: { projectCount: registry.listProjects().length },
-		});
-	}
-	// Initialize catalog stores - select file or DB implementation based on config
-	const catalogs: Catalogs = sqliteState
-		? {
-				skills: new SkillCatalogStoreDb(sqliteState.db, cfg.stateDir),
-				hooks: new HookCatalogStoreDb(sqliteState.db, cfg.stateDir),
-				tools: new ToolCatalogStoreDb(sqliteState.db, cfg.stateDir),
-			}
-		: {
-				skills: new SkillCatalogStore(cfg.stateDir),
-				hooks: new HookCatalogStore(cfg.stateDir),
-				tools: new ToolCatalogStore(cfg.stateDir),
-			};
-	log.info(sqliteState ? 'cp.catalogs.sqlite' : 'cp.catalogs.files', {
-		message: `Using ${sqliteState ? 'SQLite-backed' : 'file-backed'} catalog stores`,
+	// Initialize registry (SQLite-only)
+	const registry: IProjectRepository = new ProjectRepositoryDb(sqliteState.db, cfg.stateDir);
+	await registry.load();
+	log.info('cp.registry.sqlite', {
+		message: 'Using SQLite-backed project registry',
+		data: { projectCount: registry.listProjects().length },
+	});
+	// Initialize catalog stores (SQLite-only)
+	const catalogs: Catalogs = {
+		skills: new SkillCatalogStoreDb(sqliteState.db, cfg.stateDir),
+		hooks: new HookCatalogStoreDb(sqliteState.db, cfg.stateDir),
+		tools: new ToolCatalogStoreDb(sqliteState.db, cfg.stateDir),
+	};
+	log.info('cp.catalogs.sqlite', {
+		message: 'Using SQLite-backed catalog stores',
 	});
 	const projectCodeStore = new ProjectCodeStore(registry, catalogs);
 	const projectMaterializer = new ProjectCodeMaterializer(registry, projectCodeStore, catalogs);
@@ -267,13 +229,11 @@ async function main(): Promise<void> {
 		}
 	}
 
-	// Wrkq actor directory - select file or DB implementation based on config
-	const wrkqActorDirectory = sqliteState
-		? new WrkqActorDirectoryDb(sqliteState.db, cfg.stateDir)
-		: new WrkqActorDirectory(cfg.stateDir);
+	// Wrkq actor directory (SQLite-only)
+	const wrkqActorDirectory = new WrkqActorDirectoryDb(sqliteState.db, cfg.stateDir);
 	await wrkqActorDirectory.load();
-	log.info(sqliteState ? 'cp.wrkq.actors.sqlite' : 'cp.wrkq.actors.files', {
-		message: `Using ${sqliteState ? 'SQLite-backed' : 'file-backed'} wrkq actor directory`,
+	log.info('cp.wrkq.actors.sqlite', {
+		message: 'Using SQLite-backed wrkq actor directory',
 		data: { actorCount: wrkqActorDirectory.list().length },
 	});
 	const wrkqWriteQueue = new WrkqWriteQueue();
@@ -286,23 +246,13 @@ async function main(): Promise<void> {
 	// Ghostty terminal API client
 	const ghosttyClient = new GhosttyClient(cfg.ghosttyApiHost, cfg.ghosttyApiPort);
 
-	// Session repository for threaded sessions - select file or DB implementation
-	let sessionRepo: ISessionRepository;
-	if (sqliteState) {
-		sessionRepo = new SessionRepositoryDb(sqliteState.db, cfg.stateDir);
-		await sessionRepo.load();
-		log.info('cp.sessions.sqlite', {
-			message: 'Using SQLite-backed session repository',
-			data: { sessionCount: sessionRepo.listSessions().length },
-		});
-	} else {
-		sessionRepo = new SessionRepository(cfg.stateDir);
-		await sessionRepo.load();
-		log.info('cp.sessions.files', {
-			message: 'Using file-backed session repository',
-			data: { sessionCount: sessionRepo.listSessions().length },
-		});
-	}
+	// Session repository for threaded sessions (SQLite-only)
+	const sessionRepo: ISessionRepository = new SessionRepositoryDb(sqliteState.db, cfg.stateDir);
+	await sessionRepo.load();
+	log.info('cp.sessions.sqlite', {
+		message: 'Using SQLite-backed session repository',
+		data: { sessionCount: sessionRepo.listSessions().length },
+	});
 
 	// SessionObserver for tracking session-to-project mappings
 	const sessions = new SessionObserver();
@@ -330,25 +280,19 @@ async function main(): Promise<void> {
 		},
 	});
 
-	// Run history repository - use DB-backed when SQLite is enabled
+	// Run history repository (SQLite-only)
 	let runHistory: IRunHistoryRepository | null = null;
 	if (cfg.runHistoryEnabled) {
-		if (sqliteState) {
-			runHistory = new RunHistoryRepositoryDb(sqliteState.db, cfg.stateDir, {
-				maxRuns: cfg.runHistoryMaxRuns,
-			});
-		} else {
-			runHistory = new RunHistoryRepository(cfg.stateDir, { maxRuns: cfg.runHistoryMaxRuns });
-		}
+		runHistory = new RunHistoryRepositoryDb(sqliteState.db, cfg.stateDir, {
+			maxRuns: cfg.runHistoryMaxRuns,
+		});
 		await runHistory.load();
 	}
 
 	const ledger = new Ledger(cfg.ledgerSize);
 
-	// Recordings repository - use DB-backed when SQLite is enabled
-	const recordingsRepo = sqliteState
-		? new RecordingsRepositoryDb(sqliteState.db, cfg.stateDir)
-		: new RecordingsRepository(cfg.stateDir);
+	// Recordings repository (SQLite-only)
+	const recordingsRepo = new RecordingsRepositoryDb(sqliteState.db, cfg.stateDir);
 	const recordings = new RecordingsManager(recordingsRepo);
 	await recordings.load();
 
@@ -616,20 +560,17 @@ async function main(): Promise<void> {
 	});
 	runsRef = runs;
 
-	// User preference store - conditionally use SQLite-backed implementation
-	const preferences: IPreferenceStore = sqliteState
-		? new PreferenceStoreDb(sqliteState.db)
-		: new PreferenceStore();
+	// User preference store (SQLite-only)
+	const preferences: IPreferenceStore = new PreferenceStoreDb(sqliteState.db);
 
-	// Session outputs repository - only available with SQLite
-	const sessionOutputsRepo: ISessionOutputsRepository | undefined = sqliteState
-		? new SessionOutputsRepositoryDb(sqliteState.db, cfg.stateDir)
-		: undefined;
-	if (sessionOutputsRepo) {
-		log.info('cp.session_outputs.sqlite', {
-			message: 'Using SQLite-backed session outputs repository',
-		});
-	}
+	// Session outputs repository (SQLite-only)
+	const sessionOutputsRepo: ISessionOutputsRepository = new SessionOutputsRepositoryDb(
+		sqliteState.db,
+		cfg.stateDir,
+	);
+	log.info('cp.session_outputs.sqlite', {
+		message: 'Using SQLite-backed session outputs repository',
+	});
 
 	// Session log manager - persists session events to JSONL files
 	const sessionLogManager = new SessionLogManager(cfg.stateDir, sessionOutputsRepo);
@@ -643,12 +584,10 @@ async function main(): Promise<void> {
 		data: { recoveredWriters: sessionLogManager.getStats().activeWriters },
 	});
 
-	// Media repository - conditionally use SQLite-backed implementation
-	const mediaRepo: IMediaRepository = sqliteState
-		? new MediaRepositoryDb(sqliteState.db, cfg.stateDir)
-		: new MediaRepositoryFile(cfg.stateDir);
-	log.info(sqliteState ? 'cp.media.sqlite' : 'cp.media.files', {
-		message: `Using ${sqliteState ? 'SQLite-backed' : 'file-backed'} media repository`,
+	// Media repository (SQLite-only)
+	const mediaRepo: IMediaRepository = new MediaRepositoryDb(sqliteState.db, cfg.stateDir);
+	log.info('cp.media.sqlite', {
+		message: 'Using SQLite-backed media repository',
 	});
 
 	// Basic responder for command fast-path

@@ -33,7 +33,7 @@ export { writeRecording } from './writers/recording-writer.js';
  *
  * Flow: Source JSONL → Parser → Normalizer → Segmenter →
  *   ├─ RunAssembler → RunHistoryWriter
- *   └─ TapeWriter   → RecordingsRepository
+ *   └─ TapeWriter   → IRecordingsRepository
  */
 export function runBackfill(opts: {
 	options: BackfillOptions;

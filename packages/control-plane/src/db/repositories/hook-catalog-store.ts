@@ -1,8 +1,7 @@
 /**
  * HookCatalogStoreDb: SQLite-backed implementation of hook catalog storage.
  *
- * This replaces the file-based HookCatalogStore for persistence while maintaining
- * the same public interface. Hooks are stored in the hook_catalog table.
+ * Hooks are stored in the hook_catalog table.
  *
  * Key behaviors:
  * - Hook TypeScript source stored in hook_catalog.typescript

@@ -1,9 +1,8 @@
 /**
  * Repository interfaces for project and session storage.
  *
- * These interfaces define the public contract for both file-based
- * and SQLite-backed implementations, allowing them to be used
- * interchangeably throughout the codebase.
+ * These interfaces define the public contract for SQLite-backed
+ * implementations throughout the codebase.
  */
 
 import type {
@@ -65,9 +64,6 @@ export interface SessionRepositoryCallbacks {
 
 /**
  * Interface for project and binding storage.
- *
- * Both ProjectRegistry (file-based) and ProjectRepositoryDb (SQLite)
- * implement this interface, allowing them to be used interchangeably.
  */
 export interface IProjectRepository {
 	// Lifecycle
@@ -107,9 +103,6 @@ export interface IProjectRepository {
 
 /**
  * Interface for session storage.
- *
- * Both SessionRepository (file-based) and SessionRepositoryDb (SQLite)
- * implement this interface, allowing them to be used interchangeably.
  */
 export interface ISessionRepository {
 	// Lifecycle
@@ -169,9 +162,6 @@ export interface RunHistoryIndexEntry {
 
 /**
  * Interface for run history storage.
- *
- * Both RunHistoryRepository (file-based) and RunHistoryRepositoryDb (SQLite)
- * implement this interface, allowing them to be used interchangeably.
  */
 export interface IRunHistoryRepository {
 	// Lifecycle
@@ -219,9 +209,6 @@ export interface WrkqActorRecord {
 
 /**
  * Interface for wrkq actor directory storage.
- *
- * Both WrkqActorDirectory (file-based) and WrkqActorDirectoryDb (SQLite)
- * implement this interface, allowing them to be used interchangeably.
  */
 export interface IWrkqActorDirectory {
 	// Lifecycle
@@ -257,9 +244,6 @@ export interface IWrkqActorDirectory {
 
 /**
  * Interface for skill catalog storage.
- *
- * Both SkillCatalogStore (file-based) and SkillCatalogStoreDb (SQLite)
- * implement this interface, allowing them to be used interchangeably.
  */
 export interface ISkillCatalogStore {
 	// Query
@@ -290,9 +274,6 @@ export interface ISkillCatalogStore {
 
 /**
  * Interface for hook catalog storage.
- *
- * Both HookCatalogStore (file-based) and HookCatalogStoreDb (SQLite)
- * implement this interface, allowing them to be used interchangeably.
  */
 export interface IHookCatalogStore {
 	// Query
@@ -314,9 +295,6 @@ export interface IHookCatalogStore {
 
 /**
  * Interface for tool catalog storage.
- *
- * Both ToolCatalogStore (file-based) and ToolCatalogStoreDb (SQLite)
- * implement this interface, allowing them to be used interchangeably.
  */
 export interface IToolCatalogStore {
 	// Query
@@ -367,9 +345,6 @@ export interface StoredPreference {
 
 /**
  * Interface for user preference storage.
- *
- * Both PreferenceStore (in-memory) and PreferenceStoreDb (SQLite)
- * implement this interface, allowing them to be used interchangeably.
  *
  * Preferences are stored per-project with JSON-serializable scalar values.
  */
@@ -426,9 +401,6 @@ export interface StoreMediaOptions {
 
 /**
  * Interface for media storage.
- *
- * Both the file-based media functions and MediaRepositoryDb (SQLite)
- * implement this interface, allowing them to be used interchangeably.
  *
  * Media can be stored as:
  * - File-backed (default): metadata in DB/file, binary on disk

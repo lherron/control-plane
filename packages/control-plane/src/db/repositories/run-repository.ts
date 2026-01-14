@@ -1,9 +1,8 @@
 /**
  * RunHistoryRepositoryDb: SQLite-backed implementation of run history storage.
  *
- * This replaces the file-based RunHistoryRepository for persistence while
- * maintaining the same public interface. Runs are stored in a SQLite table
- * with JSON columns for complex nested structures.
+ * Runs are stored in a SQLite table with JSON columns for complex nested
+ * structures.
  *
  * Key behaviors:
  * - SQL-based retention pruning via maxRuns option

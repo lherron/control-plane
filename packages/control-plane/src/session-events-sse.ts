@@ -1,6 +1,7 @@
 import type { ControlPlaneSessionEvent } from '@lherron/shared';
 import type { Request, Response } from 'express';
 import type { EventHub } from './event-hub.js';
+import { authorizeRequest } from './middleware/auth.js';
 import type { ISessionRepository } from './repository-interfaces.js';
 
 export interface SessionEventsStreamDeps {
@@ -9,19 +10,12 @@ export interface SessionEventsStreamDeps {
 	sessionRepo: ISessionRepository;
 }
 
-function tokenOk(req: Request, expected: string): boolean {
-	const token = req.header('x-cp-token');
-	return Boolean(token && token === expected);
-}
-
 export function handleSessionEventsStream(
 	req: Request,
 	res: Response,
 	deps: SessionEventsStreamDeps,
 ): void {
-	const token = typeof req.query.token === 'string' ? req.query.token : undefined;
-	if (token !== deps.authToken && !tokenOk(req, deps.authToken)) {
-		res.status(401).json({ error: 'unauthorized' });
+	if (!authorizeRequest(req, res, deps.authToken, { allowQueryToken: true })) {
 		return;
 	}
 

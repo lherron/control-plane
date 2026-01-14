@@ -5,7 +5,6 @@
  * - SqliteState: database connection management
  * - Migrations: schema evolution
  * - Repositories: DB-backed data access
- * - Import: legacy data migration
  */
 
 export { SqliteState, resolveStateDbPath, sqliteDbExists } from './sqlite-state.js';
@@ -42,26 +41,13 @@ export { ToolCatalogStoreDb } from './repositories/index.js';
 
 // Phase 6: Preferences and Media
 export { PreferenceStoreDb } from './repositories/index.js';
-export { MediaRepositoryDb, MediaRepositoryFile } from './repositories/index.js';
+export { MediaRepositoryDb } from './repositories/index.js';
 export { SessionOutputsRepositoryDb, resolveStorageRoot } from './repositories/index.js';
-
-export {
-	importLegacyData,
-	isImportCompleted,
-	getImportCompletedAt,
-	clearImportMarker,
-	type ImportStats,
-} from './import.js';
 
 // CLI commands
 export {
 	handleDbCommand,
 	printDbHelp,
 	getDbStatus,
-	runVerify,
-	runExport,
-	runCompact,
 	type DbCommand,
-	type CompactOptions,
-	type CompactResult,
 } from './db-cli.js';

@@ -7,8 +7,11 @@ import {
 	buildBackfillSource,
 	runBackfill,
 } from '@lherron/control-plane/backfill';
-import { RecordingsRepository } from '@lherron/control-plane/recordings/repository';
-import { RunHistoryRepository } from '@lherron/control-plane/run-history-repository';
+import {
+	RecordingsRepositoryDb,
+	RunHistoryRepositoryDb,
+	SqliteState,
+} from '@lherron/control-plane/db';
 import type {
 	Binding,
 	ProjectConfig,
@@ -213,6 +216,7 @@ backfill
 	.action(async (options) => {
 		const stateDir = options.stateDir;
 		const backend = options.backend as BackfillBackend;
+		let sqliteState: SqliteState | null = null;
 
 		if (backend !== 'pi' && backend !== 'agent-sdk') {
 			console.error(`Invalid backend: ${backend}. Must be 'pi' or 'agent-sdk'`);
@@ -238,9 +242,24 @@ backfill
 			console.log(`[backfill] Backend: ${backend}`);
 			console.log(`[backfill] Project: ${options.project}`);
 
-			// Initialize repositories
-			const runHistoryRepo = new RunHistoryRepository(stateDir, { maxRuns: 1000 });
-			const recordingsRepo = new RecordingsRepository(stateDir);
+			// Initialize SQLite-backed repositories
+			sqliteState = SqliteState.open({ stateDir });
+			const projectRow = sqliteState.db
+				.prepare('SELECT project_id FROM projects WHERE project_id = ?')
+				.get(options.project) as { project_id: string } | undefined;
+			if (!projectRow) {
+				console.error(
+					`[backfill] Project '${options.project}' not found in SQLite. Create it first with \`rex space add\`.`,
+				);
+				sqliteState.close();
+				sqliteState = null;
+				process.exit(1);
+			}
+
+			const runHistoryRepo = new RunHistoryRepositoryDb(sqliteState.db, stateDir, {
+				maxRuns: 1000,
+			});
+			const recordingsRepo = new RecordingsRepositoryDb(sqliteState.db, stateDir);
 
 			await runHistoryRepo.load();
 			await recordingsRepo.load();
@@ -259,6 +278,9 @@ backfill
 				recordingsRepo,
 			});
 
+			sqliteState.close();
+			sqliteState = null;
+
 			console.log(`[backfill] Events read: ${result.eventsRead}`);
 			console.log(`[backfill] Runs written: ${result.runsWritten}`);
 			console.log(`[backfill] Recordings written: ${result.recordingsWritten}`);
@@ -270,6 +292,7 @@ backfill
 				}
 			}
 		} catch (err) {
+			sqliteState?.close();
 			console.error(`[backfill] Error: ${err}`);
 			process.exit(1);
 		}

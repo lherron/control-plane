@@ -16,9 +16,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import type { RunDetail } from '@lherron/shared';
+import type Database from 'better-sqlite3';
 import { RunHistoryRepositoryDb } from '../db/repositories/run-repository.js';
 import { SqliteState } from '../db/sqlite-state.js';
-import { getRunCount } from '../db/verify.js';
+
+type SqliteDatabase = InstanceType<typeof Database>;
+
+function getRunCount(db: SqliteDatabase): number {
+	const row = db.prepare('SELECT COUNT(*) as count FROM runs').get() as { count: number };
+	return row.count;
+}
 
 let stateDir: string;
 let sqliteState: SqliteState;

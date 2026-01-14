@@ -1,15 +1,15 @@
 /**
  * RecordingsRepositoryDb: SQLite-backed implementation of recordings storage.
  *
- * This replaces the file-based RecordingsRepository for metadata persistence
- * while keeping event storage as file-backed JSONL files.
+ * Recording metadata is stored in SQLite while keeping event storage as
+ * file-backed JSONL files.
  *
  * Key behaviors:
  * - Recording metadata stored in SQLite
  * - Events remain file-backed (events.jsonl) for append performance
  * - events_storage='jsonl' and events_path reference the file location
  * - Foreign key to projects with CASCADE delete
- * - Same interface as RecordingsRepository for RecordingsManager compatibility
+ * - Same interface as IRecordingsRepository for RecordingsManager compatibility
  */
 
 import { join } from 'node:path';

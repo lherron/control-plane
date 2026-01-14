@@ -2,7 +2,7 @@
 
 > **Last Updated:** 2026-01-14
 > **Project:** cp-refactor-impl (praesidium collective)
-> **Status:** Implementation Phase - Critical Bugs 2-4 Fixed (Security cleanup still pending)
+> **Status:** Implementation Phase - Critical items 1-4 complete; SQLite-only storage complete
 
 This document tracks the prioritized implementation of control-plane refactoring items based on the analysis in `specs/refactor-list.md` and `specs/runmanager-refactor.md`.
 
@@ -82,28 +82,23 @@ This document tracks the prioritized implementation of control-plane refactoring
 
 ## High Priority (Foundation Work)
 
-### 5. [TODO] Centralize Authentication Middleware
+### 5. [DONE] Centralize Authentication Middleware
 **Spec Reference:** Item 3
-**Verification Status:** VERIFIED - NOT STARTED - manual tokenOk checks across multiple routers + SSE handler
+**Verification Status:** DONE - 2026-01-14
 
-- **Description:** `tokenOk` is duplicated across multiple control-plane modules with many manual auth checks. Replace with Express middleware pattern.
+- **Description:** Centralized auth checks into middleware and removed inline `tokenOk` usage.
 - **Files Affected:**
-  - `packages/control-plane/src/admin-router.ts` (many checks)
-  - `packages/control-plane/src/wrkq-router.ts` (already uses router-level middleware - use as reference)
+  - `packages/control-plane/src/middleware/auth.ts`
+  - `packages/control-plane/src/admin-router.ts`
+  - `packages/control-plane/src/wrkq-router.ts`
   - `packages/control-plane/src/terminal-router.ts`
   - `packages/control-plane/src/debug-router.ts`
   - `packages/control-plane/src/hooks-router.ts`
   - `packages/control-plane/src/media-router.ts`
-  - `packages/control-plane/src/session-events-sse.ts` (special case: query token support)
-  - Create: `packages/control-plane/src/middleware/auth.ts`
-- **Dependencies:** None
-- **Details:**
-  - Create `requireAuth(authToken)` middleware
-  - Create shared helper for consistent error payloads
-  - Apply once per router via `router.use(...)`
-  - Remove all inline `tokenOk` checks
-  - Keep SSE support for `?token=` (e.g., `requireAuth({ allowQueryToken: true })`)
-  - Reference: wrkq-router.ts already implements router-level auth middleware
+  - `packages/control-plane/src/session-events-sse.ts`
+- **Notes:**
+  - Router-level `requireAuth` now handles header and query token cases
+  - Consistent unauthorized payload via shared helper
 
 ### 6. [TODO] Unify Naming Convention (CP_* prefix)
 **Spec Reference:** Item 2
@@ -126,31 +121,33 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Update all documentation
   - Fix Justfile --space to --project
 
-### 7. [TODO] Delete File-Based Storage Implementations
+### 7. [DONE] Delete File-Based Storage Implementations
 **Spec Reference:** Item 5
-**Verification Status:** READY FOR DELETION - File-based implementations still present alongside SQLite
+**Verification Status:** DONE - 2026-01-14
 
-- **Description:** SQLite is the standard. Remove all file-based storage implementations.
-- **Files to Delete:**
-  - `packages/control-plane/src/registry.ts` (ProjectRegistry) -> SQLite: ProjectRepositoryDb
-  - `packages/control-plane/src/session-repository.ts` -> SQLite: SessionRepositoryDb
-  - `packages/control-plane/src/run-history-repository.ts` -> SQLite: RunHistoryRepositoryDb
-  - `packages/control-plane/src/recordings/repository.ts` -> SQLite: RecordingsRepositoryDb
-  - `packages/control-plane/src/catalog/skill-catalog-store.ts` -> SQLite: SkillCatalogStoreDb
-  - `packages/control-plane/src/catalog/hook-catalog-store.ts` -> SQLite: HookCatalogStoreDb
-  - `packages/control-plane/src/catalog/tool-catalog-store.ts` -> SQLite: ToolCatalogStoreDb
-  - `packages/control-plane/src/services/wrkq-actor-directory.ts` -> SQLite: WrkqActorDirectoryDb
-  - `packages/control-plane/src/services/wrkq-index.ts` -> SQLite: WrkqIndexServiceDb
-  - `packages/control-plane/src/db/repositories/media-repository.ts` (remove MediaRepositoryFile adapter)
-- **Updated Note:** `preference-store.ts` is actually in-memory only (has TODO for persistence) - NOT file-based
-- **Integration:** Remove conditional selection in `index.ts` and always use SQLite
-- **Files to Update:**
-  - `packages/control-plane/src/index.ts` (remove file-backed branches, remove `importLegacyData` call)
-  - `packages/control-plane/src/config.ts` (remove `CP_STATE_STORAGE` / `StateStorageMode` / `normalizeStateStorage`)
-  - `packages/control-plane/src/db/import.ts` + `db/verify.ts` + `db/db-cli.ts` (remove legacy file import/verify paths if migrations are no longer needed)
-  - Tests that depend on file-backed legacy fixtures (db-cli/tests/verify/media-repository legacy paths)
-- **Dependencies:** None
-- **User Note:** No migrations needed, just delete
+- **Description:** SQLite is now the only runtime storage; removed legacy file-backed implementations and migration tooling.
+- **Deleted Files:**
+  - `packages/control-plane/src/registry.ts`
+  - `packages/control-plane/src/session-repository.ts`
+  - `packages/control-plane/src/run-history-repository.ts`
+  - `packages/control-plane/src/recordings/repository.ts`
+  - `packages/control-plane/src/catalog/skill-catalog-store.ts`
+  - `packages/control-plane/src/catalog/hook-catalog-store.ts`
+  - `packages/control-plane/src/catalog/tool-catalog-store.ts`
+  - `packages/control-plane/src/services/wrkq-actor-directory.ts`
+  - `packages/control-plane/src/services/wrkq-index.ts`
+  - `packages/control-plane/src/db/import.ts`
+  - `packages/control-plane/src/db/verify.ts`
+- **Key Updates:**
+  - `packages/control-plane/src/index.ts` now initializes SQLite only
+  - `packages/control-plane/src/config.ts` removed `CP_STATE_STORAGE` and related types
+  - `packages/control-plane/src/db/db-cli.ts` reduced to `status` command only
+  - `packages/control-plane/src/db/repositories/media-repository.ts` removed MediaRepositoryFile adapter
+  - `packages/control-plane/package.json` exports updated to `./db`
+  - CLI backfill now uses SQLite repositories with project existence check
+  - Legacy migration/verification tests removed or rewritten
+  - README + `docs/reference/SQLITE_MIGRATION.md` updated for SQLite-only
+- **Validation:** `npm run test --workspace=@lherron/control-plane` (after `npm rebuild better-sqlite3`)
 
 ### 8. [TODO] Agent Spaces Integration Cleanup (Fold into RunManager PR 5)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 5
@@ -528,7 +525,7 @@ The shared package provides comprehensive infrastructure that will be leveraged 
 
 ## Success Criteria
 
-- [ ] All Critical items complete (Items 1, 2, 3, 4)
+- [x] All Critical items complete (Items 1, 2, 3, 4)
 - [ ] `run-manager.ts` reduced from ~1793 LOC to <400 LOC
 - [ ] All status changes go through single transition function
 - [ ] Cancel is correct and idempotent
@@ -536,7 +533,7 @@ The shared package provides comprehensive infrastructure that will be leveraged 
 - [ ] No sync blocking on hot paths (Items 9, 10)
 - [ ] Single package manager (bun) - Item 20
 - [ ] Single naming convention (CP_*) - Item 6
-- [ ] No file-based storage implementations - Item 7
-- [ ] Auth middleware centralized (78+ manual checks eliminated) - Item 5
+- [x] No file-based storage implementations - Item 7
+- [x] Auth middleware centralized (78+ manual checks eliminated) - Item 5
 - [ ] Router/gateway files under 500 LOC each - Items 17, 18, 19
 - [ ] Test infrastructure stabilized (reduce 96 hardcoded delays)

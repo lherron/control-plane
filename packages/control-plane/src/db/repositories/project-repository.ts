@@ -1,9 +1,8 @@
 /**
  * ProjectRepositoryDb: SQLite-backed implementation of project and binding storage.
  *
- * This replaces the file-based ProjectRegistry for persistence while maintaining
- * the same public interface. Projects and bindings are stored in SQLite tables
- * with JSON columns for complex nested structures.
+ * Projects and bindings are stored in SQLite tables with JSON columns for complex
+ * nested structures.
  *
  * Key behaviors:
  * - conversationKey normalization for binding deduplication
@@ -27,7 +26,7 @@ import type Database from 'better-sqlite3';
 type SqliteDatabase = InstanceType<typeof Database>;
 
 // =============================================================================
-// Helper Functions (matching registry.ts behavior)
+// Helper Functions
 // =============================================================================
 
 function conversationKey(conversation: ConversationRef): string {

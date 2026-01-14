@@ -1,7 +1,6 @@
 /**
  * MediaRepositoryDb: SQLite-backed implementation of media storage.
  *
- * This provides a SQLite-backed alternative to the file-based media functions.
  * Media metadata is stored in the database with support for both file-backed
  * and database-backed binary storage.
  *
@@ -18,16 +17,8 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import {
-	existsSync,
-	mkdirSync,
-	readFileSync,
-	readdirSync,
-	statSync,
-	unlinkSync,
-	writeFileSync,
-} from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ProjectId, RunId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 import type Database from 'better-sqlite3';
@@ -335,174 +326,5 @@ export class MediaRepositoryDb implements IMediaRepository {
 		});
 
 		return true;
-	}
-
-	/**
-	 * Import a media record from legacy file storage.
-	 * Called during import phase to migrate existing media.
-	 */
-	importFromFile(
-		mediaId: string,
-		meta: {
-			filename?: string;
-			mimeType?: string;
-			size: number;
-			createdAt: number;
-		},
-	): void {
-		// Legacy files use the pattern: {mediaId}.bin and {mediaId}.json
-		const relativePath = `${mediaId}.bin`;
-
-		this.db
-			.prepare(
-				`
-			INSERT OR IGNORE INTO media (
-				media_id, filename, mime_type, size_bytes, created_at,
-				storage_kind, storage_root_kind, relative_path, data,
-				project_id, run_id
-			) VALUES (?, ?, ?, ?, ?, 'file', 'cp_media_dir', ?, NULL, NULL, NULL)
-		`,
-			)
-			.run(
-				mediaId,
-				meta.filename ?? null,
-				meta.mimeType ?? null,
-				meta.size,
-				meta.createdAt,
-				relativePath,
-			);
-	}
-}
-
-// =============================================================================
-// File-based IMediaRepository adapter (for non-SQLite mode)
-// =============================================================================
-
-/**
- * File-based media repository that implements IMediaRepository using the
- * legacy file storage pattern for use when SQLite is not enabled.
- */
-export class MediaRepositoryFile implements IMediaRepository {
-	constructor(private readonly stateDir: string) {}
-
-	getMedia(mediaId: string): MediaRecord | null {
-		if (!isValidMediaId(mediaId)) return null;
-
-		const mediaDir = getMediaDir(this.stateDir);
-		const dataPath = join(mediaDir, `${mediaId}.bin`);
-		const metaPath = join(mediaDir, `${mediaId}.json`);
-
-		if (!existsSync(dataPath) || !existsSync(metaPath)) return null;
-
-		try {
-			const meta = JSON.parse(readFileSync(metaPath, 'utf-8'));
-			const size = meta.size ?? statSync(dataPath).size;
-
-			return {
-				id: meta.id,
-				filename: meta.filename,
-				mimeType: meta.mimeType,
-				size,
-				createdAt: meta.createdAt,
-				storageKind: 'file',
-				dataPath,
-			};
-		} catch {
-			return null;
-		}
-	}
-
-	listMedia(options?: { projectId?: ProjectId; runId?: RunId; limit?: number }): MediaMeta[] {
-		// File-based implementation doesn't track project/run associations
-		// List all media files in the directory
-		const mediaDir = getMediaDir(this.stateDir);
-
-		if (!existsSync(mediaDir)) return [];
-
-		const result: MediaMeta[] = [];
-		const files = readdirSync(mediaDir) as string[];
-
-		for (const file of files) {
-			if (!file.endsWith('.json')) continue;
-
-			const mediaId = file.replace('.json', '');
-			if (!isValidMediaId(mediaId)) continue;
-
-			try {
-				const metaPath = join(mediaDir, file);
-				const meta = JSON.parse(readFileSync(metaPath, 'utf-8'));
-
-				result.push({
-					id: meta.id,
-					filename: meta.filename,
-					mimeType: meta.mimeType,
-					size: meta.size,
-					createdAt: meta.createdAt,
-				});
-			} catch {
-				// Skip invalid files
-			}
-		}
-
-		// Sort by createdAt descending
-		result.sort((a, b) => b.createdAt - a.createdAt);
-
-		if (options?.limit) {
-			return result.slice(0, options.limit);
-		}
-
-		return result;
-	}
-
-	storeMedia(data: Buffer, options?: StoreMediaOptions): MediaRecord {
-		const mediaId = randomUUID();
-		const mediaDir = getMediaDir(this.stateDir);
-		mkdirSync(mediaDir, { recursive: true });
-
-		const dataPath = join(mediaDir, `${mediaId}.bin`);
-		const metaPath = join(mediaDir, `${mediaId}.json`);
-
-		writeFileSync(dataPath, data);
-
-		const meta = {
-			id: mediaId,
-			filename: options?.filename,
-			mimeType: options?.mimeType,
-			size: data.length,
-			createdAt: Date.now(),
-		};
-
-		writeFileSync(metaPath, JSON.stringify(meta));
-
-		return {
-			...meta,
-			storageKind: 'file' as const,
-			dataPath,
-		};
-	}
-
-	deleteMedia(mediaId: string): boolean {
-		if (!isValidMediaId(mediaId)) return false;
-
-		const mediaDir = getMediaDir(this.stateDir);
-		const dataPath = join(mediaDir, `${mediaId}.bin`);
-		const metaPath = join(mediaDir, `${mediaId}.json`);
-
-		let deleted = false;
-
-		try {
-			if (existsSync(dataPath)) {
-				unlinkSync(dataPath);
-				deleted = true;
-			}
-			if (existsSync(metaPath)) {
-				unlinkSync(metaPath);
-				deleted = true;
-			}
-		} catch {
-			// Ignore delete errors
-		}
-
-		return deleted;
 	}
 }

@@ -1,9 +1,7 @@
 /**
  * SkillCatalogStoreDb: SQLite-backed implementation of skill catalog storage.
  *
- * This replaces the file-based SkillCatalogStore for persistence while maintaining
- * the same public interface. Skills are stored in skill_catalog table with resources
- * in skill_resources table.
+ * Skills are stored in skill_catalog table with resources in skill_resources table.
  *
  * Key behaviors:
  * - Skill markdown stored in skill_catalog.markdown

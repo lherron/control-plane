@@ -139,18 +139,6 @@ Control plane uses SQLite as its primary data store. All persistent data (projec
 ```bash
 # Show database status (size, tables, migration version)
 node packages/control-plane/dist/index.js db status
-
-# Verify database integrity and import accuracy
-node packages/control-plane/dist/index.js db verify
-
-# Export database to legacy JSON format (for backup/migration)
-node packages/control-plane/dist/index.js db export /path/to/output
-
-# Preview legacy file cleanup (dry-run mode)
-node packages/control-plane/dist/index.js db compact --dry-run
-
-# Actually remove legacy files after verification
-node packages/control-plane/dist/index.js db compact --live
 ```
 
 **Backup Procedures:**
@@ -574,7 +562,6 @@ CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
 | `CP_URL` | Control plane HTTP URL | `http://127.0.0.1:18420` |
 | `CP_WS_URL` | Control plane WebSocket URL | `ws://127.0.0.1:18420/ws` |
 | `CP_STATE_DIR` | State/data directory | `~/.control-plane/state` |
-| `CP_STATE_STORAGE` | Storage mode: `sqlite`, `files`, `auto` | `sqlite` |
 | `CP_STATE_DB_PATH` | SQLite database file path | `<stateDir>/control-plane.db` |
 | `CP_LOG_DIR` | Log directory | `~/.control-plane/logs` |
 | `CP_GATEWAY_ID` | Gateway identifier | `discord-main` |

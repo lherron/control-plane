@@ -1,12 +1,11 @@
 /**
  * WrkqActorDirectoryDb: SQLite-backed implementation of wrkq actor directory.
  *
- * This replaces the file-based WrkqActorDirectory for persistence while maintaining
- * the same public interface. Actors are stored in the wrkq_actors table.
+ * Actors are stored in the wrkq_actors table.
  *
  * Key behaviors:
  * - Slug uniqueness enforced at DB level (UNIQUE constraint)
- * - Slug normalization matching the file-based implementation
+ * - Slug normalization matching the previous behavior
  * - In-memory cache for fast reads (write-through to DB)
  */
 
@@ -17,7 +16,7 @@ import { WrkqConflictError, WrkqNotFoundError } from '../../services/wrkq-utils.
 type SqliteDatabase = InstanceType<typeof Database>;
 
 // =============================================================================
-// Types (matching WrkqActorDirectory interface)
+// Types (matching IWrkqActorDirectory interface)
 // =============================================================================
 
 export interface WrkqActorRecord {

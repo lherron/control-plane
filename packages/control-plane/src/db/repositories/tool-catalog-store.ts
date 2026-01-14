@@ -1,8 +1,7 @@
 /**
  * ToolCatalogStoreDb: SQLite-backed implementation of tool catalog storage.
  *
- * This replaces the file-based ToolCatalogStore for persistence while maintaining
- * the same public interface. Tools are stored in the tool_catalog table.
+ * Tools are stored in the tool_catalog table.
  *
  * Key behaviors:
  * - Tool TypeScript source stored in tool_catalog.typescript

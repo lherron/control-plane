@@ -59,6 +59,8 @@ import {
  */
 import { type NextFunction, type Request, type Response, Router, raw } from 'express';
 import { z } from 'zod';
+import type { WrkqIndexServiceDb } from './db/repositories/wrkq-index-service.js';
+import { requireAuth } from './middleware/auth.js';
 import type {
 	IProjectRepository,
 	IRunHistoryRepository,
@@ -67,7 +69,6 @@ import type {
 } from './repository-interfaces.js';
 import type { RunManager } from './run-manager.js';
 import { type WrkqCli, WrkqCliError } from './services/wrkq-cli.js';
-import type { WrkqIndexService } from './services/wrkq-index.js';
 import {
 	WrkqConflictError,
 	WrkqDbUnavailableError,
@@ -88,7 +89,7 @@ export interface WrkqRouterDeps {
 	authToken: string;
 	wrkqCli: WrkqCli;
 	actorDirectory?: IWrkqActorDirectory;
-	index?: WrkqIndexService;
+	index?: WrkqIndexServiceDb;
 	writeQueue?: WrkqWriteQueue;
 	stateDir: string;
 	runs?: RunManager;
@@ -99,11 +100,6 @@ export interface WrkqRouterDeps {
 
 const ACTOR_CACHE_TTL_MS = 30_000;
 const execFileAsync = promisify(execFile);
-
-function tokenOk(req: Request, authToken: string): boolean {
-	const token = req.headers['x-cp-token'];
-	return token === authToken;
-}
 
 function resolveActor(req: Request): string {
 	return (req.headers['x-wrkq-actor'] as string) || process.env.WRKQ_ACTOR || 'codex-agent';
@@ -1532,12 +1528,7 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 	} = deps;
 
 	// Auth middleware
-	router.use((req, res, next) => {
-		if (!tokenOk(req, authToken)) {
-			return res.status(401).json({ error: 'unauthorized' });
-		}
-		next();
-	});
+	router.use(requireAuth(authToken));
 
 	// ==========================================================================
 	// PROJECTS ENDPOINTS

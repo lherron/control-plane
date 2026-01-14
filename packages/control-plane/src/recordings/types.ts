@@ -17,11 +17,6 @@ export interface RecordingMetaV1 extends RecordingSummary {
 	hookCounts: Record<string, number>;
 }
 
-export interface RecordingIndexFileV1 {
-	v: 1;
-	recordings: RecordingSummary[];
-}
-
 export interface TapeEventV1 {
 	v: 1;
 	seq: number;
@@ -35,7 +30,6 @@ export interface TapeEventV1 {
 
 /**
  * Interface for recordings repository implementations.
- * Both file-based and SQLite-backed repositories implement this interface.
  */
 export interface IRecordingsRepository {
 	load(): Promise<void>;

@@ -1,14 +1,10 @@
 import { HookIngressBodySchema, type HookPermissionResponse, createLogger } from '@lherron/shared';
 import express from 'express';
 import type { HookEventBus } from './hook-event-bus.js';
+import { requireAuth } from './middleware/auth.js';
 import type { RecordingsManager } from './recordings/manager.js';
 
 const log = createLogger({ component: 'control-plane' });
-
-function tokenOk(req: express.Request, expected: string): boolean {
-	const token = req.header('x-cp-token');
-	return Boolean(token && token === expected);
-}
 
 /**
  * HTTP adapter for external hook events.
@@ -21,8 +17,9 @@ export function createHooksRouter(deps: {
 }): express.Router {
 	const router = express.Router();
 
+	router.use(requireAuth(deps.authToken));
+
 	router.post('/event', async (req, res) => {
-		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const parseResult = HookIngressBodySchema.safeParse(req.body);
 		if (!parseResult.success) {
 			log.warn('hook.event.validation-error', {
@@ -57,7 +54,6 @@ export function createHooksRouter(deps: {
 	});
 
 	router.post('/permission', async (req, res) => {
-		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const capturedAt = Date.now();
 		const parseResult = HookIngressBodySchema.safeParse(req.body);
 		if (!parseResult.success) {

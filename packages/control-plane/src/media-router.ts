@@ -1,10 +1,6 @@
 import { isValidMediaId, readMediaRecord } from '@lherron/shared';
 import express from 'express';
-
-function tokenOk(req: express.Request, expected: string): boolean {
-	const token = req.header('x-cp-token');
-	return Boolean(token && token === expected);
-}
+import { requireAuth } from './middleware/auth.js';
 
 function safeFilename(filename: string): string {
 	return filename.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -13,8 +9,9 @@ function safeFilename(filename: string): string {
 export function createMediaRouter(deps: { authToken: string; stateDir: string }): express.Router {
 	const router = express.Router();
 
+	router.use(requireAuth(deps.authToken));
+
 	router.get('/media/:id', (req, res) => {
-		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
 		const id = req.params.id;
 		if (!isValidMediaId(id)) return res.status(400).json({ error: 'invalid media id' });
 

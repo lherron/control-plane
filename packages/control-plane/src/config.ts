@@ -6,7 +6,6 @@ export interface ControlPlaneConfig {
 	port: number;
 	stateDir: string;
 	stateDbPath?: string;
-	stateStorage: StateStorageMode;
 	authToken: string;
 	ledgerSize: number;
 	permissionTimeoutMs: number;
@@ -36,27 +35,11 @@ export interface ControlPlaneConfig {
 	};
 }
 
-export type StateStorageMode = 'auto' | 'sqlite' | 'files';
-
-function normalizeStateStorage(input?: string): StateStorageMode {
-	switch ((input ?? 'sqlite').toLowerCase()) {
-		case 'sqlite':
-			return 'sqlite';
-		case 'files':
-			return 'files';
-		case 'auto':
-			return 'auto';
-		default:
-			return 'sqlite';
-	}
-}
-
 export function loadConfig(): ControlPlaneConfig {
 	const host = process.env.CP_HOST || '127.0.0.1';
 	const port = Number.parseInt(process.env.CP_PORT || '18420', 10);
 	const stateDir = process.env.CP_STATE_DIR || join(os.homedir(), '.control-plane', 'state');
 	const stateDbPath = process.env.CP_STATE_DB_PATH || undefined;
-	const stateStorage = normalizeStateStorage(process.env.CP_STATE_STORAGE);
 	const authToken = process.env.CP_TOKEN || 'dev';
 	const ledgerSize = Number.parseInt(process.env.CP_LEDGER_SIZE || '2000', 10);
 	const permissionTimeoutMs =
@@ -90,7 +73,6 @@ export function loadConfig(): ControlPlaneConfig {
 		port,
 		stateDir,
 		stateDbPath,
-		stateStorage,
 		authToken,
 		ledgerSize,
 		permissionTimeoutMs,

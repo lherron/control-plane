@@ -1,8 +1,7 @@
 /**
  * WrkqIndexServiceDb: SQLite-backed implementation of wrkq index service.
  *
- * This replaces the file-based WrkqIndexService for persistence while maintaining
- * the same public interface. Data is stored in wrkq_index_* tables.
+ * Data is stored in wrkq_index_* tables.
  *
  * Key behaviors:
  * - Tasks and containers stored in normalized SQLite tables
@@ -28,7 +27,7 @@ import { parseLabels, parseMeta } from '../../services/wrkq-utils.js';
 type SqliteDatabase = InstanceType<typeof Database>;
 
 // =============================================================================
-// Types (from wrkq-index.ts)
+// Types
 // =============================================================================
 
 type WrkqFindEntry = {
