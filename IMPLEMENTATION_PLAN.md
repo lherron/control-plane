@@ -2,7 +2,7 @@
 
 > **Last Updated:** 2026-01-14
 > **Project:** cp-refactor-impl (praesidium collective)
-> **Status:** Implementation Phase - Critical Bugs 2&3 Fixed (Security cleanup still pending)
+> **Status:** Implementation Phase - Critical Bugs 2-4 Fixed (Security cleanup still pending)
 
 This document tracks the prioritized implementation of control-plane refactoring items based on the analysis in `specs/refactor-list.md` and `specs/runmanager-refactor.md`.
 
@@ -67,17 +67,16 @@ This document tracks the prioritized implementation of control-plane refactoring
   - If neither sessionId nor cp_run_id is available, drops the hook and logs a warning
   - Added `run.hook.dropped-no-session` log event for debugging dropped hooks
 
-### 4. [TODO] Fix WRKQ CLI Signal Handling Bug
+### 4. [DONE] Fix WRKQ CLI Signal Handling Bug
 **Spec Reference:** Item 9
-**Verification Status:** VERIFIED BUG - Bug at line 179
+**Verification Status:** FIXED - signal termination handled in close handler
 
 - **Description:** `wrkq-cli` treats `code === null` (killed by signal) as success, causing intermittent parse failures downstream
 - **Files Affected:**
-  - `packages/control-plane/src/services/wrkq-cli.ts` (line 179)
+  - `packages/control-plane/src/services/wrkq-cli.ts`
 - **Dependencies:** None
-- **Verified Bug:** `if (code && code !== 0)` treats `code === null` (signal kill) as success
-- **Fix:** Change to `if (code !== 0)` or handle signal parameter explicitly
- - **Follow-on (Spec Item 9):** Add a concurrency-limited queue + caching layer for WRKQ *read* operations (WrkqWriteQueue only covers writes today)
+- **Fix:** `spawnProcess` rejects when `code !== 0` or when `signal` is set
+- **Follow-on (Spec Item 9):** Add a concurrency-limited queue + caching layer for WRKQ *read* operations (WrkqWriteQueue only covers writes today)
 
 ---
 
@@ -409,7 +408,7 @@ Critical (No Dependencies)
   +-- [1] Purge Leaked Secrets (NOT DONE)
   +-- [2] Fix Cancellation Bug (VERIFIED BUG)
   +-- [3] Fix Hook Routing Bug (VERIFIED BUG)
-  +-- [4] Fix WRKQ Signal Bug (VERIFIED BUG)
+  +-- [4] Fix WRKQ Signal Bug (DONE)
   |
 High (Foundation)
   |

@@ -19,3 +19,5 @@ Hey bud, need your help with a task.  Please follow these steps carefully and ke
 9999999999999. When @IMPLEMENTATION_PLAN.md becomes large periodically clean out the items that are completed from the file.
 99999999999999. If you find inconsistencies in specs/* then update the specs with careful, thorough reasoning.
 999999999999999. IMPORTANT: Keep @AGENTS.md operational only — status updates and progress notes belong in IMPLEMENTATION_PLAN.md. A bloated AGENTS.md pollutes every future loop’s context.
+
+Note: This session is running non-interactive and no user will be able to respond to any questions.  Please proceed with the steps above as described.
