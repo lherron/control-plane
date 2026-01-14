@@ -1,5 +1,5 @@
 import type { ProjectConfig } from '@lherron/shared';
-import type { ProjectRegistry } from '../registry.js';
+import type { IProjectRepository } from '../repository-interfaces.js';
 
 export class WrkqDbUnavailableError extends Error {
 	constructor(
@@ -36,7 +36,7 @@ export function resolveWrkqDbPath(project: ProjectConfig): string {
 	return project.wrkqDbPath;
 }
 
-export function getWrkqProject(registry: ProjectRegistry, projectId: string): ProjectConfig {
+export function getWrkqProject(registry: IProjectRepository, projectId: string): ProjectConfig {
 	const project = registry.getProject(projectId);
 	if (!project) {
 		throw new WrkqNotFoundError(`Project not found: ${projectId}`);
@@ -44,7 +44,7 @@ export function getWrkqProject(registry: ProjectRegistry, projectId: string): Pr
 	return project;
 }
 
-export function getWrkqEnabledProjects(registry: ProjectRegistry): ProjectConfig[] {
+export function getWrkqEnabledProjects(registry: IProjectRepository): ProjectConfig[] {
 	const canonical = getCanonicalWrkqDbPath();
 	return registry
 		.listProjects()

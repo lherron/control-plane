@@ -1,12 +1,12 @@
 import type { ControlPlaneSessionEvent } from '@lherron/shared';
 import type { Request, Response } from 'express';
 import type { EventHub } from './event-hub.js';
-import type { SessionRepository } from './session-repository.js';
+import type { ISessionRepository } from './repository-interfaces.js';
 
 export interface SessionEventsStreamDeps {
 	authToken: string;
 	eventHub: EventHub;
-	sessionRepo: SessionRepository;
+	sessionRepo: ISessionRepository;
 }
 
 function tokenOk(req: Request, expected: string): boolean {

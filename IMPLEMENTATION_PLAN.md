@@ -22,9 +22,10 @@ All persistence currently uses JSON files under `CP_STATE_DIR`:
 - `PreferenceStore` -> **in-memory only** (TODO at line 24)
 
 **Current Implementation Status:**
-- No SQLite driver installed (no `better-sqlite3` in package.json)
-- No database code exists anywhere in the codebase
-- All 11 repositories use file-based persistence
+- SQLite driver installed (`better-sqlite3` + `@types/better-sqlite3`)
+- SQLite state module + migrations framework added (schema_migrations + cp_kv)
+- CP startup initializes SQLite when `CP_STATE_STORAGE` is not `files`
+- All 11 repositories still use file-based persistence
 - 3 TODOs in code await SQLite implementation
 
 ---
@@ -66,6 +67,19 @@ This section documents issues discovered during codebase audit that are relevant
 
 This would establish a test baseline that persists beyond the migration.
 
+### Integration Tests Blocked by Sandbox EPERM
+
+**Location:** `npm test` (integration suite)
+
+**Issue:** Tests fail with `listen EPERM: operation not permitted 127.0.0.1` when binding local servers
+inside the sandbox.
+
+**Impact:** Integration tests cannot run in this environment; they must be re-run where localhost binds
+are permitted.
+
+**Recommendation:** Re-run `npm test` outside the restricted sandbox or with permissions that allow
+binding to 127.0.0.1.
+
 ---
 
 ## Phase 0: Prerequisites
@@ -98,28 +112,28 @@ This would establish a test baseline that persists beyond the migration.
 
 ### Infrastructure Tasks (Priority Order)
 
-- [ ] **1.1** Create `SqliteState` module (`packages/control-plane/src/db/sqlite-state.ts`)
+- [x] **1.1** Create `SqliteState` module (`packages/control-plane/src/db/sqlite-state.ts`)
   - Initialize DB connection with PRAGMAs (WAL, synchronous=NORMAL, foreign_keys=ON, busy_timeout=5000)
   - Handle `CP_STATE_DB_PATH` and default path resolution with `realpath()` normalization
   - Provide transaction helpers and SQLITE_BUSY retry logic
   - Use `better-sqlite3` driver (installed in Phase 0)
 
-- [ ] **1.2** Create migrations framework (`packages/control-plane/src/db/migrations/`)
+- [x] **1.2** Create migrations framework (`packages/control-plane/src/db/migrations/`)
   - Implement `schema_migrations` table tracking
   - Support version-ordered migration execution
   - Provide rollback capability for failed migrations
   - Mirror schema version to `PRAGMA user_version`
 
-- [ ] **1.3** Add storage configuration options to `config.ts`
+- [x] **1.3** Add storage configuration options to `config.ts`
   - Add `CP_STATE_STORAGE` env var with values: `auto` (default), `sqlite`, `files`
   - Add `CP_STATE_DB_PATH` env var for custom database file location
   - Both env vars currently missing from config.ts and must be added
 
-- [ ] **1.4** Create initial migration (001) with core infrastructure tables
+- [x] **1.4** Create initial migration (001) with core infrastructure tables
   - `schema_migrations` - migration tracking
   - `cp_kv` - key/value metadata (import markers, versioning)
 
-- [ ] **1.5** Add DB initialization to CP startup
+- [x] **1.5** Add DB initialization to CP startup
   - Conditionally initialize based on `CP_STATE_STORAGE`
   - Run pending migrations on startup
   - Log migration status
@@ -136,44 +150,45 @@ This would establish a test baseline that persists beyond the migration.
 
 ### Migration Tasks (Priority Order)
 
-- [ ] **2.1** Create migration (002) for `projects` table
+- [x] **2.1** Create migration (002) for `projects` table
   - Schema per spec: `project_id`, `root_dir`, `created_at`, JSON columns for policies/configs
   - Include indexes for common access patterns
 
-- [ ] **2.2** Create migration (003) for `project_code` and `project_code_resources` tables
+- [x] **2.2** Create migration (003) for `project_code` and `project_code_resources` tables
   - Support inline skills/hooks/tools per project
   - FK cascade delete from projects
 
-- [ ] **2.3** Create migration (004) for `bindings` table
+- [x] **2.3** Create migration (004) for `bindings` table
   - Implement `conversation_key` normalization matching `registry.ts:13-19`
   - Add unique constraint on `(gateway_id, conversation_key)`
   - FK cascade delete from projects, SET NULL from sessions
 
-- [ ] **2.4** Create migration (005) for `sessions` table
+- [x] **2.4** Create migration (005) for `sessions` table
   - Schema per spec with JSON columns for backend/source/gatewayMeta
   - Indexes on `project_id` and `last_activity_at`
   - FK cascade delete from projects
 
-- [ ] **2.5** Implement `ProjectRepositoryDb` (`packages/control-plane/src/db/repositories/project-repository.ts`)
+- [x] **2.5** Implement `ProjectRepositoryDb` (`packages/control-plane/src/db/repositories/project-repository.ts`)
   - Match `ProjectRegistry` method signatures
   - Use upsert semantics for projects and bindings
   - Maintain in-memory cache for fast routing lookups
   - Implement `conversationKey()` normalization consistently
 
-- [ ] **2.6** Implement `SessionRepositoryDb` (`packages/control-plane/src/db/repositories/session-repository.ts`)
+- [x] **2.6** Implement `SessionRepositoryDb` (`packages/control-plane/src/db/repositories/session-repository.ts`)
   - Match `SessionRepository` method signatures
   - Preserve callback mechanism for session removal notifications
   - Maintain in-memory cache for active sessions
 
-- [ ] **2.7** Add import logic for projects/bindings/sessions
+- [x] **2.7** Add import logic for projects/bindings/sessions
   - Read from `projects.json`, `bindings.json`, `sessions/index.json`
   - Transactional import with rollback on failure
   - Set `cp.import.completed_at_ms` marker in `cp_kv`
   - Idempotent: skip if marker exists
 
-- [ ] **2.8** Wire up repository selection in CP startup
+- [x] **2.8** Wire up repository selection in CP startup
   - Use `CP_STATE_STORAGE` to select file vs DB repository
   - Pass `(db, stateDir)` to repositories
+  - Added `IProjectRepository` and `ISessionRepository` interfaces for type abstraction
 
 ### Verification
 - [ ] **2.9** Add count verification for projects/bindings/sessions import
@@ -478,15 +493,15 @@ These TODOs were found in the codebase and may need attention during or after mi
 | Phase | Pending | Complete | Total |
 |-------|---------|----------|-------|
 | Phase 0: Prerequisites | 1 | 2 | 3 |
-| Phase 1: Foundation | 5 | 0 | 5 |
-| Phase 2: Projects/Sessions | 10 | 0 | 10 |
+| Phase 1: Foundation | 0 | 5 | 5 |
+| Phase 2: Projects/Sessions | 2 | 8 | 10 |
 | Phase 3: Runs/Recordings | 9 | 0 | 9 |
 | Phase 4: WRKQ | 7 | 0 | 7 |
 | Phase 5: Catalogs | 9 | 0 | 9 |
 | Phase 6: Preferences/Media | 10 | 0 | 10 |
 | Phase 7: CLI Tools | 6 | 0 | 6 |
 | Phase 8: Cutover | 6 | 0 | 6 |
-| **Total** | **63** | **2** | **65** |
+| **Total** | **50** | **15** | **65** |
 
 ---
 

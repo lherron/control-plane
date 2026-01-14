@@ -11,7 +11,7 @@ import {
 	taskStateSchema,
 } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from '../fs.js';
-import type { ProjectRegistry } from '../registry.js';
+import type { IProjectRepository } from '../repository-interfaces.js';
 import type { WrkqCli } from './wrkq-cli.js';
 import { getWrkqEnabledProjects, resolveWrkqDbPath } from './wrkq-utils.js';
 import { parseLabels, parseMeta } from './wrkq-utils.js';
@@ -142,7 +142,7 @@ export class WrkqIndexService {
 	private readonly migrated = new Set<string>();
 
 	constructor(
-		private readonly registry: ProjectRegistry,
+		private readonly registry: IProjectRepository,
 		private readonly wrkqCli: WrkqCli,
 		private readonly stateDir: string,
 	) {}

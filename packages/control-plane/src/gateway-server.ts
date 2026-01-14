@@ -23,7 +23,7 @@ import {
 	parseEnvelope,
 } from '@lherron/shared';
 import WebSocket, { WebSocketServer } from 'ws';
-import type { ProjectRegistry } from './registry.js';
+import type { IProjectRepository } from './repository-interfaces.js';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -42,7 +42,7 @@ export class GatewayServer {
 		server: HttpServer,
 		private readonly deps: {
 			authToken: string;
-			registry: ProjectRegistry;
+			registry: IProjectRepository;
 			onGatewayDisconnect?: (gatewayId: GatewayId) => void;
 			// Session event handlers
 			onSessionSubscribe: (gatewayId: GatewayId, subscribe: GatewaySessionSubscribe) => void;

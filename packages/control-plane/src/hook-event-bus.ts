@@ -1,10 +1,10 @@
 import type { HookPermissionResponse, ProjectId, RunId, SessionId } from '@lherron/shared';
 import type { Ledger } from './ledger.js';
 import type { PermissionManager } from './permission-manager.js';
-import type { ProjectRegistry } from './registry.js';
+import type { IProjectRepository } from './repository-interfaces.js';
+import type { ISessionRepository } from './repository-interfaces.js';
 import type { RunManager } from './run-manager.js';
 import type { SessionObserver } from './session-observer.js';
-import type { SessionRepository } from './session-repository.js';
 
 /**
  * Unified hook event bus for external HTTP hooks and in-process backends.
@@ -16,12 +16,12 @@ import type { SessionRepository } from './session-repository.js';
 export class HookEventBus {
 	constructor(
 		private readonly deps: {
-			registry: ProjectRegistry;
+			registry: IProjectRepository;
 			runs: RunManager;
 			perms: PermissionManager;
 			sessions: SessionObserver;
 			ledger: Ledger;
-			sessionRepo?: SessionRepository;
+			sessionRepo?: ISessionRepository;
 		},
 	) {}
 

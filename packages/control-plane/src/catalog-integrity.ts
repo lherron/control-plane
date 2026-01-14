@@ -3,7 +3,7 @@ import { createLogger } from '@lherron/shared';
 import type { HookCatalogStore } from './catalog/hook-catalog-store.js';
 import type { SkillCatalogStore } from './catalog/skill-catalog-store.js';
 import type { ToolCatalogStore } from './catalog/tool-catalog-store.js';
-import type { ProjectRegistry } from './registry.js';
+import type { IProjectRepository } from './repository-interfaces.js';
 
 export interface IntegrityIssue {
 	code: string;
@@ -35,7 +35,7 @@ function findDuplicates(entries: { name: string; enabled: boolean }[]): string[]
 
 export class CatalogIntegrityChecker {
 	constructor(
-		private readonly registry: ProjectRegistry,
+		private readonly registry: IProjectRepository,
 		private readonly catalogs: {
 			skills: SkillCatalogStore;
 			hooks: HookCatalogStore;

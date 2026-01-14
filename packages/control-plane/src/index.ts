@@ -15,7 +15,7 @@ import type {
 	NormalizedInput,
 	SessionBackendKind,
 } from '@lherron/shared';
-import { createLogger } from '@lherron/shared';
+import { type Logger, createLogger } from '@lherron/shared';
 import { BasicSidecarResponder } from '@lherron/sidecar';
 import express from 'express';
 import { AgentSpacesService } from './agent-spaces-integration.js';
@@ -27,7 +27,15 @@ import { CatalogIntegrityChecker } from './catalog-integrity.js';
 import { HookCatalogStore } from './catalog/hook-catalog-store.js';
 import { SkillCatalogStore } from './catalog/skill-catalog-store.js';
 import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
-import { loadConfig } from './config.js';
+import { type ControlPlaneConfig, loadConfig } from './config.js';
+import {
+	ProjectRepositoryDb,
+	SessionRepositoryDb,
+	SqliteState,
+	importLegacyData,
+	resolveStateDbPath,
+	sqliteDbExists,
+} from './db/index.js';
 import { createDebugRouter } from './debug-router.js';
 import { EventHub } from './event-hub.js';
 import { GatewayServer } from './gateway-server.js';
@@ -45,6 +53,7 @@ import { ProjectCodeStore } from './project-code-store.js';
 import { RecordingsManager } from './recordings/manager.js';
 import { RecordingsRepository } from './recordings/repository.js';
 import { ProjectRegistry } from './registry.js';
+import type { IProjectRepository, ISessionRepository } from './repository-interfaces.js';
 import { RunHistoryRepository } from './run-history-repository.js';
 import { RunManager } from './run-manager.js';
 import { RuntimePatchStore } from './runtime-patch-store.js';
@@ -62,6 +71,25 @@ import { SessionRepository } from './session-repository.js';
 import { createTerminalRouter } from './terminal-router.js';
 import { createWrkqRouter } from './wrkq-router.js';
 
+function initSqliteState(cfg: ControlPlaneConfig, logger: Logger): SqliteState | null {
+	if (cfg.stateStorage === 'files') {
+		logger.info('cp.db.storage.disabled', {
+			message: 'SQLite storage disabled by configuration',
+			data: { mode: cfg.stateStorage },
+		});
+		return null;
+	}
+
+	const dbPath = resolveStateDbPath(cfg.stateDir, cfg.stateDbPath);
+	const existed = sqliteDbExists(cfg.stateDir, cfg.stateDbPath);
+	logger.info('cp.db.storage.init', {
+		message: existed ? 'Opening existing SQLite database' : 'Creating SQLite database',
+		data: { dbPath, mode: cfg.stateStorage },
+	});
+
+	return SqliteState.open({ stateDir: cfg.stateDir, dbPath: cfg.stateDbPath, logger });
+}
+
 async function main(): Promise<void> {
 	// Prevent unhandled promise rejections from crashing the process
 	process.on('unhandledRejection', (reason, promise) => {
@@ -73,6 +101,8 @@ async function main(): Promise<void> {
 	});
 
 	const cfg = loadConfig();
+	const sqliteState = initSqliteState(cfg, log);
+	process.on('beforeExit', () => sqliteState?.close());
 	const app = express();
 	const __dirname = dirname(fileURLToPath(import.meta.url));
 	const adminUiPath = join(__dirname, '../../admin-ui');
@@ -110,8 +140,25 @@ async function main(): Promise<void> {
 	app.use('/admin/ui', express.static(adminUiPath));
 	app.use(express.json({ limit: '2mb' }));
 
-	const registry = new ProjectRegistry(cfg.stateDir);
-	await registry.load();
+	// Initialize registry - select file or DB implementation based on config
+	let registry: IProjectRepository;
+	if (sqliteState) {
+		// Import legacy data if not already imported
+		importLegacyData(sqliteState.db, cfg.stateDir, log);
+		registry = new ProjectRepositoryDb(sqliteState.db, cfg.stateDir);
+		await registry.load();
+		log.info('cp.registry.sqlite', {
+			message: 'Using SQLite-backed project registry',
+			data: { projectCount: registry.listProjects().length },
+		});
+	} else {
+		registry = new ProjectRegistry(cfg.stateDir);
+		await registry.load();
+		log.info('cp.registry.files', {
+			message: 'Using file-backed project registry',
+			data: { projectCount: registry.listProjects().length },
+		});
+	}
 	const catalogs = {
 		skills: new SkillCatalogStore(cfg.stateDir),
 		hooks: new HookCatalogStore(cfg.stateDir),
@@ -189,9 +236,23 @@ async function main(): Promise<void> {
 	// Ghostty terminal API client
 	const ghosttyClient = new GhosttyClient(cfg.ghosttyApiHost, cfg.ghosttyApiPort);
 
-	// Session repository for threaded sessions
-	const sessionRepo = new SessionRepository(cfg.stateDir);
-	await sessionRepo.load();
+	// Session repository for threaded sessions - select file or DB implementation
+	let sessionRepo: ISessionRepository;
+	if (sqliteState) {
+		sessionRepo = new SessionRepositoryDb(sqliteState.db, cfg.stateDir);
+		await sessionRepo.load();
+		log.info('cp.sessions.sqlite', {
+			message: 'Using SQLite-backed session repository',
+			data: { sessionCount: sessionRepo.listSessions().length },
+		});
+	} else {
+		sessionRepo = new SessionRepository(cfg.stateDir);
+		await sessionRepo.load();
+		log.info('cp.sessions.files', {
+			message: 'Using file-backed session repository',
+			data: { sessionCount: sessionRepo.listSessions().length },
+		});
+	}
 
 	// SessionObserver for tracking session-to-project mappings
 	const sessions = new SessionObserver();

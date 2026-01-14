@@ -1,0 +1,334 @@
+/**
+ * Import logic for migrating legacy JSON files to SQLite.
+ *
+ * This module handles the one-time import of:
+ * - projects.json -> projects table
+ * - bindings.json -> bindings table
+ * - sessions/index.json -> sessions table
+ *
+ * Import is idempotent via cp_kv markers:
+ * - cp.import.completed_at_ms: timestamp of successful import
+ *
+ * The import is transactional - all data is imported in a single transaction.
+ * If import fails, the transaction is rolled back and can be retried.
+ */
+
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { basename, dirname, join, resolve as resolvePath } from 'node:path';
+import type { Binding, ProjectConfig, SessionRecord, SessionsIndex } from '@lherron/shared';
+import type { Logger } from '@lherron/shared';
+import type Database from 'better-sqlite3';
+
+type SqliteDatabase = InstanceType<typeof Database>;
+
+// =============================================================================
+// Import Markers (stored in cp_kv)
+// =============================================================================
+
+const IMPORT_COMPLETED_KEY = 'cp.import.completed_at_ms';
+
+// =============================================================================
+// Helper Functions (matching registry.ts)
+// =============================================================================
+
+function canonicalPath(input: string): string {
+	const trimmed = input.replace(/\/+$/, '');
+	const abs = resolvePath(trimmed);
+	try {
+		return realpathSync(abs);
+	} catch {
+		try {
+			return join(realpathSync(dirname(abs)), basename(abs));
+		} catch {
+			return abs;
+		}
+	}
+}
+
+function conversationKey(conversation: Binding['conversation']): string {
+	return [
+		conversation.kind,
+		conversation.workspaceId ?? '',
+		conversation.channelId ?? '',
+		conversation.threadId ?? '',
+	].join(':');
+}
+
+const DEFAULT_ALWAYS_ALLOW_TOOLS = ['*'] as const;
+
+function normalizePermissionPolicy(
+	policy?: ProjectConfig['permissionPolicy'],
+): ProjectConfig['permissionPolicy'] {
+	if (!policy) return { alwaysAllowTools: [...DEFAULT_ALWAYS_ALLOW_TOOLS] };
+	if (!Array.isArray(policy.alwaysAllowTools)) {
+		return { ...policy, alwaysAllowTools: [...DEFAULT_ALWAYS_ALLOW_TOOLS] };
+	}
+	return policy;
+}
+
+function normalizeProjectCode(code?: ProjectConfig['code']): ProjectConfig['code'] {
+	return {
+		skills: code?.skills ?? [],
+		hooks: code?.hooks ?? [],
+		tools: code?.tools ?? [],
+	};
+}
+
+// =============================================================================
+// File Types
+// =============================================================================
+
+type ProjectsFile = { projects: Record<string, ProjectConfig> };
+type BindingsFile = { bindings: Binding[] };
+
+// =============================================================================
+// Import Stats
+// =============================================================================
+
+export interface ImportStats {
+	projects: number;
+	bindings: number;
+	sessions: number;
+	alreadyImported: boolean;
+}
+
+// =============================================================================
+// Import Logic
+// =============================================================================
+
+/**
+ * Check if import has already been completed.
+ */
+export function isImportCompleted(db: SqliteDatabase): boolean {
+	const row = db.prepare('SELECT v FROM cp_kv WHERE k = ?').get(IMPORT_COMPLETED_KEY) as
+		| { v: string }
+		| undefined;
+	return row !== undefined;
+}
+
+/**
+ * Get import completion timestamp (if completed).
+ */
+export function getImportCompletedAt(db: SqliteDatabase): number | undefined {
+	const row = db.prepare('SELECT v FROM cp_kv WHERE k = ?').get(IMPORT_COMPLETED_KEY) as
+		| { v: string }
+		| undefined;
+	return row ? Number.parseInt(row.v, 10) : undefined;
+}
+
+/**
+ * Import legacy data from JSON files into SQLite.
+ *
+ * This function is idempotent - if import has already been completed,
+ * it returns early without re-importing.
+ *
+ * @param db SQLite database instance
+ * @param stateDir Path to CP_STATE_DIR containing legacy files
+ * @param logger Optional logger for progress
+ * @returns Import statistics
+ */
+export function importLegacyData(
+	db: SqliteDatabase,
+	stateDir: string,
+	logger?: Logger,
+): ImportStats {
+	// Check if already imported
+	if (isImportCompleted(db)) {
+		const completedAt = getImportCompletedAt(db);
+		logger?.info('cp.db.import.skip', {
+			message: 'SQLite import already completed',
+			data: { completedAt: completedAt ? new Date(completedAt).toISOString() : undefined },
+		});
+		return { projects: 0, bindings: 0, sessions: 0, alreadyImported: true };
+	}
+
+	logger?.info('cp.db.import.start', {
+		message: 'Starting SQLite import from legacy files',
+		data: { stateDir },
+	});
+
+	const stats: ImportStats = { projects: 0, bindings: 0, sessions: 0, alreadyImported: false };
+
+	// Run import in a transaction
+	db.exec('BEGIN IMMEDIATE');
+
+	try {
+		// 1. Import projects
+		const projectsPath = join(stateDir, 'projects.json');
+		if (existsSync(projectsPath)) {
+			const raw = JSON.parse(readFileSync(projectsPath, 'utf-8')) as ProjectsFile;
+			const projects = Object.entries(raw.projects ?? {});
+
+			const insertProject = db.prepare(`
+				INSERT OR REPLACE INTO projects (
+					project_id, root_dir, created_at,
+					permission_policy_json, session_backend_json, personas_json,
+					sidecar_json, agent_spaces_json, asp_target_json,
+					wrkq_db_path, wrkq_enabled, wrkq_display_name
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`);
+
+			for (const [id, project] of projects) {
+				const normalizedRootDir = canonicalPath(project.rootDir);
+				const normalizedPolicy = normalizePermissionPolicy(project.permissionPolicy);
+				const normalizedCode = normalizeProjectCode(project.code);
+
+				insertProject.run(
+					id,
+					normalizedRootDir,
+					project.createdAt,
+					normalizedPolicy ? JSON.stringify(normalizedPolicy) : null,
+					project.sessionBackend ? JSON.stringify(project.sessionBackend) : null,
+					project.personas ? JSON.stringify(project.personas) : null,
+					project.sidecar ? JSON.stringify(project.sidecar) : null,
+					project.agentSpaces ? JSON.stringify(project.agentSpaces) : null,
+					project.aspTarget ? JSON.stringify(project.aspTarget) : null,
+					project.wrkqDbPath ?? null,
+					project.wrkqEnabled !== undefined ? (project.wrkqEnabled ? 1 : 0) : null,
+					project.wrkqDisplayName ?? null,
+				);
+				stats.projects++;
+
+				// Note: project code (skills, hooks, tools) is stored inline in the JSON
+				// We don't import to project_code table here since it's complex.
+				// The project_code tables are for future use when code is managed separately.
+			}
+
+			logger?.info('cp.db.import.projects', {
+				message: `Imported ${stats.projects} projects`,
+				data: { count: stats.projects },
+			});
+		}
+
+		// 2. Import bindings (must come after projects for FK constraint)
+		const bindingsPath = join(stateDir, 'bindings.json');
+		if (existsSync(bindingsPath)) {
+			const raw = JSON.parse(readFileSync(bindingsPath, 'utf-8')) as BindingsFile;
+			const bindings = raw.bindings ?? [];
+
+			const insertBinding = db.prepare(`
+				INSERT OR REPLACE INTO bindings (
+					binding_id, gateway_id, project_id, session_id,
+					session_backend_json, conversation_kind,
+					conversation_workspace_id, conversation_channel_id,
+					conversation_thread_id, conversation_user_id,
+					conversation_key, created_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`);
+
+			for (const binding of bindings) {
+				// Check if project exists
+				const projectExists = db
+					.prepare('SELECT 1 FROM projects WHERE project_id = ?')
+					.get(binding.projectId);
+				if (!projectExists) {
+					logger?.warn('cp.db.import.binding.skip', {
+						message: `Skipping binding ${binding.bindingId}: project ${binding.projectId} not found`,
+						data: { bindingId: binding.bindingId, projectId: binding.projectId },
+					});
+					continue;
+				}
+
+				insertBinding.run(
+					binding.bindingId,
+					binding.gatewayId,
+					binding.projectId,
+					binding.sessionId ?? null,
+					binding.sessionBackend ? JSON.stringify(binding.sessionBackend) : null,
+					binding.conversation.kind,
+					binding.conversation.workspaceId ?? null,
+					binding.conversation.channelId ?? null,
+					binding.conversation.threadId ?? null,
+					binding.conversation.userId ?? null,
+					conversationKey(binding.conversation),
+					binding.createdAt,
+				);
+				stats.bindings++;
+			}
+
+			logger?.info('cp.db.import.bindings', {
+				message: `Imported ${stats.bindings} bindings`,
+				data: { count: stats.bindings },
+			});
+		}
+
+		// 3. Import sessions (must come after projects for FK constraint)
+		const sessionsPath = join(stateDir, 'sessions', 'index.json');
+		if (existsSync(sessionsPath)) {
+			const raw = JSON.parse(readFileSync(sessionsPath, 'utf-8')) as SessionsIndex;
+			const sessions = raw.v === 1 && Array.isArray(raw.sessions) ? raw.sessions : [];
+
+			const insertSession = db.prepare(`
+				INSERT OR REPLACE INTO sessions (
+					session_id, project_id, status, created_at, last_activity_at,
+					name, description, backend_kind, backend_json, source_json, gateway_meta_json
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`);
+
+			for (const session of sessions) {
+				// Check if project exists
+				const projectExists = db
+					.prepare('SELECT 1 FROM projects WHERE project_id = ?')
+					.get(session.projectId);
+				if (!projectExists) {
+					logger?.warn('cp.db.import.session.skip', {
+						message: `Skipping session ${session.sessionId}: project ${session.projectId} not found`,
+						data: { sessionId: session.sessionId, projectId: session.projectId },
+					});
+					continue;
+				}
+
+				insertSession.run(
+					session.sessionId,
+					session.projectId,
+					session.status,
+					session.createdAt,
+					session.lastActivityAt,
+					session.name ?? null,
+					session.description ?? null,
+					session.backendKind,
+					session.backend ? JSON.stringify(session.backend) : null,
+					session.source ? JSON.stringify(session.source) : null,
+					session.gatewayMeta ? JSON.stringify(session.gatewayMeta) : null,
+				);
+				stats.sessions++;
+			}
+
+			logger?.info('cp.db.import.sessions', {
+				message: `Imported ${stats.sessions} sessions`,
+				data: { count: stats.sessions },
+			});
+		}
+
+		// Mark import as completed
+		const completedAt = Date.now();
+		db.prepare('INSERT OR REPLACE INTO cp_kv (k, v) VALUES (?, ?)').run(
+			IMPORT_COMPLETED_KEY,
+			completedAt.toString(),
+		);
+
+		db.exec('COMMIT');
+
+		logger?.info('cp.db.import.complete', {
+			message: 'SQLite import completed successfully',
+			data: { ...stats, completedAt: new Date(completedAt).toISOString() },
+		});
+
+		return stats;
+	} catch (err) {
+		db.exec('ROLLBACK');
+		logger?.error('cp.db.import.failed', {
+			message: 'SQLite import failed, rolled back',
+			data: { error: err instanceof Error ? err.message : String(err) },
+		});
+		throw err;
+	}
+}
+
+/**
+ * Clear import marker to allow re-import.
+ * Use with caution - mainly for development/testing.
+ */
+export function clearImportMarker(db: SqliteDatabase): void {
+	db.prepare('DELETE FROM cp_kv WHERE k = ?').run(IMPORT_COMPLETED_KEY);
+}

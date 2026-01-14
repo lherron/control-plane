@@ -24,9 +24,9 @@ import type { AgentSpacesService } from './agent-spaces-integration.js';
 import type { InjectionRegistry } from './injection-registry.js';
 import type { Ledger } from './ledger.js';
 import { applyPromptPatches } from './prompt-patches.js';
+import type { ISessionRepository } from './repository-interfaces.js';
 import type { RunHistoryRepository } from './run-history-repository.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
-import type { SessionRepository } from './session-repository.js';
 import { parseSkillFrontmatter } from './skills/frontmatter.js';
 
 const log = createLogger({ component: 'control-plane' });
@@ -331,7 +331,7 @@ export class RunManager {
 			runtimePatches: RuntimePatchStore;
 			injections: InjectionRegistry;
 			agentSpaces?: AgentSpacesService;
-			sessionRepo: SessionRepository;
+			sessionRepo: ISessionRepository;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
 			getSession: (sessionId: SessionId) => SessionRecord | undefined;

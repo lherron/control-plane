@@ -30,6 +30,11 @@ use_blockquotes := env_var_or_default("CP_DISCORD_USE_BLOCKQUOTES", "1")
 # Development
 # ─────────────────────────────────────────────────────────────
 
+# Install dependencies
+[group('dev')]
+install:
+    npm install
+
 # Build all packages
 [group('dev')]
 build:

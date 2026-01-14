@@ -1,0 +1,34 @@
+/**
+ * SQLite database module exports.
+ *
+ * This module provides:
+ * - SqliteState: database connection management
+ * - Migrations: schema evolution
+ * - Repositories: DB-backed data access
+ * - Import: legacy data migration
+ */
+
+export { SqliteState, resolveStateDbPath, sqliteDbExists } from './sqlite-state.js';
+export type { SqliteStateOptions, TransactionOptions } from './sqlite-state.js';
+
+export { runMigrations, migrations } from './migrations/index.js';
+export type { Migration } from './migrations/index.js';
+
+export {
+	ProjectRepositoryDb,
+	SpaceRepositoryDb,
+} from './repositories/index.js';
+export {
+	SessionRepositoryDb,
+	type CreateSessionOptions,
+	type UpdateSessionOptions,
+	type SessionRepositoryCallbacks,
+} from './repositories/index.js';
+
+export {
+	importLegacyData,
+	isImportCompleted,
+	getImportCompletedAt,
+	clearImportMarker,
+	type ImportStats,
+} from './import.js';

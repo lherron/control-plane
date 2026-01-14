@@ -59,7 +59,8 @@ import {
  */
 import { type NextFunction, type Request, type Response, Router, raw } from 'express';
 import { z } from 'zod';
-import type { ProjectRegistry } from './registry.js';
+import type { IProjectRepository } from './repository-interfaces.js';
+import type { ISessionRepository } from './repository-interfaces.js';
 import type { RunHistoryRepository } from './run-history-repository.js';
 import type { RunManager } from './run-manager.js';
 import type { WrkqActorDirectory } from './services/wrkq-actor-directory.js';
@@ -79,10 +80,9 @@ import {
 } from './services/wrkq-utils.js';
 import type { WrkqWriteQueue } from './services/wrkq-write-queue.js';
 import type { SessionBackendRouter } from './session-backend-router.js';
-import type { SessionRepository } from './session-repository.js';
 
 export interface WrkqRouterDeps {
-	registry: ProjectRegistry;
+	registry: IProjectRepository;
 	authToken: string;
 	wrkqCli: WrkqCli;
 	actorDirectory?: WrkqActorDirectory;
@@ -92,7 +92,7 @@ export interface WrkqRouterDeps {
 	runs?: RunManager;
 	runHistory?: RunHistoryRepository;
 	sessionBackends?: SessionBackendRouter;
-	sessionRepo?: SessionRepository;
+	sessionRepo?: ISessionRepository;
 }
 
 const ACTOR_CACHE_TTL_MS = 30_000;
@@ -703,7 +703,7 @@ function sortTasks<T extends SortableTask>(
 
 async function listProjectTasks(
 	wrkqCli: WrkqCli,
-	registry: ProjectRegistry,
+	registry: IProjectRepository,
 	projectId: string,
 	query: z.infer<typeof taskListQuerySchema>,
 ): Promise<ProjectTaskListItem[]> {
@@ -833,7 +833,7 @@ async function fetchTaskSummary(
 
 async function fetchTaskDetail(
 	wrkqCli: WrkqCli,
-	registry: ProjectRegistry,
+	registry: IProjectRepository,
 	projectId: string,
 	taskId: string,
 ): Promise<TaskDetail | null> {

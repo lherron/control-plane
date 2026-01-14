@@ -10,7 +10,7 @@ import {
 } from '@lherron/shared';
 import type { SidecarResponder, TriageContext } from '@lherron/sidecar';
 import type { Ledger } from './ledger.js';
-import type { ProjectRegistry } from './registry.js';
+import type { IProjectRepository } from './repository-interfaces.js';
 import type { RunManager } from './run-manager.js';
 
 const log = createLogger({ component: 'control-plane' });
@@ -32,7 +32,7 @@ export interface InputRouterDeps {
 	commandResponder: SidecarResponder;
 	master: MasterDecisionService;
 	runs: RunManager;
-	registry: ProjectRegistry;
+	registry: IProjectRepository;
 	ledger?: Ledger;
 	sendToGateway: (gatewayId: GatewayId, env: Envelope) => void;
 }

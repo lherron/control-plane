@@ -13,7 +13,7 @@ import type {
 	UiHandle,
 } from '@lherron/shared';
 import type { Ledger } from './ledger.js';
-import type { ProjectRegistry } from './registry.js';
+import type { IProjectRepository } from './repository-interfaces.js';
 
 type SendDelete = (ui: UiHandle) => void;
 type EmitEvent = (
@@ -40,7 +40,7 @@ export class PermissionManager {
 
 	constructor(
 		private readonly deps: {
-			registry: ProjectRegistry;
+			registry: IProjectRepository;
 			ledger: Ledger;
 			sendDelete: SendDelete;
 			permissionTimeoutMs: number;

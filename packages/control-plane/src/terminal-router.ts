@@ -9,7 +9,7 @@ import { isAbsolute, join } from 'node:path';
 import { createLogger } from '@lherron/shared';
 import express from 'express';
 import { z } from 'zod';
-import type { ProjectRegistry } from './registry.js';
+import type { IProjectRepository } from './repository-interfaces.js';
 import type {
 	CreateTerminalRequest,
 	GhosttyClient,
@@ -94,7 +94,7 @@ function tokenOk(req: express.Request, expected: string): boolean {
 export interface TerminalRouterDeps {
 	authToken: string;
 	ghosttyClient: GhosttyClient;
-	registry: ProjectRegistry;
+	registry: IProjectRepository;
 	wrkqCli: WrkqCli;
 	runManager?: {
 		createTerminalRun: (projectId: string, sessionId?: string) => { runId: string };

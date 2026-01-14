@@ -226,7 +226,8 @@ import type { Ledger } from './ledger.js';
 import type { ProjectCodeMaterializer } from './project-code-materializer.js';
 import type { ProjectCodeStore } from './project-code-store.js';
 import { applyPromptPatches } from './prompt-patches.js';
-import type { ProjectRegistry } from './registry.js';
+import type { IProjectRepository } from './repository-interfaces.js';
+import type { ISessionRepository } from './repository-interfaces.js';
 import type { RunHistoryRepository } from './run-history-repository.js';
 import type { RunManager } from './run-manager.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
@@ -234,7 +235,6 @@ import type { WrkqIndexService } from './services/wrkq-index.js';
 import { getCanonicalWrkqDbPath } from './services/wrkq-utils.js';
 import type { SessionBackendRouter } from './session-backend-router.js';
 import { handleSessionEventsStream } from './session-events-sse.js';
-import type { SessionRepository } from './session-repository.js';
 
 function tokenOk(req: express.Request, expected: string): boolean {
 	const token = req.header('x-cp-token');
@@ -242,14 +242,14 @@ function tokenOk(req: express.Request, expected: string): boolean {
 }
 
 export function createAdminRouter(deps: {
-	registry: ProjectRegistry;
+	registry: IProjectRepository;
 	runs: RunManager;
 	runHistory?: RunHistoryRepository;
 	ledger: Ledger;
 	authToken: string;
 	stateDir: string;
 	gatewayServer: GatewayServer;
-	sessionRepo: SessionRepository;
+	sessionRepo: ISessionRepository;
 	eventHub: EventHub;
 	getConnectedGateways: () => GatewayConnection[];
 	projectCodeStore: ProjectCodeStore;
