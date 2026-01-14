@@ -35,6 +35,11 @@ export { RecordingsRepositoryDb } from './repositories/index.js';
 export { WrkqActorDirectoryDb, type WrkqActorRecord } from './repositories/index.js';
 export { WrkqIndexServiceDb } from './repositories/index.js';
 
+// Catalog stores
+export { SkillCatalogStoreDb } from './repositories/index.js';
+export { HookCatalogStoreDb } from './repositories/index.js';
+export { ToolCatalogStoreDb } from './repositories/index.js';
+
 export {
 	importLegacyData,
 	isImportCompleted,

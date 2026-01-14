@@ -13,8 +13,9 @@
  * If import fails, the transaction is rolled back and can be retried.
  */
 
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { basename, dirname, join, resolve as resolvePath } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve as resolvePath } from 'node:path';
 import type {
 	Binding,
 	ProjectConfig,
@@ -33,6 +34,10 @@ type SqliteDatabase = InstanceType<typeof Database>;
 // =============================================================================
 
 const IMPORT_COMPLETED_KEY = 'cp.import.completed_at_ms';
+
+function hashBuffer(buffer: Buffer): string {
+	return createHash('sha256').update(buffer).digest('hex');
+}
 
 // =============================================================================
 // Helper Functions (matching registry.ts)
@@ -99,6 +104,10 @@ export interface ImportStats {
 	runs: number;
 	recordings: number;
 	wrkqActors: number;
+	skills: number;
+	skillResources: number;
+	hooks: number;
+	tools: number;
 	alreadyImported: boolean;
 }
 
@@ -156,6 +165,10 @@ export function importLegacyData(
 			runs: 0,
 			recordings: 0,
 			wrkqActors: 0,
+			skills: 0,
+			skillResources: 0,
+			hooks: 0,
+			tools: 0,
 			alreadyImported: true,
 		};
 	}
@@ -172,6 +185,10 @@ export function importLegacyData(
 		runs: 0,
 		recordings: 0,
 		wrkqActors: 0,
+		skills: 0,
+		skillResources: 0,
+		hooks: 0,
+		tools: 0,
 		alreadyImported: false,
 	};
 
@@ -532,6 +549,229 @@ export function importLegacyData(
 					data: { error: err instanceof Error ? err.message : String(err) },
 				});
 			}
+		}
+
+		// 7. Import skills from skills/ directory
+		const skillsDir = join(stateDir, 'skills');
+		if (existsSync(skillsDir)) {
+			const skillDirs = readdirSync(skillsDir, { withFileTypes: true })
+				.filter((d) => d.isDirectory())
+				.map((d) => d.name);
+
+			const insertSkill = db.prepare(`
+				INSERT OR REPLACE INTO skill_catalog (
+					skill_id, markdown, frontmatter_json, content_hash, created_at, updated_at
+				) VALUES (?, ?, ?, ?, ?, ?)
+			`);
+
+			const insertResource = db.prepare(`
+				INSERT OR REPLACE INTO skill_resources (
+					skill_id, path, content, content_hash, size_bytes, mime_type, last_updated_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?)
+			`);
+
+			for (const skillId of skillDirs) {
+				const skillPath = join(skillsDir, skillId);
+				const markdownPath = join(skillPath, 'SKILL.md');
+
+				if (!existsSync(markdownPath)) {
+					logger?.warn('cp.db.import.skill.skip', {
+						message: `Skipping skill ${skillId}: SKILL.md not found`,
+						data: { skillId },
+					});
+					continue;
+				}
+
+				try {
+					const markdown = readFileSync(markdownPath, 'utf8');
+					const contentHash = hashBuffer(Buffer.from(markdown));
+					const now = Date.now();
+
+					insertSkill.run(skillId, markdown, null, contentHash, now, now);
+					stats.skills++;
+
+					// Import resources (all files except SKILL.md)
+					const entries = readdirSync(skillPath, { withFileTypes: true, recursive: true });
+					for (const entry of entries) {
+						if (!entry.isFile()) continue;
+
+						// Get relative path - for recursive entries, entry.path contains the directory
+						let fullPath: string;
+						let relativePath: string;
+						if (typeof entry.parentPath === 'string' || typeof entry.path === 'string') {
+							// Node 20+ recursive mode returns entry.parentPath or entry.path as the dir
+							const parentDir =
+								(entry as { parentPath?: string }).parentPath ||
+								(entry as { path?: string }).path ||
+								skillPath;
+							fullPath = join(parentDir, entry.name);
+							relativePath = relative(skillPath, fullPath).replace(/\\/g, '/');
+						} else {
+							fullPath = join(skillPath, entry.name);
+							relativePath = entry.name;
+						}
+
+						if (relativePath === 'SKILL.md') continue;
+
+						const content = readFileSync(fullPath);
+						const resourceHash = hashBuffer(content);
+						const fileStat = statSync(fullPath);
+
+						insertResource.run(
+							skillId,
+							relativePath,
+							content,
+							resourceHash,
+							fileStat.size,
+							null, // mime_type
+							fileStat.mtimeMs,
+						);
+						stats.skillResources++;
+					}
+				} catch (err) {
+					logger?.warn('cp.db.import.skill.error', {
+						message: `Failed to import skill ${skillId}`,
+						data: { skillId, error: err instanceof Error ? err.message : String(err) },
+					});
+				}
+			}
+
+			logger?.info('cp.db.import.skills', {
+				message: `Imported ${stats.skills} skills with ${stats.skillResources} resources`,
+				data: { skills: stats.skills, resources: stats.skillResources },
+			});
+		}
+
+		// 8. Import hooks from hooks/ directory
+		const hooksDir = join(stateDir, 'hooks');
+		if (existsSync(hooksDir)) {
+			const hookDirs = readdirSync(hooksDir, { withFileTypes: true })
+				.filter((d) => d.isDirectory())
+				.map((d) => d.name);
+
+			const insertHook = db.prepare(`
+				INSERT OR REPLACE INTO hook_catalog (
+					hook_id, name, events_json, typescript, content_hash, created_at, updated_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?)
+			`);
+
+			for (const hookId of hookDirs) {
+				const hookPath = join(hooksDir, hookId);
+				const typescriptPath = join(hookPath, 'hook.ts');
+				const metaPath = join(hookPath, 'meta.json');
+
+				if (!existsSync(typescriptPath) || !existsSync(metaPath)) {
+					logger?.warn('cp.db.import.hook.skip', {
+						message: `Skipping hook ${hookId}: hook.ts or meta.json not found`,
+						data: { hookId },
+					});
+					continue;
+				}
+
+				try {
+					const typescript = readFileSync(typescriptPath, 'utf8');
+					const metaRaw = readFileSync(metaPath, 'utf8');
+					const meta = JSON.parse(metaRaw) as {
+						hookId: string;
+						name: string;
+						events: string[];
+						contentHash: string;
+						createdAt: number;
+						updatedAt: number;
+					};
+
+					const contentHash = hashBuffer(Buffer.from(typescript));
+					const eventsJson = JSON.stringify(meta.events);
+
+					insertHook.run(
+						hookId,
+						meta.name,
+						eventsJson,
+						typescript,
+						contentHash,
+						meta.createdAt,
+						meta.updatedAt,
+					);
+					stats.hooks++;
+				} catch (err) {
+					logger?.warn('cp.db.import.hook.error', {
+						message: `Failed to import hook ${hookId}`,
+						data: { hookId, error: err instanceof Error ? err.message : String(err) },
+					});
+				}
+			}
+
+			logger?.info('cp.db.import.hooks', {
+				message: `Imported ${stats.hooks} hooks`,
+				data: { count: stats.hooks },
+			});
+		}
+
+		// 9. Import tools from tools/ directory
+		const toolsDir = join(stateDir, 'tools');
+		if (existsSync(toolsDir)) {
+			const toolDirs = readdirSync(toolsDir, { withFileTypes: true })
+				.filter((d) => d.isDirectory())
+				.map((d) => d.name);
+
+			const insertTool = db.prepare(`
+				INSERT OR REPLACE INTO tool_catalog (
+					tool_id, name, description, schema_json, typescript, content_hash, created_at, updated_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			`);
+
+			for (const toolId of toolDirs) {
+				const toolPath = join(toolsDir, toolId);
+				const typescriptPath = join(toolPath, 'tool.ts');
+				const metaPath = join(toolPath, 'meta.json');
+
+				if (!existsSync(typescriptPath) || !existsSync(metaPath)) {
+					logger?.warn('cp.db.import.tool.skip', {
+						message: `Skipping tool ${toolId}: tool.ts or meta.json not found`,
+						data: { toolId },
+					});
+					continue;
+				}
+
+				try {
+					const typescript = readFileSync(typescriptPath, 'utf8');
+					const metaRaw = readFileSync(metaPath, 'utf8');
+					const meta = JSON.parse(metaRaw) as {
+						toolId: string;
+						name: string;
+						description: string;
+						schema: Record<string, unknown>;
+						contentHash: string;
+						createdAt: number;
+						updatedAt: number;
+					};
+
+					const contentHash = hashBuffer(Buffer.from(typescript));
+					const schemaJson = JSON.stringify(meta.schema);
+
+					insertTool.run(
+						toolId,
+						meta.name,
+						meta.description,
+						schemaJson,
+						typescript,
+						contentHash,
+						meta.createdAt,
+						meta.updatedAt,
+					);
+					stats.tools++;
+				} catch (err) {
+					logger?.warn('cp.db.import.tool.error', {
+						message: `Failed to import tool ${toolId}`,
+						data: { toolId, error: err instanceof Error ? err.message : String(err) },
+					});
+				}
+			}
+
+			logger?.info('cp.db.import.tools', {
+				message: `Imported ${stats.tools} tools`,
+				data: { count: stats.tools },
+			});
 		}
 
 		// Mark import as completed

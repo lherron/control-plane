@@ -29,11 +29,14 @@ import { SkillCatalogStore } from './catalog/skill-catalog-store.js';
 import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
 import { type ControlPlaneConfig, loadConfig } from './config.js';
 import {
+	HookCatalogStoreDb,
 	ProjectRepositoryDb,
 	RecordingsRepositoryDb,
 	RunHistoryRepositoryDb,
 	SessionRepositoryDb,
+	SkillCatalogStoreDb,
 	SqliteState,
+	ToolCatalogStoreDb,
 	WrkqActorDirectoryDb,
 	WrkqIndexServiceDb,
 	importLegacyData,
@@ -58,6 +61,7 @@ import { RecordingsManager } from './recordings/manager.js';
 import { RecordingsRepository } from './recordings/repository.js';
 import { ProjectRegistry } from './registry.js';
 import type {
+	Catalogs,
 	IProjectRepository,
 	IRunHistoryRepository,
 	ISessionRepository,
@@ -167,11 +171,21 @@ async function main(): Promise<void> {
 			data: { projectCount: registry.listProjects().length },
 		});
 	}
-	const catalogs = {
-		skills: new SkillCatalogStore(cfg.stateDir),
-		hooks: new HookCatalogStore(cfg.stateDir),
-		tools: new ToolCatalogStore(cfg.stateDir),
-	};
+	// Initialize catalog stores - select file or DB implementation based on config
+	const catalogs: Catalogs = sqliteState
+		? {
+				skills: new SkillCatalogStoreDb(sqliteState.db, cfg.stateDir),
+				hooks: new HookCatalogStoreDb(sqliteState.db, cfg.stateDir),
+				tools: new ToolCatalogStoreDb(sqliteState.db, cfg.stateDir),
+			}
+		: {
+				skills: new SkillCatalogStore(cfg.stateDir),
+				hooks: new HookCatalogStore(cfg.stateDir),
+				tools: new ToolCatalogStore(cfg.stateDir),
+			};
+	log.info(sqliteState ? 'cp.catalogs.sqlite' : 'cp.catalogs.files', {
+		message: `Using ${sqliteState ? 'SQLite-backed' : 'file-backed'} catalog stores`,
+	});
 	const projectCodeStore = new ProjectCodeStore(registry, catalogs);
 	const projectMaterializer = new ProjectCodeMaterializer(registry, projectCodeStore, catalogs);
 	const runtimePatches = new RuntimePatchStore();

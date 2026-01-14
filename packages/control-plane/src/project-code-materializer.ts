@@ -10,12 +10,9 @@ import type {
 	ProjectMaterializedManifest,
 	ProjectSkillResource,
 } from '@lherron/shared';
-import type { HookCatalogStore } from './catalog/hook-catalog-store.js';
-import type { SkillCatalogStore } from './catalog/skill-catalog-store.js';
-import type { ToolCatalogStore } from './catalog/tool-catalog-store.js';
 import { atomicWriteJson } from './fs.js';
 import type { ProjectCodeStore, ProjectCodeUpdateInput } from './project-code-store.js';
-import type { IProjectRepository } from './repository-interfaces.js';
+import type { Catalogs, IProjectRepository } from './repository-interfaces.js';
 import { parseSkillFrontmatter } from './skills/frontmatter.js';
 
 export interface MaterializeOptions {
@@ -167,11 +164,7 @@ export class ProjectCodeMaterializer {
 	constructor(
 		private readonly registry: IProjectRepository,
 		private readonly codeStore: ProjectCodeStore,
-		private readonly catalogs: {
-			skills: SkillCatalogStore;
-			hooks: HookCatalogStore;
-			tools: ToolCatalogStore;
-		},
+		private readonly catalogs: Catalogs,
 	) {}
 
 	async materialize(

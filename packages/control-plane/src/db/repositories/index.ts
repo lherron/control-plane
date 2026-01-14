@@ -18,3 +18,8 @@ export { RecordingsRepositoryDb } from './recordings-repository.js';
 export { WrkqActorDirectoryDb } from './wrkq-actor-directory.js';
 export type { WrkqActorRecord } from './wrkq-actor-directory.js';
 export { WrkqIndexServiceDb } from './wrkq-index-service.js';
+
+// Catalog stores
+export { SkillCatalogStoreDb } from './skill-catalog-store.js';
+export { HookCatalogStoreDb } from './hook-catalog-store.js';
+export { ToolCatalogStoreDb } from './tool-catalog-store.js';

@@ -10,8 +10,10 @@ import type {
 	Binding,
 	ConversationRef,
 	GatewayId,
+	HookCatalogMeta,
 	ProjectConfig,
 	ProjectId,
+	ProjectSkillResource,
 	RunDetail,
 	RunId,
 	RunStatus,
@@ -21,6 +23,7 @@ import type {
 	SessionGatewayMeta,
 	SessionId,
 	SessionRecord,
+	ToolCatalogMeta,
 } from '@lherron/shared';
 
 // =============================================================================
@@ -244,4 +247,100 @@ export interface IWrkqActorDirectory {
 			meta?: Record<string, unknown> | null;
 		},
 	): WrkqActorRecord;
+}
+
+// =============================================================================
+// ISkillCatalogStore Interface
+// =============================================================================
+
+/**
+ * Interface for skill catalog storage.
+ *
+ * Both SkillCatalogStore (file-based) and SkillCatalogStoreDb (SQLite)
+ * implement this interface, allowing them to be used interchangeably.
+ */
+export interface ISkillCatalogStore {
+	// Query
+	readMarkdown(skillId: string): Promise<string>;
+	listResources(skillId: string): Promise<ProjectSkillResource[]>;
+	hasSkill(skillId: string): Promise<boolean>;
+
+	// Mutations
+	writeMarkdown(skillId: string, markdown: string): Promise<string>;
+	writeResource(
+		skillId: string,
+		resourcePath: string,
+		content: Buffer,
+	): Promise<ProjectSkillResource>;
+
+	// Materialization
+	copyToDir(skillId: string, destDir: string): Promise<void>;
+	syncFromDir(
+		skillId: string,
+		sourceDir: string,
+		options: { deleteMissing: boolean },
+	): Promise<ProjectSkillResource[]>;
+}
+
+// =============================================================================
+// IHookCatalogStore Interface
+// =============================================================================
+
+/**
+ * Interface for hook catalog storage.
+ *
+ * Both HookCatalogStore (file-based) and HookCatalogStoreDb (SQLite)
+ * implement this interface, allowing them to be used interchangeably.
+ */
+export interface IHookCatalogStore {
+	// Query
+	readHook(hookId: string): Promise<{ typescript: string; meta: HookCatalogMeta }>;
+	hasHook(hookId: string): Promise<boolean>;
+
+	// Mutations
+	writeHook(input: {
+		hookId: string;
+		name: string;
+		events: string[];
+		typescript: string;
+	}): Promise<HookCatalogMeta>;
+}
+
+// =============================================================================
+// IToolCatalogStore Interface
+// =============================================================================
+
+/**
+ * Interface for tool catalog storage.
+ *
+ * Both ToolCatalogStore (file-based) and ToolCatalogStoreDb (SQLite)
+ * implement this interface, allowing them to be used interchangeably.
+ */
+export interface IToolCatalogStore {
+	// Query
+	readTool(toolId: string): Promise<{ typescript: string; meta: ToolCatalogMeta }>;
+	hasTool(toolId: string): Promise<boolean>;
+
+	// Mutations
+	writeTool(input: {
+		toolId: string;
+		name: string;
+		description: string;
+		schema: Record<string, unknown>;
+		typescript: string;
+	}): Promise<ToolCatalogMeta>;
+}
+
+// =============================================================================
+// Catalogs Type (for dependency injection)
+// =============================================================================
+
+/**
+ * Type for the catalogs object passed to various services.
+ * Contains all three catalog stores.
+ */
+export interface Catalogs {
+	skills: ISkillCatalogStore;
+	hooks: IHookCatalogStore;
+	tools: IToolCatalogStore;
 }

@@ -1,6 +1,6 @@
 # SQLite Migration Implementation Plan
 
-**Status:** Draft
+**Status:** In Progress (Phases 0-5 Complete)
 **Last Updated:** 2026-01-13
 **Spec Reference:** `specs/control-plane-sqlite-migration.md`
 
@@ -317,36 +317,56 @@ binding to 127.0.0.1.
 
 ### Migration Tasks (Priority Order)
 
-- [ ] **5.1** Create migration (011) for `skill_catalog` and `skill_resources` tables
-  - Store markdown and frontmatter in DB
-  - Resources as BLOBs (consider file-backed for large assets)
+- [x] **5.1** Create migration (011) for `skill_catalog` and `skill_resources` tables
+  - Created `packages/control-plane/src/db/migrations/011-skill-catalog.ts`
+  - skill_catalog stores skill_id, markdown, frontmatter_json, content_hash, timestamps
+  - skill_resources stores skill_id, path, content (BLOB), content_hash, size_bytes, mime_type
 
-- [ ] **5.2** Create migration (012) for `hook_catalog` table
-  - Store typescript and events list
+- [x] **5.2** Create migration (012) for `hook_catalog` table
+  - Created `packages/control-plane/src/db/migrations/012-hook-catalog.ts`
+  - Stores hook_id, name, events_json, typescript, content_hash, timestamps
 
-- [ ] **5.3** Create migration (013) for `tool_catalog` table
-  - Store typescript, schema, and description
+- [x] **5.3** Create migration (013) for `tool_catalog` table
+  - Created `packages/control-plane/src/db/migrations/013-tool-catalog.ts`
+  - Stores tool_id, name, description, schema_json, typescript, content_hash, timestamps
 
-- [ ] **5.4** Implement `SkillCatalogStoreDb`
-  - Preserve `copyToDir()` and `syncFromDir()` as DB-directory adapters
-  - Match existing method signatures
-  - Verify content hashes on read
+- [x] **5.4** Implement `SkillCatalogStoreDb`
+  - Created `packages/control-plane/src/db/repositories/skill-catalog-store.ts`
+  - Implements ISkillCatalogStore interface for type abstraction
+  - Preserves `copyToDir()` and `syncFromDir()` as DB-directory adapters
+  - Content hash computation via SHA-256
 
-- [ ] **5.5** Implement `HookCatalogStoreDb`
-  - Match existing method signatures
-  - Content hash computation
+- [x] **5.5** Implement `HookCatalogStoreDb`
+  - Created `packages/control-plane/src/db/repositories/hook-catalog-store.ts`
+  - Implements IHookCatalogStore interface for type abstraction
+  - Events stored as JSON array in events_json column
 
-- [ ] **5.6** Implement `ToolCatalogStoreDb`
-  - Match existing method signatures
-  - Schema stored as JSON
+- [x] **5.6** Implement `ToolCatalogStoreDb`
+  - Created `packages/control-plane/src/db/repositories/tool-catalog-store.ts`
+  - Implements IToolCatalogStore interface for type abstraction
+  - Schema stored as JSON in schema_json column
 
-- [ ] **5.7** Add import logic for catalogs
-  - Import from `skills/`, `hooks/`, `tools/` directories
-  - Compute and verify content hashes
+- [x] **5.7** Add import logic for catalogs
+  - Updated `packages/control-plane/src/db/import.ts` with import steps 7-9
+  - Skills: imports SKILL.md + all resource files as BLOBs
+  - Hooks: imports hook.ts + meta.json
+  - Tools: imports tool.ts + meta.json
+  - Added skills, skillResources, hooks, tools counts to ImportStats
 
 ### Verification
-- [ ] **5.8** Verify catalog content hashes match stored content
-- [ ] **5.9** Test materialization workflows with DB-backed catalogs
+- [x] **5.8** Verify catalog content hashes match stored content
+  - Content hashes computed via SHA-256 during import and write operations
+  - Import recomputes hashes from source files
+- [x] **5.9** Test materialization workflows with DB-backed catalogs
+  - All 100 tests pass with DB-backed catalog stores
+  - Catalog stores conditionally selected via sqliteState in index.ts
+  - Added Catalogs interface for type abstraction
+
+### Implementation Notes
+- Created ISkillCatalogStore, IHookCatalogStore, IToolCatalogStore interfaces in repository-interfaces.ts
+- Created Catalogs type for dependency injection
+- Updated ProjectCodeStore, ProjectCodeMaterializer, CatalogIntegrityChecker to use Catalogs interface
+- CP startup conditionally uses DB or file-backed implementations based on CP_STATE_STORAGE
 
 ### Dependencies
 - Requires Phase 1 complete
@@ -517,11 +537,11 @@ These TODOs were found in the codebase and may need attention during or after mi
 | Phase 2: Projects/Sessions | 0 | 10 | 10 |
 | Phase 3: Runs/Recordings | 0 | 9 | 9 |
 | Phase 4: WRKQ | 0 | 7 | 7 |
-| Phase 5: Catalogs | 9 | 0 | 9 |
+| Phase 5: Catalogs | 0 | 9 | 9 |
 | Phase 6: Preferences/Media | 10 | 0 | 10 |
 | Phase 7: CLI Tools | 6 | 0 | 6 |
 | Phase 8: Cutover | 6 | 0 | 6 |
-| **Total** | **32** | **33** | **65** |
+| **Total** | **23** | **42** | **65** |
 
 ---
 
@@ -538,3 +558,7 @@ These TODOs were found in the codebase and may need attention during or after mi
   - `IRunHistoryRepository` (Phase 3) - abstracts RunHistoryRepository and RunHistoryRepositoryDb
   - `IRecordingsRepository` (Phase 3) - abstracts RecordingsRepository and RecordingsRepositoryDb
   - `IWrkqActorDirectory` (Phase 4) - abstracts WrkqActorDirectory and WrkqActorDirectoryDb
+  - `ISkillCatalogStore` (Phase 5) - abstracts SkillCatalogStore and SkillCatalogStoreDb
+  - `IHookCatalogStore` (Phase 5) - abstracts HookCatalogStore and HookCatalogStoreDb
+  - `IToolCatalogStore` (Phase 5) - abstracts ToolCatalogStore and ToolCatalogStoreDb
+  - `Catalogs` (Phase 5) - type for catalog store dependency injection

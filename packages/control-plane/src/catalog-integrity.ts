@@ -1,9 +1,6 @@
 import type { ProjectId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type { HookCatalogStore } from './catalog/hook-catalog-store.js';
-import type { SkillCatalogStore } from './catalog/skill-catalog-store.js';
-import type { ToolCatalogStore } from './catalog/tool-catalog-store.js';
-import type { IProjectRepository } from './repository-interfaces.js';
+import type { Catalogs, IProjectRepository } from './repository-interfaces.js';
 
 export interface IntegrityIssue {
 	code: string;
@@ -36,11 +33,7 @@ function findDuplicates(entries: { name: string; enabled: boolean }[]): string[]
 export class CatalogIntegrityChecker {
 	constructor(
 		private readonly registry: IProjectRepository,
-		private readonly catalogs: {
-			skills: SkillCatalogStore;
-			hooks: HookCatalogStore;
-			tools: ToolCatalogStore;
-		},
+		private readonly catalogs: Catalogs,
 	) {}
 
 	async checkSpace(projectId: ProjectId): Promise<CatalogIntegrityResult> {
