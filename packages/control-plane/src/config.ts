@@ -39,13 +39,15 @@ export interface ControlPlaneConfig {
 export type StateStorageMode = 'auto' | 'sqlite' | 'files';
 
 function normalizeStateStorage(input?: string): StateStorageMode {
-	switch ((input ?? 'auto').toLowerCase()) {
+	switch ((input ?? 'sqlite').toLowerCase()) {
 		case 'sqlite':
 			return 'sqlite';
 		case 'files':
 			return 'files';
-		default:
+		case 'auto':
 			return 'auto';
+		default:
+			return 'sqlite';
 	}
 }
 

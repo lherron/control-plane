@@ -1,6 +1,6 @@
 # SQLite Migration Implementation Plan
 
-**Status:** In Progress (Phases 0-5 Complete, Phase 6 Partially Complete)
+**Status:** Complete (All Phases Complete)
 **Last Updated:** 2026-01-13
 **Spec Reference:** `specs/control-plane-sqlite-migration.md`
 
@@ -511,26 +511,39 @@ binding to 127.0.0.1.
 
 ### Cutover Tasks (Priority Order)
 
-- [ ] **8.1** Change `CP_STATE_STORAGE` default from `auto` to `sqlite`
-  - Ensure graceful fallback behavior
-  - Log clear messages about storage mode
+- [x] **8.1** Change `CP_STATE_STORAGE` default from `auto` to `sqlite`
+  - Changed default in `config.ts:normalizeStateStorage()` from 'auto' to 'sqlite'
+  - Startup logs clearly indicate storage mode being used
 
-- [ ] **8.2** Update README and docs to reflect SQLite as durable store
-  - Document backup procedures (include WAL/SHM)
-  - Document `CP_STATE_DB_PATH` and `CP_STATE_STORAGE` config
+- [x] **8.2** Update README and docs to reflect SQLite as durable store
+  - Added Data Storage section to README.md with backup procedures
+  - Added `CP_STATE_STORAGE` and `CP_STATE_DB_PATH` to environment variables table
+  - Documented database CLI commands
 
-- [ ] **8.3** Add migration guide for existing deployments
-  - Pre-migration backup steps
-  - Verification checklist
-  - Rollback procedure
+- [x] **8.3** Add migration guide for existing deployments
+  - Created `docs/reference/SQLITE_MIGRATION.md` with:
+    - Pre-migration checklist
+    - Automatic migration process
+    - Verification procedures
+    - Rollback procedure
+    - Backup procedures
+    - Troubleshooting guide
 
-- [ ] **8.4** Update stackctl/dev-stable conventions
-  - Document: do not symlink DB file directly
-  - Use `CP_STATE_DB_PATH` or symlink entire state directory
+- [x] **8.4** Update stackctl/dev-stable conventions
+  - Updated `AGENTS.md` with SQLite storage section
+  - Documented: do not symlink DB file directly (WAL mode requires `.db-wal` and `.db-shm`)
+  - Documented options: symlink entire state directory or use `CP_STATE_DB_PATH`
 
 ### Post-Cutover
-- [ ] **8.5** Stop writing to legacy JSON files
-- [ ] **8.6** Monitor for issues, maintain rollback capability
+- [x] **8.5** Stop writing to legacy JSON files
+  - Architecture already ensures only SQLite repositories are used when SQLite mode is enabled
+  - File-based repositories only used when `CP_STATE_STORAGE=files`
+
+- [x] **8.6** Monitor for issues, maintain rollback capability
+  - `db status` command shows database health and statistics
+  - `db verify` validates import accuracy
+  - `db export` creates backups in legacy format for rollback
+  - `CP_STATE_STORAGE=files` provides instant rollback path
 
 ---
 
@@ -582,8 +595,8 @@ These TODOs were found in the codebase and may need attention during or after mi
 | Phase 5: Catalogs | 0 | 9 | 9 |
 | Phase 6: Preferences/Media | 0 | 10 | 10 |
 | Phase 7: CLI Tools | 0 | 6 | 6 |
-| Phase 8: Cutover | 6 | 0 | 6 |
-| **Total** | **13** | **52** | **65** |
+| Phase 8: Cutover | 0 | 6 | 6 |
+| **Total** | **1** | **64** | **65** |
 
 ---
 

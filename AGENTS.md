@@ -34,12 +34,19 @@ wrkq touch --project webwrkq inbox/new-task -t "New Task"
 ### Env + state layout
 - Templates: `~/.tooling/stacks/env/*.env`
 - Generated: `~/.tooling/stacks/env/generated/*.env`
-- Each repo’s `.env.local` is **symlinked** to the generated file.
+- Each repo's `.env.local` is **symlinked** to the generated file.
 - `TOOL_STACK=dev|stable` is injected into base env files (available to all services).
   - If a UI needs it via Vite, ensure `envPrefix` includes `TOOL_`.
 - Canonical DB: `~/.control-plane/projects-wrkq.db` (shared).
 - CP state/logs: `~/.control-plane/dev/state` + `~/.control-plane/dev/logs` (dev), `~/.control-plane/state` + `~/.control-plane/logs` (stable).
-- `projects.json` is **symlinked** from dev → stable so CP only sees dev project roots.
+
+### SQLite storage (new)
+- Control Plane now uses SQLite (`control-plane.db`) instead of JSON files.
+- **Do NOT symlink the DB file directly** - SQLite uses WAL mode with `.db-wal` and `.db-shm` files.
+- Options for shared state between dev/stable:
+  - Symlink the entire state directory: `ln -s ~/.control-plane/state ~/.control-plane/dev/state`
+  - Use `CP_STATE_DB_PATH` to point both stacks at a shared database
+- Legacy `projects.json` symlink is no longer needed (data is in SQLite).
 
 ### Logs + tmux
 - File logs: `~/.tooling/stacks/logs/<stack>/stack-<stack>-*.log`
