@@ -15,9 +15,11 @@ Concrete offenders: `wrkq-router.ts` (~3920 LOC), `admin-router.ts` (~1824 LOC),
 
 5) **Stop duplicating implementations for file vs SQLite backends (choose a default and deprecate the other).**  
 You have parallel class families for file-backed and SQLite-backed storage (projects, catalogs, wrkq index, etc.). That doubles surface area, doubles tests, and guarantees behavior drift. If SQLite is the future (it looks like it is), refactor so “files” becomes *migration-only* + test fixture support, not a first-class runtime mode. The wrkq index is the clearest example: `services/wrkq-index.ts` and `db/repositories/wrkq-index-service.ts` duplicate types and logic—extract shared logic once and plug in persistence, or delete the legacy path.
+**USER NOTE: SQLite is now the de facto standard, delete all the old file storage references, no more migrations are needed**
 
 6) **Refactor `RunManager` into coherent components with an explicit state machine.**  
 `RunManager` currently mixes: queueing, active run tracking, event ingestion, output truncation, tool history/approval state, persistence, and event emission. That’s too many responsibilities, which is why the file keeps growing. Split into at least: `RunQueue`, `RunLifecycleStateMachine` (explicit transitions + guards), `RunEventProjector` (turn session events into run mutations), `ToolHistoryTracker`, and `RunPersistence`. Keep “state transition logic” pure and testable; keep “I/O” in adapters.
+**User Note: There is a detailed plan for this in specs/runmanager-refactor.md**
 
 7) **Make runtime validation real (stop “validating” with Zod then using raw `req.body` / `.passthrough()` everywhere).**  
 The admin router uses Zod but then effectively treats some complex fields as “whatever came in,” and `.passthrough()` is used as a substitute for a real discriminated union schema. That’s not validation; it’s “check one field exists.” Refactor to discriminated unions for things like `sessionBackend` and permission policy, and use `parseResult.data` consistently. Then mirror that on the client: the admin-ui `fetchWithAuth` returns `JSON.parse(text) as T` with zero runtime checks—so any server/client drift becomes a production bug instead of a dev-time error.
@@ -30,5 +32,6 @@ Examples: `appendFileSync` in the control-plane request logging middleware (sync
 
 10) **Tighten monorepo hygiene: one package manager, one lockfile, consistent build + docs.**  
 You have both `package-lock.json` and `pnpm-lock.yaml`, plus scripts/docs that don’t match current CLI flags/env vars (e.g., Justfile invoking `gateway-terminal` with `--space` while the binary requires `--project`). Pick a single package manager and enforce it. Make docs executable (doctest-style or CI smoke checks) so they can’t silently rot.
+**User Note: Migrate everything to bun.  However note that we still publish to npmjs. We do not need node compatibility - the npmjs package will use bun, it is assumed the users installing the package will have bun installed**
 
 If you only do three things first: **(1) rotate/remove leaked tokens**, **(2) unify env vars + project/space naming**, **(3) split `wrkq-router` + centralize auth/error handling**. Everything else gets dramatically easier once those are fixed.
