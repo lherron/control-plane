@@ -6,7 +6,7 @@ compose = ["space:defaults@stable"]
 
 [targets.ralph-plan]
 description = "Ralph planning loop"
-compose = ["space:ralph-plan-loop@stable"]
+compose = ["space:ralph-plan-loop@dev", "space:praesidium-defaults@dev"]
 
 [targets.ralph-build]
 description = "Ralph build loop"

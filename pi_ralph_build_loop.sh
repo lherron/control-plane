@@ -1,20 +1,20 @@
 #!/bin/bash
-# Ralph Planning Loop (Codex)
-# Usage: ./ralph_plan_loop_codex.sh [max_iterations]
+# Ralph Build Loop (Pi Harness)
+# Usage: ./pi_ralph_build_loop.sh [max_iterations]
 
 set -euo pipefail
 MAX=${1:-0}
 ITER=0
 BRANCH=$(git branch --show-current)
 
-echo "━━━ Ralph Plan Loop (Codex) ━━━"
+echo "━━━ Ralph Build Loop (Pi) ━━━"
 echo "Branch: $BRANCH"
 [ $MAX -gt 0 ] && echo "Max: $MAX"
 
 while true; do
     [ $MAX -gt 0 ] && [ $ITER -ge $MAX ] && { echo "Done: $MAX iterations"; break; }
-    codex --full-auto "$(cat RALPH_PLAN_PROMPT.md)"
+    eval "cat RALPH_BUILD_PROMPT.md | $(asp run ralph-build --harness pi --yolo --print-command --no-interactive)"
     git push origin "$BRANCH" 2>/dev/null || git push -u origin "$BRANCH"
     ITER=$((ITER + 1))
-    echo -e "\n══════ PLAN ITERATION $ITER ══════\n"
+    echo -e "\n══════ BUILD ITERATION $ITER ══════\n"
 done
