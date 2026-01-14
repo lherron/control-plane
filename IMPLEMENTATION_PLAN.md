@@ -1,0 +1,499 @@
+# SQLite Migration Implementation Plan
+
+**Status:** Draft
+**Last Updated:** 2026-01-13
+**Spec Reference:** `specs/control-plane-sqlite-migration.md`
+
+## Overview
+
+This plan outlines the migration from JSON file-based persistence to SQLite for the Control Plane (CP). The migration follows the rollout sequence defined in the spec (lines 996-1005) to minimize risk and behavioral changes.
+
+## Current State Summary
+
+All persistence currently uses JSON files under `CP_STATE_DIR`:
+- `ProjectRegistry` -> `projects.json`, `bindings.json`
+- `SessionRepository` -> `sessions/index.json`
+- `RunHistoryRepository` -> `runs/index.json`, `runs/*.json`
+- `RecordingsRepository` -> `recordings/index.json`, `recordings/<id>/meta.json`, `recordings/<id>/events.jsonl`
+- `WrkqIndexService` -> `wrkq-index.json`
+- `WrkqActorDirectory` -> `wrkq-actors.json`
+- `SkillCatalogStore`, `HookCatalogStore`, `ToolCatalogStore` -> `skills/`, `hooks/`, `tools/`
+- Media storage -> `media/*.bin`, `media/*.json`
+- `PreferenceStore` -> **in-memory only** (TODO at line 24)
+
+**Current Implementation Status:**
+- No SQLite driver installed (no `better-sqlite3` in package.json)
+- No database code exists anywhere in the codebase
+- All 11 repositories use file-based persistence
+- 3 TODOs in code await SQLite implementation
+
+---
+
+## Discovered Issues
+
+This section documents issues discovered during codebase audit that are relevant to but not blocking the SQLite migration.
+
+### WrkqIndexService Instantiation Bug
+
+**Location:** `packages/control-plane/src/index.ts` (line 714)
+
+**Issue:** The `WrkqIndexService` is NOT instantiated in the CP startup. Line 714 passes `wrkqIndex: undefined` to the services. While a wrkq watch subprocess exists, it is effectively orphaned from the running system.
+
+**Impact:**
+- Not blocking for SQLite migration
+- The wrkq index feature may not function as expected
+- Should be tracked and fixed as a separate bug
+
+**Recommendation:** Create a separate issue to investigate and fix the WrkqIndexService instantiation before or in parallel with Phase 4 (WRKQ migration).
+
+### Test Coverage Gaps
+
+**Finding:** The control-plane backend has minimal test coverage:
+- Only `admin-ui` has tests (1 unit test, 4 E2E tests)
+- No unit tests exist for any of the 11 repository implementations
+- E2E tests have conditional execution patterns that could mask failures
+
+**Impact:**
+- Higher risk of regression during SQLite migration
+- Manual verification required for each phase
+
+**Recommendation:** Consider adding repository-level unit tests as part of each migration phase:
+- Phase 2: Add tests for `ProjectRepositoryDb` and `SessionRepositoryDb`
+- Phase 3: Add tests for `RunHistoryRepositoryDb` and `RecordingsRepositoryDb`
+- Phase 4: Add tests for `WrkqActorDirectoryDb` and `WrkqIndexServiceDb`
+- Phase 5: Add tests for catalog store implementations
+- Phase 6: Add tests for `PreferenceStoreDb` and `MediaRepositoryDb`
+
+This would establish a test baseline that persists beyond the migration.
+
+---
+
+## Phase 0: Prerequisites
+
+**Goal:** Install dependencies and prepare the codebase for SQLite integration.
+
+### Dependency Tasks
+
+- [ ] **0.1** Install `better-sqlite3` package
+  - Run `npm install better-sqlite3`
+  - Synchronous API simplifies transaction handling
+  - Well-maintained with good TypeScript support
+
+- [ ] **0.2** Install TypeScript types for `better-sqlite3`
+  - Run `npm install -D @types/better-sqlite3`
+  - Required for type-safe database operations
+
+- [ ] **0.3** Verify native module builds correctly
+  - Test build on target platforms (darwin, linux)
+  - Add to CI build verification if needed
+
+### Dependencies
+- Phase 0 must complete before any Phase 1 work begins
+
+---
+
+## Phase 1: Foundation and Infrastructure
+
+**Goal:** Introduce shared DB handle, migrations framework, and rollout control.
+
+### Infrastructure Tasks (Priority Order)
+
+- [ ] **1.1** Create `SqliteState` module (`packages/control-plane/src/db/sqlite-state.ts`)
+  - Initialize DB connection with PRAGMAs (WAL, synchronous=NORMAL, foreign_keys=ON, busy_timeout=5000)
+  - Handle `CP_STATE_DB_PATH` and default path resolution with `realpath()` normalization
+  - Provide transaction helpers and SQLITE_BUSY retry logic
+  - Use `better-sqlite3` driver (installed in Phase 0)
+
+- [ ] **1.2** Create migrations framework (`packages/control-plane/src/db/migrations/`)
+  - Implement `schema_migrations` table tracking
+  - Support version-ordered migration execution
+  - Provide rollback capability for failed migrations
+  - Mirror schema version to `PRAGMA user_version`
+
+- [ ] **1.3** Add storage configuration options to `config.ts`
+  - Add `CP_STATE_STORAGE` env var with values: `auto` (default), `sqlite`, `files`
+  - Add `CP_STATE_DB_PATH` env var for custom database file location
+  - Both env vars currently missing from config.ts and must be added
+
+- [ ] **1.4** Create initial migration (001) with core infrastructure tables
+  - `schema_migrations` - migration tracking
+  - `cp_kv` - key/value metadata (import markers, versioning)
+
+- [ ] **1.5** Add DB initialization to CP startup
+  - Conditionally initialize based on `CP_STATE_STORAGE`
+  - Run pending migrations on startup
+  - Log migration status
+
+### Dependencies
+- Requires Phase 0 complete (better-sqlite3 installed)
+- Phase 1 tasks are foundational; later phases depend on 1.1-1.4 being complete
+
+---
+
+## Phase 2: Projects and Sessions (Highest Value, Lowest Complexity)
+
+**Goal:** Migrate `ProjectRegistry` and `SessionRepository` to SQLite.
+
+### Migration Tasks (Priority Order)
+
+- [ ] **2.1** Create migration (002) for `projects` table
+  - Schema per spec: `project_id`, `root_dir`, `created_at`, JSON columns for policies/configs
+  - Include indexes for common access patterns
+
+- [ ] **2.2** Create migration (003) for `project_code` and `project_code_resources` tables
+  - Support inline skills/hooks/tools per project
+  - FK cascade delete from projects
+
+- [ ] **2.3** Create migration (004) for `bindings` table
+  - Implement `conversation_key` normalization matching `registry.ts:13-19`
+  - Add unique constraint on `(gateway_id, conversation_key)`
+  - FK cascade delete from projects, SET NULL from sessions
+
+- [ ] **2.4** Create migration (005) for `sessions` table
+  - Schema per spec with JSON columns for backend/source/gatewayMeta
+  - Indexes on `project_id` and `last_activity_at`
+  - FK cascade delete from projects
+
+- [ ] **2.5** Implement `ProjectRepositoryDb` (`packages/control-plane/src/db/repositories/project-repository.ts`)
+  - Match `ProjectRegistry` method signatures
+  - Use upsert semantics for projects and bindings
+  - Maintain in-memory cache for fast routing lookups
+  - Implement `conversationKey()` normalization consistently
+
+- [ ] **2.6** Implement `SessionRepositoryDb` (`packages/control-plane/src/db/repositories/session-repository.ts`)
+  - Match `SessionRepository` method signatures
+  - Preserve callback mechanism for session removal notifications
+  - Maintain in-memory cache for active sessions
+
+- [ ] **2.7** Add import logic for projects/bindings/sessions
+  - Read from `projects.json`, `bindings.json`, `sessions/index.json`
+  - Transactional import with rollback on failure
+  - Set `cp.import.completed_at_ms` marker in `cp_kv`
+  - Idempotent: skip if marker exists
+
+- [ ] **2.8** Wire up repository selection in CP startup
+  - Use `CP_STATE_STORAGE` to select file vs DB repository
+  - Pass `(db, stateDir)` to repositories
+
+### Verification
+- [ ] **2.9** Add count verification for projects/bindings/sessions import
+- [ ] **2.10** Test session resolution across file and DB modes
+
+### Dependencies
+- Requires Phase 1 complete
+- Phase 2.5-2.6 depend on 2.1-2.4 (schema)
+- Phase 2.7 depends on 2.5-2.6 (repositories)
+
+---
+
+## Phase 3: Runs and Recordings (Reduce File Churn)
+
+**Goal:** Migrate `RunHistoryRepository` and `RecordingsRepository` metadata to SQLite.
+
+### Migration Tasks (Priority Order)
+
+- [ ] **3.1** Create migration (006) for `runs` table
+  - Schema per spec with input/response/toolHistory JSON columns
+  - Indexes on `(project_id, created_at)`, `(session_id, created_at)`, `status`
+  - FK cascade from projects, SET NULL from sessions
+
+- [ ] **3.2** Create migration (007) for `recordings` table
+  - Schema per spec with `events_storage` discriminator
+  - CHECK constraint for jsonl/db storage consistency
+  - File-backed events: store `events_root_kind` + `events_path`
+
+- [ ] **3.3** Create migration (008) for `session_outputs` table (optional)
+  - Metadata for file-backed transcripts/session files
+  - FK cascade from sessions
+
+- [ ] **3.4** Implement `RunHistoryRepositoryDb`
+  - Match existing method signatures
+  - SQL-based retention pruning (DELETE oldest by `created_at`)
+  - Drop separate index file concept; use SQL queries directly
+
+- [ ] **3.5** Implement `RecordingsRepositoryDb`
+  - Store metadata in DB, keep events as file-backed JSONL
+  - Preserve `RecordingsManager` event append behavior
+  - Update event count in DB on each append
+
+- [ ] **3.6** Add import logic for runs and recordings
+  - Runs: prefer per-run JSON files as authoritative
+  - Recordings: import metadata, set `events_storage='jsonl'`
+
+- [ ] **3.7** Implement missing endpoint: `GET /admin/recordings/:recordingId/events`
+  - Stream JSONL events file for a recording
+  - Validate recording exists and resolve file path securely
+  - Required by SQLite spec for admin API completeness
+
+### Verification
+- [ ] **3.8** Verify run history counts and sample content hashes
+- [ ] **3.9** Test run retention pruning with SQL
+
+### Dependencies
+- Requires Phase 2 complete (projects/sessions FK references)
+- 3.4-3.5 depend on 3.1-3.2 (schema)
+
+---
+
+## Phase 4: WRKQ Caches and Actor Directory
+
+**Goal:** Migrate wrkq index cache to normalized tables; persist actor directory.
+
+### Migration Tasks (Priority Order)
+
+- [ ] **4.1** Create migration (009) for `wrkq_actors` table
+  - Schema per spec with slug uniqueness constraint
+  - Timestamps as INTEGER (ms) with optional ISO for debugging
+
+- [ ] **4.2** Create migration (010) for wrkq index cache tables
+  - `wrkq_index_projects` - FK to projects
+  - `wrkq_index_tasks` - with all task fields from spec
+  - `wrkq_index_containers` - tree structure support
+  - Treat as derived/rebuildable cache
+
+- [ ] **4.3** Implement `WrkqActorDirectoryDb`
+  - Match existing CRUD methods
+  - DB-backed with slug index
+
+- [ ] **4.4** Implement `WrkqIndexServiceDb`
+  - Same query interface as current service
+  - Use normalized tables instead of single JSON file
+  - Batch writes with short transactions
+  - Provide truncate/rebuild admin path
+
+- [ ] **4.5** Add import logic for wrkq actors
+  - Import from `wrkq-actors.json`
+  - wrkq index cache: rebuild from wrkq DB (no legacy import needed)
+
+### Verification
+- [ ] **4.6** Verify actor counts post-import
+- [ ] **4.7** Test wrkq sync performance with normalized tables
+
+### Dependencies
+- Requires Phase 2 complete (projects FK reference)
+- Consider cache DB split if WAL churn is problematic
+- **Note:** Fix WrkqIndexService instantiation bug (see Discovered Issues) before or during this phase
+
+---
+
+## Phase 5: Catalog Stores
+
+**Goal:** Migrate skill/hook/tool catalogs while preserving materialization workflows.
+
+### Migration Tasks (Priority Order)
+
+- [ ] **5.1** Create migration (011) for `skill_catalog` and `skill_resources` tables
+  - Store markdown and frontmatter in DB
+  - Resources as BLOBs (consider file-backed for large assets)
+
+- [ ] **5.2** Create migration (012) for `hook_catalog` table
+  - Store typescript and events list
+
+- [ ] **5.3** Create migration (013) for `tool_catalog` table
+  - Store typescript, schema, and description
+
+- [ ] **5.4** Implement `SkillCatalogStoreDb`
+  - Preserve `copyToDir()` and `syncFromDir()` as DB-directory adapters
+  - Match existing method signatures
+  - Verify content hashes on read
+
+- [ ] **5.5** Implement `HookCatalogStoreDb`
+  - Match existing method signatures
+  - Content hash computation
+
+- [ ] **5.6** Implement `ToolCatalogStoreDb`
+  - Match existing method signatures
+  - Schema stored as JSON
+
+- [ ] **5.7** Add import logic for catalogs
+  - Import from `skills/`, `hooks/`, `tools/` directories
+  - Compute and verify content hashes
+
+### Verification
+- [ ] **5.8** Verify catalog content hashes match stored content
+- [ ] **5.9** Test materialization workflows with DB-backed catalogs
+
+### Dependencies
+- Requires Phase 1 complete
+- Independent of Phases 2-4 (no FK dependencies)
+
+---
+
+## Phase 6: Preferences and Media
+
+**Goal:** Persist preferences; add media metadata to DB.
+
+### Migration Tasks (Priority Order)
+
+- [ ] **6.1** Create migration (014) for `preferences` table
+  - Schema per spec: `(project_id, key)` PK
+  - FK cascade from projects
+  - **Resolves TODO at `preference-store.ts:24`**: "Persist to disk for durability across restarts"
+
+- [ ] **6.2** Create migration (015) for `media` table
+  - Schema per spec with storage discriminator
+  - File-backed by default; optional DB BLOB for small files
+  - CHECK constraint for storage consistency
+
+- [ ] **6.3** Implement `PreferenceStoreDb`
+  - Match existing in-memory interface
+  - Delete row on null value (clear preference)
+  - No legacy import (starts empty per spec)
+
+- [ ] **6.4** Implement `MediaRepositoryDb`
+  - Metadata in DB, content file-backed
+  - Match existing `storeMediaBuffer`/`readMediaRecord` interface
+
+- [ ] **6.5** Add import logic for media
+  - Import from `media/*.json` metadata files
+  - Store `storage_root_kind='cp_media_dir'`, `relative_path`
+
+- [ ] **6.6** Implement missing endpoint: `GET /admin/session-outputs/:outputId`
+  - Deref session output files securely
+  - Validate against `session_outputs` table
+  - Required by SQLite spec for admin API completeness
+
+- [ ] **6.7** Consolidate media endpoint: `GET /admin/media/:mediaId`
+  - Currently exists in media-router.ts; consolidate to admin-router
+  - Stream media files securely
+  - Validate against `media` table metadata
+  - Support content-type headers based on media type
+
+### Verification
+- [ ] **6.8** Verify media metadata import
+- [ ] **6.9** Test media deref endpoint
+- [ ] **6.10** Test session outputs deref endpoint
+
+### Dependencies
+- Phase 6.1 depends on Phase 2 (projects FK)
+- Phase 6.6 depends on Phase 3.3 (session_outputs table)
+- Phase 6.7 depends on Phase 6.2 (media table)
+
+---
+
+## Phase 7: CLI Tools and Verification
+
+**Goal:** Add CLI tools for verification, export, and rollback confidence.
+
+### CLI Tasks (Priority Order)
+
+- [ ] **7.1** Implement `cp db status` command
+  - Show migration version and import status
+  - Report DB file size and WAL state
+  - List tables with row counts
+  - **Most useful for initial development/debugging**
+
+- [ ] **7.2** Implement `cp db verify` command
+  - Compare counts between legacy files and DB rows
+  - Sample content hash verification
+  - Report missing file-backed artifacts
+  - Support `--against=legacy` flag
+
+- [ ] **7.3** Implement `cp db export` command
+  - Export DB state to legacy file format
+  - Support `--format=legacy-files` for rollback
+  - Transactional read for consistency
+
+- [ ] **7.4** Implement `cp db compact` command (optional)
+  - Archive/remove legacy files after verification
+  - Dry-run mode for safety
+
+### Verification
+- [ ] **7.5** Test full import/export round-trip
+- [ ] **7.6** Document verification procedures
+
+### Dependencies
+- Requires all repository implementations complete
+- Can be developed in parallel with Phases 2-6
+
+---
+
+## Phase 8: Cutover and Documentation
+
+**Goal:** Switch to SQLite as default; update documentation.
+
+### Cutover Tasks (Priority Order)
+
+- [ ] **8.1** Change `CP_STATE_STORAGE` default from `auto` to `sqlite`
+  - Ensure graceful fallback behavior
+  - Log clear messages about storage mode
+
+- [ ] **8.2** Update README and docs to reflect SQLite as durable store
+  - Document backup procedures (include WAL/SHM)
+  - Document `CP_STATE_DB_PATH` and `CP_STATE_STORAGE` config
+
+- [ ] **8.3** Add migration guide for existing deployments
+  - Pre-migration backup steps
+  - Verification checklist
+  - Rollback procedure
+
+- [ ] **8.4** Update stackctl/dev-stable conventions
+  - Document: do not symlink DB file directly
+  - Use `CP_STATE_DB_PATH` or symlink entire state directory
+
+### Post-Cutover
+- [ ] **8.5** Stop writing to legacy JSON files
+- [ ] **8.6** Monitor for issues, maintain rollback capability
+
+---
+
+## Discovered TODOs (Not Yet Assigned to Phases)
+
+These TODOs were found in the codebase and may need attention during or after migration:
+
+| Location | TODO | Notes |
+|----------|------|-------|
+| `agent-session.ts:312-313` | "Support rex_state_dir mode" | cwdMode feature stub; consider Phase 2 or separate feature work |
+| `run-manager.ts:420` | "integrate with session backend health check" | Health status hardcoded to true; may need SessionRepositoryDb integration |
+
+---
+
+## Open Implementation Questions
+
+1. **SQLite Driver:** Use `better-sqlite3` (synchronous) or async driver?
+   - Recommendation: Start with `better-sqlite3` for simplicity; consider async if wrkq sync becomes heavy
+
+2. **Recording Events:** Keep as file-backed JSONL or migrate to `recording_events` table?
+   - Recommendation: File-backed by default; table as optional future enhancement
+
+3. **Skill Resources:** Store as BLOBs or file-backed for large assets?
+   - Recommendation: BLOBs for now; add size threshold if DB growth is problematic
+
+4. **WRKQ Cache DB Split:** Separate `control-plane-cache.db` to reduce WAL churn?
+   - Recommendation: Defer; implement if contention observed in production
+
+---
+
+## Risk Mitigation
+
+1. **Rollback Path:** Legacy files preserved during initial release
+2. **Shadow Write Mode:** Optional write-to-both for safety (Phase 7)
+3. **Verification:** `cp db verify` validates import accuracy
+4. **Export:** `cp db export --format=legacy-files` enables rollback
+
+---
+
+## Task Summary by Status
+
+| Phase | Pending | Complete | Total |
+|-------|---------|----------|-------|
+| Phase 0: Prerequisites | 3 | 0 | 3 |
+| Phase 1: Foundation | 5 | 0 | 5 |
+| Phase 2: Projects/Sessions | 10 | 0 | 10 |
+| Phase 3: Runs/Recordings | 9 | 0 | 9 |
+| Phase 4: WRKQ | 7 | 0 | 7 |
+| Phase 5: Catalogs | 9 | 0 | 9 |
+| Phase 6: Preferences/Media | 10 | 0 | 10 |
+| Phase 7: CLI Tools | 6 | 0 | 6 |
+| Phase 8: Cutover | 6 | 0 | 6 |
+| **Total** | **65** | **0** | **65** |
+
+---
+
+## Notes
+
+- All timestamps stored as INTEGER unix milliseconds
+- JSON columns use JSON1 validity checks where available
+- File-backed artifacts use `storage_root_kind` + `relative_path` (no absolute paths for serving)
+- Transactions kept short; no streaming file content inside transactions
+- FK cascades handle most cleanup; binding.session_id uses SET NULL
