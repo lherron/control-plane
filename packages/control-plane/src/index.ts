@@ -18,7 +18,7 @@ import type {
 import { type Logger, createLogger } from '@lherron/shared';
 import { BasicSidecarResponder } from '@lherron/sidecar';
 import express from 'express';
-import { AgentSpacesService } from './agent-spaces-integration.js';
+// import { AgentSpacesService } from './agent-spaces-integration.js'; // Disabled - needs bundling fix
 
 const log = createLogger({ component: 'control-plane' });
 import { createAdminRouter } from './admin-router.js';
@@ -278,9 +278,10 @@ async function main(): Promise<void> {
 	});
 	const wrkqWriteQueue = new WrkqWriteQueue();
 
-	// Agent Spaces service for composable expertise modules (always enabled)
-	const agentSpaces = new AgentSpacesService(cfg.agentSpaces);
-	agentSpaces.start();
+	// Agent Spaces service for composable expertise modules (disabled - needs bundling fix)
+	// const agentSpaces = new AgentSpacesService(cfg.agentSpaces);
+	// agentSpaces.start();
+	const agentSpaces = null;
 
 	// Ghostty terminal API client
 	const ghosttyClient = new GhosttyClient(cfg.ghosttyApiHost, cfg.ghosttyApiPort);

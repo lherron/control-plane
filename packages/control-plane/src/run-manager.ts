@@ -20,7 +20,9 @@ import type {
 } from '@lherron/shared';
 import { createLogger, extractLastAssistantResponse } from '@lherron/shared';
 import { diffLines } from 'diff';
-import type { AgentSpacesService } from './agent-spaces-integration.js';
+// import type { AgentSpacesService } from './agent-spaces-integration.js'; // Disabled - needs bundling fix
+// biome-ignore lint/suspicious/noExplicitAny: stub type while agent-spaces is disabled
+type AgentSpacesService = any;
 import type { InjectionRegistry } from './injection-registry.js';
 import type { Ledger } from './ledger.js';
 import { applyPromptPatches } from './prompt-patches.js';
