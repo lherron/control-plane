@@ -46,8 +46,8 @@ wrkq.db
 .claude/
 .codex/
 
-# Agent Spaces sessions
-asp_modules/**/sessions/
+# Agent Spaces modules (rebuilt output)
+asp_modules/
 
 # Test artifacts
 packages/admin-ui/e2e/screenshots/
