@@ -191,8 +191,15 @@ binding to 127.0.0.1.
   - Added `IProjectRepository` and `ISessionRepository` interfaces for type abstraction
 
 ### Verification
-- [ ] **2.9** Add count verification for projects/bindings/sessions import
-- [ ] **2.10** Test session resolution across file and DB modes
+- [x] **2.9** Add count verification for projects/bindings/sessions import
+  - Added `verify.ts` module with count and sample verification functions
+  - Added `verify.test.ts` with tests for count verification
+- [x] **2.10** Test session resolution across file and DB modes
+  - Added `session-resolution.test.ts` with 27 tests covering:
+    - File mode session resolution (7 tests)
+    - DB mode session resolution (8 tests)
+    - Behavior parity between modes (7 tests)
+    - Count verification (5 tests)
 
 ### Dependencies
 - Requires Phase 1 complete
@@ -494,14 +501,14 @@ These TODOs were found in the codebase and may need attention during or after mi
 |-------|---------|----------|-------|
 | Phase 0: Prerequisites | 1 | 2 | 3 |
 | Phase 1: Foundation | 0 | 5 | 5 |
-| Phase 2: Projects/Sessions | 2 | 8 | 10 |
+| Phase 2: Projects/Sessions | 0 | 10 | 10 |
 | Phase 3: Runs/Recordings | 9 | 0 | 9 |
 | Phase 4: WRKQ | 7 | 0 | 7 |
 | Phase 5: Catalogs | 9 | 0 | 9 |
 | Phase 6: Preferences/Media | 10 | 0 | 10 |
 | Phase 7: CLI Tools | 6 | 0 | 6 |
 | Phase 8: Cutover | 6 | 0 | 6 |
-| **Total** | **50** | **15** | **65** |
+| **Total** | **48** | **17** | **65** |
 
 ---
 
