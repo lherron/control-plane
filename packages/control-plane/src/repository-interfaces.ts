@@ -445,3 +445,80 @@ export interface IMediaRepository {
 	storeMedia(data: Buffer, options?: StoreMediaOptions): MediaRecord;
 	deleteMedia(mediaId: string): boolean;
 }
+
+// =============================================================================
+// ISessionOutputsRepository Interface
+// =============================================================================
+
+/**
+ * Session output metadata stored in database.
+ */
+export interface SessionOutputMeta {
+	outputId: string;
+	sessionId: SessionId;
+	kind: string;
+	storageRootKind: string;
+	relativePath: string;
+	pathAbs?: string;
+	sizeBytes?: number;
+	contentHash?: string;
+	createdAt: number;
+	lastSeenAt?: number;
+}
+
+/**
+ * Session output record with resolved file path.
+ */
+export interface SessionOutputRecord extends SessionOutputMeta {
+	/** Resolved absolute path to file (for serving) */
+	resolvedPath?: string;
+}
+
+/**
+ * Options for creating a session output.
+ */
+export interface CreateSessionOutputOptions {
+	sessionId: SessionId;
+	kind: string;
+	storageRootKind: string;
+	relativePath: string;
+	pathAbs?: string;
+	sizeBytes?: number;
+	contentHash?: string;
+}
+
+/**
+ * Interface for session output storage.
+ *
+ * Session outputs track file-backed artifacts (transcripts, pi sessions, etc.)
+ * associated with sessions. The actual content remains on disk; the database
+ * stores metadata and paths for secure resolution.
+ *
+ * Key design:
+ * - storage_root_kind + relative_path enable secure file serving
+ * - path_abs is for debugging only; never used for serving
+ * - content_hash allows ETag generation for caching
+ */
+export interface ISessionOutputsRepository {
+	// Query
+	getOutput(outputId: string): SessionOutputRecord | null;
+	listOutputs(options?: {
+		sessionId?: SessionId;
+		kind?: string;
+		limit?: number;
+	}): SessionOutputMeta[];
+	getOutputByPath(sessionId: SessionId, relativePath: string): SessionOutputRecord | null;
+
+	// Mutations
+	createOutput(options: CreateSessionOutputOptions): SessionOutputRecord;
+	updateOutput(
+		outputId: string,
+		patch: {
+			sizeBytes?: number;
+			contentHash?: string;
+			lastSeenAt?: number;
+		},
+	): SessionOutputRecord;
+	deleteOutput(outputId: string): boolean;
+	deleteOutputsForSession(sessionId: SessionId): number;
+}

@@ -36,6 +36,7 @@ import {
 	ProjectRepositoryDb,
 	RecordingsRepositoryDb,
 	RunHistoryRepositoryDb,
+	SessionOutputsRepositoryDb,
 	SessionRepositoryDb,
 	SkillCatalogStoreDb,
 	SqliteState,
@@ -69,6 +70,7 @@ import type {
 	IPreferenceStore,
 	IProjectRepository,
 	IRunHistoryRepository,
+	ISessionOutputsRepository,
 	ISessionRepository,
 } from './repository-interfaces.js';
 import { RunHistoryRepository } from './run-history-repository.js';
@@ -582,6 +584,24 @@ async function main(): Promise<void> {
 		? new PreferenceStoreDb(sqliteState.db)
 		: new PreferenceStore();
 
+	// Session outputs repository - only available with SQLite
+	const sessionOutputsRepo: ISessionOutputsRepository | undefined = sqliteState
+		? new SessionOutputsRepositoryDb(sqliteState.db, cfg.stateDir)
+		: undefined;
+	if (sessionOutputsRepo) {
+		log.info('cp.session_outputs.sqlite', {
+			message: 'Using SQLite-backed session outputs repository',
+		});
+	}
+
+	// Media repository - conditionally use SQLite-backed implementation
+	const mediaRepo: IMediaRepository = sqliteState
+		? new MediaRepositoryDb(sqliteState.db, cfg.stateDir)
+		: new MediaRepositoryFile(cfg.stateDir);
+	log.info(sqliteState ? 'cp.media.sqlite' : 'cp.media.files', {
+		message: `Using ${sqliteState ? 'SQLite-backed' : 'file-backed'} media repository`,
+	});
+
 	// Basic responder for command fast-path
 	const commandResponder = new BasicSidecarResponder({
 		getSessionStatus: (projectId, sessionId) => sessionBackend.status(projectId, sessionId),
@@ -809,6 +829,8 @@ async function main(): Promise<void> {
 			runs,
 			runHistory: runHistory ?? undefined,
 			recordingsRepo,
+			sessionOutputsRepo,
+			mediaRepo,
 			ledger,
 			authToken: cfg.authToken,
 			stateDir: cfg.stateDir,

@@ -411,16 +411,23 @@ binding to 127.0.0.1.
   - Store `storage_root_kind='cp_media_dir'`, `relative_path`
   - Added `media` count to ImportStats
 
-- [ ] **6.6** Implement missing endpoint: `GET /admin/session-outputs/:outputId`
-  - Deref session output files securely
-  - Validate against `session_outputs` table
-  - Required by SQLite spec for admin API completeness
+- [x] **6.6** Implement missing endpoint: `GET /admin/session-outputs/:outputId`
+  - Created `ISessionOutputsRepository` interface in `repository-interfaces.ts`
+  - Created `SessionOutputsRepositoryDb` in `db/repositories/session-outputs-repository.ts`
+  - Added three endpoints to admin-router.ts:
+    - `GET /session-outputs` - List session outputs with filters
+    - `GET /session-outputs/:outputId` - Get session output metadata
+    - `GET /session-outputs/:outputId/content` - Stream session output file with security validation
+  - Wired up in index.ts with SQLite-backed implementation
 
-- [ ] **6.7** Consolidate media endpoint: `GET /admin/media/:mediaId`
-  - Currently exists in media-router.ts; consolidate to admin-router
-  - Stream media files securely
-  - Validate against `media` table metadata
-  - Support content-type headers based on media type
+- [x] **6.7** Consolidate media endpoint: `GET /admin/media/:mediaId`
+  - Added three endpoints to admin-router.ts (consolidated from media-router):
+    - `GET /media` - List media with filters (projectId, runId, limit)
+    - `GET /media/:mediaId` - Get media metadata
+    - `GET /media/:mediaId/content` - Stream media file with security validation
+  - Supports both file-backed and DB-backed storage modes
+  - Initialized MediaRepository (SQLite or File) in index.ts
+  - Passed to createAdminRouter
 
 ### Verification
 - [ ] **6.8** Verify media metadata import
@@ -430,7 +437,11 @@ binding to 127.0.0.1.
 ### Implementation Notes
 - Created `IPreferenceStore` and `IMediaRepository` interfaces in `repository-interfaces.ts`
 - PreferenceStoreDb conditionally selected in index.ts based on sqliteState
-- All 100 tests pass with DB-backed preference store
+- Created `ISessionOutputsRepository` interface with types: `SessionOutputMeta`, `SessionOutputRecord`, `CreateSessionOutputOptions`
+- Created `SessionOutputsRepositoryDb` implementation in `db/repositories/session-outputs-repository.ts`
+- MediaRepository (SQLite or File) initialized in index.ts and passed to createAdminRouter
+- All admin endpoints include security validation using realpath checks
+- All 100 tests pass with DB-backed implementations
 
 ### Dependencies
 - Phase 6.1 depends on Phase 2 (projects FK)
@@ -551,10 +562,10 @@ These TODOs were found in the codebase and may need attention during or after mi
 | Phase 3: Runs/Recordings | 0 | 9 | 9 |
 | Phase 4: WRKQ | 0 | 7 | 7 |
 | Phase 5: Catalogs | 0 | 9 | 9 |
-| Phase 6: Preferences/Media | 5 | 5 | 10 |
+| Phase 6: Preferences/Media | 3 | 7 | 10 |
 | Phase 7: CLI Tools | 6 | 0 | 6 |
 | Phase 8: Cutover | 6 | 0 | 6 |
-| **Total** | **18** | **47** | **65** |
+| **Total** | **16** | **49** | **65** |
 
 ---
 
@@ -577,3 +588,4 @@ These TODOs were found in the codebase and may need attention during or after mi
   - `Catalogs` (Phase 5) - type for catalog store dependency injection
   - `IPreferenceStore` (Phase 6) - abstracts PreferenceStore and PreferenceStoreDb
   - `IMediaRepository` (Phase 6) - abstracts MediaRepositoryFile and MediaRepositoryDb
+  - `ISessionOutputsRepository` (Phase 6) - abstracts SessionOutputsRepositoryDb

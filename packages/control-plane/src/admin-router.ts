@@ -221,6 +221,7 @@ function handleValidationError(res: express.Response, error: ZodError): express.
 	});
 }
 import type { CatalogIntegrityChecker } from './catalog-integrity.js';
+import { resolveStorageRoot } from './db/index.js';
 import type { EventHub } from './event-hub.js';
 import type { GatewayConnection, GatewayServer } from './gateway-server.js';
 import type { InjectionRegistry } from './injection-registry.js';
@@ -230,8 +231,10 @@ import type { ProjectCodeStore } from './project-code-store.js';
 import { applyPromptPatches } from './prompt-patches.js';
 import type { IRecordingsRepository } from './recordings/types.js';
 import type {
+	IMediaRepository,
 	IProjectRepository,
 	IRunHistoryRepository,
+	ISessionOutputsRepository,
 	ISessionRepository,
 } from './repository-interfaces.js';
 import type { RunManager } from './run-manager.js';
@@ -251,6 +254,8 @@ export function createAdminRouter(deps: {
 	runs: RunManager;
 	runHistory?: IRunHistoryRepository;
 	recordingsRepo?: IRecordingsRepository;
+	sessionOutputsRepo?: ISessionOutputsRepository;
+	mediaRepo?: IMediaRepository;
 	ledger: Ledger;
 	authToken: string;
 	stateDir: string;
@@ -1579,6 +1584,240 @@ export function createAdminRouter(deps: {
 			});
 			return res.status(500).json({ error: 'failed to read events file' });
 		}
+	});
+
+	// ==========================================================================
+	// Session Outputs Endpoints (Task 6.6)
+	// ==========================================================================
+
+	// GET /session-outputs - List session outputs
+	router.get('/session-outputs', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		if (!deps.sessionOutputsRepo) {
+			return res.status(503).json({ error: 'session outputs not available' });
+		}
+
+		const sessionId = req.query.sessionId as string | undefined;
+		const kind = req.query.kind as string | undefined;
+		const limit = req.query.limit ? Number.parseInt(req.query.limit as string, 10) : undefined;
+
+		const outputs = deps.sessionOutputsRepo.listOutputs({ sessionId, kind, limit });
+		return res.json({ outputs });
+	});
+
+	// GET /session-outputs/:outputId - Get session output metadata
+	router.get('/session-outputs/:outputId', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		if (!deps.sessionOutputsRepo) {
+			return res.status(503).json({ error: 'session outputs not available' });
+		}
+
+		const { outputId } = req.params;
+
+		// Validate output ID format (basic alphanumeric + dashes check)
+		if (!/^[a-zA-Z0-9_-]+$/.test(outputId)) {
+			return res.status(400).json({ error: 'invalid output id format' });
+		}
+
+		const output = deps.sessionOutputsRepo.getOutput(outputId);
+		if (!output) return res.status(404).json({ error: 'session output not found' });
+		return res.json(output);
+	});
+
+	// GET /session-outputs/:outputId/content - Stream session output file
+	// This endpoint validates the output exists and streams the file securely.
+	// Security: Uses realpath() to ensure the file stays within allowed directories.
+	router.get('/session-outputs/:outputId/content', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		if (!deps.sessionOutputsRepo) {
+			return res.status(503).json({ error: 'session outputs not available' });
+		}
+
+		const { outputId } = req.params;
+
+		// Validate output ID format
+		if (!/^[a-zA-Z0-9_-]+$/.test(outputId)) {
+			return res.status(400).json({ error: 'invalid output id format' });
+		}
+
+		// Look up output metadata
+		const output = deps.sessionOutputsRepo.getOutput(outputId);
+		if (!output) {
+			return res.status(404).json({ error: 'session output not found' });
+		}
+
+		// Resolve the storage root
+		const rootDir = resolveStorageRoot(output.storageRootKind, deps.stateDir);
+		if (!rootDir) {
+			log.warn('admin.session_outputs.unknown_root', {
+				message: 'Unknown storage root kind',
+				data: { outputId, storageRootKind: output.storageRootKind },
+			});
+			return res.status(500).json({ error: 'unknown storage root' });
+		}
+
+		// Construct file path
+		const filePath = join(rootDir, output.relativePath);
+
+		// Security check: ensure path is within the allowed root directory
+		try {
+			if (!existsSync(filePath)) {
+				return res.status(404).json({
+					error: 'output file not found',
+					outputId,
+					kind: output.kind,
+				});
+			}
+
+			const resolvedFilePath = realpathSync(filePath);
+			const resolvedRootDir = realpathSync(rootDir);
+
+			// Ensure the resolved path starts with the root directory
+			if (!resolvedFilePath.startsWith(resolvedRootDir)) {
+				log.warn('admin.session_outputs.path_traversal', {
+					message: 'Path traversal attempt detected',
+					data: { outputId, filePath, resolvedFilePath, resolvedRootDir },
+				});
+				return res.status(403).json({ error: 'access denied' });
+			}
+
+			// Determine content type based on output kind
+			let contentType = 'application/octet-stream';
+			if (output.kind === 'transcript' || output.relativePath.endsWith('.jsonl')) {
+				contentType = 'application/x-ndjson';
+			} else if (output.relativePath.endsWith('.json')) {
+				contentType = 'application/json';
+			}
+
+			// Set headers
+			res.setHeader('Content-Type', contentType);
+			res.setHeader('Cache-Control', 'private');
+			if (output.contentHash) {
+				res.setHeader('ETag', output.contentHash);
+			}
+
+			// Stream the file
+			return res.sendFile(resolvedFilePath);
+		} catch (err) {
+			log.error('admin.session_outputs.error', {
+				message: 'Error streaming output file',
+				data: { outputId },
+				err: { message: err instanceof Error ? err.message : String(err) },
+			});
+			return res.status(500).json({ error: 'failed to read output file' });
+		}
+	});
+
+	// ==========================================================================
+	// Media Endpoints (Task 6.7)
+	// ==========================================================================
+
+	// GET /media - List media
+	router.get('/media', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		if (!deps.mediaRepo) {
+			return res.status(503).json({ error: 'media not available' });
+		}
+
+		const projectId = req.query.projectId as string | undefined;
+		const runId = req.query.runId as string | undefined;
+		const limit = req.query.limit ? Number.parseInt(req.query.limit as string, 10) : undefined;
+
+		const media = deps.mediaRepo.listMedia({ projectId, runId, limit });
+		return res.json({ media });
+	});
+
+	// GET /media/:mediaId - Get media metadata
+	router.get('/media/:mediaId', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		if (!deps.mediaRepo) {
+			return res.status(503).json({ error: 'media not available' });
+		}
+
+		const { mediaId } = req.params;
+
+		// Validate media ID format
+		if (!/^[a-zA-Z0-9_-]+$/.test(mediaId)) {
+			return res.status(400).json({ error: 'invalid media id format' });
+		}
+
+		const media = deps.mediaRepo.getMedia(mediaId);
+		if (!media) return res.status(404).json({ error: 'media not found' });
+		return res.json(media);
+	});
+
+	// GET /media/:mediaId/content - Stream media file
+	// This endpoint serves media files with proper content-type and security validation.
+	router.get('/media/:mediaId/content', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		if (!deps.mediaRepo) {
+			return res.status(503).json({ error: 'media not available' });
+		}
+
+		const { mediaId } = req.params;
+
+		// Validate media ID format
+		if (!/^[a-zA-Z0-9_-]+$/.test(mediaId)) {
+			return res.status(400).json({ error: 'invalid media id format' });
+		}
+
+		// Look up media metadata
+		const media = deps.mediaRepo.getMedia(mediaId);
+		if (!media) {
+			return res.status(404).json({ error: 'media not found' });
+		}
+
+		// Set content headers
+		res.setHeader('Content-Type', media.mimeType ?? 'application/octet-stream');
+		if (media.filename) {
+			// Sanitize filename for Content-Disposition header
+			const safeFilename = media.filename.replace(/[^\w\s.-]/g, '_');
+			res.setHeader('Content-Disposition', `inline; filename="${safeFilename}"`);
+		}
+		res.setHeader('Cache-Control', 'private');
+
+		// Handle DB-backed storage
+		if (media.storageKind === 'db' && media.data) {
+			return res.send(media.data);
+		}
+
+		// Handle file-backed storage
+		if (media.storageKind === 'file' && media.dataPath) {
+			const mediaBaseDir = join(deps.stateDir, 'media');
+
+			try {
+				if (!existsSync(media.dataPath)) {
+					return res.status(404).json({
+						error: 'media file not found',
+						mediaId,
+					});
+				}
+
+				const resolvedMediaPath = realpathSync(media.dataPath);
+				const resolvedBaseDir = realpathSync(mediaBaseDir);
+
+				// Security check: ensure path is within media directory
+				if (!resolvedMediaPath.startsWith(resolvedBaseDir)) {
+					log.warn('admin.media.path_traversal', {
+						message: 'Path traversal attempt detected',
+						data: { mediaId, dataPath: media.dataPath, resolvedMediaPath, resolvedBaseDir },
+					});
+					return res.status(403).json({ error: 'access denied' });
+				}
+
+				return res.sendFile(resolvedMediaPath);
+			} catch (err) {
+				log.error('admin.media.error', {
+					message: 'Error streaming media file',
+					data: { mediaId },
+					err: { message: err instanceof Error ? err.message : String(err) },
+				});
+				return res.status(500).json({ error: 'failed to read media file' });
+			}
+		}
+
+		// Unknown storage kind or missing data
+		return res.status(500).json({ error: 'media storage not available' });
 	});
 
 	return router;

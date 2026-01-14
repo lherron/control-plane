@@ -43,6 +43,7 @@ export { ToolCatalogStoreDb } from './repositories/index.js';
 // Phase 6: Preferences and Media
 export { PreferenceStoreDb } from './repositories/index.js';
 export { MediaRepositoryDb, MediaRepositoryFile } from './repositories/index.js';
+export { SessionOutputsRepositoryDb, resolveStorageRoot } from './repositories/index.js';
 
 export {
 	importLegacyData,
