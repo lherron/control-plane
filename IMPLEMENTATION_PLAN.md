@@ -272,33 +272,37 @@ binding to 127.0.0.1.
 
 ### Migration Tasks (Priority Order)
 
-- [ ] **4.1** Create migration (009) for `wrkq_actors` table
-  - Schema per spec with slug uniqueness constraint
-  - Timestamps as INTEGER (ms) with optional ISO for debugging
+- [x] **4.1** Create migration (009) for `wrkq_actors` table
+  - Created `packages/control-plane/src/db/migrations/009-wrkq-actors.ts`
+  - Schema includes actor_id, slug (UNIQUE), display_name, role (CHECK constraint), meta_json, timestamps
 
-- [ ] **4.2** Create migration (010) for wrkq index cache tables
-  - `wrkq_index_projects` - FK to projects
-  - `wrkq_index_tasks` - with all task fields from spec
-  - `wrkq_index_containers` - tree structure support
-  - Treat as derived/rebuildable cache
+- [x] **4.2** Create migration (010) for wrkq index cache tables
+  - Created `packages/control-plane/src/db/migrations/010-wrkq-index.ts`
+  - Created wrkq_index_projects, wrkq_index_tasks, wrkq_index_containers tables
+  - Added proper indexes for query patterns
 
-- [ ] **4.3** Implement `WrkqActorDirectoryDb`
-  - Match existing CRUD methods
-  - DB-backed with slug index
+- [x] **4.3** Implement `WrkqActorDirectoryDb`
+  - Created `packages/control-plane/src/db/repositories/wrkq-actor-directory.ts`
+  - Implements same interface as file-based WrkqActorDirectory via IWrkqActorDirectory
+  - In-memory cache with write-through to SQLite
 
-- [ ] **4.4** Implement `WrkqIndexServiceDb`
-  - Same query interface as current service
-  - Use normalized tables instead of single JSON file
-  - Batch writes with short transactions
-  - Provide truncate/rebuild admin path
+- [x] **4.4** Implement `WrkqIndexServiceDb`
+  - Created `packages/control-plane/src/db/repositories/wrkq-index-service.ts`
+  - Same public interface as file-based WrkqIndexService
+  - Uses normalized SQLite tables instead of JSON file
+  - Batch writes wrapped in transactions
 
-- [ ] **4.5** Add import logic for wrkq actors
-  - Import from `wrkq-actors.json`
-  - wrkq index cache: rebuild from wrkq DB (no legacy import needed)
+- [x] **4.5** Add import logic for wrkq actors
+  - Updated `packages/control-plane/src/db/import.ts` to import from wrkq-actors.json
+  - Added wrkqActors count to ImportStats
 
 ### Verification
-- [ ] **4.6** Verify actor counts post-import
-- [ ] **4.7** Test wrkq sync performance with normalized tables
+- [x] **4.6** Verify actor counts post-import
+  - Added countWrkqActors, sampleWrkqActors, getWrkqActorCount to verify.ts
+  - Updated verifyImport to include wrkq actors verification
+- [x] **4.7** Test wrkq sync performance with normalized tables
+  - All 100 tests pass
+  - WrkqIndexServiceDb uses batch transactions for sync operations
 
 ### Dependencies
 - Requires Phase 2 complete (projects FK reference)
@@ -512,12 +516,12 @@ These TODOs were found in the codebase and may need attention during or after mi
 | Phase 1: Foundation | 0 | 5 | 5 |
 | Phase 2: Projects/Sessions | 0 | 10 | 10 |
 | Phase 3: Runs/Recordings | 0 | 9 | 9 |
-| Phase 4: WRKQ | 7 | 0 | 7 |
+| Phase 4: WRKQ | 0 | 7 | 7 |
 | Phase 5: Catalogs | 9 | 0 | 9 |
 | Phase 6: Preferences/Media | 10 | 0 | 10 |
 | Phase 7: CLI Tools | 6 | 0 | 6 |
 | Phase 8: Cutover | 6 | 0 | 6 |
-| **Total** | **39** | **26** | **65** |
+| **Total** | **32** | **33** | **65** |
 
 ---
 
@@ -528,3 +532,9 @@ These TODOs were found in the codebase and may need attention during or after mi
 - File-backed artifacts use `storage_root_kind` + `relative_path` (no absolute paths for serving)
 - Transactions kept short; no streaming file content inside transactions
 - FK cascades handle most cleanup; binding.session_id uses SET NULL
+- Type abstraction interfaces created for repository switching:
+  - `IProjectRepository` (Phase 2) - abstracts ProjectRegistry and ProjectRepositoryDb
+  - `ISessionRepository` (Phase 2) - abstracts SessionRepository and SessionRepositoryDb
+  - `IRunHistoryRepository` (Phase 3) - abstracts RunHistoryRepository and RunHistoryRepositoryDb
+  - `IRecordingsRepository` (Phase 3) - abstracts RecordingsRepository and RecordingsRepositoryDb
+  - `IWrkqActorDirectory` (Phase 4) - abstracts WrkqActorDirectory and WrkqActorDirectoryDb

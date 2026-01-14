@@ -32,6 +32,9 @@ export {
 
 export { RecordingsRepositoryDb } from './repositories/index.js';
 
+export { WrkqActorDirectoryDb, type WrkqActorRecord } from './repositories/index.js';
+export { WrkqIndexServiceDb } from './repositories/index.js';
+
 export {
 	importLegacyData,
 	isImportCompleted,

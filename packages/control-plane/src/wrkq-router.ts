@@ -63,9 +63,9 @@ import type {
 	IProjectRepository,
 	IRunHistoryRepository,
 	ISessionRepository,
+	IWrkqActorDirectory,
 } from './repository-interfaces.js';
 import type { RunManager } from './run-manager.js';
-import type { WrkqActorDirectory } from './services/wrkq-actor-directory.js';
 import { type WrkqCli, WrkqCliError } from './services/wrkq-cli.js';
 import type { WrkqIndexService } from './services/wrkq-index.js';
 import {
@@ -87,7 +87,7 @@ export interface WrkqRouterDeps {
 	registry: IProjectRepository;
 	authToken: string;
 	wrkqCli: WrkqCli;
-	actorDirectory?: WrkqActorDirectory;
+	actorDirectory?: IWrkqActorDirectory;
 	index?: WrkqIndexService;
 	writeQueue?: WrkqWriteQueue;
 	stateDir: string;
@@ -313,7 +313,7 @@ function resolveFindStates(filter: string[]): string[] {
 
 async function ensureProjectRoot(
 	wrkqCli: WrkqCli,
-	actorDirectory: WrkqActorDirectory | undefined,
+	actorDirectory: IWrkqActorDirectory | undefined,
 	dbPath: string,
 	projectId: string,
 ): Promise<void> {
@@ -1080,7 +1080,7 @@ async function resolveAssigneeSlug(
 
 async function ensureProjectActor(
 	wrkqCli: WrkqCli,
-	actorDirectory: WrkqActorDirectory | undefined,
+	actorDirectory: IWrkqActorDirectory | undefined,
 	dbPath: string,
 	slug: string,
 ): Promise<WrkqActorRow | null> {
@@ -1112,7 +1112,7 @@ async function ensureProjectActor(
 
 async function ensureRequestActor(
 	wrkqCli: WrkqCli,
-	actorDirectory: WrkqActorDirectory | undefined,
+	actorDirectory: IWrkqActorDirectory | undefined,
 	dbPath: string,
 	slug: string,
 ): Promise<void> {

@@ -8,6 +8,8 @@ import { migration005 } from './005-sessions.js';
 import { migration006 } from './006-runs.js';
 import { migration007 } from './007-recordings.js';
 import { migration008 } from './008-session-outputs.js';
+import { migration009 } from './009-wrkq-actors.js';
+import { migration010 } from './010-wrkq-index.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;
 
@@ -26,6 +28,8 @@ export const migrations: Migration[] = [
 	migration006,
 	migration007,
 	migration008,
+	migration009,
+	migration010,
 ];
 
 function hasMigrationsTable(db: SqliteDatabase): boolean {

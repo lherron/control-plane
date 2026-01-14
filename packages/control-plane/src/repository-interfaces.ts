@@ -190,3 +190,58 @@ export interface IRunHistoryRepository {
 	// Mutations
 	saveRunDetail(detail: RunDetail): void;
 }
+
+// =============================================================================
+// WrkqActorRecord Type
+// =============================================================================
+
+/**
+ * A wrkq actor record representing a user or agent identity.
+ */
+export interface WrkqActorRecord {
+	actor_id: string;
+	slug: string;
+	display_name?: string;
+	role: 'human' | 'agent' | 'system';
+	meta?: Record<string, unknown>;
+	created_at: string;
+	updated_at: string;
+}
+
+// =============================================================================
+// IWrkqActorDirectory Interface
+// =============================================================================
+
+/**
+ * Interface for wrkq actor directory storage.
+ *
+ * Both WrkqActorDirectory (file-based) and WrkqActorDirectoryDb (SQLite)
+ * implement this interface, allowing them to be used interchangeably.
+ */
+export interface IWrkqActorDirectory {
+	// Lifecycle
+	load(): Promise<void>;
+
+	// Query
+	list(): WrkqActorRecord[];
+	getById(actorId: string): WrkqActorRecord | null;
+	getBySlug(slug: string): WrkqActorRecord | null;
+
+	// Mutations
+	create(input: {
+		slug: string;
+		display_name?: string;
+		role?: WrkqActorRecord['role'];
+		meta?: Record<string, unknown>;
+	}): WrkqActorRecord;
+
+	update(
+		actorId: string,
+		patch: {
+			slug?: string;
+			display_name?: string | null;
+			role?: WrkqActorRecord['role'];
+			meta?: Record<string, unknown> | null;
+		},
+	): WrkqActorRecord;
+}

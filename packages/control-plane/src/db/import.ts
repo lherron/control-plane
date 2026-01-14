@@ -98,6 +98,7 @@ export interface ImportStats {
 	sessions: number;
 	runs: number;
 	recordings: number;
+	wrkqActors: number;
 	alreadyImported: boolean;
 }
 
@@ -148,7 +149,15 @@ export function importLegacyData(
 			message: 'SQLite import already completed',
 			data: { completedAt: completedAt ? new Date(completedAt).toISOString() : undefined },
 		});
-		return { projects: 0, bindings: 0, sessions: 0, runs: 0, recordings: 0, alreadyImported: true };
+		return {
+			projects: 0,
+			bindings: 0,
+			sessions: 0,
+			runs: 0,
+			recordings: 0,
+			wrkqActors: 0,
+			alreadyImported: true,
+		};
 	}
 
 	logger?.info('cp.db.import.start', {
@@ -162,6 +171,7 @@ export function importLegacyData(
 		sessions: 0,
 		runs: 0,
 		recordings: 0,
+		wrkqActors: 0,
 		alreadyImported: false,
 	};
 
@@ -466,6 +476,62 @@ export function importLegacyData(
 				message: `Imported ${stats.recordings} recordings`,
 				data: { count: stats.recordings },
 			});
+		}
+
+		// 6. Import wrkq actors
+		const wrkqActorsPath = join(stateDir, 'wrkq-actors.json');
+		if (existsSync(wrkqActorsPath)) {
+			try {
+				const raw = JSON.parse(readFileSync(wrkqActorsPath, 'utf-8')) as {
+					v: number;
+					actors: Array<{
+						actor_id: string;
+						slug: string;
+						display_name?: string;
+						role: string;
+						meta?: Record<string, unknown>;
+						created_at: string;
+						updated_at: string;
+					}>;
+				};
+
+				if (raw.v === 1 && Array.isArray(raw.actors)) {
+					const insertActor = db.prepare(`
+						INSERT OR REPLACE INTO wrkq_actors (
+							actor_id, slug, display_name, role, meta_json,
+							created_at_ms, updated_at_ms, created_at_iso, updated_at_iso
+						) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+					`);
+
+					for (const actor of raw.actors) {
+						const createdAtMs = new Date(actor.created_at).getTime();
+						const updatedAtMs = new Date(actor.updated_at).getTime();
+
+						insertActor.run(
+							actor.actor_id,
+							actor.slug,
+							actor.display_name ?? null,
+							actor.role,
+							actor.meta ? JSON.stringify(actor.meta) : null,
+							createdAtMs,
+							updatedAtMs,
+							actor.created_at,
+							actor.updated_at,
+						);
+						stats.wrkqActors++;
+					}
+
+					logger?.info('cp.db.import.wrkq_actors', {
+						message: `Imported ${stats.wrkqActors} wrkq actors`,
+						data: { count: stats.wrkqActors },
+					});
+				}
+			} catch (err) {
+				logger?.warn('cp.db.import.wrkq_actors.error', {
+					message: 'Failed to import wrkq actors',
+					data: { error: err instanceof Error ? err.message : String(err) },
+				});
+			}
 		}
 
 		// Mark import as completed

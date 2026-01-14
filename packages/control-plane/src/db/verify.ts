@@ -36,7 +36,13 @@ type RunHistoryIndexFile = { v: 1; runs: RunHistoryIndexEntry[] };
 // Verification Result Types
 // =============================================================================
 
-export type VerifiableEntity = 'projects' | 'bindings' | 'sessions' | 'runs' | 'recordings';
+export type VerifiableEntity =
+	| 'projects'
+	| 'bindings'
+	| 'sessions'
+	| 'runs'
+	| 'recordings'
+	| 'wrkqActors';
 
 export interface CountVerificationResult {
 	entity: VerifiableEntity;
@@ -551,6 +557,110 @@ export function sampleRecordings(
 }
 
 // =============================================================================
+// Wrkq Actors Verification (Task 4.6)
+// =============================================================================
+
+/**
+ * Legacy wrkq actors file format.
+ */
+interface WrkqActorsFile {
+	v: number;
+	actors: Array<{
+		actor_id: string;
+		slug: string;
+		display_name?: string;
+		role: string;
+		meta?: Record<string, unknown>;
+		created_at: string;
+		updated_at: string;
+	}>;
+}
+
+/**
+ * Count wrkq actors in legacy file vs database.
+ */
+export function countWrkqActors(db: SqliteDatabase, stateDir: string): CountVerificationResult {
+	const actorsPath = join(stateDir, 'wrkq-actors.json');
+	let legacyCount = 0;
+
+	if (existsSync(actorsPath)) {
+		try {
+			const raw = JSON.parse(readFileSync(actorsPath, 'utf-8')) as WrkqActorsFile;
+			if (raw.v === 1 && Array.isArray(raw.actors)) {
+				legacyCount = raw.actors.length;
+			}
+		} catch {
+			// File may be malformed - treat as 0
+		}
+	}
+
+	const row = db.prepare('SELECT COUNT(*) as count FROM wrkq_actors').get() as { count: number };
+	const dbCount = row.count;
+
+	return {
+		entity: 'wrkqActors',
+		legacyCount,
+		dbCount,
+		match: legacyCount === dbCount,
+		skipped: 0,
+	};
+}
+
+/**
+ * Sample and verify wrkq actor records.
+ */
+export function sampleWrkqActors(
+	db: SqliteDatabase,
+	stateDir: string,
+	sampleSize = 5,
+): SampleVerificationResult {
+	const actorsPath = join(stateDir, 'wrkq-actors.json');
+	const mismatches: string[] = [];
+
+	if (!existsSync(actorsPath)) {
+		return { entity: 'wrkqActors', sampleSize: 0, matches: 0, mismatches };
+	}
+
+	let raw: WrkqActorsFile;
+	try {
+		raw = JSON.parse(readFileSync(actorsPath, 'utf-8')) as WrkqActorsFile;
+	} catch {
+		return { entity: 'wrkqActors', sampleSize: 0, matches: 0, mismatches };
+	}
+
+	if (raw.v !== 1 || !Array.isArray(raw.actors)) {
+		return { entity: 'wrkqActors', sampleSize: 0, matches: 0, mismatches };
+	}
+
+	const sample = raw.actors.slice(0, sampleSize);
+
+	for (const legacy of sample) {
+		const row = db
+			.prepare('SELECT actor_id, slug, role FROM wrkq_actors WHERE actor_id = ?')
+			.get(legacy.actor_id) as { actor_id: string; slug: string; role: string } | undefined;
+
+		if (!row) {
+			mismatches.push(`${legacy.actor_id}: not found in DB`);
+			continue;
+		}
+
+		if (row.slug !== legacy.slug) {
+			mismatches.push(`${legacy.actor_id}: slug mismatch (${row.slug} vs ${legacy.slug})`);
+		}
+		if (row.role !== legacy.role) {
+			mismatches.push(`${legacy.actor_id}: role mismatch (${row.role} vs ${legacy.role})`);
+		}
+	}
+
+	return {
+		entity: 'wrkqActors',
+		sampleSize: sample.length,
+		matches: sample.length - mismatches.length,
+		mismatches,
+	};
+}
+
+// =============================================================================
 // Full Verification
 // =============================================================================
 
@@ -573,6 +683,7 @@ export function verifyImport(
 		countSessions(db, stateDir),
 		countRuns(db, stateDir),
 		countRecordings(db, stateDir),
+		countWrkqActors(db, stateDir),
 	];
 
 	const samples: SampleVerificationResult[] = [
@@ -581,6 +692,7 @@ export function verifyImport(
 		sampleSessions(db, stateDir, sampleSize),
 		sampleRuns(db, stateDir, sampleSize),
 		sampleRecordings(db, stateDir, sampleSize),
+		sampleWrkqActors(db, stateDir, sampleSize),
 	];
 
 	const countsMatch = counts.every((c) => c.match);
@@ -695,5 +807,13 @@ export function getRecordingCountForProject(db: SqliteDatabase, projectId: strin
 	const row = db
 		.prepare('SELECT COUNT(*) as count FROM recordings WHERE project_id = ?')
 		.get(projectId) as { count: number };
+	return row.count;
+}
+
+/**
+ * Get count of wrkq actors directly from database.
+ */
+export function getWrkqActorCount(db: SqliteDatabase): number {
+	const row = db.prepare('SELECT COUNT(*) as count FROM wrkq_actors').get() as { count: number };
 	return row.count;
 }

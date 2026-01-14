@@ -34,6 +34,8 @@ import {
 	RunHistoryRepositoryDb,
 	SessionRepositoryDb,
 	SqliteState,
+	WrkqActorDirectoryDb,
+	WrkqIndexServiceDb,
 	importLegacyData,
 	resolveStateDbPath,
 	sqliteDbExists,
@@ -231,8 +233,15 @@ async function main(): Promise<void> {
 		}
 	}
 
-	const wrkqActorDirectory = new WrkqActorDirectory(cfg.stateDir);
+	// Wrkq actor directory - select file or DB implementation based on config
+	const wrkqActorDirectory = sqliteState
+		? new WrkqActorDirectoryDb(sqliteState.db, cfg.stateDir)
+		: new WrkqActorDirectory(cfg.stateDir);
 	await wrkqActorDirectory.load();
+	log.info(sqliteState ? 'cp.wrkq.actors.sqlite' : 'cp.wrkq.actors.files', {
+		message: `Using ${sqliteState ? 'SQLite-backed' : 'file-backed'} wrkq actor directory`,
+		data: { actorCount: wrkqActorDirectory.list().length },
+	});
 	const wrkqWriteQueue = new WrkqWriteQueue();
 
 	// Agent Spaces service for composable expertise modules (always enabled)
