@@ -1,0 +1,100 @@
+{
+	"lockfileVersion": 1,
+	"resolverVersion": 1,
+	"generatedAt": "2026-01-14T01:28:44.195Z",
+	"registry": {
+		"type": "git",
+		"url": "/Users/lherron/praesidium/var/spaces-repo/repo"
+	},
+	"spaces": {
+		"defaults@c6fa9d09fd62": {
+			"id": "defaults",
+			"commit": "c6fa9d09fd627eccb3132a5d271fed8176c08de5",
+			"path": "spaces/defaults",
+			"integrity": "sha256:5783a9caceed13a49575e4dfd26b570160c0b5d137fb82fb6d067d30a062e293",
+			"plugin": {
+				"name": "defaults",
+				"version": "1.0.0"
+			},
+			"deps": {
+				"spaces": []
+			},
+			"resolvedFrom": {
+				"selector": "stable",
+				"tag": "space/defaults/v1.0.0",
+				"semver": "1.0.0"
+			}
+		},
+		"ralph-plan-loop@44fb999f7622": {
+			"id": "ralph-plan-loop",
+			"commit": "44fb999f7622fd4108b408e9cd0205600b440f3c",
+			"path": "spaces/ralph-plan-loop",
+			"integrity": "sha256:35a6cef845b1de339df3c433d068a493cabd0936934a71f69fadff2bbfad8b09",
+			"plugin": {
+				"name": "ralph-plan-loop",
+				"version": "0.1.0"
+			},
+			"deps": {
+				"spaces": []
+			},
+			"resolvedFrom": {
+				"selector": "stable",
+				"tag": "space/ralph-plan-loop/v0.1.0",
+				"semver": "0.1.0"
+			}
+		},
+		"ralph-build-loop@44fb999f7622": {
+			"id": "ralph-build-loop",
+			"commit": "44fb999f7622fd4108b408e9cd0205600b440f3c",
+			"path": "spaces/ralph-build-loop",
+			"integrity": "sha256:86a6f5cb3c055b9217d4b5271564a200767bd550a717cbfe61390a46c607277a",
+			"plugin": {
+				"name": "ralph-build-loop",
+				"version": "0.1.0"
+			},
+			"deps": {
+				"spaces": []
+			},
+			"resolvedFrom": {
+				"selector": "stable",
+				"tag": "space/ralph-build-loop/v0.1.0",
+				"semver": "0.1.0"
+			}
+		}
+	},
+	"targets": {
+		"dev": {
+			"compose": ["space:defaults@stable"],
+			"roots": ["defaults@c6fa9d09fd62"],
+			"loadOrder": ["defaults@c6fa9d09fd62"],
+			"envHash": "sha256:1f7ead3974ca494161913fcf6379524415494680a31a3558a98a00531507ea0a",
+			"harnesses": {
+				"claude": {
+					"envHash": "sha256:e4efe637aa18dc803348cacdfbb3421e210862e5d6323044ff0ac2c85c24a14a"
+				}
+			}
+		},
+		"ralph-plan": {
+			"compose": ["space:ralph-plan-loop@stable"],
+			"roots": ["ralph-plan-loop@44fb999f7622"],
+			"loadOrder": ["ralph-plan-loop@44fb999f7622"],
+			"envHash": "sha256:0fc1af8732aa4e8727726115fae9799072fc05ac482c6ec6373258ef11362a9a",
+			"harnesses": {
+				"claude": {
+					"envHash": "sha256:fd9ca5fce91bb0f0d8e6ee1669789e09d77003bcdf308189304c4c7c88568c9b"
+				}
+			}
+		},
+		"ralph-build": {
+			"compose": ["space:ralph-build-loop@stable"],
+			"roots": ["ralph-build-loop@44fb999f7622"],
+			"loadOrder": ["ralph-build-loop@44fb999f7622"],
+			"envHash": "sha256:357de7454a355a2c07434a29dba23e6b8f316ee9449ebf83c35eb024b7798dbe",
+			"harnesses": {
+				"claude": {
+					"envHash": "sha256:329568983200d1947e87c75f0f12c9134eaf1ae31c17468ad491274e23a06b20"
+				}
+			}
+		}
+	}
+}

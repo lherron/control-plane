@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn, execSync } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
@@ -61,10 +61,10 @@ async function runHooksBin(hookJson, env) {
 	const mergedEnv = { ...process.env, ...env };
 	const envOverrides = env ?? {};
 	if (!Object.prototype.hasOwnProperty.call(envOverrides, 'CP_RUN_ID')) {
-		delete mergedEnv.CP_RUN_ID;
+		mergedEnv.CP_RUN_ID = undefined;
 	}
 	if (!Object.prototype.hasOwnProperty.call(envOverrides, 'CP_TERMINAL_ID')) {
-		delete mergedEnv.CP_TERMINAL_ID;
+		mergedEnv.CP_TERMINAL_ID = undefined;
 	}
 	const child = spawn(process.execPath, [hooksBinPath], {
 		env: mergedEnv,
@@ -133,126 +133,144 @@ after(async () => {
 	if (rootDir) await fs.rm(rootDir, { recursive: true, force: true });
 });
 
-test('hooks-bin augments hook with CP_RUN_ID and CP_TERMINAL_ID from env', { timeout: 10_000 }, async () => {
-	const testRunId = `run-${randomUUID().slice(0, 8)}`;
-	const testTerminalId = `term-${randomUUID().slice(0, 8)}`;
+test(
+	'hooks-bin augments hook with CP_RUN_ID and CP_TERMINAL_ID from env',
+	{ timeout: 10_000 },
+	async () => {
+		const testRunId = `run-${randomUUID().slice(0, 8)}`;
+		const testTerminalId = `term-${randomUUID().slice(0, 8)}`;
 
-	const hook = {
-		hook_event_name: 'SessionStart',
-		session_id: `session-${randomUUID().slice(0, 8)}`,
-		cwd: rootDir,
-	};
+		const hook = {
+			hook_event_name: 'SessionStart',
+			session_id: `session-${randomUUID().slice(0, 8)}`,
+			cwd: rootDir,
+		};
 
-	const result = await runHooksBin(hook, {
-		CP_URL: baseUrl,
-		CP_TOKEN: token,
-		CP_RUN_ID: testRunId,
-		CP_TERMINAL_ID: testTerminalId,
-	});
+		const result = await runHooksBin(hook, {
+			CP_URL: baseUrl,
+			CP_TOKEN: token,
+			CP_RUN_ID: testRunId,
+			CP_TERMINAL_ID: testTerminalId,
+		});
 
-	assert.equal(result.code, 0, `hooks-bin should exit 0, stderr: ${result.stderr}`);
+		assert.equal(result.code, 0, `hooks-bin should exit 0, stderr: ${result.stderr}`);
 
-	// Give CP a moment to process the hook event
-	await delay(100);
+		// Give CP a moment to process the hook event
+		await delay(100);
 
-	// Check the ledger for the hook event with augmented fields
-	const ledger = await cpFetchJson(baseUrl, token, '/debug/ledger?tail=200');
-	const found = ledger.find(
-		(e) => e.k === 'hook.event' && e.hook === 'SessionStart' && e.spaceId === spaceId,
-	);
+		// Check the ledger for the hook event with augmented fields
+		const ledger = await cpFetchJson(baseUrl, token, '/debug/ledger?tail=200');
+		const found = ledger.find(
+			(e) => e.k === 'hook.event' && e.hook === 'SessionStart' && e.spaceId === spaceId,
+		);
 
-	assert.ok(found, 'expected a hook.event ledger entry');
-	assert.equal(found.cpRunId, testRunId, 'ledger entry should have cpRunId from augmented hook');
-	assert.equal(
-		found.cpTerminalId,
-		testTerminalId,
-		'ledger entry should have cpTerminalId from augmented hook',
-	);
-});
+		assert.ok(found, 'expected a hook.event ledger entry');
+		assert.equal(found.cpRunId, testRunId, 'ledger entry should have cpRunId from augmented hook');
+		assert.equal(
+			found.cpTerminalId,
+			testTerminalId,
+			'ledger entry should have cpTerminalId from augmented hook',
+		);
+	},
+);
 
-test('hooks-bin does not add cp_run_id/cp_terminal_id when env vars are not set', { timeout: 10_000 }, async () => {
-	const hook = {
-		hook_event_name: 'Stop',
-		session_id: `session-${randomUUID().slice(0, 8)}`,
-		cwd: rootDir,
-	};
+test(
+	'hooks-bin does not add cp_run_id/cp_terminal_id when env vars are not set',
+	{ timeout: 10_000 },
+	async () => {
+		const hook = {
+			hook_event_name: 'Stop',
+			session_id: `session-${randomUUID().slice(0, 8)}`,
+			cwd: rootDir,
+		};
 
-	const result = await runHooksBin(hook, {
-		CP_URL: baseUrl,
-		CP_TOKEN: token,
-		// Explicitly NOT setting CP_RUN_ID or CP_TERMINAL_ID
-	});
+		const result = await runHooksBin(hook, {
+			CP_URL: baseUrl,
+			CP_TOKEN: token,
+			// Explicitly NOT setting CP_RUN_ID or CP_TERMINAL_ID
+		});
 
-	assert.equal(result.code, 0, `hooks-bin should exit 0, stderr: ${result.stderr}`);
+		assert.equal(result.code, 0, `hooks-bin should exit 0, stderr: ${result.stderr}`);
 
-	// Give CP a moment to process the hook event
-	await delay(100);
+		// Give CP a moment to process the hook event
+		await delay(100);
 
-	// Check the ledger for the hook event without augmented fields
-	const ledger = await cpFetchJson(baseUrl, token, '/debug/ledger?tail=200');
-	const found = ledger.find((e) => e.k === 'hook.event' && e.hook === 'Stop' && e.spaceId === spaceId);
+		// Check the ledger for the hook event without augmented fields
+		const ledger = await cpFetchJson(baseUrl, token, '/debug/ledger?tail=200');
+		const found = ledger.find(
+			(e) => e.k === 'hook.event' && e.hook === 'Stop' && e.spaceId === spaceId,
+		);
 
-	assert.ok(found, 'expected a hook.event ledger entry');
-	assert.equal(found.cpRunId, undefined, 'ledger entry should NOT have cpRunId when env var not set');
-	assert.equal(
-		found.cpTerminalId,
-		undefined,
-		'ledger entry should NOT have cpTerminalId when env var not set',
-	);
-});
+		assert.ok(found, 'expected a hook.event ledger entry');
+		assert.equal(
+			found.cpRunId,
+			undefined,
+			'ledger entry should NOT have cpRunId when env var not set',
+		);
+		assert.equal(
+			found.cpTerminalId,
+			undefined,
+			'ledger entry should NOT have cpTerminalId when env var not set',
+		);
+	},
+);
 
-test('hook-event-bus resolves run from cp_run_id and attributes hook correctly', { timeout: 15_000 }, async () => {
-	// Create a run via API
-	const createRunRes = await fetch(`${baseUrl}/admin/runs`, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/json',
-			'x-cp-token': token,
-		},
-		body: JSON.stringify({
-			projectId: spaceId,
-			prompt: 'test terminal hook',
-			mode: 'detached',
-			session: { policy: 'new', backendKind: 'mock' },
-		}),
-	});
-	assert.equal(createRunRes.status, 200, 'should create run');
-	const { runId, sessionId } = await createRunRes.json();
-	assert.ok(runId, 'should have runId');
-	assert.ok(sessionId, 'should have sessionId');
+test(
+	'hook-event-bus resolves run from cp_run_id and attributes hook correctly',
+	{ timeout: 15_000 },
+	async () => {
+		// Create a run via API
+		const createRunRes = await fetch(`${baseUrl}/admin/runs`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				projectId: spaceId,
+				prompt: 'test terminal hook',
+				mode: 'detached',
+				session: { policy: 'new', backendKind: 'mock' },
+			}),
+		});
+		assert.equal(createRunRes.status, 200, 'should create run');
+		const { runId, sessionId } = await createRunRes.json();
+		assert.ok(runId, 'should have runId');
+		assert.ok(sessionId, 'should have sessionId');
 
-	// Wait for run to start
-	await delay(200);
+		// Wait for run to start
+		await delay(200);
 
-	// Send hook with cp_run_id set to the created run
-	const hook = {
-		hook_event_name: 'Notification',
-		session_id: `different-session-${randomUUID().slice(0, 8)}`,
-		cwd: rootDir,
-		message: 'test notification from terminal',
-	};
+		// Send hook with cp_run_id set to the created run
+		const hook = {
+			hook_event_name: 'Notification',
+			session_id: `different-session-${randomUUID().slice(0, 8)}`,
+			cwd: rootDir,
+			message: 'test notification from terminal',
+		};
 
-	const result = await runHooksBin(hook, {
-		CP_URL: baseUrl,
-		CP_TOKEN: token,
-		CP_RUN_ID: runId,
-	});
+		const result = await runHooksBin(hook, {
+			CP_URL: baseUrl,
+			CP_TOKEN: token,
+			CP_RUN_ID: runId,
+		});
 
-	assert.equal(result.code, 0, `hooks-bin should exit 0, stderr: ${result.stderr}`);
+		assert.equal(result.code, 0, `hooks-bin should exit 0, stderr: ${result.stderr}`);
 
-	// Give CP a moment to process the hook event
-	await delay(100);
+		// Give CP a moment to process the hook event
+		await delay(100);
 
-	// Check the ledger for the hook event - it should have runId set from cp_run_id resolution
-	const ledger = await cpFetchJson(baseUrl, token, '/debug/ledger?tail=200');
-	const found = ledger.find(
-		(e) =>
-			e.k === 'hook.event' &&
-			e.hook === 'Notification' &&
-			e.cpRunId === runId &&
-			e.spaceId === spaceId,
-	);
+		// Check the ledger for the hook event - it should have runId set from cp_run_id resolution
+		const ledger = await cpFetchJson(baseUrl, token, '/debug/ledger?tail=200');
+		const found = ledger.find(
+			(e) =>
+				e.k === 'hook.event' &&
+				e.hook === 'Notification' &&
+				e.cpRunId === runId &&
+				e.spaceId === spaceId,
+		);
 
-	assert.ok(found, 'expected a hook.event ledger entry with cpRunId');
-	assert.equal(found.runId, runId, 'ledger entry runId should match the created run');
-});
+		assert.ok(found, 'expected a hook.event ledger entry with cpRunId');
+		assert.equal(found.runId, runId, 'ledger entry runId should match the created run');
+	},
+);

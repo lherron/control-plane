@@ -129,3 +129,19 @@ curl -s -X PATCH 'http://127.0.0.1:18420/admin/wrkq/<projectId>/tasks/<taskId>' 
 ```
 
 **Note:** Dev stack uses port 18420, stable stack uses port 8420.
+
+## Validation
+
+Run these after implementing to get immediate feedback:
+
+- Tests: `npm test`
+- Build: `npm run typecheck`
+- Lint: `npm run lint`
+
+## Operational Notes
+
+Learnings about how to run this project (updated by Ralph):
+
+## Codebase Patterns
+
+Discovered patterns (updated by Ralph):

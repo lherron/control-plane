@@ -13,20 +13,17 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { ProjectConfig, ProjectId } from '@lherron/shared';
-import { createLogger } from '@lherron/shared';
 import {
-	parseSpaceRef,
-	readTargetsToml,
 	type Sha256Integrity,
 	type SpaceKey,
 	type SpaceRefString,
+	parseSpaceRef,
+	readTargetsToml,
 } from '@lherron/agent-spaces/core';
-import {
-	materializeFromRefs,
-	type SkillMetadata,
-} from '@lherron/agent-spaces/engine';
+import { type SkillMetadata, materializeFromRefs } from '@lherron/agent-spaces/engine';
 import { PathResolver, ensureDir } from '@lherron/agent-spaces/store';
+import type { ProjectConfig, ProjectId } from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -279,9 +276,9 @@ export class AgentSpacesService {
 	/**
 	 * Load space refs from an asp-targets.toml target.
 	 */
-	private async loadRefsFromAspTarget(
-		aspTarget: { projectPath: string; target: string },
-	): Promise<SpaceRefString[]> {
+	private async loadRefsFromAspTarget(aspTarget: { projectPath: string; target: string }): Promise<
+		SpaceRefString[]
+	> {
 		const targetsPath = join(aspTarget.projectPath, 'asp-targets.toml');
 
 		if (!existsSync(targetsPath)) {

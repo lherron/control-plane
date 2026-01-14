@@ -5,6 +5,7 @@
  * whether to handle them directly or delegate to workers.
  */
 
+import { createSdkMcpServer, query, tool } from '@anthropic-ai/claude-agent-sdk';
 import {
 	type MasterConfig,
 	type MasterDecision,
@@ -13,10 +14,9 @@ import {
 	type RunId,
 	createLogger,
 } from '@lherron/shared';
-import { query, tool, createSdkMcpServer } from '@anthropic-ai/claude-agent-sdk';
-import { z } from 'zod';
 import type { BlasterStatus } from '@lherron/shared';
-import type { ProjectInfo, CancelResult, PreferenceValue, StoredPreference } from './index.js';
+import { z } from 'zod';
+import type { CancelResult, PreferenceValue, ProjectInfo, StoredPreference } from './index.js';
 
 const log = createLogger({ component: 'sidecar' });
 
@@ -126,7 +126,10 @@ ALWAYS call this tool to complete every request.`,
 						message: z.string().describe('Your response to the user'),
 						blaster_prompt: z.string().optional().describe('For escalate/mixed: task for worker'),
 						conversation_context: z.string().optional().describe('Context for worker'),
-						handled_indices: z.array(z.number()).optional().describe('For mixed: which messages you handled'),
+						handled_indices: z
+							.array(z.number())
+							.optional()
+							.describe('For mixed: which messages you handled'),
 					},
 					async (args) => {
 						this.pendingDecision = {
@@ -145,20 +148,17 @@ ALWAYS call this tool to complete every request.`,
 						};
 					},
 				),
-				tool(
-					'get_current_time',
-					'Get the current date and time',
-					{},
-					async () => {
-						const now = new Date();
-						return {
-							content: [{
+				tool('get_current_time', 'Get the current date and time', {}, async () => {
+					const now = new Date();
+					return {
+						content: [
+							{
 								type: 'text' as const,
 								text: `Current time: ${now.toLocaleString()}`,
-							}],
-						};
-					},
-				),
+							},
+						],
+					};
+				}),
 			],
 		});
 
@@ -168,7 +168,8 @@ ALWAYS call this tool to complete every request.`,
 		}
 
 		// Check both places for systemPrompt: direct config or via master config
-		const systemPrompt = this.config.systemPrompt || this.config.master?.systemPrompt || this.getDefaultSystemPrompt();
+		const systemPrompt =
+			this.config.systemPrompt || this.config.master?.systemPrompt || this.getDefaultSystemPrompt();
 		const model = this.config.master?.model || DEFAULT_MODEL;
 
 		// Build prompt with conversation context
@@ -198,10 +199,7 @@ ALWAYS call this tool to complete every request.`,
 					mcpServers: {
 						'rex-throne': decisionServer,
 					},
-					allowedTools: [
-						'mcp__rex-throne__make_decision',
-						'mcp__rex-throne__get_current_time',
-					],
+					allowedTools: ['mcp__rex-throne__make_decision', 'mcp__rex-throne__get_current_time'],
 					maxTurns: 3,
 					cwd: this.config.cwd,
 				},
@@ -232,7 +230,7 @@ ALWAYS call this tool to complete every request.`,
 			});
 			return {
 				action: 'escalate',
-				message: "Let me have a worker look at this.",
+				message: 'Let me have a worker look at this.',
 				escalation: { prompt: userContent },
 			};
 		}
@@ -247,7 +245,10 @@ ALWAYS call this tool to complete every request.`,
 			const inner = msg.message as Record<string, unknown>;
 			if (Array.isArray(inner.content)) {
 				const texts = inner.content
-					.filter((b: unknown) => b && typeof b === 'object' && (b as Record<string, unknown>).type === 'text')
+					.filter(
+						(b: unknown) =>
+							b && typeof b === 'object' && (b as Record<string, unknown>).type === 'text',
+					)
 					.map((b: unknown) => (b as Record<string, unknown>).text as string);
 				return texts.join('\n');
 			}

@@ -130,7 +130,7 @@ export async function snapshot(
 		snapshotText = result.full;
 	} else {
 		// Fallback: get accessibility tree
-		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		// biome-ignore lint/suspicious/noExplicitAny: Playwright accessibility API not in types
 		const snapshot = await (page as any).accessibility?.snapshot();
 		snapshotText = JSON.stringify(snapshot, null, 2);
 	}

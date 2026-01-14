@@ -1685,9 +1685,8 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 						title: data.title ?? created.title,
 						path: stripProjectPrefix(created.path, rootPath),
 						parent_uuid: created.path.includes('/')
-							? (containers.find(
-									(c) => c.path === created.path.split('/').slice(0, -1).join('/'),
-								)?.uuid ?? null)
+							? (containers.find((c) => c.path === created.path.split('/').slice(0, -1).join('/'))
+									?.uuid ?? null)
 							: null,
 						kind: 'feature', // Sub-containers default to feature
 						etag: created.etag ?? 1,
@@ -2060,7 +2059,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 		'/:projectId/tasks',
 		asyncHandler(async (req, res) => {
 			const parsedQuery = taskListQuerySchema.parse(req.query);
-			const tasks = await listProjectTasks(wrkqCli, registry, getParam(req, 'projectId'), parsedQuery);
+			const tasks = await listProjectTasks(
+				wrkqCli,
+				registry,
+				getParam(req, 'projectId'),
+				parsedQuery,
+			);
 			res.json(projectTasksResponseSchema.parse({ tasks }));
 		}),
 	);
@@ -2379,7 +2383,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const rootPath = projectRootPath(project.projectId);
 
 			// Resolve taskId to a valid reference (supports T-xxxxx, UUID, path, or bare slug)
-			const resolvedTaskId = await resolveTaskRef(wrkqCli, dbPath, getParam(req, 'taskId'), rootPath);
+			const resolvedTaskId = await resolveTaskRef(
+				wrkqCli,
+				dbPath,
+				getParam(req, 'taskId'),
+				rootPath,
+			);
 			if (!resolvedTaskId) throw new WrkqNotFoundError('Task not found');
 
 			const existing = await fetchTaskDetail(wrkqCli, registry, project.projectId, resolvedTaskId);
@@ -2461,7 +2470,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const rootPath = projectRootPath(project.projectId);
 
 			// Resolve taskId to a valid reference (supports T-xxxxx, UUID, path, or bare slug)
-			const resolvedTaskId = await resolveTaskRef(wrkqCli, dbPath, getParam(req, 'taskId'), rootPath);
+			const resolvedTaskId = await resolveTaskRef(
+				wrkqCli,
+				dbPath,
+				getParam(req, 'taskId'),
+				rootPath,
+			);
 			if (!resolvedTaskId) throw new WrkqNotFoundError('Task not found');
 
 			const existing = await fetchTaskDetail(wrkqCli, registry, project.projectId, resolvedTaskId);
@@ -2495,7 +2509,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const rootPath = projectRootPath(project.projectId);
 
 			// Resolve taskId to a valid reference (supports T-xxxxx, UUID, path, or bare slug)
-			const resolvedTaskId = await resolveTaskRef(wrkqCli, dbPath, getParam(req, 'taskId'), rootPath);
+			const resolvedTaskId = await resolveTaskRef(
+				wrkqCli,
+				dbPath,
+				getParam(req, 'taskId'),
+				rootPath,
+			);
 			if (!resolvedTaskId) throw new WrkqNotFoundError('Task not found');
 
 			const existing = await fetchTaskDetail(wrkqCli, registry, project.projectId, resolvedTaskId);
@@ -2547,7 +2566,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const rootPath = projectRootPath(project.projectId);
 
 			// Resolve taskId to a valid reference (supports T-xxxxx, UUID, path, or bare slug)
-			const resolvedTaskId = await resolveTaskRef(wrkqCli, dbPath, getParam(req, 'taskId'), rootPath);
+			const resolvedTaskId = await resolveTaskRef(
+				wrkqCli,
+				dbPath,
+				getParam(req, 'taskId'),
+				rootPath,
+			);
 			if (!resolvedTaskId) throw new WrkqNotFoundError('Task not found');
 
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
@@ -2586,7 +2610,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 
 			const project = getWrkqProject(registry, getParam(req, 'projectId'));
 			const dbPath = resolveWrkqDbPath(project);
-			const task = await fetchTaskDetail(wrkqCli, registry, project.projectId, getParam(req, 'taskId'));
+			const task = await fetchTaskDetail(
+				wrkqCli,
+				registry,
+				project.projectId,
+				getParam(req, 'taskId'),
+			);
 			if (!task) throw new WrkqNotFoundError('Task not found');
 
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
@@ -2794,7 +2823,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 
 			const project = getWrkqProject(registry, getParam(req, 'projectId'));
 			const dbPath = resolveWrkqDbPath(project);
-			const task = await fetchTaskDetail(wrkqCli, registry, project.projectId, getParam(req, 'taskId'));
+			const task = await fetchTaskDetail(
+				wrkqCli,
+				registry,
+				project.projectId,
+				getParam(req, 'taskId'),
+			);
 			if (!task) throw new WrkqNotFoundError('Task not found');
 
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
@@ -2997,7 +3031,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const rootPath = projectRootPath(project.projectId);
 
 			// Resolve taskId to a valid reference (supports T-xxxxx, UUID, path, or bare slug)
-			const resolvedTaskId = await resolveTaskRef(wrkqCli, dbPath, getParam(req, 'taskId'), rootPath);
+			const resolvedTaskId = await resolveTaskRef(
+				wrkqCli,
+				dbPath,
+				getParam(req, 'taskId'),
+				rootPath,
+			);
 			if (!resolvedTaskId) throw new WrkqNotFoundError('Task not found');
 
 			const task = await fetchTaskSummary(wrkqCli, dbPath, resolvedTaskId);
@@ -3019,7 +3058,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const rootPath = projectRootPath(project.projectId);
 
 			// Resolve taskId to a valid reference (supports T-xxxxx, UUID, path, or bare slug)
-			const resolvedTaskId = await resolveTaskRef(wrkqCli, dbPath, getParam(req, 'taskId'), rootPath);
+			const resolvedTaskId = await resolveTaskRef(
+				wrkqCli,
+				dbPath,
+				getParam(req, 'taskId'),
+				rootPath,
+			);
 			if (!resolvedTaskId) throw new WrkqNotFoundError('Task not found');
 
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
@@ -3084,7 +3128,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const rootPath = projectRootPath(project.projectId);
 
 			// Resolve taskId to a valid reference (supports T-xxxxx, UUID, path, or bare slug)
-			const resolvedTaskId = await resolveTaskRef(wrkqCli, dbPath, getParam(req, 'taskId'), rootPath);
+			const resolvedTaskId = await resolveTaskRef(
+				wrkqCli,
+				dbPath,
+				getParam(req, 'taskId'),
+				rootPath,
+			);
 			if (!resolvedTaskId) throw new WrkqNotFoundError('Task not found');
 
 			const task = await fetchTaskSummary(wrkqCli, dbPath, resolvedTaskId);
@@ -3106,7 +3155,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const rootPath = projectRootPath(project.projectId);
 
 			// Resolve taskId to a valid reference (supports T-xxxxx, UUID, path, or bare slug)
-			const resolvedTaskId = await resolveTaskRef(wrkqCli, dbPath, getParam(req, 'taskId'), rootPath);
+			const resolvedTaskId = await resolveTaskRef(
+				wrkqCli,
+				dbPath,
+				getParam(req, 'taskId'),
+				rootPath,
+			);
 			if (!resolvedTaskId) throw new WrkqNotFoundError('Task not found');
 
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
@@ -3137,7 +3191,12 @@ export function createWrkqRouter(deps: WrkqRouterDeps): Router {
 			const rootPath = projectRootPath(project.projectId);
 
 			// Resolve taskId to a valid reference (supports T-xxxxx, UUID, path, or bare slug)
-			const resolvedTaskId = await resolveTaskRef(wrkqCli, dbPath, getParam(req, 'taskId'), rootPath);
+			const resolvedTaskId = await resolveTaskRef(
+				wrkqCli,
+				dbPath,
+				getParam(req, 'taskId'),
+				rootPath,
+			);
 			if (!resolvedTaskId) throw new WrkqNotFoundError('Task not found');
 
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);

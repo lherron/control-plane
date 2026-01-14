@@ -60,8 +60,7 @@ export function loadConfig(): ControlPlaneConfig {
 	const agentSpaces = {
 		aspHome,
 		registryPath: agentSpacesRegistryPath || undefined,
-		lockDir:
-			process.env.CP_SPACES_LOCK_DIR || join(stateDir, 'spaces'),
+		lockDir: process.env.CP_SPACES_LOCK_DIR || join(stateDir, 'spaces'),
 		materializeTtlMs: Number(process.env.CP_SPACES_MATERIALIZE_TTL_MS) || 3600000, // 1 hour
 		fetchRegistry: process.env.CP_SPACES_FETCH_REGISTRY !== '0',
 		refresh: process.env.CP_SPACES_REFRESH === '1',

@@ -750,14 +750,17 @@ test('task list endpoint includes blocked_by array for blocked tasks', async () 
 	assert.equal(blockerInList.blocked_by.length, 0, 'blocker should have no blockers');
 
 	// Complete the blocker task
-	const completeRes = await fetch(`${baseUrl}/admin/wrkq/wrkq-list-blocked/tasks/${blockerTask.id}`, {
-		method: 'PATCH',
-		headers: {
-			'content-type': 'application/json',
-			'x-cp-token': token,
+	const completeRes = await fetch(
+		`${baseUrl}/admin/wrkq/wrkq-list-blocked/tasks/${blockerTask.id}`,
+		{
+			method: 'PATCH',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({ state: 'completed' }),
 		},
-		body: JSON.stringify({ state: 'completed' }),
-	});
+	);
 	assert.equal(completeRes.status, 200);
 
 	// Fetch task list again - blocked_by should now be empty for blocked task
