@@ -778,6 +778,7 @@ async function main(): Promise<void> {
 			projectCodeStore,
 			runs,
 			runHistory: runHistory ?? undefined,
+			recordingsRepo,
 			ledger,
 			authToken: cfg.authToken,
 			stateDir: cfg.stateDir,

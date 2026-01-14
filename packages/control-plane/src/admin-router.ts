@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import {
 	type Binding,
 	BindingSchema,
@@ -226,6 +228,7 @@ import type { Ledger } from './ledger.js';
 import type { ProjectCodeMaterializer } from './project-code-materializer.js';
 import type { ProjectCodeStore } from './project-code-store.js';
 import { applyPromptPatches } from './prompt-patches.js';
+import type { IRecordingsRepository } from './recordings/types.js';
 import type {
 	IProjectRepository,
 	IRunHistoryRepository,
@@ -247,6 +250,7 @@ export function createAdminRouter(deps: {
 	registry: IProjectRepository;
 	runs: RunManager;
 	runHistory?: IRunHistoryRepository;
+	recordingsRepo?: IRecordingsRepository;
 	ledger: Ledger;
 	authToken: string;
 	stateDir: string;
@@ -1491,6 +1495,90 @@ export function createAdminRouter(deps: {
 			return res.status(404).json({ error: 'gateway not connected' });
 		}
 		return res.json({ ok: true });
+	});
+
+	// GET /recordings - List all recordings
+	router.get('/recordings', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		if (!deps.recordingsRepo) {
+			return res.status(503).json({ error: 'recordings not available' });
+		}
+		return res.json({ recordings: deps.recordingsRepo.list() });
+	});
+
+	// GET /recordings/:recordingId - Get recording metadata
+	router.get('/recordings/:recordingId', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		if (!deps.recordingsRepo) {
+			return res.status(503).json({ error: 'recordings not available' });
+		}
+		const recording = deps.recordingsRepo.get(req.params.recordingId);
+		if (!recording) return res.status(404).json({ error: 'recording not found' });
+		return res.json(recording);
+	});
+
+	// GET /recordings/:recordingId/events - Stream JSONL events file for a recording
+	// This endpoint validates the recording exists and streams the events file securely.
+	// Security: Uses realpath() to ensure the file stays within the recordings directory.
+	router.get('/recordings/:recordingId/events', (req, res) => {
+		if (!tokenOk(req, deps.authToken)) return res.status(401).json({ error: 'unauthorized' });
+		if (!deps.recordingsRepo) {
+			return res.status(503).json({ error: 'recordings not available' });
+		}
+
+		const { recordingId } = req.params;
+
+		// Validate recording ID format (basic alphanumeric + dashes check)
+		if (!/^[a-zA-Z0-9_-]+$/.test(recordingId)) {
+			return res.status(400).json({ error: 'invalid recording id format' });
+		}
+
+		// Look up recording metadata
+		const recording = deps.recordingsRepo.get(recordingId);
+		if (!recording) {
+			return res.status(404).json({ error: 'recording not found' });
+		}
+
+		// Resolve events file path
+		const eventsPath = deps.recordingsRepo.eventsPath(recordingId);
+
+		// Security check: ensure path is within recordings directory
+		// Use realpath to resolve symlinks and normalize the path
+		const recordingsBaseDir = join(deps.stateDir, 'recordings');
+		try {
+			// Check if file exists first
+			if (!existsSync(eventsPath)) {
+				return res.status(404).json({
+					error: 'events file not found',
+					recordingId,
+					status: recording.status,
+				});
+			}
+
+			const resolvedEventsPath = realpathSync(eventsPath);
+			const resolvedBaseDir = realpathSync(recordingsBaseDir);
+
+			// Ensure the resolved path starts with the base directory
+			if (!resolvedEventsPath.startsWith(resolvedBaseDir)) {
+				log.warn('admin.recordings.events.path_traversal', {
+					message: 'Path traversal attempt detected',
+					data: { recordingId, eventsPath, resolvedEventsPath, resolvedBaseDir },
+				});
+				return res.status(403).json({ error: 'access denied' });
+			}
+
+			// Stream the file with appropriate headers
+			res.setHeader('Content-Type', 'application/x-ndjson');
+			res.setHeader('Cache-Control', 'private');
+			return res.sendFile(resolvedEventsPath);
+		} catch (err) {
+			log.error('admin.recordings.events.error', {
+				message: 'Error streaming events file',
+				data: { recordingId },
+				err: { message: err instanceof Error ? err.message : String(err) },
+			});
+			return res.status(500).json({ error: 'failed to read events file' });
+		}
 	});
 
 	return router;

@@ -9,10 +9,18 @@
  * Sample verification catches data corruption or transformation errors.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Binding, ProjectConfig, SessionRecord, SessionsIndex } from '@lherron/shared';
+import type {
+	Binding,
+	ProjectConfig,
+	RunDetail,
+	SessionRecord,
+	SessionsIndex,
+} from '@lherron/shared';
 import type Database from 'better-sqlite3';
+import type { RecordingIndexFileV1, RecordingSummary } from '../recordings/types.js';
+import type { RunHistoryIndexEntry } from '../repository-interfaces.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;
 
@@ -22,13 +30,16 @@ type SqliteDatabase = InstanceType<typeof Database>;
 
 type ProjectsFile = { projects: Record<string, ProjectConfig> };
 type BindingsFile = { bindings: Binding[] };
+type RunHistoryIndexFile = { v: 1; runs: RunHistoryIndexEntry[] };
 
 // =============================================================================
 // Verification Result Types
 // =============================================================================
 
+export type VerifiableEntity = 'projects' | 'bindings' | 'sessions' | 'runs' | 'recordings';
+
 export interface CountVerificationResult {
-	entity: 'projects' | 'bindings' | 'sessions';
+	entity: VerifiableEntity;
 	legacyCount: number;
 	dbCount: number;
 	match: boolean;
@@ -36,7 +47,7 @@ export interface CountVerificationResult {
 }
 
 export interface SampleVerificationResult {
-	entity: 'projects' | 'bindings' | 'sessions';
+	entity: VerifiableEntity;
 	sampleSize: number;
 	matches: number;
 	mismatches: string[]; // IDs of mismatched records
@@ -313,6 +324,233 @@ export function sampleSessions(
 }
 
 // =============================================================================
+// Run Verification (Task 3.8)
+// =============================================================================
+
+/**
+ * Count runs in legacy files vs database.
+ * Runs are stored as individual JSON files in runs/<runId>.json with an index at runs/index.json.
+ * Note: Some runs may be skipped if their project doesn't exist.
+ */
+export function countRuns(db: SqliteDatabase, stateDir: string): CountVerificationResult {
+	const runsDir = join(stateDir, 'runs');
+	const indexPath = join(runsDir, 'index.json');
+	let legacyCount = 0;
+	let skipped = 0;
+
+	if (existsSync(indexPath)) {
+		const raw = JSON.parse(readFileSync(indexPath, 'utf-8')) as RunHistoryIndexFile;
+		const runs = raw.v === 1 && Array.isArray(raw.runs) ? raw.runs : [];
+		legacyCount = runs.length;
+
+		// Count how many have valid projects
+		const projectsPath = join(stateDir, 'projects.json');
+		if (existsSync(projectsPath)) {
+			const projectsRaw = JSON.parse(readFileSync(projectsPath, 'utf-8')) as ProjectsFile;
+			const projectIds = new Set(Object.keys(projectsRaw.projects ?? {}));
+			skipped = runs.filter((r) => !projectIds.has(r.projectId)).length;
+		}
+	}
+
+	const row = db.prepare('SELECT COUNT(*) as count FROM runs').get() as { count: number };
+	const dbCount = row.count;
+
+	return {
+		entity: 'runs',
+		legacyCount,
+		dbCount,
+		match: legacyCount - skipped === dbCount,
+		skipped,
+	};
+}
+
+/**
+ * Sample and verify run records.
+ * Reads individual run JSON files to compare with database records.
+ */
+export function sampleRuns(
+	db: SqliteDatabase,
+	stateDir: string,
+	sampleSize = 5,
+): SampleVerificationResult {
+	const runsDir = join(stateDir, 'runs');
+	const indexPath = join(runsDir, 'index.json');
+	const mismatches: string[] = [];
+
+	if (!existsSync(indexPath)) {
+		return { entity: 'runs', sampleSize: 0, matches: 0, mismatches };
+	}
+
+	const raw = JSON.parse(readFileSync(indexPath, 'utf-8')) as RunHistoryIndexFile;
+	const runs = raw.v === 1 && Array.isArray(raw.runs) ? raw.runs : [];
+	const sample = runs.slice(0, sampleSize);
+
+	for (const entry of sample) {
+		// Read individual run file for full details
+		const runPath = join(runsDir, `${entry.runId}.json`);
+		if (!existsSync(runPath)) {
+			// Run file might be pruned but index not updated - skip
+			continue;
+		}
+
+		const legacy = JSON.parse(readFileSync(runPath, 'utf-8')) as RunDetail;
+
+		const row = db
+			.prepare(
+				'SELECT run_id, project_id, session_id, status, created_at FROM runs WHERE run_id = ?',
+			)
+			.get(entry.runId) as
+			| {
+					run_id: string;
+					project_id: string;
+					session_id: string | null;
+					status: string;
+					created_at: number;
+			  }
+			| undefined;
+
+		if (!row) {
+			// May have been skipped due to missing project
+			const projectExists = db
+				.prepare('SELECT 1 FROM projects WHERE project_id = ?')
+				.get(legacy.projectId);
+			if (!projectExists) {
+				continue; // Expected skip
+			}
+			mismatches.push(`${legacy.runId}: not found in DB`);
+			continue;
+		}
+
+		if (row.project_id !== legacy.projectId) {
+			mismatches.push(`${legacy.runId}: projectId mismatch`);
+		}
+		if (row.status !== legacy.status) {
+			mismatches.push(`${legacy.runId}: status mismatch (${row.status} vs ${legacy.status})`);
+		}
+		if (legacy.sessionId && row.session_id !== legacy.sessionId) {
+			// Session may have been deleted (SET NULL behavior)
+			const sessionExists = db
+				.prepare('SELECT 1 FROM sessions WHERE session_id = ?')
+				.get(legacy.sessionId);
+			if (sessionExists) {
+				mismatches.push(`${legacy.runId}: sessionId mismatch`);
+			}
+		}
+	}
+
+	return {
+		entity: 'runs',
+		sampleSize: sample.length,
+		matches: sample.length - mismatches.length,
+		mismatches,
+	};
+}
+
+// =============================================================================
+// Recording Verification
+// =============================================================================
+
+/**
+ * Count recordings in legacy files vs database.
+ * Recordings have metadata in recordings/index.json.
+ * Note: Some recordings may be skipped if their project doesn't exist.
+ */
+export function countRecordings(db: SqliteDatabase, stateDir: string): CountVerificationResult {
+	const recordingsDir = join(stateDir, 'recordings');
+	const indexPath = join(recordingsDir, 'index.json');
+	let legacyCount = 0;
+	let skipped = 0;
+
+	if (existsSync(indexPath)) {
+		const raw = JSON.parse(readFileSync(indexPath, 'utf-8')) as RecordingIndexFileV1;
+		const recordings = raw.v === 1 && Array.isArray(raw.recordings) ? raw.recordings : [];
+		legacyCount = recordings.length;
+
+		// Count how many have valid projects
+		const projectsPath = join(stateDir, 'projects.json');
+		if (existsSync(projectsPath)) {
+			const projectsRaw = JSON.parse(readFileSync(projectsPath, 'utf-8')) as ProjectsFile;
+			const projectIds = new Set(Object.keys(projectsRaw.projects ?? {}));
+			skipped = recordings.filter((r) => !projectIds.has(r.projectId)).length;
+		}
+	}
+
+	const row = db.prepare('SELECT COUNT(*) as count FROM recordings').get() as { count: number };
+	const dbCount = row.count;
+
+	return {
+		entity: 'recordings',
+		legacyCount,
+		dbCount,
+		match: legacyCount - skipped === dbCount,
+		skipped,
+	};
+}
+
+/**
+ * Sample and verify recording records.
+ */
+export function sampleRecordings(
+	db: SqliteDatabase,
+	stateDir: string,
+	sampleSize = 5,
+): SampleVerificationResult {
+	const recordingsDir = join(stateDir, 'recordings');
+	const indexPath = join(recordingsDir, 'index.json');
+	const mismatches: string[] = [];
+
+	if (!existsSync(indexPath)) {
+		return { entity: 'recordings', sampleSize: 0, matches: 0, mismatches };
+	}
+
+	const raw = JSON.parse(readFileSync(indexPath, 'utf-8')) as RecordingIndexFileV1;
+	const recordings = raw.v === 1 && Array.isArray(raw.recordings) ? raw.recordings : [];
+	const sample = recordings.slice(0, sampleSize);
+
+	for (const legacy of sample) {
+		const row = db
+			.prepare(
+				'SELECT recording_id, project_id, status, started_at, event_count FROM recordings WHERE recording_id = ?',
+			)
+			.get(legacy.recordingId) as
+			| {
+					recording_id: string;
+					project_id: string;
+					status: string;
+					started_at: number;
+					event_count: number;
+			  }
+			| undefined;
+
+		if (!row) {
+			// May have been skipped due to missing project
+			const projectExists = db
+				.prepare('SELECT 1 FROM projects WHERE project_id = ?')
+				.get(legacy.projectId);
+			if (!projectExists) {
+				continue; // Expected skip
+			}
+			mismatches.push(`${legacy.recordingId}: not found in DB`);
+			continue;
+		}
+
+		if (row.project_id !== legacy.projectId) {
+			mismatches.push(`${legacy.recordingId}: projectId mismatch`);
+		}
+		if (row.status !== legacy.status) {
+			mismatches.push(`${legacy.recordingId}: status mismatch (${row.status} vs ${legacy.status})`);
+		}
+	}
+
+	return {
+		entity: 'recordings',
+		sampleSize: sample.length,
+		matches: sample.length - mismatches.length,
+		mismatches,
+	};
+}
+
+// =============================================================================
 // Full Verification
 // =============================================================================
 
@@ -333,12 +571,16 @@ export function verifyImport(
 		countProjects(db, stateDir),
 		countBindings(db, stateDir),
 		countSessions(db, stateDir),
+		countRuns(db, stateDir),
+		countRecordings(db, stateDir),
 	];
 
 	const samples: SampleVerificationResult[] = [
 		sampleProjects(db, stateDir, sampleSize),
 		sampleBindings(db, stateDir, sampleSize),
 		sampleSessions(db, stateDir, sampleSize),
+		sampleRuns(db, stateDir, sampleSize),
+		sampleRecordings(db, stateDir, sampleSize),
 	];
 
 	const countsMatch = counts.every((c) => c.match);
@@ -407,5 +649,51 @@ export function getActiveSessionCountForProject(db: SqliteDatabase, projectId: s
 	const row = db
 		.prepare('SELECT COUNT(*) as count FROM sessions WHERE project_id = ? AND status = ?')
 		.get(projectId, 'active') as { count: number };
+	return row.count;
+}
+
+/**
+ * Get count of runs directly from database.
+ */
+export function getRunCount(db: SqliteDatabase): number {
+	const row = db.prepare('SELECT COUNT(*) as count FROM runs').get() as { count: number };
+	return row.count;
+}
+
+/**
+ * Get count of runs for a specific project.
+ */
+export function getRunCountForProject(db: SqliteDatabase, projectId: string): number {
+	const row = db
+		.prepare('SELECT COUNT(*) as count FROM runs WHERE project_id = ?')
+		.get(projectId) as { count: number };
+	return row.count;
+}
+
+/**
+ * Get count of runs for a specific session.
+ */
+export function getRunCountForSession(db: SqliteDatabase, sessionId: string): number {
+	const row = db
+		.prepare('SELECT COUNT(*) as count FROM runs WHERE session_id = ?')
+		.get(sessionId) as { count: number };
+	return row.count;
+}
+
+/**
+ * Get count of recordings directly from database.
+ */
+export function getRecordingCount(db: SqliteDatabase): number {
+	const row = db.prepare('SELECT COUNT(*) as count FROM recordings').get() as { count: number };
+	return row.count;
+}
+
+/**
+ * Get count of recordings for a specific project.
+ */
+export function getRecordingCountForProject(db: SqliteDatabase, projectId: string): number {
+	const row = db
+		.prepare('SELECT COUNT(*) as count FROM recordings WHERE project_id = ?')
+		.get(projectId) as { count: number };
 	return row.count;
 }

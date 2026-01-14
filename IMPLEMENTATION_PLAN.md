@@ -242,14 +242,23 @@ binding to 127.0.0.1.
   - Runs: prefer per-run JSON files as authoritative
   - Recordings: import metadata, set `events_storage='jsonl'`
 
-- [ ] **3.7** Implement missing endpoint: `GET /admin/recordings/:recordingId/events`
+- [x] **3.7** Implement missing endpoint: `GET /admin/recordings/:recordingId/events`
   - Stream JSONL events file for a recording
   - Validate recording exists and resolve file path securely
   - Required by SQLite spec for admin API completeness
+  - Added to admin-router.ts with security checks (realpath validation)
+  - Also added GET /admin/recordings and GET /admin/recordings/:recordingId endpoints
 
 ### Verification
-- [ ] **3.8** Verify run history counts and sample content hashes
-- [ ] **3.9** Test run retention pruning with SQL
+- [x] **3.8** Verify run history counts and sample content hashes
+  - Added `countRuns`, `sampleRuns` to verify.ts
+  - Added `countRecordings`, `sampleRecordings` to verify.ts
+  - Updated `verifyImport` to include runs and recordings verification
+  - Added direct count functions: `getRunCount`, `getRunCountForProject`, etc.
+- [x] **3.9** Test run retention pruning with SQL
+  - Added run-retention.test.ts with comprehensive tests for pruning behavior
+  - Tests cover: exceeding maxRuns, under limit, disabled (maxRuns=0), memory cache consistency
+  - Tests cover: concurrent saves, run updates, filtering by projectId/status/limit
 
 ### Dependencies
 - Requires Phase 2 complete (projects/sessions FK references)
@@ -502,13 +511,13 @@ These TODOs were found in the codebase and may need attention during or after mi
 | Phase 0: Prerequisites | 1 | 2 | 3 |
 | Phase 1: Foundation | 0 | 5 | 5 |
 | Phase 2: Projects/Sessions | 0 | 10 | 10 |
-| Phase 3: Runs/Recordings | 3 | 6 | 9 |
+| Phase 3: Runs/Recordings | 0 | 9 | 9 |
 | Phase 4: WRKQ | 7 | 0 | 7 |
 | Phase 5: Catalogs | 9 | 0 | 9 |
 | Phase 6: Preferences/Media | 10 | 0 | 10 |
 | Phase 7: CLI Tools | 6 | 0 | 6 |
 | Phase 8: Cutover | 6 | 0 | 6 |
-| **Total** | **42** | **23** | **65** |
+| **Total** | **39** | **26** | **65** |
 
 ---
 
