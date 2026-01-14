@@ -110,6 +110,18 @@ function initSqliteState(cfg: ControlPlaneConfig, logger: Logger): SqliteState |
 }
 
 async function main(): Promise<void> {
+	// Handle CLI commands (db status, db verify, db export, etc.)
+	const args = process.argv.slice(2);
+	if (args[0] === 'db') {
+		const { handleDbCommand, printDbHelp } = await import('./db/index.js');
+		if (args.length < 2 || args[1] === 'help' || args[1] === '--help') {
+			printDbHelp();
+			process.exit(0);
+		}
+		const exitCode = handleDbCommand(args.slice(1));
+		process.exit(exitCode);
+	}
+
 	// Prevent unhandled promise rejections from crashing the process
 	process.on('unhandledRejection', (reason, promise) => {
 		const err =

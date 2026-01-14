@@ -52,3 +52,16 @@ export {
 	clearImportMarker,
 	type ImportStats,
 } from './import.js';
+
+// CLI commands
+export {
+	handleDbCommand,
+	printDbHelp,
+	getDbStatus,
+	runVerify,
+	runExport,
+	runCompact,
+	type DbCommand,
+	type CompactOptions,
+	type CompactResult,
+} from './db-cli.js';
