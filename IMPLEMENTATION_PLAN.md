@@ -430,9 +430,9 @@ binding to 127.0.0.1.
   - Passed to createAdminRouter
 
 ### Verification
-- [ ] **6.8** Verify media metadata import
-- [ ] **6.9** Test media deref endpoint
-- [ ] **6.10** Test session outputs deref endpoint
+- [x] **6.8** Verify media metadata import
+- [x] **6.9** Test media deref endpoint
+- [x] **6.10** Test session outputs deref endpoint
 
 ### Implementation Notes
 - Created `IPreferenceStore` and `IMediaRepository` interfaces in `repository-interfaces.ts`
@@ -442,6 +442,11 @@ binding to 127.0.0.1.
 - MediaRepository (SQLite or File) initialized in index.ts and passed to createAdminRouter
 - All admin endpoints include security validation using realpath checks
 - All 100 tests pass with DB-backed implementations
+- Created countMedia() and sampleMedia() functions in verify.ts for Phase 6.8
+- Created media-verification.test.ts with 12 tests covering media import verification
+- Created media-repository.test.ts with 14 tests covering MediaRepositoryDb and MediaRepositoryFile (Phase 6.9)
+- Created session-outputs-repository.test.ts with 19 tests covering SessionOutputsRepositoryDb (Phase 6.10)
+- Fixed ESM import bug in MediaRepositoryFile.listMedia (was using require() instead of import)
 
 ### Dependencies
 - Phase 6.1 depends on Phase 2 (projects FK)
@@ -562,10 +567,10 @@ These TODOs were found in the codebase and may need attention during or after mi
 | Phase 3: Runs/Recordings | 0 | 9 | 9 |
 | Phase 4: WRKQ | 0 | 7 | 7 |
 | Phase 5: Catalogs | 0 | 9 | 9 |
-| Phase 6: Preferences/Media | 3 | 7 | 10 |
+| Phase 6: Preferences/Media | 0 | 10 | 10 |
 | Phase 7: CLI Tools | 6 | 0 | 6 |
 | Phase 8: Cutover | 6 | 0 | 6 |
-| **Total** | **16** | **49** | **65** |
+| **Total** | **13** | **52** | **65** |
 
 ---
 

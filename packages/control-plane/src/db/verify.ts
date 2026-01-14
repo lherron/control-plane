@@ -42,7 +42,8 @@ export type VerifiableEntity =
 	| 'sessions'
 	| 'runs'
 	| 'recordings'
-	| 'wrkqActors';
+	| 'wrkqActors'
+	| 'media';
 
 export interface CountVerificationResult {
 	entity: VerifiableEntity;
@@ -661,6 +662,144 @@ export function sampleWrkqActors(
 }
 
 // =============================================================================
+// Media Verification (Task 6.8)
+// =============================================================================
+
+/**
+ * Legacy media metadata file format.
+ */
+interface MediaMetaFile {
+	id: string;
+	filename?: string;
+	mimeType?: string;
+	size: number;
+	createdAt: number;
+}
+
+/**
+ * Count media items in legacy files vs database.
+ * Media is stored as {mediaId}.json + {mediaId}.bin pairs in the media/ directory.
+ */
+export function countMedia(db: SqliteDatabase, stateDir: string): CountVerificationResult {
+	const mediaDir = join(stateDir, 'media');
+	let legacyCount = 0;
+	let skipped = 0;
+
+	if (existsSync(mediaDir)) {
+		const metaFiles = readdirSync(mediaDir).filter((f) => f.endsWith('.json'));
+		legacyCount = metaFiles.length;
+
+		// Count how many have corresponding .bin files
+		for (const metaFile of metaFiles) {
+			const mediaId = metaFile.replace('.json', '');
+			const dataPath = join(mediaDir, `${mediaId}.bin`);
+			if (!existsSync(dataPath)) {
+				skipped++;
+			}
+		}
+	}
+
+	const row = db.prepare('SELECT COUNT(*) as count FROM media').get() as { count: number };
+	const dbCount = row.count;
+
+	// Legacy count minus skipped (missing .bin files) should match DB count
+	return {
+		entity: 'media',
+		legacyCount,
+		dbCount,
+		match: legacyCount - skipped === dbCount,
+		skipped,
+	};
+}
+
+/**
+ * Sample and verify media records.
+ * Compares media metadata from JSON files with database records.
+ */
+export function sampleMedia(
+	db: SqliteDatabase,
+	stateDir: string,
+	sampleSize = 5,
+): SampleVerificationResult {
+	const mediaDir = join(stateDir, 'media');
+	const mismatches: string[] = [];
+
+	if (!existsSync(mediaDir)) {
+		return { entity: 'media', sampleSize: 0, matches: 0, mismatches };
+	}
+
+	const metaFiles = readdirSync(mediaDir).filter((f) => f.endsWith('.json'));
+	const sample = metaFiles.slice(0, sampleSize);
+
+	for (const metaFile of sample) {
+		try {
+			const mediaId = metaFile.replace('.json', '');
+			const metaPath = join(mediaDir, metaFile);
+			const dataPath = join(mediaDir, `${mediaId}.bin`);
+
+			// Skip if data file doesn't exist (these are skipped during import)
+			if (!existsSync(dataPath)) {
+				continue;
+			}
+
+			const legacy = JSON.parse(readFileSync(metaPath, 'utf-8')) as MediaMetaFile;
+
+			const row = db
+				.prepare(
+					'SELECT media_id, filename, mime_type, size_bytes, created_at, storage_kind, relative_path FROM media WHERE media_id = ?',
+				)
+				.get(legacy.id) as
+				| {
+						media_id: string;
+						filename: string | null;
+						mime_type: string | null;
+						size_bytes: number;
+						created_at: number;
+						storage_kind: string;
+						relative_path: string;
+				  }
+				| undefined;
+
+			if (!row) {
+				mismatches.push(`${legacy.id}: not found in DB`);
+				continue;
+			}
+
+			// Compare key fields
+			if ((legacy.filename ?? null) !== row.filename) {
+				mismatches.push(`${legacy.id}: filename mismatch (${legacy.filename} vs ${row.filename})`);
+			}
+			if ((legacy.mimeType ?? null) !== row.mime_type) {
+				mismatches.push(`${legacy.id}: mimeType mismatch (${legacy.mimeType} vs ${row.mime_type})`);
+			}
+			if (legacy.size !== row.size_bytes) {
+				mismatches.push(`${legacy.id}: size mismatch (${legacy.size} vs ${row.size_bytes})`);
+			}
+			if (row.storage_kind !== 'file') {
+				mismatches.push(`${legacy.id}: storage_kind should be 'file' but is '${row.storage_kind}'`);
+			}
+			if (row.relative_path !== `${legacy.id}.bin`) {
+				mismatches.push(
+					`${legacy.id}: relative_path should be '${legacy.id}.bin' but is '${row.relative_path}'`,
+				);
+			}
+		} catch (err) {
+			const mediaId = metaFile.replace('.json', '');
+			mismatches.push(
+				`${mediaId}: parse error - ${err instanceof Error ? err.message : String(err)}`,
+			);
+		}
+	}
+
+	return {
+		entity: 'media',
+		sampleSize: sample.length,
+		matches: sample.length - mismatches.length,
+		mismatches,
+	};
+}
+
+// =============================================================================
 // Full Verification
 // =============================================================================
 
@@ -684,6 +823,7 @@ export function verifyImport(
 		countRuns(db, stateDir),
 		countRecordings(db, stateDir),
 		countWrkqActors(db, stateDir),
+		countMedia(db, stateDir),
 	];
 
 	const samples: SampleVerificationResult[] = [
@@ -693,6 +833,7 @@ export function verifyImport(
 		sampleRuns(db, stateDir, sampleSize),
 		sampleRecordings(db, stateDir, sampleSize),
 		sampleWrkqActors(db, stateDir, sampleSize),
+		sampleMedia(db, stateDir, sampleSize),
 	];
 
 	const countsMatch = counts.every((c) => c.match);
@@ -815,5 +956,53 @@ export function getRecordingCountForProject(db: SqliteDatabase, projectId: strin
  */
 export function getWrkqActorCount(db: SqliteDatabase): number {
 	const row = db.prepare('SELECT COUNT(*) as count FROM wrkq_actors').get() as { count: number };
+	return row.count;
+}
+
+/**
+ * Get count of media items directly from database.
+ */
+export function getMediaCount(db: SqliteDatabase): number {
+	const row = db.prepare('SELECT COUNT(*) as count FROM media').get() as { count: number };
+	return row.count;
+}
+
+/**
+ * Get count of media items for a specific project.
+ */
+export function getMediaCountForProject(db: SqliteDatabase, projectId: string): number {
+	const row = db
+		.prepare('SELECT COUNT(*) as count FROM media WHERE project_id = ?')
+		.get(projectId) as { count: number };
+	return row.count;
+}
+
+/**
+ * Get count of media items for a specific run.
+ */
+export function getMediaCountForRun(db: SqliteDatabase, runId: string): number {
+	const row = db.prepare('SELECT COUNT(*) as count FROM media WHERE run_id = ?').get(runId) as {
+		count: number;
+	};
+	return row.count;
+}
+
+/**
+ * Get count of session outputs directly from database.
+ */
+export function getSessionOutputCount(db: SqliteDatabase): number {
+	const row = db.prepare('SELECT COUNT(*) as count FROM session_outputs').get() as {
+		count: number;
+	};
+	return row.count;
+}
+
+/**
+ * Get count of session outputs for a specific session.
+ */
+export function getSessionOutputCountForSession(db: SqliteDatabase, sessionId: string): number {
+	const row = db
+		.prepare('SELECT COUNT(*) as count FROM session_outputs WHERE session_id = ?')
+		.get(sessionId) as { count: number };
 	return row.count;
 }

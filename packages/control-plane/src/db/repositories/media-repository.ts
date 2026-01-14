@@ -18,7 +18,15 @@
  */
 
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	readdirSync,
+	statSync,
+	unlinkSync,
+	writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import type { ProjectId, RunId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
@@ -412,7 +420,6 @@ export class MediaRepositoryFile implements IMediaRepository {
 		if (!existsSync(mediaDir)) return [];
 
 		const result: MediaMeta[] = [];
-		const { readdirSync } = require('node:fs');
 		const files = readdirSync(mediaDir) as string[];
 
 		for (const file of files) {

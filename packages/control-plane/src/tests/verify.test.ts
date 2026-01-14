@@ -290,9 +290,9 @@ describe('full verification report', () => {
 		// Run full verification
 		const report = verifyImport(sqliteState.db, stateDir);
 
-		// Now includes projects, bindings, sessions, runs, and recordings
-		assert.equal(report.counts.length, 5);
-		assert.equal(report.samples.length, 5);
+		// Now includes projects, bindings, sessions, runs, recordings, wrkqActors, and media
+		assert.equal(report.counts.length, 7);
+		assert.equal(report.samples.length, 7);
 		assert.equal(report.allPassed, true);
 		assert.ok(report.timestamp > 0);
 
@@ -317,6 +317,15 @@ describe('full verification report', () => {
 		const recordingCount = report.counts.find((c) => c.entity === 'recordings');
 		assert.ok(recordingCount);
 		assert.equal(recordingCount.match, true);
+
+		// WrkqActors and media should also match (empty in this test case)
+		const wrkqActorsCount = report.counts.find((c) => c.entity === 'wrkqActors');
+		assert.ok(wrkqActorsCount);
+		assert.equal(wrkqActorsCount.match, true);
+
+		const mediaCount = report.counts.find((c) => c.entity === 'media');
+		assert.ok(mediaCount);
+		assert.equal(mediaCount.match, true);
 
 		sqliteState.close();
 	});
