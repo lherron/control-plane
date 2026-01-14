@@ -46,6 +46,9 @@ wrkq.db
 .claude/
 .codex/
 
+# Agent Spaces sessions
+asp_modules/**/sessions/
+
 # Test artifacts
 packages/admin-ui/e2e/screenshots/
 packages/admin-ui/playwright-report/
