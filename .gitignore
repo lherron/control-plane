@@ -8,9 +8,14 @@ dist/
 # Environment
 .env
 .env.local
+.env.*
+!.env.example
+*.bak*
 
 # State (runtime data)
 state/
+.rex/state-dev/
+.rex/state-*/
 
 # Logs
 *.log

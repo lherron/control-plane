@@ -175,11 +175,12 @@ export class WrkqCli {
 				reject(new WrkqCliError(err.message, [bin, ...args].join(' '), null, stdout, stderr));
 			});
 
-			child.on('close', (code) => {
-				if (code && code !== 0) {
+			child.on('close', (code, signal) => {
+				if (code !== 0 || signal) {
+					const detail = signal ? `signal ${signal}` : `code ${code}`;
 					reject(
 						new WrkqCliError(
-							`wrkq command failed with code ${code}`,
+							`wrkq command failed with ${detail}`,
 							[bin, ...args].join(' '),
 							code,
 							stdout,

@@ -452,6 +452,12 @@ cp .env.example .env
 # Edit .env with your tokens
 ```
 
+### 2b. Enable Secret Scanning (Recommended)
+Secret scanning prevents accidental token leaks and matches CI enforcement.
+```bash
+git config core.hooksPath .githooks
+```
+
 ### 3. Start Control Plane
 ```bash
 CP_TOKEN=dev CP_PORT=18420 npm run start:cp

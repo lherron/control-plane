@@ -21,18 +21,21 @@ This document tracks the prioritized implementation of control-plane refactoring
 
 ## Critical Priority (Do First)
 
-### 1. [TODO] Purge Leaked Secrets and Update Gitignore
+### 1. [DONE] Purge Leaked Secrets and Update Gitignore
 **Spec Reference:** Item 1
-**Verification Status:** NOT DONE - `.env.local.bak.20260104111245` still present; `.rex/state-dev/*` still present
+**Verification Status:** DONE - backup files removed, state cleaned, secret scan automated
 
-- **Description:** Remove `.env.local.bak*` files, update `.gitignore` to catch backup patterns, remove repo-local state, run secret scan
+- **Description:** Remove `.env.local.bak*` files, update `.gitignore` to catch backup patterns, remove repo-local state, add secret scan automation
 - **Files Affected:**
   - `.gitignore`
-  - Delete: `.env.local.bak.*` files (currently present)
-  - Delete: `.rex/state-dev/*` OR move to fixtures and add to `.gitignore`
+  - Delete: `.env.local.bak.*` files (removed)
+  - Delete: `.rex/state-dev/*` (removed)
+  - `scripts/secret-scan.sh`
+  - `.githooks/pre-commit`
+  - `.github/workflows/secret-scan.yml`
+  - `README.md`
 - **Dependencies:** None
 - **User Note:** Keys have been rotated, just need cleanup
- - **Add:** repo-wide secret scan + pre-commit/CI secret scanning to prevent recurrence
 
 ### 2. [DONE] Fix RunManager Cancellation Bug (Correctness)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 1

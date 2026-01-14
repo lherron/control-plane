@@ -13,7 +13,8 @@ echo "Branch: $BRANCH"
 
 while true; do
     [ $MAX -gt 0 ] && [ $ITER -ge $MAX ] && { echo "Done: $MAX iterations"; break; }
-    eval "cat RALPH_BUILD_PROMPT.md | $(asp run ralph-build --harness pi --yolo --print-command --no-interactive)"
+    echo $(asp run ralph-build --harness pi --yolo --print-command --no-interactive) @RALPH_BUILD_PROMPT.md
+    eval "$(asp run ralph-build --harness pi --yolo --print-command --no-interactive) @RALPH_BUILD_PROMPT.md"
     git push origin "$BRANCH" 2>/dev/null || git push -u origin "$BRANCH"
     ITER=$((ITER + 1))
     echo -e "\n══════ BUILD ITERATION $ITER ══════\n"
