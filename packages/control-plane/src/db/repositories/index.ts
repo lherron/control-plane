@@ -23,3 +23,7 @@ export { WrkqIndexServiceDb } from './wrkq-index-service.js';
 export { SkillCatalogStoreDb } from './skill-catalog-store.js';
 export { HookCatalogStoreDb } from './hook-catalog-store.js';
 export { ToolCatalogStoreDb } from './tool-catalog-store.js';
+
+// Phase 6: Preferences and Media
+export { PreferenceStoreDb } from './preference-store.js';
+export { MediaRepositoryDb, MediaRepositoryFile } from './media-repository.js';

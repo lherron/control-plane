@@ -344,3 +344,104 @@ export interface Catalogs {
 	hooks: IHookCatalogStore;
 	tools: IToolCatalogStore;
 }
+
+// =============================================================================
+// IPreferenceStore Interface
+// =============================================================================
+
+/**
+ * User preference value (stored as JSON-serializable scalar).
+ */
+export type PreferenceValue = string | number | boolean | null;
+
+/**
+ * Stored preference with metadata.
+ */
+export interface StoredPreference {
+	key: string;
+	value: PreferenceValue;
+	updatedAt: number;
+}
+
+/**
+ * Interface for user preference storage.
+ *
+ * Both PreferenceStore (in-memory) and PreferenceStoreDb (SQLite)
+ * implement this interface, allowing them to be used interchangeably.
+ *
+ * Preferences are stored per-project with JSON-serializable scalar values.
+ */
+export interface IPreferenceStore {
+	// Query
+	get(projectId: ProjectId, key: string): StoredPreference | null;
+	list(projectId: ProjectId): StoredPreference[];
+
+	// Mutations
+	set(projectId: ProjectId, key: string, value: PreferenceValue): void;
+	clear(projectId: ProjectId): void;
+}
+
+// =============================================================================
+// IMediaRepository Interface
+// =============================================================================
+
+/**
+ * Media metadata stored in database or file.
+ */
+export interface MediaMeta {
+	id: string;
+	filename?: string;
+	mimeType?: string;
+	size: number;
+	createdAt: number;
+	projectId?: ProjectId;
+	runId?: RunId;
+}
+
+/**
+ * Media record with resolved file path.
+ */
+export interface MediaRecord extends MediaMeta {
+	/** Resolved absolute path to binary data (for file-backed storage) */
+	dataPath?: string;
+	/** Storage kind discriminator */
+	storageKind: 'file' | 'db';
+	/** Binary data (for db-backed storage only) */
+	data?: Buffer;
+}
+
+/**
+ * Options for storing media.
+ */
+export interface StoreMediaOptions {
+	filename?: string;
+	mimeType?: string;
+	projectId?: ProjectId;
+	runId?: RunId;
+	/** If true and size is small, store in DB. Default: false (file-backed) */
+	preferDb?: boolean;
+}
+
+/**
+ * Interface for media storage.
+ *
+ * Both the file-based media functions and MediaRepositoryDb (SQLite)
+ * implement this interface, allowing them to be used interchangeably.
+ *
+ * Media can be stored as:
+ * - File-backed (default): metadata in DB/file, binary on disk
+ * - DB-backed (optional): both metadata and binary in DB
+ */
+export interface IMediaRepository {
+	// Query
+	getMedia(mediaId: string): MediaRecord | null;
+	listMedia(options?: {
+		projectId?: ProjectId;
+		runId?: RunId;
+		limit?: number;
+	}): MediaMeta[];
+
+	// Mutations
+	storeMedia(data: Buffer, options?: StoreMediaOptions): MediaRecord;
+	deleteMedia(mediaId: string): boolean;
+}

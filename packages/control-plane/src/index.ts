@@ -30,6 +30,9 @@ import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
 import { type ControlPlaneConfig, loadConfig } from './config.js';
 import {
 	HookCatalogStoreDb,
+	MediaRepositoryDb,
+	MediaRepositoryFile,
+	PreferenceStoreDb,
 	ProjectRepositoryDb,
 	RecordingsRepositoryDb,
 	RunHistoryRepositoryDb,
@@ -62,6 +65,8 @@ import { RecordingsRepository } from './recordings/repository.js';
 import { ProjectRegistry } from './registry.js';
 import type {
 	Catalogs,
+	IMediaRepository,
+	IPreferenceStore,
 	IProjectRepository,
 	IRunHistoryRepository,
 	ISessionRepository,
@@ -572,8 +577,10 @@ async function main(): Promise<void> {
 	});
 	runsRef = runs;
 
-	// User preference store (in-memory, per-project)
-	const preferences = new PreferenceStore();
+	// User preference store - conditionally use SQLite-backed implementation
+	const preferences: IPreferenceStore = sqliteState
+		? new PreferenceStoreDb(sqliteState.db)
+		: new PreferenceStore();
 
 	// Basic responder for command fast-path
 	const commandResponder = new BasicSidecarResponder({

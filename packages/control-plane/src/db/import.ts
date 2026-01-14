@@ -108,6 +108,7 @@ export interface ImportStats {
 	skillResources: number;
 	hooks: number;
 	tools: number;
+	media: number;
 	alreadyImported: boolean;
 }
 
@@ -169,6 +170,7 @@ export function importLegacyData(
 			skillResources: 0,
 			hooks: 0,
 			tools: 0,
+			media: 0,
 			alreadyImported: true,
 		};
 	}
@@ -189,6 +191,7 @@ export function importLegacyData(
 		skillResources: 0,
 		hooks: 0,
 		tools: 0,
+		media: 0,
 		alreadyImported: false,
 	};
 
@@ -771,6 +774,67 @@ export function importLegacyData(
 			logger?.info('cp.db.import.tools', {
 				message: `Imported ${stats.tools} tools`,
 				data: { count: stats.tools },
+			});
+		}
+
+		// 10. Import media from media/ directory
+		const mediaDir = join(stateDir, 'media');
+		if (existsSync(mediaDir)) {
+			const mediaFiles = readdirSync(mediaDir).filter((f) => f.endsWith('.json'));
+
+			const insertMedia = db.prepare(`
+				INSERT OR IGNORE INTO media (
+					media_id, filename, mime_type, size_bytes, created_at,
+					storage_kind, storage_root_kind, relative_path, data,
+					project_id, run_id
+				) VALUES (?, ?, ?, ?, ?, 'file', 'cp_media_dir', ?, NULL, NULL, NULL)
+			`);
+
+			for (const metaFile of mediaFiles) {
+				try {
+					const mediaId = metaFile.replace('.json', '');
+					const metaPath = join(mediaDir, metaFile);
+					const dataPath = join(mediaDir, `${mediaId}.bin`);
+
+					// Only import if both meta and data files exist
+					if (!existsSync(dataPath)) {
+						logger?.warn('cp.db.import.media.skip', {
+							message: `Skipping media ${mediaId}: data file not found`,
+							data: { mediaId },
+						});
+						continue;
+					}
+
+					const meta = JSON.parse(readFileSync(metaPath, 'utf-8')) as {
+						id: string;
+						filename?: string;
+						mimeType?: string;
+						size: number;
+						createdAt: number;
+					};
+
+					const relativePath = `${mediaId}.bin`;
+
+					insertMedia.run(
+						meta.id,
+						meta.filename ?? null,
+						meta.mimeType ?? null,
+						meta.size,
+						meta.createdAt,
+						relativePath,
+					);
+					stats.media++;
+				} catch (err) {
+					logger?.warn('cp.db.import.media.error', {
+						message: `Failed to import media from ${metaFile}`,
+						data: { file: metaFile, error: err instanceof Error ? err.message : String(err) },
+					});
+				}
+			}
+
+			logger?.info('cp.db.import.media', {
+				message: `Imported ${stats.media} media items`,
+				data: { count: stats.media },
 			});
 		}
 

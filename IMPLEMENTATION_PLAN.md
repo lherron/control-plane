@@ -1,6 +1,6 @@
 # SQLite Migration Implementation Plan
 
-**Status:** In Progress (Phases 0-5 Complete)
+**Status:** In Progress (Phases 0-5 Complete, Phase 6 Partially Complete)
 **Last Updated:** 2026-01-13
 **Spec Reference:** `specs/control-plane-sqlite-migration.md`
 
@@ -380,28 +380,36 @@ binding to 127.0.0.1.
 
 ### Migration Tasks (Priority Order)
 
-- [ ] **6.1** Create migration (014) for `preferences` table
-  - Schema per spec: `(project_id, key)` PK
+- [x] **6.1** Create migration (014) for `preferences` table
+  - Created `packages/control-plane/src/db/migrations/014-preferences.ts`
+  - Schema: `(project_id, key)` PK, `value_json`, `updated_at`
   - FK cascade from projects
   - **Resolves TODO at `preference-store.ts:24`**: "Persist to disk for durability across restarts"
 
-- [ ] **6.2** Create migration (015) for `media` table
-  - Schema per spec with storage discriminator
-  - File-backed by default; optional DB BLOB for small files
+- [x] **6.2** Create migration (015) for `media` table
+  - Created `packages/control-plane/src/db/migrations/015-media.ts`
+  - Schema with storage discriminator (`storage_kind IN ('db', 'file')`)
+  - File-backed by default; optional DB BLOB for small files (< 256KB)
   - CHECK constraint for storage consistency
 
-- [ ] **6.3** Implement `PreferenceStoreDb`
-  - Match existing in-memory interface
+- [x] **6.3** Implement `PreferenceStoreDb`
+  - Created `packages/control-plane/src/db/repositories/preference-store.ts`
+  - Implements `IPreferenceStore` interface
   - Delete row on null value (clear preference)
   - No legacy import (starts empty per spec)
+  - Conditionally selected in index.ts based on sqliteState
 
-- [ ] **6.4** Implement `MediaRepositoryDb`
-  - Metadata in DB, content file-backed
-  - Match existing `storeMediaBuffer`/`readMediaRecord` interface
+- [x] **6.4** Implement `MediaRepositoryDb`
+  - Created `packages/control-plane/src/db/repositories/media-repository.ts`
+  - Implements `IMediaRepository` interface
+  - Metadata in DB, content file-backed by default
+  - Also created `MediaRepositoryFile` for non-SQLite mode
 
-- [ ] **6.5** Add import logic for media
+- [x] **6.5** Add import logic for media
+  - Updated `packages/control-plane/src/db/import.ts`
   - Import from `media/*.json` metadata files
   - Store `storage_root_kind='cp_media_dir'`, `relative_path`
+  - Added `media` count to ImportStats
 
 - [ ] **6.6** Implement missing endpoint: `GET /admin/session-outputs/:outputId`
   - Deref session output files securely
@@ -418,6 +426,11 @@ binding to 127.0.0.1.
 - [ ] **6.8** Verify media metadata import
 - [ ] **6.9** Test media deref endpoint
 - [ ] **6.10** Test session outputs deref endpoint
+
+### Implementation Notes
+- Created `IPreferenceStore` and `IMediaRepository` interfaces in `repository-interfaces.ts`
+- PreferenceStoreDb conditionally selected in index.ts based on sqliteState
+- All 100 tests pass with DB-backed preference store
 
 ### Dependencies
 - Phase 6.1 depends on Phase 2 (projects FK)
@@ -538,10 +551,10 @@ These TODOs were found in the codebase and may need attention during or after mi
 | Phase 3: Runs/Recordings | 0 | 9 | 9 |
 | Phase 4: WRKQ | 0 | 7 | 7 |
 | Phase 5: Catalogs | 0 | 9 | 9 |
-| Phase 6: Preferences/Media | 10 | 0 | 10 |
+| Phase 6: Preferences/Media | 5 | 5 | 10 |
 | Phase 7: CLI Tools | 6 | 0 | 6 |
 | Phase 8: Cutover | 6 | 0 | 6 |
-| **Total** | **23** | **42** | **65** |
+| **Total** | **18** | **47** | **65** |
 
 ---
 
@@ -562,3 +575,5 @@ These TODOs were found in the codebase and may need attention during or after mi
   - `IHookCatalogStore` (Phase 5) - abstracts HookCatalogStore and HookCatalogStoreDb
   - `IToolCatalogStore` (Phase 5) - abstracts ToolCatalogStore and ToolCatalogStoreDb
   - `Catalogs` (Phase 5) - type for catalog store dependency injection
+  - `IPreferenceStore` (Phase 6) - abstracts PreferenceStore and PreferenceStoreDb
+  - `IMediaRepository` (Phase 6) - abstracts MediaRepositoryFile and MediaRepositoryDb
