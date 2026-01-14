@@ -10,4 +10,4 @@ compose = ["space:ralph-plan-loop@dev", "space:praesidium-defaults@dev"]
 
 [targets.ralph-build]
 description = "Ralph build loop"
-compose = ["space:ralph-build-loop@stable"]
+compose = ["space:ralph-build-loop@dev"]

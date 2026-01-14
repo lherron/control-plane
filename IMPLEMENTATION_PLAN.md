@@ -2,7 +2,7 @@
 
 > **Last Updated:** 2026-01-14
 > **Project:** cp-refactor-impl (praesidium collective)
-> **Status:** Implementation Phase - Critical Bugs 2&3 Fixed
+> **Status:** Implementation Phase - Critical Bugs 2&3 Fixed (Security cleanup still pending)
 
 This document tracks the prioritized implementation of control-plane refactoring items based on the analysis in `specs/refactor-list.md` and `specs/runmanager-refactor.md`.
 
@@ -14,24 +14,25 @@ This document tracks the prioritized implementation of control-plane refactoring
 |------|-------|-------|
 | **Critical** | Security, correctness, blocking issues | 4 items |
 | **High** | Foundation work that unblocks others | 6 items |
-| **Medium** | Major refactoring efforts | 8 items |
+| **Medium** | Major refactoring efforts | 9 items |
 | **Low** | Cleanup and hygiene | 4 items |
 
 ---
 
 ## Critical Priority (Do First)
 
-### 1. [DONE] Purge Leaked Secrets and Update Gitignore
+### 1. [TODO] Purge Leaked Secrets and Update Gitignore
 **Spec Reference:** Item 1
-**Verification Status:** COMPLETE (per plan notation)
+**Verification Status:** NOT DONE - `.env.local.bak.20260104111245` still present; `.rex/state-dev/*` still present
 
-- **Description:** Remove `.env.local.bak*` files, update `.gitignore` to catch backup patterns, run secret scan
+- **Description:** Remove `.env.local.bak*` files, update `.gitignore` to catch backup patterns, remove repo-local state, run secret scan
 - **Files Affected:**
   - `.gitignore`
-  - Delete: `.env.local.bak.*` files
-  - Delete: `.rex/state-dev/*` (or add to gitignore)
+  - Delete: `.env.local.bak.*` files (currently present)
+  - Delete: `.rex/state-dev/*` OR move to fixtures and add to `.gitignore`
 - **Dependencies:** None
 - **User Note:** Keys have been rotated, just need cleanup
+ - **Add:** repo-wide secret scan + pre-commit/CI secret scanning to prevent recurrence
 
 ### 2. [DONE] Fix RunManager Cancellation Bug (Correctness)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 1
@@ -73,6 +74,7 @@ This document tracks the prioritized implementation of control-plane refactoring
 - **Dependencies:** None
 - **Verified Bug:** `if (code && code !== 0)` treats `code === null` (signal kill) as success
 - **Fix:** Change to `if (code !== 0)` or handle signal parameter explicitly
+ - **Follow-on (Spec Item 9):** Add a concurrency-limited queue + caching layer for WRKQ *read* operations (WrkqWriteQueue only covers writes today)
 
 ---
 
@@ -80,19 +82,17 @@ This document tracks the prioritized implementation of control-plane refactoring
 
 ### 5. [TODO] Centralize Authentication Middleware
 **Spec Reference:** Item 3
-**Verification Status:** VERIFIED - NOT STARTED - 78+ manual tokenOk checks across 7 routers
+**Verification Status:** VERIFIED - NOT STARTED - manual tokenOk checks across multiple routers + SSE handler
 
-- **Description:** `tokenOk` function is duplicated in 7 control-plane modules with 78+ manual auth checks. Replace with Express middleware pattern.
+- **Description:** `tokenOk` is duplicated across multiple control-plane modules with many manual auth checks. Replace with Express middleware pattern.
 - **Files Affected:**
-  - `packages/control-plane/src/routers/admin-router.ts` (55 checks)
-  - `packages/control-plane/src/routers/wrkq-router.ts` (already uses middleware pattern at line 1535-1540 - use as reference)
-  - `packages/control-plane/src/routers/terminal-router.ts` (9 checks)
-  - `packages/control-plane/src/routers/debug-router.ts` (6 checks)
-  - `packages/control-plane/src/routers/session-router.ts`
-  - `packages/control-plane/src/routers/catalog-router.ts`
-  - `packages/control-plane/src/routers/recordings-router.ts`
-  - `packages/control-plane/src/routers/preference-router.ts`
-  - `packages/control-plane/src/routers/events-router.ts`
+  - `packages/control-plane/src/admin-router.ts` (many checks)
+  - `packages/control-plane/src/wrkq-router.ts` (already uses router-level middleware - use as reference)
+  - `packages/control-plane/src/terminal-router.ts`
+  - `packages/control-plane/src/debug-router.ts`
+  - `packages/control-plane/src/hooks-router.ts`
+  - `packages/control-plane/src/media-router.ts`
+  - `packages/control-plane/src/session-events-sse.ts` (special case: query token support)
   - Create: `packages/control-plane/src/middleware/auth.ts`
 - **Dependencies:** None
 - **Details:**
@@ -100,7 +100,8 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Create shared helper for consistent error payloads
   - Apply once per router via `router.use(...)`
   - Remove all inline `tokenOk` checks
-  - Reference: wrkq-router.ts line 1535-1540 already implements this pattern
+  - Keep SSE support for `?token=` (e.g., `requireAuth({ allowQueryToken: true })`)
+  - Reference: wrkq-router.ts already implements router-level auth middleware
 
 ### 6. [TODO] Unify Naming Convention (CP_* prefix)
 **Spec Reference:** Item 2
@@ -108,11 +109,14 @@ This document tracks the prioritized implementation of control-plane refactoring
 
 - **Description:** Standardize on CP_* environment variables and consistent CLI flags
 - **Files Affected:**
-  - `packages/gateway-terminal/src/index.tsx` - Change REX_TOKEN, REX_CP_WS_URL to CP_*
-  - `.env.example` - Update documentation
-  - `Justfile` - Fix --space vs --project inconsistency (lines 508, 519, 560)
-  - README documentation - Also outdated with --space
-  - All packages reading env vars
+  - `packages/gateway-terminal/src/index.tsx` + `packages/gateway-terminal/README.md` - Change REX_TOKEN, REX_CP_WS_URL to CP_*
+  - `packages/text-viewer/src/index.ts` - Remove/rename `--space` flag (keep deprecated alias if needed)
+  - `packages/shared/src/types.ts` + `packages/shared/src/events.ts` + `packages/shared/src/schemas/*` - Prefer `projectId` (keep `spaceId` as deprecated alias if needed)
+  - `packages/control-plane/src/space-code-store.ts` + `space-code-materializer.ts` - Remove space aliases or mark deprecated
+  - `.env.example` - Update docs to CP_*
+  - `Justfile` - Fix --space vs --project inconsistency + rename `REX_ADMIN_PORT` → `CP_ADMIN_PORT`
+  - README + gateway-terminal docs - Update examples and flags
+  - Env fallbacks: remove/flag `REX_*`, `ASP_*`, and `WRKQ_DB_PATH` aliases as deprecated
 - **Dependencies:** None
 - **User Note:** Use CP_ for everything
 - **Details:**
@@ -122,7 +126,7 @@ This document tracks the prioritized implementation of control-plane refactoring
 
 ### 7. [TODO] Delete File-Based Storage Implementations
 **Spec Reference:** Item 5
-**Verification Status:** READY FOR DELETION - All 9 file-based implementations exist AND have SQLite replacements
+**Verification Status:** READY FOR DELETION - File-based implementations still present alongside SQLite
 
 - **Description:** SQLite is the standard. Remove all file-based storage implementations.
 - **Files to Delete:**
@@ -135,47 +139,47 @@ This document tracks the prioritized implementation of control-plane refactoring
   - `packages/control-plane/src/catalog/tool-catalog-store.ts` -> SQLite: ToolCatalogStoreDb
   - `packages/control-plane/src/services/wrkq-actor-directory.ts` -> SQLite: WrkqActorDirectoryDb
   - `packages/control-plane/src/services/wrkq-index.ts` -> SQLite: WrkqIndexServiceDb
+  - `packages/control-plane/src/db/repositories/media-repository.ts` (remove MediaRepositoryFile adapter)
 - **Updated Note:** `preference-store.ts` is actually in-memory only (has TODO for persistence) - NOT file-based
-- **Integration:** Conditional selection in index.ts based on `cfg.stateStorage` setting
+- **Integration:** Remove conditional selection in `index.ts` and always use SQLite
 - **Files to Update:**
-  - Any imports referencing deleted files
-  - Config/factory code that selects storage backend
+  - `packages/control-plane/src/index.ts` (remove file-backed branches, remove `importLegacyData` call)
+  - `packages/control-plane/src/config.ts` (remove `CP_STATE_STORAGE` / `StateStorageMode` / `normalizeStateStorage`)
+  - `packages/control-plane/src/db/import.ts` + `db/verify.ts` + `db/db-cli.ts` (remove legacy file import/verify paths if migrations are no longer needed)
+  - Tests that depend on file-backed legacy fixtures (db-cli/tests/verify/media-repository legacy paths)
 - **Dependencies:** None
 - **User Note:** No migrations needed, just delete
 
-### 8. [TODO] Remove Disabled Agent Spaces Code
-**Spec Reference:** Codebase analysis
-**Verification Status:** REASSESS - Code is NOT disabled, lower priority than stated
+### 8. [TODO] Agent Spaces Integration Cleanup (Fold into RunManager PR 5)
+**Spec Reference:** Item 6 / runmanager-refactor.md PR 5
+**Verification Status:** REASSESS - Code is active but type/import is stubbed
 
-- **Description:** ~130 lines of agent spaces materialization code (lines 1315-1444) with "needs bundling fix" comment
+- **Description:** Agent-spaces materialization in `run-manager.ts` is active, but the import/type is stubbed with a “needs bundling fix” comment. This should be cleaned up as part of AgentSpacesPreparer extraction.
 - **Files Affected:**
   - `packages/control-plane/src/run-manager.ts`
-- **Dependencies:** Item 2 (Fix cancellation bug first)
-- **Updated Finding:**
-  - Only ~3 lines are actually disabled (import at line 23)
-  - The ~130 lines of code (1315-1444) are NOT disabled - they're active
-  - Comment says "needs bundling fix" but code path is functional
-  - **Recommendation:** May be lower priority than originally stated - reassess need
+  - `packages/control-plane/src/agent-spaces-integration.ts.disabled` (or replacement module)
+- **Dependencies:** Item 14 (AgentSpacesPreparer + PromptComposer)
 - **Details:**
-  - Clarify whether code should be removed or kept
-  - If keeping, document what bundling fix is needed
-  - If removing, also remove the disabled import
+  - Replace stub type with real import once bundling is resolved
+  - Document bundling fix or remove the disabled module if no longer needed
 
 ### 9. [TODO] Fix Sync Blocking in Control Plane
 **Spec Reference:** Item 9
 **Verification Status:** VERIFIED - NOT FIXED - Multiple sync blocking locations found
 
-- **Description:** `appendFileSync` in request logging middleware blocks EVERY request
+- **Description:** `appendFileSync` and other sync I/O blocks hot paths (access logging, ledger, recordings, session logs)
 - **Files Affected:**
   - `packages/control-plane/src/index.ts` (line 151: appendFileSync blocks every request)
+  - `packages/control-plane/src/ledger.ts` (appendFileSync on every ledger write)
   - `packages/control-plane/src/session-log-writer.ts` (lines 91, 119)
   - `packages/control-plane/src/recordings/manager.ts` (lines 51, 110, 142)
   - `packages/shared/src/logging.ts` FileSink (line 337)
 - **Dependencies:** None
 - **Details:**
-  - Replace with async/streaming logging sink
-  - Leverage existing logging infrastructure
-  - Address all sync file operations on hot paths
+  - Replace with async/streaming logging sinks (shared logger + buffered file writer)
+  - Avoid per-request `appendFileSync` in access log; use rolling stream
+  - Address all sync file ops on hot paths (ledger, session logs, recordings)
+  - Decide on `better-sqlite3` sync DB usage: keep (documented risk) or migrate to async DB API (bigger change)
 
 ### 10. [TODO] Fix Sync Blocking in Discord Gateway
 **Spec Reference:** Item 9
@@ -208,6 +212,7 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Move `persistRun()`, `buildRunDetail()`
   - Add invariant assertions
   - Expose narrow methods: `get()`, `getActive()`, `enqueue()`, `dequeue()`, etc.
+  - Add lint/CI rule after refactor to cap `run-manager.ts` size (prevent regrowth)
 
 ### 12. [TODO] Add RunStateMachine (RunManager PR 3)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 3
@@ -282,7 +287,7 @@ This document tracks the prioritized implementation of control-plane refactoring
 
 - **Description:** Split megafile into feature modules
 - **Files Affected:**
-  - `packages/control-plane/src/routers/wrkq-router.ts`
+  - `packages/control-plane/src/wrkq-router.ts`
   - Create: Multiple feature-specific router files
 - **Dependencies:** Item 5 (Auth middleware - can use as pattern)
 - **Verified Stats:**
@@ -294,7 +299,7 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Route definitions should be thin adapters
   - Domain logic in services/use-cases
   - Shared parsing/validation in one place
-  - Add lint rule to block growth
+  - Add lint/CI rule to block growth (file-size/LOC cap)
 
 ### 18. [TODO] Break Up admin-router.ts (~1824 LOC)
 **Spec Reference:** Item 4
@@ -302,19 +307,38 @@ This document tracks the prioritized implementation of control-plane refactoring
 
 - **Description:** Split admin router into feature modules
 - **Files Affected:**
-  - `packages/control-plane/src/routers/admin-router.ts`
+  - `packages/control-plane/src/admin-router.ts`
   - Create: Feature-specific admin router files
 - **Dependencies:** Item 5 (Auth middleware)
 - **Verified Stats:**
   - 1824 LOC
   - 56 route handlers
   - Uses inline tokenOk pattern throughout
+- **Details:**
+  - Route definitions should be thin adapters
+  - Domain logic in services/use-cases
+  - Shared parsing/validation in one place
+  - Add lint/CI rule to block growth (file-size/LOC cap)
+
+### 19. [TODO] Break Up gateway-discord/src/index.ts (~1312 LOC)
+**Spec Reference:** Item 4
+**Verification Status:** VERIFIED - large file, mixed responsibilities
+
+- **Description:** Split Discord gateway into focused modules (config, Consul lookup, Discord client wiring, rendering, event handling)
+- **Files Affected:**
+  - `packages/gateway-discord/src/index.ts`
+  - Create: `packages/gateway-discord/src/config.ts`, `consul.ts`, `client.ts`, `handlers/*`, etc.
+- **Dependencies:** None
+- **Details:**
+  - Pull out Consul config fetching + caching
+  - Separate Discord event handlers from render utilities
+  - Add lint/CI rule to block growth (file-size/LOC cap)
 
 ---
 
 ## Low Priority (Cleanup and Hygiene)
 
-### 19. [TODO] Migrate to Bun Package Manager
+### 20. [TODO] Migrate to Bun Package Manager
 **Spec Reference:** Item 10
 **Verification Status:** NOT STARTED - package-lock.json + pnpm-lock.yaml exist, no bun.lockb
 
@@ -328,7 +352,7 @@ This document tracks the prioritized implementation of control-plane refactoring
 - **Dependencies:** None (but do after major refactoring)
 - **User Note:** Still publish to npmjs, assume users have bun installed
 
-### 20. [TODO] Fix Admin UI God Components
+### 21. [TODO] Fix Admin UI God Components
 **Spec Reference:** Item 8
 **Verification Status:** VERIFIED - Both components confirmed as oversized
 
@@ -345,21 +369,22 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Split each tab into own component + hook layer
   - Add React Query or similar for data fetching
   - Add server-side aggregation endpoints (Dashboard makes 7-11 API calls)
+  - Add lint/CI rule to prevent these components from regrowing past the cap
 
-### 21. [TODO] Fix Runtime Validation (Zod Issues)
+### 22. [TODO] Fix Runtime Validation (Zod Issues)
 **Spec Reference:** Item 7
 
 - **Description:** Stop using raw `req.body` after Zod validation, fix `.passthrough()` usage
 - **Files Affected:**
-  - `packages/control-plane/src/routers/admin-router.ts`
-  - `packages/admin-ui/src/utils/fetchWithAuth.ts`
-- **Dependencies:** Item 18 (Admin router breakup)
+  - `packages/control-plane/src/admin-router.ts`
+  - `packages/admin-ui/src/lib/api-client.ts`
+- **Dependencies:** None (can be done before or after router breakup)
 - **Details:**
   - Use discriminated unions for sessionBackend, permission policy
   - Use `parseResult.data` consistently
   - Add client-side runtime validation
 
-### 22. [TODO] Remove Project-Level Run Fallback (RunManager PR 8)
+### 23. [TODO] Remove Project-Level Run Fallback (RunManager PR 8)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 8
 
 - **Description:** Deprecate `getActiveRun(projectId)` for mutations
@@ -378,6 +403,7 @@ This document tracks the prioritized implementation of control-plane refactoring
 ```
 Critical (No Dependencies)
   |
+  +-- [1] Purge Leaked Secrets (NOT DONE)
   +-- [2] Fix Cancellation Bug (VERIFIED BUG)
   +-- [3] Fix Hook Routing Bug (VERIFIED BUG)
   +-- [4] Fix WRKQ Signal Bug (VERIFIED BUG)
@@ -387,7 +413,7 @@ High (Foundation)
   +-- [5] Auth Middleware (VERIFIED - NOT STARTED)
   +-- [6] Naming Convention (VERIFIED - NOT FIXED)
   +-- [7] Delete File Storage (READY FOR DELETION - all 9 have SQLite replacements)
-  +-- [8] Remove Dead Agent Spaces Code --> depends on [2] (REASSESS PRIORITY)
+  +-- [8] Agent Spaces Integration Cleanup --> depends on [14]
   +-- [9] Fix Sync Logger (VERIFIED - NOT FIXED - 4 locations)
   +-- [10] Fix Sync Discord (VERIFIED - NOT FIXED)
   |
@@ -403,6 +429,9 @@ Medium (RunManager Refactor Chain)
               |
               v
            [14] AgentSpacesPreparer + PromptComposer
+              |
+              v
+           [8] Agent Spaces Integration Cleanup
 
   [12] --> [15] Hook Handler + Tool Formatter
               |
@@ -413,11 +442,12 @@ Medium (Router Breakup)
   |
   [5] --> [17] Break up wrkq-router (VERIFIED - 3920 LOC, no splitting done)
   [5] --> [18] Break up admin-router (VERIFIED - 1824 LOC, no splitting done)
+  [19] Break up gateway-discord (VERIFIED - 1312 LOC, no splitting done)
   |
 Low (Final Cleanup)
   |
-  [11-16] --> [22] Remove Project-Level Fallback
-  [18] --> [21] Fix Zod Validation
+  [11-16] --> [23] Remove Project-Level Fallback
+  [22] Fix Zod Validation
 ```
 
 ---
@@ -444,7 +474,7 @@ Low (Final Cleanup)
 
 ## Package Version Conflicts to Resolve
 
-During bun migration (Item 19), resolve these conflicts:
+During bun migration (Item 20), resolve these conflicts:
 
 | Package | Conflict |
 |---------|----------|
@@ -496,15 +526,15 @@ The shared package provides comprehensive infrastructure that will be leveraged 
 
 ## Success Criteria
 
-- [ ] All Critical items complete (Items 2, 3, 4 - verified bugs)
+- [ ] All Critical items complete (Items 1, 2, 3, 4)
 - [ ] `run-manager.ts` reduced from ~1793 LOC to <400 LOC
 - [ ] All status changes go through single transition function
 - [ ] Cancel is correct and idempotent
 - [ ] Hooks cannot update wrong session/run
 - [ ] No sync blocking on hot paths (Items 9, 10)
-- [ ] Single package manager (bun) - Item 19
+- [ ] Single package manager (bun) - Item 20
 - [ ] Single naming convention (CP_*) - Item 6
 - [ ] No file-based storage implementations - Item 7
 - [ ] Auth middleware centralized (78+ manual checks eliminated) - Item 5
-- [ ] Router files under 500 LOC each - Items 17, 18
+- [ ] Router/gateway files under 500 LOC each - Items 17, 18, 19
 - [ ] Test infrastructure stabilized (reduce 96 hardcoded delays)
