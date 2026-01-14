@@ -26,6 +26,13 @@ export {
 } from './repositories/index.js';
 
 export {
+	RunHistoryRepositoryDb,
+	type RunHistoryOptions,
+} from './repositories/index.js';
+
+export { RecordingsRepositoryDb } from './repositories/index.js';
+
+export {
 	importLegacyData,
 	isImportCompleted,
 	getImportCompletedAt,

@@ -59,9 +59,11 @@ import {
  */
 import { type NextFunction, type Request, type Response, Router, raw } from 'express';
 import { z } from 'zod';
-import type { IProjectRepository } from './repository-interfaces.js';
-import type { ISessionRepository } from './repository-interfaces.js';
-import type { RunHistoryRepository } from './run-history-repository.js';
+import type {
+	IProjectRepository,
+	IRunHistoryRepository,
+	ISessionRepository,
+} from './repository-interfaces.js';
 import type { RunManager } from './run-manager.js';
 import type { WrkqActorDirectory } from './services/wrkq-actor-directory.js';
 import { type WrkqCli, WrkqCliError } from './services/wrkq-cli.js';
@@ -90,7 +92,7 @@ export interface WrkqRouterDeps {
 	writeQueue?: WrkqWriteQueue;
 	stateDir: string;
 	runs?: RunManager;
-	runHistory?: RunHistoryRepository;
+	runHistory?: IRunHistoryRepository;
 	sessionBackends?: SessionBackendRouter;
 	sessionRepo?: ISessionRepository;
 }
@@ -1455,7 +1457,7 @@ async function fetchSdkSessionId(
 
 function resolveRunDetail(
 	runs: RunManager | undefined,
-	runHistory: RunHistoryRepository | undefined,
+	runHistory: IRunHistoryRepository | undefined,
 	runId: string,
 ): RunDetail | undefined {
 	return runs?.getRunDetail(runId) ?? runHistory?.getRunDetail(runId);
@@ -1463,7 +1465,7 @@ function resolveRunDetail(
 
 async function waitForRunCompletion(options: {
 	runs?: RunManager;
-	runHistory?: RunHistoryRepository;
+	runHistory?: IRunHistoryRepository;
 	sessionBackends?: SessionBackendRouter;
 	projectId: string;
 	sessionId?: string;

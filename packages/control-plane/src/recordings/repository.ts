@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ProjectId } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from '../fs.js';
-import type { RecordingIndexFileV1, RecordingSummary } from './types.js';
+import type { IRecordingsRepository, RecordingIndexFileV1, RecordingSummary } from './types.js';
 
-export class RecordingsRepository {
+export class RecordingsRepository implements IRecordingsRepository {
 	private index: RecordingIndexFileV1 = { v: 1, recordings: [] };
 
 	constructor(private readonly stateDir: string) {}

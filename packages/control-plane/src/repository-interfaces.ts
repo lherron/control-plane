@@ -12,6 +12,10 @@ import type {
 	GatewayId,
 	ProjectConfig,
 	ProjectId,
+	RunDetail,
+	RunId,
+	RunStatus,
+	RunSummary,
 	SessionBackendKind,
 	SessionBackendRef,
 	SessionGatewayMeta,
@@ -135,4 +139,54 @@ export interface ISessionRepository {
 		backendKind: SessionBackendKind,
 		_channelId?: string,
 	): SessionRecord;
+}
+
+// =============================================================================
+// Run History Index Entry
+// =============================================================================
+
+/**
+ * Index entry for a run (lightweight summary used for listing).
+ */
+export interface RunHistoryIndexEntry {
+	runId: RunId;
+	projectId: ProjectId;
+	sessionId?: SessionId;
+	status: RunStatus;
+	createdAt: number;
+	completedAt?: number;
+	inputPreview?: string;
+}
+
+// =============================================================================
+// IRunHistoryRepository Interface
+// =============================================================================
+
+/**
+ * Interface for run history storage.
+ *
+ * Both RunHistoryRepository (file-based) and RunHistoryRepositoryDb (SQLite)
+ * implement this interface, allowing them to be used interchangeably.
+ */
+export interface IRunHistoryRepository {
+	// Lifecycle
+	load(): Promise<void>;
+
+	// Query
+	getRunDetail(runId: RunId): RunDetail | undefined;
+	listRunSummaries(options?: {
+		projectId?: ProjectId;
+		sessionId?: SessionId;
+		status?: RunStatus;
+		limit?: number;
+	}): RunSummary[];
+	listIndexEntries(options?: {
+		projectId?: ProjectId;
+		sessionId?: SessionId;
+		status?: RunStatus;
+		limit?: number;
+	}): RunHistoryIndexEntry[];
+
+	// Mutations
+	saveRunDetail(detail: RunDetail): void;
 }

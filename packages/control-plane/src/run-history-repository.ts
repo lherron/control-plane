@@ -9,19 +9,10 @@ import type {
 	SessionId,
 } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from './fs.js';
+import type { IRunHistoryRepository, RunHistoryIndexEntry } from './repository-interfaces.js';
 
 export interface RunHistoryOptions {
 	maxRuns: number;
-}
-
-interface RunHistoryIndexEntry {
-	runId: RunId;
-	projectId: ProjectId;
-	sessionId?: SessionId;
-	status: RunStatus;
-	createdAt: number;
-	completedAt?: number;
-	inputPreview?: string;
 }
 
 interface RunHistoryIndex {
@@ -29,7 +20,7 @@ interface RunHistoryIndex {
 	runs: RunHistoryIndexEntry[];
 }
 
-export class RunHistoryRepository {
+export class RunHistoryRepository implements IRunHistoryRepository {
 	private index: RunHistoryIndexEntry[] = [];
 
 	constructor(

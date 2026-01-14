@@ -24,8 +24,7 @@ import type { AgentSpacesService } from './agent-spaces-integration.js';
 import type { InjectionRegistry } from './injection-registry.js';
 import type { Ledger } from './ledger.js';
 import { applyPromptPatches } from './prompt-patches.js';
-import type { ISessionRepository } from './repository-interfaces.js';
-import type { RunHistoryRepository } from './run-history-repository.js';
+import type { IRunHistoryRepository, ISessionRepository } from './repository-interfaces.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
 import { parseSkillFrontmatter } from './skills/frontmatter.js';
 
@@ -327,7 +326,7 @@ export class RunManager {
 		private readonly deps: {
 			session: SessionBackend;
 			ledger: Ledger;
-			runHistory?: RunHistoryRepository;
+			runHistory?: IRunHistoryRepository;
 			runtimePatches: RuntimePatchStore;
 			injections: InjectionRegistry;
 			agentSpaces?: AgentSpacesService;

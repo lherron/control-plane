@@ -214,31 +214,31 @@ binding to 127.0.0.1.
 
 ### Migration Tasks (Priority Order)
 
-- [ ] **3.1** Create migration (006) for `runs` table
+- [x] **3.1** Create migration (006) for `runs` table
   - Schema per spec with input/response/toolHistory JSON columns
   - Indexes on `(project_id, created_at)`, `(session_id, created_at)`, `status`
   - FK cascade from projects, SET NULL from sessions
 
-- [ ] **3.2** Create migration (007) for `recordings` table
+- [x] **3.2** Create migration (007) for `recordings` table
   - Schema per spec with `events_storage` discriminator
   - CHECK constraint for jsonl/db storage consistency
   - File-backed events: store `events_root_kind` + `events_path`
 
-- [ ] **3.3** Create migration (008) for `session_outputs` table (optional)
+- [x] **3.3** Create migration (008) for `session_outputs` table
   - Metadata for file-backed transcripts/session files
   - FK cascade from sessions
 
-- [ ] **3.4** Implement `RunHistoryRepositoryDb`
-  - Match existing method signatures
+- [x] **3.4** Implement `RunHistoryRepositoryDb`
+  - Match existing method signatures via `IRunHistoryRepository` interface
   - SQL-based retention pruning (DELETE oldest by `created_at`)
   - Drop separate index file concept; use SQL queries directly
 
-- [ ] **3.5** Implement `RecordingsRepositoryDb`
+- [x] **3.5** Implement `RecordingsRepositoryDb`
   - Store metadata in DB, keep events as file-backed JSONL
-  - Preserve `RecordingsManager` event append behavior
-  - Update event count in DB on each append
+  - Implements `IRecordingsRepository` interface for `RecordingsManager` compatibility
+  - Update event count in DB on each upsert
 
-- [ ] **3.6** Add import logic for runs and recordings
+- [x] **3.6** Add import logic for runs and recordings
   - Runs: prefer per-run JSON files as authoritative
   - Recordings: import metadata, set `events_storage='jsonl'`
 
@@ -502,13 +502,13 @@ These TODOs were found in the codebase and may need attention during or after mi
 | Phase 0: Prerequisites | 1 | 2 | 3 |
 | Phase 1: Foundation | 0 | 5 | 5 |
 | Phase 2: Projects/Sessions | 0 | 10 | 10 |
-| Phase 3: Runs/Recordings | 9 | 0 | 9 |
+| Phase 3: Runs/Recordings | 3 | 6 | 9 |
 | Phase 4: WRKQ | 7 | 0 | 7 |
 | Phase 5: Catalogs | 9 | 0 | 9 |
 | Phase 6: Preferences/Media | 10 | 0 | 10 |
 | Phase 7: CLI Tools | 6 | 0 | 6 |
 | Phase 8: Cutover | 6 | 0 | 6 |
-| **Total** | **48** | **17** | **65** |
+| **Total** | **42** | **23** | **65** |
 
 ---
 

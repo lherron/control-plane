@@ -1,8 +1,11 @@
 import { appendFileSync } from 'node:fs';
 import type { HookIngressMeta } from '@lherron/shared';
 import { ensureDir } from '../../fs.js';
-import type { RecordingsRepository } from '../../recordings/repository.js';
-import type { RecordingSummary, TapeEventV1 } from '../../recordings/types.js';
+import type {
+	IRecordingsRepository,
+	RecordingSummary,
+	TapeEventV1,
+} from '../../recordings/types.js';
 import type { NormalizedEvent } from '../types.js';
 
 /**
@@ -10,7 +13,7 @@ import type { NormalizedEvent } from '../types.js';
  * Returns the number of tape events written.
  */
 export function writeRecording(opts: {
-	repo: RecordingsRepository;
+	repo: IRecordingsRepository;
 	recordingId: string;
 	recordingName: string;
 	events: NormalizedEvent[];

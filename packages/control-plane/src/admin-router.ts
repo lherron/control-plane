@@ -226,9 +226,11 @@ import type { Ledger } from './ledger.js';
 import type { ProjectCodeMaterializer } from './project-code-materializer.js';
 import type { ProjectCodeStore } from './project-code-store.js';
 import { applyPromptPatches } from './prompt-patches.js';
-import type { IProjectRepository } from './repository-interfaces.js';
-import type { ISessionRepository } from './repository-interfaces.js';
-import type { RunHistoryRepository } from './run-history-repository.js';
+import type {
+	IProjectRepository,
+	IRunHistoryRepository,
+	ISessionRepository,
+} from './repository-interfaces.js';
 import type { RunManager } from './run-manager.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
 import type { WrkqIndexService } from './services/wrkq-index.js';
@@ -244,7 +246,7 @@ function tokenOk(req: express.Request, expected: string): boolean {
 export function createAdminRouter(deps: {
 	registry: IProjectRepository;
 	runs: RunManager;
-	runHistory?: RunHistoryRepository;
+	runHistory?: IRunHistoryRepository;
 	ledger: Ledger;
 	authToken: string;
 	stateDir: string;

@@ -1,6 +1,6 @@
 import type { RunDetail } from '@lherron/shared';
-import type { RunHistoryRepository } from '../../run-history-repository.js';
+import type { IRunHistoryRepository } from '../../repository-interfaces.js';
 
-export function writeRunDetail(repo: RunHistoryRepository, detail: RunDetail): void {
+export function writeRunDetail(repo: IRunHistoryRepository, detail: RunDetail): void {
 	repo.saveRunDetail(detail);
 }

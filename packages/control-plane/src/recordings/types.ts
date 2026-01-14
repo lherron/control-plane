@@ -32,3 +32,18 @@ export interface TapeEventV1 {
 	permissionResponse?: HookPermissionResponse;
 	derived?: { lastResponse?: string };
 }
+
+/**
+ * Interface for recordings repository implementations.
+ * Both file-based and SQLite-backed repositories implement this interface.
+ */
+export interface IRecordingsRepository {
+	load(): Promise<void>;
+	list(): RecordingSummary[];
+	get(recordingId: string): RecordingSummary | undefined;
+	getActiveForSpace(projectId: ProjectId): RecordingSummary | undefined;
+	upsert(summary: RecordingSummary): RecordingSummary;
+	recordingDir(recordingId: string): string;
+	metaPath(recordingId: string): string;
+	eventsPath(recordingId: string): string;
+}

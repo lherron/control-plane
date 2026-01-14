@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import type { RecordingsRepository } from '../recordings/repository.js';
-import type { TapeEventV1 } from '../recordings/types.js';
-import type { RunHistoryRepository } from '../run-history-repository.js';
+import type { IRecordingsRepository, TapeEventV1 } from '../recordings/types.js';
+import type { IRunHistoryRepository } from '../repository-interfaces.js';
 import { normalizeAgentSdkEvents } from './parsers/agent-sdk-jsonl.js';
 import { normalizePiEvents } from './parsers/pi-jsonl.js';
 import { assembleRunDetail } from './run-assembler.js';
@@ -38,8 +37,8 @@ export { writeRecording } from './writers/recording-writer.js';
  */
 export function runBackfill(opts: {
 	options: BackfillOptions;
-	runHistoryRepo: RunHistoryRepository;
-	recordingsRepo: RecordingsRepository;
+	runHistoryRepo: IRunHistoryRepository;
+	recordingsRepo: IRecordingsRepository;
 }): BackfillResult {
 	const { options, runHistoryRepo, recordingsRepo } = opts;
 	const {

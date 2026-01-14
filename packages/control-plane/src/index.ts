@@ -30,6 +30,8 @@ import { ToolCatalogStore } from './catalog/tool-catalog-store.js';
 import { type ControlPlaneConfig, loadConfig } from './config.js';
 import {
 	ProjectRepositoryDb,
+	RecordingsRepositoryDb,
+	RunHistoryRepositoryDb,
 	SessionRepositoryDb,
 	SqliteState,
 	importLegacyData,
@@ -53,7 +55,11 @@ import { ProjectCodeStore } from './project-code-store.js';
 import { RecordingsManager } from './recordings/manager.js';
 import { RecordingsRepository } from './recordings/repository.js';
 import { ProjectRegistry } from './registry.js';
-import type { IProjectRepository, ISessionRepository } from './repository-interfaces.js';
+import type {
+	IProjectRepository,
+	IRunHistoryRepository,
+	ISessionRepository,
+} from './repository-interfaces.js';
 import { RunHistoryRepository } from './run-history-repository.js';
 import { RunManager } from './run-manager.js';
 import { RuntimePatchStore } from './runtime-patch-store.js';
@@ -264,13 +270,25 @@ async function main(): Promise<void> {
 		},
 	});
 
-	const runHistory = cfg.runHistoryEnabled
-		? new RunHistoryRepository(cfg.stateDir, { maxRuns: cfg.runHistoryMaxRuns })
-		: null;
-	if (runHistory) await runHistory.load();
+	// Run history repository - use DB-backed when SQLite is enabled
+	let runHistory: IRunHistoryRepository | null = null;
+	if (cfg.runHistoryEnabled) {
+		if (sqliteState) {
+			runHistory = new RunHistoryRepositoryDb(sqliteState.db, cfg.stateDir, {
+				maxRuns: cfg.runHistoryMaxRuns,
+			});
+		} else {
+			runHistory = new RunHistoryRepository(cfg.stateDir, { maxRuns: cfg.runHistoryMaxRuns });
+		}
+		await runHistory.load();
+	}
 
 	const ledger = new Ledger(cfg.ledgerSize);
-	const recordingsRepo = new RecordingsRepository(cfg.stateDir);
+
+	// Recordings repository - use DB-backed when SQLite is enabled
+	const recordingsRepo = sqliteState
+		? new RecordingsRepositoryDb(sqliteState.db, cfg.stateDir)
+		: new RecordingsRepository(cfg.stateDir);
 	const recordings = new RecordingsManager(recordingsRepo);
 	await recordings.load();
 

@@ -13,11 +13,18 @@
  * If import fails, the transaction is rolled back and can be retried.
  */
 
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath } from 'node:path';
-import type { Binding, ProjectConfig, SessionRecord, SessionsIndex } from '@lherron/shared';
+import type {
+	Binding,
+	ProjectConfig,
+	RunDetail,
+	SessionRecord,
+	SessionsIndex,
+} from '@lherron/shared';
 import type { Logger } from '@lherron/shared';
 import type Database from 'better-sqlite3';
+import type { RecordingIndexFileV1, RecordingSummary } from '../recordings/types.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;
 
@@ -89,6 +96,8 @@ export interface ImportStats {
 	projects: number;
 	bindings: number;
 	sessions: number;
+	runs: number;
+	recordings: number;
 	alreadyImported: boolean;
 }
 
@@ -139,7 +148,7 @@ export function importLegacyData(
 			message: 'SQLite import already completed',
 			data: { completedAt: completedAt ? new Date(completedAt).toISOString() : undefined },
 		});
-		return { projects: 0, bindings: 0, sessions: 0, alreadyImported: true };
+		return { projects: 0, bindings: 0, sessions: 0, runs: 0, recordings: 0, alreadyImported: true };
 	}
 
 	logger?.info('cp.db.import.start', {
@@ -147,7 +156,14 @@ export function importLegacyData(
 		data: { stateDir },
 	});
 
-	const stats: ImportStats = { projects: 0, bindings: 0, sessions: 0, alreadyImported: false };
+	const stats: ImportStats = {
+		projects: 0,
+		bindings: 0,
+		sessions: 0,
+		runs: 0,
+		recordings: 0,
+		alreadyImported: false,
+	};
 
 	// Run import in a transaction
 	db.exec('BEGIN IMMEDIATE');
@@ -297,6 +313,158 @@ export function importLegacyData(
 			logger?.info('cp.db.import.sessions', {
 				message: `Imported ${stats.sessions} sessions`,
 				data: { count: stats.sessions },
+			});
+		}
+
+		// 4. Import runs (must come after projects and sessions for FK constraints)
+		const runsDir = join(stateDir, 'runs');
+		if (existsSync(runsDir)) {
+			// Prefer individual run files over index (spec: runs/<runId>.json as truth)
+			const runFiles = readdirSync(runsDir).filter(
+				(f) => f.endsWith('.json') && f !== 'index.json',
+			);
+
+			const insertRun = db.prepare(`
+				INSERT OR REPLACE INTO runs (
+					run_id, project_id, session_id, status,
+					created_at, completed_at,
+					input_content, input_truncated, input_attachments_json, input_preview,
+					progress_json, tool_history_json,
+					response_content, response_truncated, error_json
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`);
+
+			for (const runFile of runFiles) {
+				try {
+					const runPath = join(runsDir, runFile);
+					const detail = JSON.parse(readFileSync(runPath, 'utf-8')) as RunDetail;
+
+					// Check if project exists (required FK)
+					const projectExists = db
+						.prepare('SELECT 1 FROM projects WHERE project_id = ?')
+						.get(detail.projectId);
+					if (!projectExists) {
+						logger?.warn('cp.db.import.run.skip', {
+							message: `Skipping run ${detail.runId}: project ${detail.projectId} not found`,
+							data: { runId: detail.runId, projectId: detail.projectId },
+						});
+						continue;
+					}
+
+					// Check if session exists (optional FK - can be null)
+					let sessionId = detail.sessionId ?? null;
+					if (sessionId) {
+						const sessionExists = db
+							.prepare('SELECT 1 FROM sessions WHERE session_id = ?')
+							.get(sessionId);
+						if (!sessionExists) {
+							// Session not found - set to null per FK SET NULL semantics
+							sessionId = null;
+						}
+					}
+
+					const preview = detail.input.content.slice(0, 100);
+
+					insertRun.run(
+						detail.runId,
+						detail.projectId,
+						sessionId,
+						detail.status,
+						detail.createdAt,
+						detail.completedAt ?? null,
+						detail.input.content,
+						detail.input.truncated !== undefined ? (detail.input.truncated ? 1 : 0) : null,
+						detail.input.attachments ? JSON.stringify(detail.input.attachments) : null,
+						preview,
+						detail.progress ? JSON.stringify(detail.progress) : null,
+						detail.toolHistory ? JSON.stringify(detail.toolHistory) : null,
+						detail.response?.content ?? null,
+						detail.response?.truncated !== undefined ? (detail.response.truncated ? 1 : 0) : null,
+						detail.error ? JSON.stringify(detail.error) : null,
+					);
+					stats.runs++;
+				} catch (err) {
+					logger?.warn('cp.db.import.run.error', {
+						message: `Failed to import run from ${runFile}`,
+						data: { file: runFile, error: err instanceof Error ? err.message : String(err) },
+					});
+				}
+			}
+
+			logger?.info('cp.db.import.runs', {
+				message: `Imported ${stats.runs} runs`,
+				data: { count: stats.runs },
+			});
+		}
+
+		// 5. Import recordings (must come after projects for FK constraint)
+		const recordingsDir = join(stateDir, 'recordings');
+		const recordingsIndexPath = join(recordingsDir, 'index.json');
+		if (existsSync(recordingsIndexPath)) {
+			const raw = JSON.parse(readFileSync(recordingsIndexPath, 'utf-8')) as RecordingIndexFileV1;
+			const recordings = raw.v === 1 && Array.isArray(raw.recordings) ? raw.recordings : [];
+
+			const insertRecording = db.prepare(`
+				INSERT OR REPLACE INTO recordings (
+					recording_id, project_id, name, status,
+					started_at, stopped_at, event_count,
+					hook_counts_json, events_storage, events_root_kind, events_path
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`);
+
+			for (const recording of recordings) {
+				// Check if project exists (required FK)
+				const projectExists = db
+					.prepare('SELECT 1 FROM projects WHERE project_id = ?')
+					.get(recording.projectId);
+				if (!projectExists) {
+					logger?.warn('cp.db.import.recording.skip', {
+						message: `Skipping recording ${recording.recordingId}: project ${recording.projectId} not found`,
+						data: { recordingId: recording.recordingId, projectId: recording.projectId },
+					});
+					continue;
+				}
+
+				// Try to read hook counts from meta.json if recording is stopped
+				let hookCounts: Record<string, number> | null = null;
+				if (recording.status === 'stopped') {
+					const metaPath = join(recordingsDir, recording.recordingId, 'meta.json');
+					if (existsSync(metaPath)) {
+						try {
+							const meta = JSON.parse(readFileSync(metaPath, 'utf-8')) as {
+								hookCounts?: Record<string, number>;
+							};
+							if (meta.hookCounts) {
+								hookCounts = meta.hookCounts;
+							}
+						} catch {
+							// Ignore meta read errors
+						}
+					}
+				}
+
+				// Events are file-backed
+				const eventsRelativePath = `${recording.recordingId}/events.jsonl`;
+
+				insertRecording.run(
+					recording.recordingId,
+					recording.projectId,
+					recording.name,
+					recording.status,
+					recording.startedAt,
+					recording.stoppedAt ?? null,
+					recording.eventCount,
+					hookCounts ? JSON.stringify(hookCounts) : null,
+					'jsonl', // events_storage
+					'cp_recordings_dir', // events_root_kind
+					eventsRelativePath, // events_path
+				);
+				stats.recordings++;
+			}
+
+			logger?.info('cp.db.import.recordings', {
+				message: `Imported ${stats.recordings} recordings`,
+				data: { count: stats.recordings },
 			});
 		}
 

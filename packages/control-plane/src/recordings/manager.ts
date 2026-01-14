@@ -3,8 +3,12 @@ import { appendFileSync } from 'node:fs';
 import type { HookIngressMeta, HookPermissionResponse, ProjectId } from '@lherron/shared';
 import { extractLastAssistantResponse } from '@lherron/shared';
 import { atomicWriteJson, ensureDir } from '../fs.js';
-import type { RecordingsRepository } from './repository.js';
-import type { RecordingMetaV1, RecordingSummary, TapeEventV1 } from './types.js';
+import type {
+	IRecordingsRepository,
+	RecordingMetaV1,
+	RecordingSummary,
+	TapeEventV1,
+} from './types.js';
 
 interface ActiveRecording {
 	summary: RecordingSummary;
@@ -15,7 +19,7 @@ interface ActiveRecording {
 export class RecordingsManager {
 	private readonly activeBySpace = new Map<ProjectId, ActiveRecording>();
 
-	constructor(private readonly repo: RecordingsRepository) {}
+	constructor(private readonly repo: IRecordingsRepository) {}
 
 	async load(): Promise<void> {
 		await this.repo.load();

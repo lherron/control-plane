@@ -9,8 +9,7 @@ import type {
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 import type { HookEventBus } from '../hook-event-bus.js';
-import type { RecordingsRepository } from '../recordings/repository.js';
-import type { TapeEventV1 } from '../recordings/types.js';
+import type { IRecordingsRepository, TapeEventV1 } from '../recordings/types.js';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -97,7 +96,7 @@ export class PlaybackSessionBackend implements SessionBackend {
 	constructor(
 		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
 		private readonly hookEventBus: HookEventBus,
-		private readonly recordings: RecordingsRepository,
+		private readonly recordings: IRecordingsRepository,
 	) {}
 
 	async ensureStarted(space: ProjectConfig): Promise<void> {

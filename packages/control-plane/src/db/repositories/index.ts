@@ -12,3 +12,6 @@ export type {
 	UpdateSessionOptions,
 	SessionRepositoryCallbacks,
 } from './session-repository.js';
+export { RunHistoryRepositoryDb } from './run-repository.js';
+export type { RunHistoryOptions } from './run-repository.js';
+export { RecordingsRepositoryDb } from './recordings-repository.js';
