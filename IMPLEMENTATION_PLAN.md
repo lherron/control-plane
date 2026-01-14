@@ -74,12 +74,12 @@ This would establish a test baseline that persists beyond the migration.
 
 ### Dependency Tasks
 
-- [ ] **0.1** Install `better-sqlite3` package
+- [x] **0.1** Install `better-sqlite3` package
   - Run `npm install better-sqlite3`
   - Synchronous API simplifies transaction handling
   - Well-maintained with good TypeScript support
 
-- [ ] **0.2** Install TypeScript types for `better-sqlite3`
+- [x] **0.2** Install TypeScript types for `better-sqlite3`
   - Run `npm install -D @types/better-sqlite3`
   - Required for type-safe database operations
 
@@ -477,7 +477,7 @@ These TODOs were found in the codebase and may need attention during or after mi
 
 | Phase | Pending | Complete | Total |
 |-------|---------|----------|-------|
-| Phase 0: Prerequisites | 3 | 0 | 3 |
+| Phase 0: Prerequisites | 1 | 2 | 3 |
 | Phase 1: Foundation | 5 | 0 | 5 |
 | Phase 2: Projects/Sessions | 10 | 0 | 10 |
 | Phase 3: Runs/Recordings | 9 | 0 | 9 |
@@ -486,7 +486,7 @@ These TODOs were found in the codebase and may need attention during or after mi
 | Phase 6: Preferences/Media | 10 | 0 | 10 |
 | Phase 7: CLI Tools | 6 | 0 | 6 |
 | Phase 8: Cutover | 6 | 0 | 6 |
-| **Total** | **65** | **0** | **65** |
+| **Total** | **63** | **2** | **65** |
 
 ---
 
