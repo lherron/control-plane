@@ -44,3 +44,6 @@ wrkq.db
 # Test artifacts
 packages/admin-ui/e2e/screenshots/
 packages/admin-ui/playwright-report/
+
+# Generated archives
+*.zip
