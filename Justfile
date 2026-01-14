@@ -38,6 +38,7 @@ install:
 # Build all packages
 [group('dev')]
 build:
+    @echo "NOTE: For git worktrees outside the main repo, fix @agent-spaces paths in package.json and packages/control-plane/package.json"
     npm run build
 
 # Lint + typecheck

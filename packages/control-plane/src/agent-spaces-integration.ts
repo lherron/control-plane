@@ -19,9 +19,9 @@ import {
 	type SpaceRefString,
 	parseSpaceRef,
 	readTargetsToml,
-} from '@lherron/agent-spaces/core';
-import { type SkillMetadata, materializeFromRefs } from '@lherron/agent-spaces/engine';
-import { PathResolver, ensureDir } from '@lherron/agent-spaces/store';
+} from '@agent-spaces/core';
+import { type SkillMetadata, materializeFromRefs } from '@agent-spaces/engine';
+import { PathResolver, ensureDir } from '@agent-spaces/store';
 import type { ProjectConfig, ProjectId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 

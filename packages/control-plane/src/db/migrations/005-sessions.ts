@@ -19,7 +19,7 @@ export const migration005: Migration = {
 				last_activity_at INTEGER NOT NULL,
 				name TEXT,
 				description TEXT,
-				backend_kind TEXT NOT NULL CHECK (backend_kind IN ('agent-sdk', 'pi', 'playback', 'mock')),
+				backend_kind TEXT NOT NULL CHECK (backend_kind IN ('agent-sdk', 'agent-sdk-session', 'pi', 'playback', 'mock')),
 				backend_json TEXT,
 				source_json TEXT,
 				gateway_meta_json TEXT
