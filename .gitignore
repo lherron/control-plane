@@ -40,3 +40,7 @@ wrkq.db
 # Claude/Codex config (symlinks to external skills repo)
 .claude/
 .codex/
+
+# Test artifacts
+packages/admin-ui/e2e/screenshots/
+packages/admin-ui/playwright-report/
