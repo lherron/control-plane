@@ -4,6 +4,7 @@ import type { PermissionManager } from './permission-manager.js';
 import type { IProjectRepository } from './repository-interfaces.js';
 import type { ISessionRepository } from './repository-interfaces.js';
 import type { RunManager } from './run-manager.js';
+import type { SessionLogManager } from './session-log-manager.js';
 import type { SessionObserver } from './session-observer.js';
 
 /**
@@ -22,6 +23,7 @@ export class HookEventBus {
 			sessions: SessionObserver;
 			ledger: Ledger;
 			sessionRepo?: ISessionRepository;
+			sessionLogManager?: SessionLogManager;
 		},
 	) {}
 
@@ -165,6 +167,14 @@ export class HookEventBus {
 			cpTerminalId,
 		});
 
+		// Log to session log if available
+		if (resolvedSessionId && this.deps.sessionLogManager) {
+			this.deps.sessionLogManager.appendEvent(resolvedSessionId, `hook.${hookName}`, runId, {
+				toolUseId,
+				toolName: typeof hook.tool_name === 'string' ? hook.tool_name : undefined,
+			});
+		}
+
 		// Update session observer tracking
 		this.deps.sessions.observe(projectId, hook);
 
@@ -222,6 +232,16 @@ export class HookEventBus {
 			cpTerminalId,
 		});
 
+		const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : undefined;
+
+		// Log permission request to session log if available
+		if (resolvedSessionId && this.deps.sessionLogManager) {
+			this.deps.sessionLogManager.appendEvent(resolvedSessionId, 'permission.request', runId, {
+				toolUseId,
+				toolName,
+			});
+		}
+
 		// Update session observer tracking
 		this.deps.sessions.observe(projectId, hook);
 
@@ -233,15 +253,55 @@ export class HookEventBus {
 		if (resolvedSessionId && this.deps.sessionRepo) {
 			const session = this.deps.sessionRepo.getSession(resolvedSessionId);
 			if (session?.source?.kind === 'batch') {
+				this.logPermissionDecision(resolvedSessionId, runId, toolUseId, toolName, 'allow', 'batch');
 				return { decision: 'allow' };
 			}
 			if (session?.source?.kind === 'claude-code' && session.source.interactive) {
+				this.logPermissionDecision(
+					resolvedSessionId,
+					runId,
+					toolUseId,
+					toolName,
+					'allow',
+					'interactive',
+				);
 				return { decision: 'allow' };
 			}
 		}
 
 		// Delegate to permission manager with session context
-		return this.deps.perms.requestDecision(projectId, hook, resolvedSessionId);
+		const decision = await this.deps.perms.requestDecision(projectId, hook, resolvedSessionId);
+
+		// Log decision to session log
+		if (resolvedSessionId && this.deps.sessionLogManager) {
+			this.logPermissionDecision(
+				resolvedSessionId,
+				runId,
+				toolUseId,
+				toolName,
+				decision.decision,
+				'user',
+			);
+		}
+
+		return decision;
+	}
+
+	private logPermissionDecision(
+		sessionId: SessionId,
+		runId: RunId | undefined,
+		toolUseId: string | undefined,
+		toolName: string | undefined,
+		decision: string,
+		source: string,
+	): void {
+		if (!this.deps.sessionLogManager) return;
+		this.deps.sessionLogManager.appendEvent(sessionId, 'permission.decision', runId, {
+			toolUseId,
+			toolName,
+			decision,
+			source,
+		});
 	}
 
 	/**

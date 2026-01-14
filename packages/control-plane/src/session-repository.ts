@@ -44,6 +44,8 @@ export interface UpdateSessionOptions {
 }
 
 export interface SessionRepositoryCallbacks {
+	/** Called when a new session is created */
+	onSessionCreated?: (session: SessionRecord) => void;
 	/** Called when a session is archived or deleted */
 	onSessionRemoved?: (sessionId: SessionId) => void;
 }
@@ -126,6 +128,9 @@ export class SessionRepository {
 		this.sessions.set(sessionId, session);
 		ensureDir(this.sessionDir(sessionId));
 		this.persist();
+
+		// Notify callback
+		this.callbacks.onSessionCreated?.(session);
 
 		return session;
 	}

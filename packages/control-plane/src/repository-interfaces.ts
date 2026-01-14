@@ -53,6 +53,8 @@ export interface UpdateSessionOptions {
 
 /** Callbacks for session lifecycle events */
 export interface SessionRepositoryCallbacks {
+	/** Called when a new session is created */
+	onSessionCreated?: (session: SessionRecord) => void;
 	/** Called when a session is archived or deleted */
 	onSessionRemoved?: (sessionId: SessionId) => void;
 }

@@ -85,6 +85,7 @@ import { type SessionBackendFactory, SessionBackendRouter } from './session-back
 import { MockSessionBackend } from './session-backends/mock.js';
 import { PlaybackSessionBackend } from './session-backends/playback.js';
 import { handleSessionEventsStream } from './session-events-sse.js';
+import { SessionLogManager } from './session-log-manager.js';
 import { SessionObserver } from './session-observer.js';
 import { SessionRepository } from './session-repository.js';
 import { createTerminalRouter } from './terminal-router.js';
@@ -305,10 +306,26 @@ async function main(): Promise<void> {
 	// SessionObserver for tracking session-to-project mappings
 	const sessions = new SessionObserver();
 
-	// Wire up cleanup callback to prevent unbounded memory growth
+	// Lazy sessionLogManager reference - set after initialization
+	let sessionLogManagerRef: SessionLogManager | null = null;
+
+	// Wire up session lifecycle callbacks
 	sessionRepo.setCallbacks({
+		onSessionCreated: (session) => {
+			// Initialize log writer for new session
+			if (sessionLogManagerRef) {
+				sessionLogManagerRef.getOrCreateWriter(session);
+			}
+		},
 		onSessionRemoved: (sessionId) => {
 			sessions.remove(sessionId);
+			// Finalize session log if manager is available
+			if (sessionLogManagerRef) {
+				const session = sessionRepo.getSession(sessionId);
+				if (session) {
+					sessionLogManagerRef.finalizeSession(session);
+				}
+			}
 		},
 	});
 
@@ -586,8 +603,15 @@ async function main(): Promise<void> {
 		getGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		getProject: (projectId) => registry.getProject(projectId),
 		getSession: (sessionId) => sessionRepo.getSession(sessionId),
-		emitEvent: (projectId, event, runId, sessionId) =>
-			eventHub.emit(projectId, event, runId, sessionId),
+		emitEvent: (projectId, event, runId, sessionId) => {
+			eventHub.emit(projectId, event, runId, sessionId);
+			// Log run lifecycle events to session log
+			if (sessionId && sessionLogManagerRef && event.type.startsWith('run_')) {
+				sessionLogManagerRef.appendEvent(sessionId, event.type, runId, {
+					status: 'status' in event ? event.status : undefined,
+				});
+			}
+		},
 	});
 	runsRef = runs;
 
@@ -605,6 +629,18 @@ async function main(): Promise<void> {
 			message: 'Using SQLite-backed session outputs repository',
 		});
 	}
+
+	// Session log manager - persists session events to JSONL files
+	const sessionLogManager = new SessionLogManager(cfg.stateDir, sessionOutputsRepo);
+	// Set the lazy reference for session callbacks
+	sessionLogManagerRef = sessionLogManager;
+	// Recover writers for any active sessions that have existing logs
+	const activeSessions = sessionRepo.listSessions().filter((s) => s.status === 'active');
+	sessionLogManager.recoverActiveSessionLogs(activeSessions);
+	log.info('cp.session_logs.init', {
+		message: 'Session log manager initialized',
+		data: { recoveredWriters: sessionLogManager.getStats().activeWriters },
+	});
 
 	// Media repository - conditionally use SQLite-backed implementation
 	const mediaRepo: IMediaRepository = sqliteState
@@ -686,6 +722,7 @@ async function main(): Promise<void> {
 		sessions,
 		ledger,
 		sessionRepo,
+		sessionLogManager,
 	});
 	// Set the lazy reference so agent-sdk backend can access it
 	hookEventBusRef = hookEventBus;
