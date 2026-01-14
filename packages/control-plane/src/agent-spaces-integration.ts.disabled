@@ -1,7 +1,7 @@
 /**
  * Agent Spaces Integration (v2)
  *
- * Provides integration between control-plane and @agent-spaces v2 for
+ * Provides integration between control-plane and spaces-* v2 for
  * composable space management and Claude plugin materialization.
  *
  * Projects can specify spaces via:
@@ -19,9 +19,9 @@ import {
 	type SpaceRefString,
 	parseSpaceRef,
 	readTargetsToml,
-} from '@agent-spaces/core';
-import { type SkillMetadata, materializeFromRefs } from '@agent-spaces/engine';
-import { PathResolver, ensureDir } from '@agent-spaces/store';
+} from 'spaces-core';
+import { type SkillMetadata, materializeFromRefs } from 'spaces-engine';
+import { PathResolver, ensureDir } from 'spaces-store';
 import type { ProjectConfig, ProjectId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 

@@ -437,7 +437,7 @@ asp run coding,writing -p "Help me refactor this code"
 | `CP_SPACES_REGISTRY_PATH` | Registry repo path override | `<aspHome>/repo` |
 | `CP_SPACES_LOCK_DIR` | Per-project lock files | `<stateDir>/spaces` |
 
-**Dependencies:** `@agent-spaces/*`, `commander`, `chalk`, `ora`
+**Dependencies:** `spaces-*`, `commander`, `chalk`, `ora`
 
 ## Quickstart (Development)
 

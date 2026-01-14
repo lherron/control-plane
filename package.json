@@ -24,14 +24,14 @@
 		"zod": "^3.24.1"
 	},
 	"dependencies": {
-		"@agent-spaces/claude": "file:../../agents/spaces/packages/claude",
-		"@agent-spaces/core": "file:../../agents/spaces/packages/core",
-		"@agent-spaces/engine": "file:../../agents/spaces/packages/engine",
-		"@agent-spaces/git": "file:../../agents/spaces/packages/git",
-		"@agent-spaces/lint": "file:../../agents/spaces/packages/lint",
-		"@agent-spaces/materializer": "file:../../agents/spaces/packages/materializer",
-		"@agent-spaces/resolver": "file:../../agents/spaces/packages/resolver",
-		"@agent-spaces/store": "file:../../agents/spaces/packages/store",
+		"spaces-claude": "file:../../agents/spaces/packages/claude",
+		"spaces-core": "file:../../agents/spaces/packages/core",
+		"spaces-engine": "file:../../agents/spaces/packages/engine",
+		"spaces-git": "file:../../agents/spaces/packages/git",
+		"spaces-lint": "file:../../agents/spaces/packages/lint",
+		"spaces-materializer": "file:../../agents/spaces/packages/materializer",
+		"spaces-resolver": "file:../../agents/spaces/packages/resolver",
+		"spaces-store": "file:../../agents/spaces/packages/store",
 		"@crosscopy/clipboard": "^0.2.8",
 		"@mariozechner/pi-agent-core": "^0.31.1",
 		"@mariozechner/pi-ai": "^0.31.1",
@@ -39,13 +39,13 @@
 		"better-sqlite3": "^12.6.0"
 	},
 	"overrides": {
-		"@agent-spaces/claude": "file:../../agents/spaces/packages/claude",
-		"@agent-spaces/core": "file:../../agents/spaces/packages/core",
-		"@agent-spaces/engine": "file:../../agents/spaces/packages/engine",
-		"@agent-spaces/git": "file:../../agents/spaces/packages/git",
-		"@agent-spaces/lint": "file:../../agents/spaces/packages/lint",
-		"@agent-spaces/materializer": "file:../../agents/spaces/packages/materializer",
-		"@agent-spaces/resolver": "file:../../agents/spaces/packages/resolver",
-		"@agent-spaces/store": "file:../../agents/spaces/packages/store"
+		"spaces-claude": "file:../../agents/spaces/packages/claude",
+		"spaces-core": "file:../../agents/spaces/packages/core",
+		"spaces-engine": "file:../../agents/spaces/packages/engine",
+		"spaces-git": "file:../../agents/spaces/packages/git",
+		"spaces-lint": "file:../../agents/spaces/packages/lint",
+		"spaces-materializer": "file:../../agents/spaces/packages/materializer",
+		"spaces-resolver": "file:../../agents/spaces/packages/resolver",
+		"spaces-store": "file:../../agents/spaces/packages/store"
 	}
 }

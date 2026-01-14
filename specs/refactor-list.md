@@ -1,9 +1,11 @@
 1) **Purge secrets + local state from the repo (this is not optional).**  
 There’s a `.env.local.bak.20260104111245` sitting at the repo root containing live-looking Discord bot tokens. Even if this wasn’t committed to git, it’s in the project artifact you shared, which means it’s already “leaked” to anything that touched this zip. Rotate/replace those tokens immediately, delete the file, add ignore rules that catch backups (`.env.*`, `*.bak*`, etc.), and run a repo-wide secret scan (plus pre-commit/CI scanning) so this can’t happen again. Also consider moving `.rex/state-dev/*` out of the repo (or treating it explicitly as test fixtures) because it’s machine-local runtime state and will continuously create noisy diffs and accidental leaks.
-**NOTE: Keys have been rotated, just need to rm .env.local.bak* and update gitignore**
+**USER NOTE: Keys have been rotated, just need to rm .env.local.bak* and update gitignore**
 
 2) **Pick one naming/config convention and finish the migration (project vs space, CP_* vs REX_*).**  
 Right now the repo is carrying multiple eras simultaneously: server config reads `CP_*` (e.g., `CP_HOST`, `CP_TOKEN`), the terminal gateway reads `REX_*` (`REX_TOKEN`, `REX_CP_WS_URL`), the CLI uses `CP_TOKEN`, docs and code disagree on `--space` vs `--project`, and the Justfile commands don’t match current binaries. This guarantees “works on my machine” drift and wastes engineering time. Refactor target: a single canonical vocabulary + env var prefix + CLI flag set, with a thin compatibility layer for legacy aliases that logs deprecation warnings and can be deleted on a schedule.
+
+**USER NOTE: Use CP_ for everything**
 
 3) **Centralize auth + request plumbing (stop copy/pasting `tokenOk` and `if (!tokenOk) return 401`).**  
 `tokenOk` exists in **7** different control-plane modules, and routes repeatedly re-implement the same “check header, return `{error:'unauthorized'}`” pattern. Replace this with a proper Express middleware (`requireAuth(authToken)`) applied once per router (`router.use(...)`), plus a shared helper for consistent error payloads. This will shrink yourFC and make it much harder to accidentally ship an unprotected endpoint.
