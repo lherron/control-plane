@@ -232,8 +232,9 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Route all `setStatus()` calls through machine with invalid-transition logging
   - Add focused state-machine tests to lock lifecycle invariants
 
-### 13. [TODO] Extract RunStarter (RunManager PR 4)
+### 13. [DONE] Extract RunStarter (RunManager PR 4)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 4
+**Verification Status:** DONE - 2026-01-15
 
 - **Description:** Move `startRun()` body to dedicated module
 - **Files Affected:**
@@ -243,10 +244,10 @@ This document tracks the prioritized implementation of control-plane refactoring
 - **Details:**
   - Gateway connectivity checks
   - Project existence validation
-  - Session ensureStarted
+  - Session ensureStarted (ledger logging preserved)
   - Prompt composition
   - sendUserPrompt
-  - Target: `startRun()` becomes 30-60 LOC
+  - RunManager now handles status transitions + event emission around starter
 
 ### 14. [DONE] Extract AgentSpacesPreparer + PromptComposer (RunManager PR 5)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 5

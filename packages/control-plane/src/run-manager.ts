@@ -24,6 +24,7 @@ import type { InjectionRegistry } from './injection-registry.js';
 import type { Ledger } from './ledger.js';
 import { PromptComposer } from './prompt-composer.js';
 import type { IRunHistoryRepository, ISessionRepository } from './repository-interfaces.js';
+import { RunStarter } from './run-starter.js';
 import { transitionRunStatus } from './run-state-machine.js';
 import { RunStore } from './run-store.js';
 import { truncateText } from './run-text.js';
@@ -304,6 +305,7 @@ export class RunManager {
 	private onRunCompletedCallback?: (projectId: ProjectId) => Promise<void>;
 	private readonly agentSpacesPreparer: AgentSpacesPreparer;
 	private readonly promptComposer: PromptComposer;
+	private readonly runStarter: RunStarter;
 
 	constructor(
 		private readonly deps: {
@@ -329,6 +331,15 @@ export class RunManager {
 		this.promptComposer = new PromptComposer({
 			runtimePatches: deps.runtimePatches,
 			injections: deps.injections,
+		});
+		this.runStarter = new RunStarter({
+			session: deps.session,
+			ledger: deps.ledger,
+			agentSpacesPreparer: this.agentSpacesPreparer,
+			promptComposer: this.promptComposer,
+			getGatewayConnected: deps.getGatewayConnected,
+			getProject: deps.getProject,
+			getSession: deps.getSession,
 		});
 	}
 
@@ -1261,9 +1272,9 @@ export class RunManager {
 		this.store.setActive(key, run);
 		this.setStatus(run.projectId, run.runId, 'injecting');
 
-		const detached = run.input.metadata?.mode === 'detached';
-		if (!detached && !this.deps.getGatewayConnected(run.ui.gatewayId)) {
-			const runError = { code: 'gateway_disconnected', message: 'Gateway disconnected' };
+		const result = await this.runStarter.start(run, sessionId);
+		if (!result.ok) {
+			const runError = result.error;
 			run.error = runError;
 			this.setStatus(run.projectId, run.runId, 'failed');
 			this.deps.emitEvent(
@@ -1282,81 +1293,11 @@ export class RunManager {
 			this.maybeStartNext(run.projectId, sessionId);
 			this.notifyRunCompleted(run.projectId);
 			return;
-		}
-
-		const space = this.deps.getProject(run.projectId);
-		if (!space) {
-			const runError = { code: 'unknown_space', message: 'Unknown space' };
-			run.error = runError;
-			this.setStatus(run.projectId, run.runId, 'failed');
-			this.deps.emitEvent(
-				run.projectId,
-				{
-					type: 'run_failed',
-					runId: run.runId,
-					projectId: run.projectId,
-					failedAt: Date.now(),
-					error: runError,
-				},
-				run.runId,
-				sessionId,
-			);
-			this.store.clearActive(key);
-			this.maybeStartNext(run.projectId, sessionId);
-			this.notifyRunCompleted(run.projectId);
-			return;
-		}
-
-		// Get session record for session-aware backend initialization
-		let sessionRecord = sessionId ? this.deps.getSession(sessionId) : undefined;
-
-		const { skills: agentSpaceSkills, sessionRecord: preparedSessionRecord } =
-			await this.agentSpacesPreparer.prepare({
-				project: space,
-				run,
-				sessionId,
-				sessionRecord,
-			});
-		sessionRecord = preparedSessionRecord ?? sessionRecord;
-
-		try {
-			await this.deps.session.ensureStarted(space, sessionRecord);
-			this.deps.ledger.append({
-				t: Date.now(),
-				k: 'session',
-				projectId: run.projectId,
-				op: 'start',
-				ok: true,
-			});
-		} catch (error) {
-			this.deps.ledger.append({
-				t: Date.now(),
-				k: 'session',
-				projectId: run.projectId,
-				op: 'start',
-				ok: false,
-				reason: error instanceof Error ? error.message : 'unknown',
-			});
-			throw error;
 		}
 
 		const now = Date.now();
 		this.setStatus(run.projectId, run.runId, 'running');
 		this.emitRunStartEvents(run, sessionId, now);
-
-		const { prompt: injectedPrompt } = this.promptComposer.compose({
-			projectId: run.projectId,
-			runId: run.runId,
-			sessionId,
-			basePrompt: run.input.content,
-			agentSpaceSkills,
-		});
-
-		await this.deps.session.sendUserPrompt(run.projectId, injectedPrompt, {
-			attachments: run.input.attachments,
-			runId: run.runId,
-			sessionId,
-		});
 	}
 
 	private emitRunStartEvents(run: Run, sessionId: SessionId | undefined, now: number): void {
