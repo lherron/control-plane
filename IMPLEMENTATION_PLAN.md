@@ -18,7 +18,8 @@
 	- [x] Add derived WorkItem phase/alerts (active kinds, stalled/needsAttention/lock_conflict) to API responses
 
 - [ ] Integrate runs with work items + outputs
-	- [ ] Extend RunManager/RunStore/RunHistoryRepository to persist work_item_id/kind/role_name/agent_id/parent_run_id/workspace_id/last_heartbeat_at and expose in summaries
+	- [x] Extend RunManager/RunStore/RunHistoryRepository to persist work_item_id/kind/role_name/agent_id/parent_run_id/workspace_id/last_heartbeat_at and expose in summaries
+	- [x] Wire RunOutputsRepository into control-plane index.ts and pass to RunManager/RunCompleter
 	- [ ] Update run creation call sites (wrkq triage, detached runs, terminal launches) to pass work-item/run role metadata when applicable
 	- [ ] Plumb CP context (work_item_id/run_id/role/kind/trace) + output paths through session backends (session-agent-sdk, session-pi, sidecar)
 	- [ ] Add run_outputs indexing for events.jsonl/transcripts/diffs; update SessionLogManager/RunCompleter to register outputs per run

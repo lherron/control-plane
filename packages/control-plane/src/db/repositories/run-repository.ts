@@ -15,9 +15,14 @@ import type {
 	ProjectId,
 	RunDetail,
 	RunId,
+	RunKind,
 	RunStatus,
 	RunSummary,
 	SessionId,
+	WorkItemId,
+	WorkItemLockRequest,
+	WorkItemRoleName,
+	WorkspaceId,
 } from '@lherron/shared';
 import type Database from 'better-sqlite3';
 import type { IRunHistoryRepository, RunHistoryIndexEntry } from '../../repository-interfaces.js';
@@ -44,6 +49,15 @@ interface RunRow {
 	response_content: string | null;
 	response_truncated: number | null;
 	error_json: string | null;
+	// Work item fields (migration 017)
+	work_item_id: string | null;
+	kind: string | null;
+	role_name: string | null;
+	agent_id: string | null;
+	parent_run_id: string | null;
+	workspace_id: string | null;
+	required_locks_json: string | null;
+	last_heartbeat_at: number | null;
 }
 
 // =============================================================================
@@ -89,6 +103,32 @@ function runRowToDetail(row: RunRow): RunDetail {
 		detail.error = JSON.parse(row.error_json);
 	}
 
+	// Work item fields (migration 017)
+	if (row.work_item_id) {
+		detail.workItemId = row.work_item_id as WorkItemId;
+	}
+	if (row.kind) {
+		detail.kind = row.kind as RunKind;
+	}
+	if (row.role_name) {
+		detail.roleName = row.role_name as WorkItemRoleName;
+	}
+	if (row.agent_id) {
+		detail.agentId = row.agent_id;
+	}
+	if (row.parent_run_id) {
+		detail.parentRunId = row.parent_run_id as RunId;
+	}
+	if (row.workspace_id) {
+		detail.workspaceId = row.workspace_id as WorkspaceId;
+	}
+	if (row.required_locks_json) {
+		detail.requiredLocks = JSON.parse(row.required_locks_json) as WorkItemLockRequest[];
+	}
+	if (row.last_heartbeat_at !== null) {
+		detail.lastHeartbeatAt = row.last_heartbeat_at;
+	}
+
 	return detail;
 }
 
@@ -96,6 +136,16 @@ function runRowToSummary(row: RunRow): RunSummary {
 	return {
 		runId: row.run_id as RunId,
 		sessionId: row.session_id ? (row.session_id as SessionId) : undefined,
+		workItemId: row.work_item_id ? (row.work_item_id as WorkItemId) : undefined,
+		kind: row.kind ? (row.kind as RunKind) : undefined,
+		roleName: row.role_name ? (row.role_name as WorkItemRoleName) : undefined,
+		agentId: row.agent_id ?? undefined,
+		parentRunId: row.parent_run_id ? (row.parent_run_id as RunId) : undefined,
+		workspaceId: row.workspace_id ? (row.workspace_id as WorkspaceId) : undefined,
+		requiredLocks: row.required_locks_json
+			? (JSON.parse(row.required_locks_json) as WorkItemLockRequest[])
+			: undefined,
+		lastHeartbeatAt: row.last_heartbeat_at ?? undefined,
 		status: row.status as RunSummary['status'],
 		createdAt: row.created_at,
 		completedAt: row.completed_at ?? undefined,
@@ -112,6 +162,9 @@ function runRowToIndexEntry(row: RunRow): RunHistoryIndexEntry {
 		runId: row.run_id as RunId,
 		projectId: row.project_id as ProjectId,
 		sessionId: row.session_id ? (row.session_id as SessionId) : undefined,
+		workItemId: row.work_item_id ? (row.work_item_id as WorkItemId) : undefined,
+		kind: row.kind ? (row.kind as RunKind) : undefined,
+		roleName: row.role_name ? (row.role_name as WorkItemRoleName) : undefined,
 		status: row.status as RunStatus,
 		createdAt: row.created_at,
 		completedAt: row.completed_at ?? undefined,
@@ -231,7 +284,7 @@ export class RunHistoryRepositoryDb implements IRunHistoryRepository {
 
 		const preview = detail.input.content.slice(0, 100);
 
-		// Upsert run
+		// Upsert run (includes work-item fields from migration 017)
 		this.db
 			.prepare(
 				`
@@ -240,8 +293,10 @@ export class RunHistoryRepositoryDb implements IRunHistoryRepository {
 				created_at, completed_at,
 				input_content, input_truncated, input_attachments_json, input_preview,
 				progress_json, tool_history_json,
-				response_content, response_truncated, error_json
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				response_content, response_truncated, error_json,
+				work_item_id, kind, role_name, agent_id, parent_run_id,
+				workspace_id, required_locks_json, last_heartbeat_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`,
 			)
 			.run(
@@ -260,6 +315,15 @@ export class RunHistoryRepositoryDb implements IRunHistoryRepository {
 				detail.response?.content ?? null,
 				detail.response?.truncated !== undefined ? (detail.response.truncated ? 1 : 0) : null,
 				detail.error ? JSON.stringify(detail.error) : null,
+				// Work item fields (migration 017)
+				detail.workItemId ?? null,
+				detail.kind ?? null,
+				detail.roleName ?? null,
+				detail.agentId ?? null,
+				detail.parentRunId ?? null,
+				detail.workspaceId ?? null,
+				detail.requiredLocks ? JSON.stringify(detail.requiredLocks) : null,
+				detail.lastHeartbeatAt ?? null,
 			);
 
 		// Update in-memory cache

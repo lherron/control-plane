@@ -23,7 +23,11 @@ import { HookEventHandler } from './hook-event-handler.js';
 import type { InjectionRegistry } from './injection-registry.js';
 import type { Ledger } from './ledger.js';
 import { PromptComposer } from './prompt-composer.js';
-import type { IRunHistoryRepository, ISessionRepository } from './repository-interfaces.js';
+import type {
+	IRunHistoryRepository,
+	IRunOutputsRepository,
+	ISessionRepository,
+} from './repository-interfaces.js';
 import { RunCompleter } from './run-completer.js';
 import { RunStarter } from './run-starter.js';
 import { transitionRunStatus } from './run-state-machine.js';
@@ -112,6 +116,7 @@ export class RunManager {
 			session: SessionBackend;
 			ledger: Ledger;
 			runHistory?: IRunHistoryRepository;
+			runOutputs: IRunOutputsRepository;
 			runtimePatches: RuntimePatchStore;
 			injections: InjectionRegistry;
 			agentSpaces?: AgentSpacesService;
@@ -143,6 +148,7 @@ export class RunManager {
 		});
 		this.runCompleter = new RunCompleter({
 			session: deps.session,
+			runOutputs: deps.runOutputs,
 			emitEvent: deps.emitEvent,
 			setStatus: (projectId, runId, status) => this.setStatus(projectId, runId, status),
 		});

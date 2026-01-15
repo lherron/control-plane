@@ -33,6 +33,7 @@ import {
 	ProjectRepositoryDb,
 	RecordingsRepositoryDb,
 	RunHistoryRepositoryDb,
+	RunOutputsRepositoryDb,
 	SessionOutputsRepositoryDb,
 	SessionRepositoryDb,
 	SkillCatalogStoreDb,
@@ -62,6 +63,7 @@ import type {
 	IPreferenceStore,
 	IProjectRepository,
 	IRunHistoryRepository,
+	IRunOutputsRepository,
 	ISessionOutputsRepository,
 	ISessionRepository,
 } from './repository-interfaces.js';
@@ -293,6 +295,12 @@ async function main(): Promise<void> {
 		});
 		await runHistory.load();
 	}
+
+	// Run outputs repository (SQLite-only)
+	const runOutputs: IRunOutputsRepository = new RunOutputsRepositoryDb(
+		sqliteState.db,
+		cfg.stateDir,
+	);
 
 	const ledger = new Ledger(cfg.ledgerSize);
 
@@ -547,6 +555,7 @@ async function main(): Promise<void> {
 		session: sessionBackend,
 		ledger,
 		runHistory: runHistory ?? undefined,
+		runOutputs,
 		runtimePatches,
 		injections: injectionRegistry,
 		agentSpaces: agentSpaces ?? undefined,

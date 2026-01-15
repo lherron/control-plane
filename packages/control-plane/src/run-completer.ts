@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { ProjectId, Run, SessionBackend, SessionId } from '@lherron/shared';
+import { relative } from 'node:path';
+import type { ProjectId, Run, RunId, SessionBackend, SessionId } from '@lherron/shared';
 import { createLogger, extractLastAssistantResponse } from '@lherron/shared';
 import type { EmitEvent } from './hook-event-handler.js';
+import type { IRunOutputsRepository } from './repository-interfaces.js';
 import { truncateText } from './run-text.js';
 
 const log = createLogger({ component: 'control-plane' });
@@ -12,10 +14,58 @@ export class RunCompleter {
 	constructor(
 		private readonly deps: {
 			session: SessionBackend;
+			runOutputs: IRunOutputsRepository;
 			emitEvent: EmitEvent;
 			setStatus: (projectId: ProjectId, runId: string, status: Run['status']) => void;
 		},
 	) {}
+
+	/**
+	 * Register a run output artifact in the database.
+	 * Only works for paths under known storage roots.
+	 */
+	private registerOutput(options: {
+		runId: RunId;
+		kind: string;
+		absolutePath: string;
+		storageRootKind: string;
+		storageRootPath: string;
+	}): void {
+		const { runId, kind, absolutePath, storageRootKind, storageRootPath } = options;
+
+		// Calculate relative path from storage root
+		const relativePath = relative(storageRootPath, absolutePath);
+
+		// Ensure path is actually under the storage root (no ..)
+		if (relativePath.startsWith('..') || relativePath.startsWith('/')) {
+			log.debug('run_output.path_outside_root', {
+				message: 'Path is outside storage root, skipping registration',
+				trace: { runId },
+				data: { absolutePath, storageRootKind },
+			});
+			return;
+		}
+
+		try {
+			this.deps.runOutputs.createOutput({
+				runId,
+				kind,
+				storageRootKind,
+				relativePath,
+			});
+			log.info('run_output.registered', {
+				message: 'Registered run output',
+				trace: { runId },
+				data: { kind, storageRootKind, relativePath },
+			});
+		} catch (error) {
+			log.warn('run_output.registration_failed', {
+				message: 'Failed to register run output',
+				trace: { runId },
+				data: { kind, error: String(error) },
+			});
+		}
+	}
 
 	async complete(options: {
 		projectId: ProjectId;

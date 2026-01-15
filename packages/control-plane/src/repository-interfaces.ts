@@ -15,6 +15,7 @@ import type {
 	ProjectSkillResource,
 	RunDetail,
 	RunId,
+	RunKind,
 	RunOutput,
 	RunOutputId,
 	RunStatus,
@@ -165,6 +166,9 @@ export interface RunHistoryIndexEntry {
 	runId: RunId;
 	projectId: ProjectId;
 	sessionId?: SessionId;
+	workItemId?: WorkItemId;
+	kind?: RunKind;
+	roleName?: WorkItemRoleName;
 	status: RunStatus;
 	createdAt: number;
 	completedAt?: number;
