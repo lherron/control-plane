@@ -31,11 +31,11 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Delete: `.env.local.bak.*` files (removed)
   - Delete: `.rex/state-dev/*` (removed)
   - `scripts/secret-scan.sh`
-  - `.githooks/pre-commit`
   - `.github/workflows/secret-scan.yml`
   - `README.md`
 - **Dependencies:** None
 - **User Note:** Keys have been rotated, just need cleanup
+- **Repo Note:** Pre-commit scanning is handled by gitleaks in the main repo; no local `.githooks/pre-commit` here.
 
 ### 2. [DONE] Fix RunManager Cancellation Bug (Correctness)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 1
@@ -420,17 +420,17 @@ This document tracks the prioritized implementation of control-plane refactoring
 ```
 Critical (No Dependencies)
   |
-  +-- [1] Purge Leaked Secrets (NOT DONE)
-  +-- [2] Fix Cancellation Bug (VERIFIED BUG)
-  +-- [3] Fix Hook Routing Bug (VERIFIED BUG)
+  +-- [1] Purge Leaked Secrets (DONE)
+  +-- [2] Fix Cancellation Bug (DONE)
+  +-- [3] Fix Hook Routing Bug (DONE)
   +-- [4] Fix WRKQ Signal Bug (DONE)
   |
 High (Foundation)
   |
-  +-- [5] Auth Middleware (VERIFIED - NOT STARTED)
+  +-- [5] Auth Middleware (DONE)
   +-- [6] Naming Convention (DONE)
-  +-- [7] Delete File Storage (READY FOR DELETION - all 9 have SQLite replacements)
-  +-- [8] Agent Spaces Integration Cleanup --> depends on [14]
+  +-- [7] Delete File Storage (DONE)
+  +-- [8] Agent Spaces Integration Cleanup (DONE)
   +-- [9] Fix Sync Logger (DONE)
   +-- [10] Fix Sync Discord (DONE)
   |
@@ -457,9 +457,9 @@ Medium (RunManager Refactor Chain)
   |
 Medium (Router Breakup)
   |
-  [5] --> [17] Break up wrkq-router (VERIFIED - 3920 LOC, no splitting done)
-  [5] --> [18] Break up admin-router (VERIFIED - 1824 LOC, no splitting done)
-  [19] Break up gateway-discord (VERIFIED - 1312 LOC, no splitting done)
+  [5] --> [17] Break up wrkq-router (DONE)
+  [5] --> [18] Break up admin-router (DONE)
+  [19] Break up gateway-discord (DONE)
   |
 Low (Final Cleanup)
   |
@@ -476,9 +476,9 @@ Low (Final Cleanup)
 1. **Timing-sensitive test:** `tests/integration/session-events-replay-on-connect.test.js:276-280`
    - Has runtime skip pattern due to mock backend timing issue
    - Uses early-return skip pattern that may mask failures
-   - Should be stabilized as part of test infrastructure improvements
+   - Still present as of 2026-01-15; should be stabilized as part of test infrastructure improvements
 
-2. **Hardcoded delays:** 96 instances of `delay()` calls in test files
+2. **Hardcoded delays:** Many instances of `delay()` calls in test files (still present)
    - Indicates potential test flakiness
    - Tests may pass/fail inconsistently based on machine speed
    - Should be replaced with proper async waiting patterns
@@ -495,9 +495,8 @@ During bun migration (Item 20), resolve these conflicts:
 
 | Package | Conflict |
 |---------|----------|
-| React | admin-ui: 19, gateway-terminal: 18 |
-| @anthropic-ai/claude-agent-sdk | 0.1.72 vs 0.1.21 |
-| @mariozechner/pi-* | 0.31.1 vs 0.36.0 |
+| React | admin-ui: 19.2.0, gateway-terminal: 18.3.1 |
+| @anthropic-ai/claude-agent-sdk | session-agent-sdk: 0.1.72, sidecar: 0.1.21 |
 
 ---
 
@@ -544,14 +543,14 @@ The shared package provides comprehensive infrastructure that will be leveraged 
 ## Success Criteria
 
 - [x] All Critical items complete (Items 1, 2, 3, 4)
-- [ ] `run-manager.ts` reduced from ~1793 LOC to <400 LOC
-- [ ] All status changes go through single transition function
-- [ ] Cancel is correct and idempotent
-- [ ] Hooks cannot update wrong session/run
-- [ ] No sync blocking on hot paths (Items 9, 10)
-- [ ] Single package manager (bun) - Item 20
-- [ ] Single naming convention (CP_*) - Item 6
+- [ ] `run-manager.ts` reduced from ~1793 LOC to <400 LOC (currently ~1049 LOC)
+- [x] All status changes go through single transition function
+- [x] Cancel is correct and idempotent
+- [x] Hooks cannot update wrong session/run
+- [ ] No sync blocking on hot paths (Items 9, 10) — remaining sync I/O exists in media file writes and session log recovery
+- [x] Single package manager (bun) - Item 20
+- [x] Single naming convention (CP_*) - Item 6
 - [x] No file-based storage implementations - Item 7
 - [x] Auth middleware centralized (78+ manual checks eliminated) - Item 5
-- [ ] Router/gateway files under 500 LOC each - Items 17, 18, 19
-- [ ] Test infrastructure stabilized (reduce 96 hardcoded delays)
+- [x] Router/gateway files under 500 LOC each - Items 17, 18, 19
+- [ ] Test infrastructure stabilized (reduce hardcoded delays)
