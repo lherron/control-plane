@@ -86,17 +86,17 @@ wrkq touch --project webwrkq inbox/new-task -t "New Task"
 
 ## Build, Test, and Development Commands
 
-- `npm install`: install dependencies (uses npm workspaces).
-- `npm run build`: TypeScript project build (`tsc --build`), emits `dist/`.
-- `npm run dev`: watch TypeScript + start control-plane (see root `package.json`).
-- `npm run start:cp`: run the control plane (`@lherron/control-plane`).
-- `npm run start:discord`: run the Discord gateway (`@lherron/gateway-discord`).
-- `npm test`: build then run Node’s test runner over `tests/integration/*.test.js`.
+- `bun install`: install dependencies (uses Bun workspaces).
+- `bun run build`: TypeScript project build (`tsc --build`), emits `dist/`.
+- `bun run dev`: watch TypeScript + start control-plane (see root `package.json`).
+- `bun run start:cp`: run the control plane (`@lherron/control-plane`).
+- `bun run start:discord`: run the Discord gateway (`@lherron/gateway-discord`).
+- `bun run test`: build then run Node’s test runner over `tests/integration/*.test.js`.
 - `just up` / `just down` / `just status`: tmux-based local infra helpers (see `Justfile`).
 
 ## Coding Style & Naming Conventions
 
-- Formatting/linting: Biome (`npm run lint`, `npm run lint:fix`).
+- Formatting/linting: Biome (`bun run lint`, `bun run lint:fix`).
 - Defaults: tabs for indentation, single quotes, semicolons, ~100 char lines (see `biome.json`).
 - TypeScript: `strict` enabled; prefer small modules and explicit types at boundaries.
 
@@ -110,7 +110,7 @@ wrkq touch --project webwrkq inbox/new-task -t "New Task"
 
 - Commits are short, imperative subjects; common prefixes include `chore:`, `rearch:`, and release subjects like `v0.1.3: ...`.
 - Include a brief body when behavior changes; keep any `Co-Authored-By:` trailers if tooling adds them.
-- PRs: describe intent, link issues, list test commands run (e.g., `npm run build`, `npm test`), and include screenshots/log excerpts for Discord rendering changes.
+- PRs: describe intent, link issues, list test commands run (e.g., `bun run build`, `bun run test`), and include screenshots/log excerpts for Discord rendering changes.
 
 ## Configuration & Security
 
@@ -141,14 +141,14 @@ curl -s -X PATCH 'http://127.0.0.1:18420/admin/wrkq/<projectId>/tasks/<taskId>' 
 
 Run these after implementing to get immediate feedback:
 
-- Tests: `npm test`
-- Build: `npm run typecheck`
-- Lint: `npm run lint`
+- Tests: `bun run test`
+- Build: `bun run typecheck`
+- Lint: `bun run lint`
 
 ## Operational Notes
 
 Learnings about how to run this project (updated by Ralph):
-- If SQLite tests fail with `ERR_DLOPEN_FAILED` for better-sqlite3, run `npm rebuild better-sqlite3`.
+- If SQLite tests fail with `ERR_DLOPEN_FAILED` for better-sqlite3, run `bun install --force`.
 
 ## Codebase Patterns
 

@@ -69,7 +69,7 @@ This would establish a test baseline that persists beyond the migration.
 
 ### Integration Tests Blocked by Sandbox EPERM
 
-**Location:** `npm test` (integration suite)
+**Location:** `bun run test` (integration suite)
 
 **Issue:** Tests fail with `listen EPERM: operation not permitted 127.0.0.1` when binding local servers
 inside the sandbox.
@@ -77,7 +77,7 @@ inside the sandbox.
 **Impact:** Integration tests cannot run in this environment; they must be re-run where localhost binds
 are permitted.
 
-**Recommendation:** Re-run `npm test` outside the restricted sandbox or with permissions that allow
+**Recommendation:** Re-run `bun run test` outside the restricted sandbox or with permissions that allow
 binding to 127.0.0.1.
 
 ---
@@ -89,12 +89,12 @@ binding to 127.0.0.1.
 ### Dependency Tasks
 
 - [x] **0.1** Install `better-sqlite3` package
-  - Run `npm install better-sqlite3`
+  - Run `bun add better-sqlite3`
   - Synchronous API simplifies transaction handling
   - Well-maintained with good TypeScript support
 
 - [x] **0.2** Install TypeScript types for `better-sqlite3`
-  - Run `npm install -D @types/better-sqlite3`
+  - Run `bun add -d @types/better-sqlite3`
   - Required for type-safe database operations
 
 - [ ] **0.3** Verify native module builds correctly

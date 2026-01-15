@@ -4,7 +4,7 @@ Steps to add a new project to the Rex control plane with wrkq task tracking.
 
 ## Prerequisites
 
-- Control plane running (`just up` or `CP_TOKEN=dev CP_PORT=18420 npm run start:cp`)
+- Control plane running (`just up` or `CP_TOKEN=dev CP_PORT=18420 bun run start:cp`)
 - Project directory exists (e.g., `/Users/lherron/projects/<project-name>`)
 
 ## Steps

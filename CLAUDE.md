@@ -30,22 +30,22 @@ just projects                   # List CP-managed projects with their configs
 ## Build and Development
 
 ```bash
-npm install && npm run build    # Build all packages
-npm run dev                     # Watch mode + start control plane
-npm run lint                    # Biome linting
-npm run lint:fix                # Auto-fix lint issues
-npm run typecheck               # Type check without emit
-npm run test                    # Build then run integration tests
+bun install && bun run build    # Build all packages
+bun run dev                     # Watch mode + start control plane
+bun run lint                    # Biome linting
+bun run lint:fix                # Auto-fix lint issues
+bun run typecheck               # Type check without emit
+bun run test                    # Build then run integration tests
 ```
 
 ### Running Services
 
 ```bash
 # Start Control Plane
-CP_TOKEN=dev CP_PORT=18420 npm run start:cp
+CP_TOKEN=dev CP_PORT=18420 bun run start:cp
 
 # Start Discord Gateway (requires CP running)
-DISCORD_MASTER_TOKEN=... DISCORD_BLASTER_TOKEN=... CP_TOKEN=dev CP_GATEWAY_ID=discord-main CP_WS_URL=ws://127.0.0.1:18420/ws npm run start:discord
+DISCORD_MASTER_TOKEN=... DISCORD_BLASTER_TOKEN=... CP_TOKEN=dev CP_GATEWAY_ID=discord-main CP_WS_URL=ws://127.0.0.1:18420/ws bun run start:discord
 
 # CLI operations (spaces/bindings)
 CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev node packages/cli/dist/index.js space add /path/to/space --id myspace
@@ -78,7 +78,7 @@ curl -s 'http://127.0.0.1:18420/admin/wrkq/<projectId>/tasks/<taskId>' -H 'x-cp-
 ### Running Tests
 
 ```bash
-npm run test                    # All integration tests
+bun run test                    # All integration tests
 node --test tests/integration/hooks-bin.test.js    # Single test file
 
 # Render pipeline tests
@@ -115,7 +115,7 @@ Test fixtures are in `tests/fixtures/`:
 
 ## Package Architecture
 
-Monorepo with npm workspaces. All packages use ES modules and TypeScript with project references.
+Monorepo with Bun workspaces. All packages use ES modules and TypeScript with project references.
 
 ```
 packages/

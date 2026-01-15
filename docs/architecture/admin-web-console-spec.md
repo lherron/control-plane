@@ -511,7 +511,7 @@ The admin console should be tested with Playwright to ensure:
 #### Prerequisites
 ```bash
 # Install Playwright
-npm install -D @playwright/test
+bun add -d @playwright/test
 
 # Install browsers
 npx playwright install
@@ -547,7 +547,7 @@ export default defineConfig({
   ],
 
   webServer: {
-    command: 'npm run dev',
+    command: 'bun run dev',
     url: 'http://localhost:5173',
     reuseExistingServer: !process.env.CI,
   },
@@ -982,7 +982,7 @@ jobs:
           node-version: 20
 
       - name: Install dependencies
-        run: npm ci
+        run: bun install --frozen-lockfile
         working-directory: packages/admin-ui
 
       - name: Install Playwright browsers
@@ -990,7 +990,7 @@ jobs:
         working-directory: packages/admin-ui
 
       - name: Run E2E tests
-        run: npm run test:e2e
+        run: bun run test:e2e
         working-directory: packages/admin-ui
 
       - uses: actions/upload-artifact@v4
@@ -1004,13 +1004,13 @@ jobs:
 
 ```bash
 # Run all tests
-npm run test:e2e
+bun run test:e2e
 
 # Run with UI mode (interactive)
-npm run test:e2e:ui
+bun run test:e2e:ui
 
 # Run in debug mode
-npm run test:e2e:debug
+bun run test:e2e:debug
 
 # Run specific test file
 npx playwright test auth.spec.ts

@@ -3,18 +3,19 @@
 	"private": true,
 	"type": "module",
 	"workspaces": ["packages/*"],
+	"packageManager": "bun@1.2.22",
 	"engines": {
 		"node": ">=22.0.0"
 	},
 	"scripts": {
 		"build": "tsc --build",
-		"dev": "concurrently -n tsc,cp -c blue,green \"tsc --build --watch\" \"npm run start --workspace=@lherron/control-plane\"",
+		"dev": "concurrently -n tsc,cp -c blue,green \"tsc --build --watch\" \"bun run --filter @lherron/control-plane start\"",
 		"lint": "biome check . && node scripts/check-file-size.mjs",
 		"lint:fix": "biome check --write .",
-		"start:cp": "npm run start --workspace=@lherron/control-plane",
-		"start:discord": "npm run start --workspace=@lherron/gateway-discord",
-		"start:admin": "npm run dev --workspace=@rex/admin-ui",
-		"test": "npm run build && node --test tests/integration/*.test.js",
+		"start:cp": "bun run --filter @lherron/control-plane start",
+		"start:discord": "bun run --filter @lherron/gateway-discord start",
+		"start:admin": "bun run --filter @rex/admin-ui dev",
+		"test": "bun run build && node --test tests/integration/*.test.js",
 		"typecheck": "tsc -p tsconfig.json --noEmit"
 	},
 	"devDependencies": {

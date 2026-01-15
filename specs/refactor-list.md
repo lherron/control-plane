@@ -33,5 +33,6 @@ Examples: `appendFileSync` in the control-plane request logging middleware (sync
 10) **Tighten monorepo hygiene: one package manager, one lockfile, consistent build + docs.**  
 You have both `package-lock.json` and `pnpm-lock.yaml`, plus scripts/docs that don’t match current CLI flags/env vars (e.g., Justfile invoking `gateway-terminal` with `--space` while the binary requires `--project`). Pick a single package manager and enforce it. Make docs executable (doctest-style or CI smoke checks) so they can’t silently rot.
 **User Note: Migrate everything to bun.  However note that we still publish to npmjs. We do not need node compatibility - the npmjs package will use bun, it is assumed the users installing the package will have bun installed**
+**Status:** Bun is now the canonical package manager (`bun.lock`), and npm/pnpm lockfiles are removed.
 
 If you only do three things first: **(1) rotate/remove leaked tokens**, **(2) unify env vars + project/space naming**, **(3) split `wrkq-router` + centralize auth/error handling**. Everything else gets dramatically easier once those are fixed.

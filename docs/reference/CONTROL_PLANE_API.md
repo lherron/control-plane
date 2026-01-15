@@ -432,7 +432,7 @@ Create a new terminal window or tab.
 {
   "location": "tab",
   "working_directory": "/path/to/dir",
-  "command": "npm run dev",
+  "command": "bun run dev",
   "env": { "NODE_ENV": "development" },
   "parent": "UUID-of-parent-terminal"
 }

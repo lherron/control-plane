@@ -431,7 +431,7 @@ asp run coding,writing -p "Help me refactor this code"
 
 ### 1. Install & Build
 ```bash
-npm install && npm run build
+bun install && bun run build
 ```
 
 ### 2. Configure Environment
@@ -448,7 +448,7 @@ git config core.hooksPath .githooks
 
 ### 3. Start Control Plane
 ```bash
-CP_TOKEN=dev CP_PORT=18420 npm run start:cp
+CP_TOKEN=dev CP_PORT=18420 bun run start:cp
 ```
 
 ### 4. Register a Space & Bind a Channel
@@ -465,30 +465,30 @@ CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
 ### 5. Start Discord Gateway
 ```bash
 DISCORD_MASTER_TOKEN=... DISCORD_BLASTER_TOKEN=... CP_TOKEN=dev CP_GATEWAY_ID=discord-main \
-  CP_WS_URL=ws://127.0.0.1:18420/ws npm run start:discord
+  CP_WS_URL=ws://127.0.0.1:18420/ws bun run start:discord
 ```
 Single-bot fallback (no master token):
 ```bash
 DISCORD_BLASTER_TOKEN=... CP_TOKEN=dev CP_GATEWAY_ID=discord-main \
-  CP_WS_URL=ws://127.0.0.1:18420/ws npm run start:discord
+  CP_WS_URL=ws://127.0.0.1:18420/ws bun run start:discord
 ```
 
 ### 6. (Optional) Start Admin UI
 ```bash
-npm run start:admin
+bun run start:admin
 # Opens at http://localhost:5173
 ```
 
 ### 7. (Optional) Start Spaces API + UI
 ```bash
 # Spaces API (authoring endpoints)
-CP_TOKEN=dev SPACES_API_PORT=7421 npm run start:spaces-api
+CP_TOKEN=dev SPACES_API_PORT=7421 bun run start:spaces-api
 
 # Spaces UI
-SPACES_UI_PORT=5174 npm run start:spaces-ui
+SPACES_UI_PORT=5174 bun run start:spaces-ui
 
 # Or run both
-npm run start:spaces
+bun run start:spaces
 ```
 
 ## Using Justfile (Recommended)
@@ -582,14 +582,14 @@ CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
 
 ```bash
 # Run all tests (builds first)
-npm test
+bun run test
 
 # Type check only
-npm run typecheck
+bun run typecheck
 
 # Lint
-npm run lint
-npm run lint:fix
+bun run lint
+bun run lint:fix
 ```
 
 ## Documentation

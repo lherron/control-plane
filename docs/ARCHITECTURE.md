@@ -925,10 +925,10 @@ just start-cp          # Control Plane only
 just start-discord     # Discord Gateway only
 
 # Development mode (watch + restart)
-npm run dev
+bun run dev
 
 # Production mode
-NODE_ENV=production npm start
+NODE_ENV=production bun run start:cp
 ```
 
 ### Environment Configuration

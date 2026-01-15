@@ -18,7 +18,7 @@ require_bin wrkqadm
 require_bin python3
 
 if [ ! -f "$ROOT_DIR/packages/control-plane/dist/index.js" ]; then
-	echo "Build required: run 'npm run build' first." >&2
+	echo "Build required: run 'bun run build' first." >&2
 	exit 1
 fi
 

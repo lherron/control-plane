@@ -14,7 +14,7 @@ Terminal-based gateway for Rex control-plane. Provides an interactive TUI (Text 
 ## Installation
 
 ```bash
-npm install @lherron/gateway-terminal
+bun add @lherron/gateway-terminal
 ```
 
 ## Usage

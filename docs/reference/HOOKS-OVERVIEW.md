@@ -116,7 +116,7 @@ Claude Code hooks are user-defined shell commands that execute at various points
   "hook_event_name": "PreToolUse",
   "tool_name": "Bash",
   "tool_input": {
-    "command": "npm test",
+    "command": "bun run test",
     "description": "Run tests"
   },
   "tool_use_id": "toolu_01ABC123"
@@ -134,7 +134,7 @@ Claude Code hooks are user-defined shell commands that execute at various points
   "hook_event_name": "PermissionRequest",
   "tool_name": "Bash",
   "tool_input": {
-    "command": "npm test",
+    "command": "bun run test",
     "description": "Run tests"
   },
   "tool_use_id": "toolu_01ABC123"

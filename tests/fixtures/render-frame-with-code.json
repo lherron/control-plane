@@ -27,7 +27,7 @@
 			{
 				"t": "code",
 				"lang": "bash",
-				"code": "# Example usage\nnpm run build\nnpm run test\ncurl http://localhost:8000/api/render"
+				"code": "# Example usage\nbun run build\nbun run test\ncurl http://localhost:8000/api/render"
 			},
 			{
 				"t": "kv",

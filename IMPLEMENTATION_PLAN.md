@@ -147,7 +147,7 @@ This document tracks the prioritized implementation of control-plane refactoring
   - CLI backfill now uses SQLite repositories with project existence check
   - Legacy migration/verification tests removed or rewritten
   - README + `docs/reference/SQLITE_MIGRATION.md` updated for SQLite-only
-- **Validation:** `npm run test --workspace=@lherron/control-plane` (after `npm rebuild better-sqlite3`)
+- **Validation:** `bun run test --workspace=@lherron/control-plane` (after `bun install --force` if better-sqlite3 fails)
 
 ### 8. [DONE] Agent Spaces Integration Cleanup (Fold into RunManager PR 5)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 5
@@ -346,18 +346,19 @@ This document tracks the prioritized implementation of control-plane refactoring
 
 ## Low Priority (Cleanup and Hygiene)
 
-### 20. [TODO] Migrate to Bun Package Manager
+### 20. [DONE] Migrate to Bun Package Manager
 **Spec Reference:** Item 10
-**Verification Status:** NOT STARTED - package-lock.json + pnpm-lock.yaml exist, no bun.lockb
+**Verification Status:** VERIFIED - bun.lock generated, npm/pnpm lockfiles removed
 
 - **Description:** Consolidate on bun, remove conflicting lockfiles
 - **Files Affected:**
   - Delete: `package-lock.json`
   - Delete: `pnpm-lock.yaml`
-  - Create: `bun.lockb`
-  - Update: All `package.json` scripts
-  - Update: CI/CD configurations
-- **Dependencies:** None (but do after major refactoring)
+  - Create: `bun.lock`
+  - Update: `package.json` (scripts + packageManager)
+  - Update: `packages/control-plane/package.json` (agent-spaces path fix for bun install)
+  - Update: `Justfile`, `README.md`, `AGENTS.md`, `CLAUDE.md`, and docs/smoke scripts to use bun commands
+  - Update: `scripts/check-file-size.mjs` (no change needed beyond existing rules)
 - **User Note:** Still publish to npmjs, assume users have bun installed
 
 ### 21. [TODO] Fix Admin UI God Components

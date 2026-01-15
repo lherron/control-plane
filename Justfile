@@ -33,28 +33,28 @@ use_blockquotes := env_var_or_default("CP_DISCORD_USE_BLOCKQUOTES", "1")
 # Install dependencies
 [group('dev')]
 install:
-    npm install
+    bun install
 
 # Build all packages
 [group('dev')]
 build:
     @echo "NOTE: For git worktrees outside the main repo, fix spaces-* paths in package.json and packages/control-plane/package.json"
-    npm run build
+    bun run build
 
 # Lint + typecheck
 [group('dev')]
 check:
-    npm run lint && npm run typecheck
+    bun run lint && bun run typecheck
 
 # Auto-fix lint issues
 [group('dev')]
 fix:
-    npm run lint:fix
+    bun run lint:fix
 
 # Run tests
 [group('dev')]
 test:
-    npm run test
+    bun run test
 
 # ─────────────────────────────────────────────────────────────
 # Infrastructure
@@ -83,7 +83,7 @@ start-cp: ensure-logs build
     tmux new-session -d -s "$session" \
         "set -a; [ -f .env.local ] && source .env.local; set +a; \
          CP_TOKEN={{token}} CP_PORT={{cp_port}} CP_HOST={{cp_host}} \
-         npm run start:cp 2>&1 | tee -a {{log_dir}}/cp.log"
+         bun run start:cp 2>&1 | tee -a {{log_dir}}/cp.log"
     for _ in {1..20}; do
         if lsof -nP -iTCP:{{cp_port}} -sTCP:LISTEN >/dev/null 2>&1; then
             echo "Started $session on http://{{cp_host}}:{{cp_port}} (logging to {{log_dir}}/cp.log)"
@@ -110,7 +110,7 @@ start-gateway: ensure-logs build
         "CP_TOKEN={{token}} CP_GATEWAY_ID={{gateway_id}} \
          CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws \
          CP_DISCORD_USE_BLOCKQUOTES={{use_blockquotes}} \
-         npm run start:discord 2>&1 | tee -a {{log_dir}}/gateway.log"
+         bun run start:discord 2>&1 | tee -a {{log_dir}}/gateway.log"
     echo "Started $session connected to ws://{{cp_host}}:{{cp_port}}/ws (logging to {{log_dir}}/gateway.log)"
 
 # Start Admin UI in tmux session (Vite dev server)
@@ -124,7 +124,7 @@ start-admin: ensure-logs
     fi
     mkdir -p {{log_dir}}
     tmux new-session -d -s "$session" \
-        "npm run dev --workspace=@rex/admin-ui -- --host 0.0.0.0 --port {{admin_port}} --strictPort 2>&1 | tee -a {{log_dir}}/admin.log"
+        "bun run --filter @rex/admin-ui dev -- --host 0.0.0.0 --port {{admin_port}} --strictPort 2>&1 | tee -a {{log_dir}}/admin.log"
     echo "Started $session on http://localhost:{{admin_port}} (logging to {{log_dir}}/admin.log)"
 
 # Start all infrastructure (CP + Gateway + Admin UI)
