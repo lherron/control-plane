@@ -5,6 +5,8 @@ const limits = [
 	{ path: 'packages/control-plane/src/wrkq-router.ts', maxLines: 300 },
 	{ path: 'packages/control-plane/src/admin-router.ts', maxLines: 300 },
 	{ path: 'packages/gateway-discord/src/index.ts', maxLines: 200 },
+	{ path: 'packages/admin-ui/src/views/ProjectDetail.tsx', maxLines: 400 },
+	{ path: 'packages/admin-ui/src/views/SessionDetail.tsx', maxLines: 400 },
 ];
 
 let failed = false;

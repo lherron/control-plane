@@ -361,24 +361,24 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Update: `scripts/check-file-size.mjs` (no change needed beyond existing rules)
 - **User Note:** Still publish to npmjs, assume users have bun installed
 
-### 21. [TODO] Fix Admin UI God Components
+### 21. [DONE] Fix Admin UI God Components
 **Spec Reference:** Item 8
-**Verification Status:** VERIFIED - Both components confirmed as oversized
+**Verification Status:** DONE - 2026-01-15
 
-- **Description:** Split ProjectDetail.tsx and SessionDetail.tsx
+- **Description:** Split ProjectDetail.tsx and SessionDetail.tsx into tab/panel modules and move data fetching to React Query.
 - **Files Affected:**
-  - `packages/admin-ui/src/components/ProjectDetail.tsx`
-  - `packages/admin-ui/src/components/SessionDetail.tsx`
-  - Create: Multiple component files per feature/tab
-- **Dependencies:** None
-- **Verified Stats:**
-  - ProjectDetail.tsx: 2089 LOC, 28 useState hooks
-  - SessionDetail.tsx: 1636 LOC, 30 useState hooks
-- **Details:**
-  - Split each tab into own component + hook layer
-  - Add React Query or similar for data fetching
-  - Add server-side aggregation endpoints (Dashboard makes 7-11 API calls)
-  - Add lint/CI rule to prevent these components from regrowing past the cap
+  - `packages/admin-ui/src/views/ProjectDetail.tsx`
+  - `packages/admin-ui/src/views/SessionDetail.tsx`
+  - `packages/admin-ui/src/views/project-detail/*`
+  - `packages/admin-ui/src/views/session-detail/*`
+  - `packages/admin-ui/src/hooks/useApiQuery.ts`
+  - `packages/admin-ui/src/main.tsx`
+  - `packages/admin-ui/package.json`
+  - `scripts/check-file-size.mjs`
+- **Notes:**
+  - Added `@tanstack/react-query` + QueryClientProvider; new `useApiQuery` hook with auth handling
+  - Tab content extracted into dedicated components (sessions, bindings, code, settings, events, runs, control panels)
+  - Added file-size guard for ProjectDetail + SessionDetail (400 lines max)
 
 ### 22. [DONE] Fix Runtime Validation (Zod Issues)
 **Spec Reference:** Item 7
