@@ -308,24 +308,19 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Route definitions now live in feature modules; shared parsing/validation/helpers live in `shared.ts`
   - Added file-size guard to keep `wrkq-router.ts` thin
 
-### 18. [TODO] Break Up admin-router.ts (~1824 LOC)
+### 18. [DONE] Break Up admin-router.ts (~1824 LOC)
 **Spec Reference:** Item 4
-**Verification Status:** VERIFIED - 1824 LOC, 56 route handlers - no splitting done
+**Verification Status:** VERIFIED - Split into feature modules + shared helpers
 
 - **Description:** Split admin router into feature modules
 - **Files Affected:**
   - `packages/control-plane/src/admin-router.ts`
-  - Create: Feature-specific admin router files
-- **Dependencies:** Item 5 (Auth middleware)
-- **Verified Stats:**
-  - 1824 LOC
-  - 56 route handlers
-  - Uses inline tokenOk pattern throughout
-- **Details:**
-  - Route definitions should be thin adapters
-  - Domain logic in services/use-cases
-  - Shared parsing/validation in one place
-  - Add lint/CI rule to block growth (file-size/LOC cap)
+  - `packages/control-plane/src/admin-router/shared.ts`
+  - `packages/control-plane/src/admin-router/*.ts` (projects, project-code, materializer, bindings, sessions, gateways, runs, status, recordings, session-outputs, media)
+  - `scripts/check-file-size.mjs`
+- **Notes:**
+  - Route definitions now live in feature modules; shared parsing/validation/helpers live in `shared.ts`
+  - Added file-size guard for admin router entrypoint
 
 ### 19. [TODO] Break Up gateway-discord/src/index.ts (~1312 LOC)
 **Spec Reference:** Item 4

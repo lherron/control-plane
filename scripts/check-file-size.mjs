@@ -1,7 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const limits = [{ path: 'packages/control-plane/src/wrkq-router.ts', maxLines: 300 }];
+const limits = [
+	{ path: 'packages/control-plane/src/wrkq-router.ts', maxLines: 300 },
+	{ path: 'packages/control-plane/src/admin-router.ts', maxLines: 300 },
+];
 
 let failed = false;
 
