@@ -293,25 +293,20 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Emit correct event sequence exactly once
   - Ensure consistent event closure (turn_end, agent_end)
 
-### 17. [TODO] Break Up wrkq-router.ts (~3920 LOC)
+### 17. [DONE] Break Up wrkq-router.ts (~3920 LOC)
 **Spec Reference:** Item 4
-**Verification Status:** VERIFIED - Exactly 3920 LOC, 35 route handlers - no splitting done
+**Verification Status:** VERIFIED - Split into feature modules + shared helpers
 
 - **Description:** Split megafile into feature modules
 - **Files Affected:**
   - `packages/control-plane/src/wrkq-router.ts`
-  - Create: Multiple feature-specific router files
-- **Dependencies:** Item 5 (Auth middleware - can use as pattern)
-- **Verified Stats:**
-  - 3920 LOC total
-  - 35 route handlers
-  - 64 helper functions (~1281 LOC)
-  - Clear splitting points identified
-- **Details:**
-  - Route definitions should be thin adapters
-  - Domain logic in services/use-cases
-  - Shared parsing/validation in one place
-  - Add lint/CI rule to block growth (file-size/LOC cap)
+  - `packages/control-plane/src/wrkq-router/shared.ts`
+  - `packages/control-plane/src/wrkq-router/*.ts` (projects, containers, tasks, triage, comments, relations, actors, sync, metrics, cross-project)
+  - `scripts/check-file-size.mjs`
+  - `package.json` (lint hook)
+- **Notes:**
+  - Route definitions now live in feature modules; shared parsing/validation/helpers live in `shared.ts`
+  - Added file-size guard to keep `wrkq-router.ts` thin
 
 ### 18. [TODO] Break Up admin-router.ts (~1824 LOC)
 **Spec Reference:** Item 4

@@ -9,7 +9,7 @@
 	"scripts": {
 		"build": "tsc --build",
 		"dev": "concurrently -n tsc,cp -c blue,green \"tsc --build --watch\" \"npm run start --workspace=@lherron/control-plane\"",
-		"lint": "biome check .",
+		"lint": "biome check . && node scripts/check-file-size.mjs",
 		"lint:fix": "biome check --write .",
 		"start:cp": "npm run start --workspace=@lherron/control-plane",
 		"start:discord": "npm run start --workspace=@lherron/gateway-discord",
