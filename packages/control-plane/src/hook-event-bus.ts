@@ -210,11 +210,15 @@ export class HookEventBus {
 		// If cp_run_id is present, use that run directly (terminal-launched sessions)
 		let run = cpRunId ? this.deps.runs.getRun(cpRunId) : undefined;
 
-		// Otherwise, find active run by session when available
-		if (!run && !hasUnresolvedSession && resolvedSessionId) {
-			run = this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId);
+		// Otherwise, find active run by session when available,
+		// or fall back to the project's active run if no session was resolved.
+		if (!run && !hasUnresolvedSession) {
+			run = resolvedSessionId
+				? this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId)
+				: this.deps.runs.getActiveRun(projectId);
 		}
 		const runId = hasUnresolvedSession ? undefined : run?.runId;
+		const effectiveSessionId = resolvedSessionId ?? run?.sessionId;
 
 		// Log to ledger
 		this.deps.ledger.append({
@@ -231,8 +235,8 @@ export class HookEventBus {
 		const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : undefined;
 
 		// Log permission request to session log if available
-		if (resolvedSessionId && this.deps.sessionLogManager) {
-			this.deps.sessionLogManager.appendEvent(resolvedSessionId, 'permission.request', runId, {
+		if (effectiveSessionId && this.deps.sessionLogManager) {
+			this.deps.sessionLogManager.appendEvent(effectiveSessionId, 'permission.request', runId, {
 				toolUseId,
 				toolName,
 			});
@@ -266,12 +270,12 @@ export class HookEventBus {
 		}
 
 		// Delegate to permission manager with session context
-		const decision = await this.deps.perms.requestDecision(projectId, hook, resolvedSessionId);
+		const decision = await this.deps.perms.requestDecision(projectId, hook, effectiveSessionId);
 
 		// Log decision to session log
-		if (resolvedSessionId && this.deps.sessionLogManager) {
+		if (effectiveSessionId && this.deps.sessionLogManager) {
 			this.logPermissionDecision(
-				resolvedSessionId,
+				effectiveSessionId,
 				runId,
 				toolUseId,
 				toolName,

@@ -11,14 +11,8 @@
         "ajv": "^8.17.1",
         "better-sqlite3": "^12.6.0",
         "discord.js": "^14.16.0",
-        "spaces-claude": "file:../../agents/spaces/packages/claude",
-        "spaces-core": "file:../../agents/spaces/packages/core",
-        "spaces-engine": "file:../../agents/spaces/packages/engine",
-        "spaces-git": "file:../../agents/spaces/packages/git",
-        "spaces-lint": "file:../../agents/spaces/packages/lint",
-        "spaces-materializer": "file:../../agents/spaces/packages/materializer",
-        "spaces-resolver": "file:../../agents/spaces/packages/resolver",
-        "spaces-store": "file:../../agents/spaces/packages/store",
+        "spaces-config": "file:../../agents/spaces/packages/config",
+        "spaces-execution": "file:../../agents/spaces/packages/execution",
       },
       "devDependencies": {
         "@biomejs/biome": "^1.9.0",
@@ -203,14 +197,8 @@
     },
   },
   "overrides": {
-    "spaces-claude": "file:../../agents/spaces/packages/claude",
-    "spaces-core": "file:../../agents/spaces/packages/core",
-    "spaces-engine": "file:../../agents/spaces/packages/engine",
-    "spaces-git": "file:../../agents/spaces/packages/git",
-    "spaces-lint": "file:../../agents/spaces/packages/lint",
-    "spaces-materializer": "file:../../agents/spaces/packages/materializer",
-    "spaces-resolver": "file:../../agents/spaces/packages/resolver",
-    "spaces-store": "file:../../agents/spaces/packages/store",
+    "spaces-config": "file:../../agents/spaces/packages/config",
+    "spaces-execution": "file:../../agents/spaces/packages/execution",
   },
   "packages": {
     "@alcalzone/ansi-tokenize": ["@alcalzone/ansi-tokenize@0.1.3", "", { "dependencies": { "ansi-styles": "^6.2.1", "is-fullwidth-code-point": "^4.0.0" } }, "sha512-3yWxPTq3UQ/FY9p1ErPxIyfT64elWaMvM9lIHnaqpyft63tkxodF5aUElYHrdisWve5cETkh1+KBw1yJuW0aRw=="],
@@ -671,7 +659,7 @@
 
     "@types/mime-types": ["@types/mime-types@2.1.4", "", {}, "sha512-lfU4b34HOri+kAY5UheuFMWPDOI+OPceBSHZKp69gEyTL/mmJ4cnU6Y/rlme3UL3GyOn6Y42hyIEw0/q8sWx5w=="],
 
-    "@types/node": ["@types/node@20.19.29", "", { "dependencies": { "undici-types": "~6.21.0" } }, "sha512-YrT9ArrGaHForBaCNwFjoqJWmn8G1Pr7+BH/vwyLHciA9qT/wSiuOhxGCT50JA5xLvFBd6PIiGkE3afxcPE1nw=="],
+    "@types/node": ["@types/node@20.19.30", "", { "dependencies": { "undici-types": "~6.21.0" } }, "sha512-WJtwWJu7UdlvzEAUm484QNg5eAoq5QR08KDNx7g45Usrs2NtOPiX8ugDqmKdXkyL03rBqU5dYNYVQetEpBHq2g=="],
 
     "@types/prop-types": ["@types/prop-types@15.7.15", "", {}, "sha512-F6bEyamV9jKGAFBEmlQnesRPGOQqS2+Uwi0Em15xenOxHaf2hv6L8YCVn3rPdPJOiJfPiCnLIRyvwVaqMY3MIw=="],
 
@@ -1249,21 +1237,9 @@
 
     "source-map-js": ["source-map-js@1.2.1", "", {}, "sha512-UXWMKhLOwVKb728IUtQPXxfYU+usdybtUrK/8uGE8CQMvrhOpwvzDBwj0QhSL7MQc7vIsISBG8VQ8+IDQxpfQA=="],
 
-    "spaces-claude": ["spaces-claude@file:../../agents/spaces/packages/claude", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
+    "spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2", "semver": "^7.7.2" }, "devDependencies": { "@types/bun": "latest", "@types/proper-lockfile": "^4.1.4", "@types/semver": "^7.7.0", "typescript": "^5.8.3" } }],
 
-    "spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine": ["spaces-engine@file:../../agents/spaces/packages/engine", { "dependencies": { "spaces-claude": "*", "spaces-core": "*", "spaces-git": "*", "spaces-lint": "*", "spaces-materializer": "*", "spaces-resolver": "*", "spaces-store": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.8.3" } }],
-
-    "spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-lint": ["spaces-lint@file:../../agents/spaces/packages/lint", { "dependencies": { "spaces-core": "*", "spaces-materializer": "*" } }],
-
-    "spaces-materializer": ["spaces-materializer@file:../../agents/spaces/packages/materializer", { "dependencies": { "@iarna/toml": "^2.2.5", "spaces-core": "*", "spaces-store": "*" } }],
-
-    "spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "spaces-store": ["spaces-store@file:../../agents/spaces/packages/store", { "dependencies": { "spaces-core": "*", "spaces-git": "*", "spaces-resolver": "*" } }],
+    "spaces-execution": ["spaces-execution@file:../../agents/spaces/packages/execution", { "dependencies": { "@mariozechner/pi-coding-agent": "^0.45.7", "spaces-config": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.8.3" } }],
 
     "stack-utils": ["stack-utils@2.0.6", "", { "dependencies": { "escape-string-regexp": "^2.0.0" } }, "sha512-XlkWvfIm6RmsWtNJx+uqtKLS8eqFbxUg0ZzLXqY0caEy9l7hruX8IpiDnjsLavoBgqCCR71TqWO8MaXYheJ3RQ=="],
 
@@ -1431,7 +1407,7 @@
 
     "@isaacs/cliui/wrap-ansi": ["wrap-ansi@8.1.0", "", { "dependencies": { "ansi-styles": "^6.1.0", "string-width": "^5.0.1", "strip-ansi": "^7.0.1" } }, "sha512-si7QWI6zUMq56bESFvagtmzMdGOtoxfR+Sez11Mobfc7tm+VkUckk9bW2UeffTGVUbOksxmSw0AA2gs8g71NCQ=="],
 
-    "@lherron/control-plane/@lherron/agent-spaces": ["@lherron/agent-spaces@file:../../agents/spaces/packages/cli", { "dependencies": { "chalk": "^5.3.0", "commander": "^12.1.0", "figures": "^6.1.0", "ora": "^9.0.0", "spaces-claude": "*", "spaces-core": "*", "spaces-engine": "*", "spaces-git": "*", "spaces-lint": "*", "spaces-materializer": "*", "spaces-resolver": "*", "spaces-store": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.8.3" }, "bin": { "asp": "./bin/asp.js" } }],
+    "@lherron/control-plane/@lherron/agent-spaces": ["@lherron/agent-spaces@file:../../agents/spaces/packages/cli", { "dependencies": { "chalk": "^5.3.0", "commander": "^12.1.0", "figures": "^6.1.0", "ora": "^9.0.0", "spaces-config": "*", "spaces-execution": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.8.3" }, "bin": { "asp": "./bin/asp.js" } }],
 
     "@radix-ui/react-collection/@radix-ui/react-slot": ["@radix-ui/react-slot@1.2.3", "", { "dependencies": { "@radix-ui/react-compose-refs": "1.1.2" }, "peerDependencies": { "@types/react": "*", "react": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc" }, "optionalPeers": ["@types/react"] }, "sha512-aeNmHnBxbi2St0au6VBVC7JXFlhLlOnvIIlePNniyUNAClzmtAUEY8/pBiK3iHjufOlwA+c20/8jngo7xcrg8A=="],
 
@@ -1519,41 +1495,7 @@
 
     "slice-ansi/is-fullwidth-code-point": ["is-fullwidth-code-point@5.1.0", "", { "dependencies": { "get-east-asian-width": "^1.3.1" } }, "sha512-5XHYaSyiqADb4RnZ1Bdad6cPp8Toise4TzEjcOYDHZkTCbKgiUl7WTUCpNWHuxmDt91wnsZBc9xinNzopv3JMQ=="],
 
-    "spaces-claude/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-claude": ["spaces-claude@file:../../agents/spaces/packages/claude", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-engine/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-engine/spaces-lint": ["spaces-lint@file:../../agents/spaces/packages/lint", { "dependencies": { "spaces-core": "*", "spaces-materializer": "*" } }],
-
-    "spaces-engine/spaces-materializer": ["spaces-materializer@file:../../agents/spaces/packages/materializer", { "dependencies": { "@iarna/toml": "^2.2.5", "spaces-core": "*", "spaces-store": "*" } }],
-
-    "spaces-engine/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "spaces-engine/spaces-store": ["spaces-store@file:../../agents/spaces/packages/store", { "dependencies": { "spaces-core": "*", "spaces-git": "*", "spaces-resolver": "*" } }],
-
-    "spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-lint/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-lint/spaces-materializer": ["spaces-materializer@file:../../agents/spaces/packages/materializer", { "dependencies": { "@iarna/toml": "^2.2.5", "spaces-core": "*", "spaces-store": "*" } }],
-
-    "spaces-materializer/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-materializer/spaces-store": ["spaces-store@file:../../agents/spaces/packages/store", { "dependencies": { "spaces-core": "*", "spaces-git": "*", "spaces-resolver": "*" } }],
-
-    "spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-store/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-store/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-store/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
+    "spaces-execution/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2", "semver": "^7.7.2" }, "devDependencies": { "@types/bun": "latest", "@types/proper-lockfile": "^4.1.4", "@types/semver": "^7.7.0", "typescript": "^5.8.3" } }],
 
     "string-width-cjs/emoji-regex": ["emoji-regex@8.0.0", "", {}, "sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A=="],
 
@@ -1587,21 +1529,9 @@
 
     "@isaacs/cliui/string-width/emoji-regex": ["emoji-regex@9.2.2", "", {}, "sha512-L18DaJsXSUk2+42pv8mLs5jJT2hqFkFE4j21wOmgbUqsZ2hL72NsUU785g9RXgo3s0ZNgVl42TiHp3ZtOv/Vyg=="],
 
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-claude": ["spaces-claude@file:../../agents/spaces/packages/claude", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
+    "@lherron/control-plane/@lherron/agent-spaces/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2", "semver": "^7.7.2" }, "devDependencies": { "@types/bun": "latest", "@types/proper-lockfile": "^4.1.4", "@types/semver": "^7.7.0", "typescript": "^5.8.3" } }],
 
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine": ["spaces-engine@file:../../agents/spaces/packages/engine", { "dependencies": { "spaces-claude": "*", "spaces-core": "*", "spaces-git": "*", "spaces-lint": "*", "spaces-materializer": "*", "spaces-resolver": "*", "spaces-store": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.8.3" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-lint": ["spaces-lint@file:../../agents/spaces/packages/lint", { "dependencies": { "spaces-core": "*", "spaces-materializer": "*" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-materializer": ["spaces-materializer@file:../../agents/spaces/packages/materializer", { "dependencies": { "@iarna/toml": "^2.2.5", "spaces-core": "*", "spaces-store": "*" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-store": ["spaces-store@file:../../agents/spaces/packages/store", { "dependencies": { "spaces-core": "*", "spaces-git": "*", "spaces-resolver": "*" } }],
+    "@lherron/control-plane/@lherron/agent-spaces/spaces-execution": ["spaces-execution@file:../../agents/spaces/packages/execution", { "dependencies": { "@mariozechner/pi-coding-agent": "^0.45.7", "spaces-config": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.8.3" } }],
 
     "@tokenizer/inflate/debug/ms": ["ms@2.1.3", "", {}, "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="],
 
@@ -1638,46 +1568,6 @@
     "rimraf/glob/minimatch": ["minimatch@9.0.5", "", { "dependencies": { "brace-expansion": "^2.0.1" } }, "sha512-G6T0ZX48xgozx7587koeX9Ys2NYy6Gmv//P89sEte9V9whIapMNF4idKxnW2QtCcLiTWlb/wfCabAtAFWhhBow=="],
 
     "rimraf/glob/path-scurry": ["path-scurry@1.11.1", "", { "dependencies": { "lru-cache": "^10.2.0", "minipass": "^5.0.0 || ^6.0.2 || ^7.0.0" } }, "sha512-Xa4Nw17FS9ApQFJ9umLiJS4orGjm7ZzwUrwamcGQuHSzDyth9boKDaycYdDcZDuqYATXw4HFXgaqWTctW/v1HA=="],
-
-    "spaces-engine/spaces-claude/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-lint/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-lint/spaces-materializer": ["spaces-materializer@file:../../agents/spaces/packages/materializer", { "dependencies": { "@iarna/toml": "^2.2.5", "spaces-core": "*", "spaces-store": "*" } }],
-
-    "spaces-engine/spaces-materializer/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-materializer/spaces-store": ["spaces-store@file:../../agents/spaces/packages/store", { "dependencies": { "spaces-core": "*", "spaces-git": "*", "spaces-resolver": "*" } }],
-
-    "spaces-engine/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-engine/spaces-store/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-store/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-engine/spaces-store/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "spaces-lint/spaces-materializer/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-lint/spaces-materializer/spaces-store": ["spaces-store@file:../../agents/spaces/packages/store", { "dependencies": { "spaces-core": "*", "spaces-git": "*", "spaces-resolver": "*" } }],
-
-    "spaces-materializer/spaces-store/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-materializer/spaces-store/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-materializer/spaces-store/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-store/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-store/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-store/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
 
     "string-width-cjs/strip-ansi/ansi-regex": ["ansi-regex@5.0.1", "", {}, "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ=="],
 
@@ -1751,41 +1641,7 @@
 
     "yargs/string-width/strip-ansi": ["strip-ansi@6.0.1", "", { "dependencies": { "ansi-regex": "^5.0.1" } }, "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A=="],
 
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-claude/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-claude": ["spaces-claude@file:../../agents/spaces/packages/claude", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-lint": ["spaces-lint@file:../../agents/spaces/packages/lint", { "dependencies": { "spaces-core": "*", "spaces-materializer": "*" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-materializer": ["spaces-materializer@file:../../agents/spaces/packages/materializer", { "dependencies": { "@iarna/toml": "^2.2.5", "spaces-core": "*", "spaces-store": "*" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-store": ["spaces-store@file:../../agents/spaces/packages/store", { "dependencies": { "spaces-core": "*", "spaces-git": "*", "spaces-resolver": "*" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-lint/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-lint/spaces-materializer": ["spaces-materializer@file:../../agents/spaces/packages/materializer", { "dependencies": { "@iarna/toml": "^2.2.5", "spaces-core": "*", "spaces-store": "*" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-materializer/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-materializer/spaces-store": ["spaces-store@file:../../agents/spaces/packages/store", { "dependencies": { "spaces-core": "*", "spaces-git": "*", "spaces-resolver": "*" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-store/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-store/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-store/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
+    "@lherron/control-plane/@lherron/agent-spaces/spaces-execution/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2", "semver": "^7.7.2" }, "devDependencies": { "@types/bun": "latest", "@types/proper-lockfile": "^4.1.4", "@types/semver": "^7.7.0", "typescript": "^5.8.3" } }],
 
     "cli-highlight/yargs/cliui/strip-ansi": ["strip-ansi@6.0.1", "", { "dependencies": { "ansi-regex": "^5.0.1" } }, "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A=="],
 
@@ -1803,184 +1659,12 @@
 
     "rimraf/glob/path-scurry/lru-cache": ["lru-cache@10.4.3", "", {}, "sha512-JNAzZcXrCt42VGLuYz0zfAzDfAvJWW6AfYlDBQyDV5DClI2m5sAmK+OIO7s59XfsRsWHp02jAJrRadPRGTt6SQ=="],
 
-    "spaces-engine/spaces-lint/spaces-materializer/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-lint/spaces-materializer/spaces-store": ["spaces-store@file:../../agents/spaces/packages/store", { "dependencies": { "spaces-core": "*", "spaces-git": "*", "spaces-resolver": "*" } }],
-
-    "spaces-engine/spaces-materializer/spaces-store/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-materializer/spaces-store/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-engine/spaces-materializer/spaces-store/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "spaces-engine/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-store/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-store/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-store/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-lint/spaces-materializer/spaces-store/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-lint/spaces-materializer/spaces-store/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-lint/spaces-materializer/spaces-store/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "spaces-materializer/spaces-store/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-materializer/spaces-store/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-materializer/spaces-store/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-store/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
     "yargs/string-width/strip-ansi/ansi-regex": ["ansi-regex@5.0.1", "", {}, "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ=="],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-claude/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-lint/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-lint/spaces-materializer": ["spaces-materializer@file:../../agents/spaces/packages/materializer", { "dependencies": { "@iarna/toml": "^2.2.5", "spaces-core": "*", "spaces-store": "*" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-materializer/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-materializer/spaces-store": ["spaces-store@file:../../agents/spaces/packages/store", { "dependencies": { "spaces-core": "*", "spaces-git": "*", "spaces-resolver": "*" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-store/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-store/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-store/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-lint/spaces-materializer/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-lint/spaces-materializer/spaces-store": ["spaces-store@file:../../agents/spaces/packages/store", { "dependencies": { "spaces-core": "*", "spaces-git": "*", "spaces-resolver": "*" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-materializer/spaces-store/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-materializer/spaces-store/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-materializer/spaces-store/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-store/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-store/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-store/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
 
     "cli-highlight/yargs/cliui/strip-ansi/ansi-regex": ["ansi-regex@5.0.1", "", {}, "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ=="],
 
     "cli-highlight/yargs/cliui/wrap-ansi/ansi-styles": ["ansi-styles@4.3.0", "", { "dependencies": { "color-convert": "^2.0.1" } }, "sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg=="],
 
     "cli-highlight/yargs/string-width/strip-ansi/ansi-regex": ["ansi-regex@5.0.1", "", {}, "sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ=="],
-
-    "spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "spaces-engine/spaces-materializer/spaces-store/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-materializer/spaces-store/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-materializer/spaces-store/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-engine/spaces-store/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-lint/spaces-materializer/spaces-store/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-lint/spaces-materializer/spaces-store/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-lint/spaces-materializer/spaces-store/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-materializer/spaces-store/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-lint/spaces-materializer/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-lint/spaces-materializer/spaces-store": ["spaces-store@file:../../agents/spaces/packages/store", { "dependencies": { "spaces-core": "*", "spaces-git": "*", "spaces-resolver": "*" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-materializer/spaces-store/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-materializer/spaces-store/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-materializer/spaces-store/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-store/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-store/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-store/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-lint/spaces-materializer/spaces-store/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-lint/spaces-materializer/spaces-store/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-lint/spaces-materializer/spaces-store/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-materializer/spaces-store/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-materializer/spaces-store/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-materializer/spaces-store/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-store/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "spaces-engine/spaces-materializer/spaces-store/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-lint/spaces-materializer/spaces-store/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-resolver": ["spaces-resolver@file:../../agents/spaces/packages/resolver", { "dependencies": { "@iarna/toml": "^2.2.5", "semver": "^7.6.0", "spaces-core": "*", "spaces-git": "*" }, "devDependencies": { "@types/semver": "^7.5.8" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-materializer/spaces-store/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-materializer/spaces-store/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-materializer/spaces-store/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-store/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-lint/spaces-materializer/spaces-store/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-lint/spaces-materializer/spaces-store/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-lint/spaces-materializer/spaces-store/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-materializer/spaces-store/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-resolver/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-resolver/spaces-git": ["spaces-git@file:../../agents/spaces/packages/git", { "dependencies": { "spaces-core": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.0.0" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-materializer/spaces-store/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-lint/spaces-materializer/spaces-store/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
-
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-engine/spaces-lint/spaces-materializer/spaces-store/spaces-resolver/spaces-git/spaces-core": ["spaces-core@file:../../agents/spaces/packages/core", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2" }, "devDependencies": { "@types/proper-lockfile": "^4.1.4" } }],
   }
 }

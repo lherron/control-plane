@@ -97,7 +97,10 @@ export function createHooksRouter(deps: {
 
 		// Resolve or bind sessionId from hook payload for session-scoped routing
 		const sessionId = deps.hookEventBus.resolveOrBindSessionId(projectId, payload);
-		const runId = deps.hookEventBus.getActiveRunIdForSession(projectId, sessionId);
+		let runId = deps.hookEventBus.getActiveRunIdForSession(projectId, sessionId);
+		if (!runId && !sessionId) {
+			runId = deps.hookEventBus.getActiveRunId(projectId);
+		}
 
 		// Allow pass-through when no active run (log but don't block)
 		if (!runId) {

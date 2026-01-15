@@ -35,23 +35,11 @@
 		"ajv": "^8.17.1",
 		"better-sqlite3": "^12.6.0",
 		"discord.js": "^14.16.0",
-		"spaces-claude": "file:../../agents/spaces/packages/claude",
-		"spaces-core": "file:../../agents/spaces/packages/core",
-		"spaces-engine": "file:../../agents/spaces/packages/engine",
-		"spaces-git": "file:../../agents/spaces/packages/git",
-		"spaces-lint": "file:../../agents/spaces/packages/lint",
-		"spaces-materializer": "file:../../agents/spaces/packages/materializer",
-		"spaces-resolver": "file:../../agents/spaces/packages/resolver",
-		"spaces-store": "file:../../agents/spaces/packages/store"
+		"spaces-config": "file:../../agents/spaces/packages/config",
+		"spaces-execution": "file:../../agents/spaces/packages/execution"
 	},
 	"overrides": {
-		"spaces-claude": "file:../../agents/spaces/packages/claude",
-		"spaces-core": "file:../../agents/spaces/packages/core",
-		"spaces-engine": "file:../../agents/spaces/packages/engine",
-		"spaces-git": "file:../../agents/spaces/packages/git",
-		"spaces-lint": "file:../../agents/spaces/packages/lint",
-		"spaces-materializer": "file:../../agents/spaces/packages/materializer",
-		"spaces-resolver": "file:../../agents/spaces/packages/resolver",
-		"spaces-store": "file:../../agents/spaces/packages/store"
+		"spaces-config": "file:../../agents/spaces/packages/config",
+		"spaces-execution": "file:../../agents/spaces/packages/execution"
 	}
 }

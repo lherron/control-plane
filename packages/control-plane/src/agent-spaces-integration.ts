@@ -16,14 +16,16 @@ import { join } from 'node:path';
 import type { ProjectConfig, ProjectId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 import {
+	PathResolver,
 	type Sha256Integrity,
+	type SkillMetadata,
 	type SpaceKey,
 	type SpaceRefString,
+	ensureDir,
 	parseSpaceRef,
 	readTargetsToml,
-} from 'spaces-core';
-import { type SkillMetadata, materializeFromRefs } from 'spaces-engine';
-import { PathResolver, ensureDir } from 'spaces-store';
+} from 'spaces-config';
+import { materializeFromRefs } from 'spaces-execution';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -157,14 +159,14 @@ export class AgentSpacesService {
 		const lockPath = this.getLockPath(project.projectId);
 		const aspModulesProjectPath = project.aspTarget?.projectPath ?? project.rootDir;
 
-		// Call the low-level helper from agent-spaces/engine
+		// Call the low-level helper from agent-spaces execution
 		const result = await materializeFromRefs({
 			targetName: project.projectId,
 			refs,
 			registryPath,
 			aspHome: this.config.aspHome,
 			lockPath,
-			harness: 'claude',
+			harness: 'claude-agent-sdk',
 			fetchRegistry: this.config.fetchRegistry,
 			refresh: this.config.refresh,
 			projectPath: aspModulesProjectPath,
