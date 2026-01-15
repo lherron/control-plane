@@ -4,8 +4,8 @@ import { dirname, join, resolve } from 'node:path';
 import {
 	type Binding,
 	BindingSchema,
-	type ProjectConfig,
 	type RunStatus,
+	SessionBackendConfigSchema,
 	type SessionBackendKind,
 	type SessionRecord,
 	createLogger,
@@ -20,8 +20,15 @@ const withSpaceId = <T extends { projectId: string }>(item: T) => ({
 	spaceId: item.projectId,
 });
 
+let warnedSpaceBody = false;
 const normalizeSpaceBody = (body: Record<string, unknown>) => {
 	const projectId = (body.projectId as string | undefined) ?? (body.spaceId as string | undefined);
+	if (!warnedSpaceBody && !body.projectId && body.spaceId) {
+		warnedSpaceBody = true;
+		log.warn('request.legacy_space_id', {
+			message: 'spaceId is deprecated in request bodies; use projectId instead.',
+		});
+	}
 	return projectId ? { ...body, projectId } : body;
 };
 
@@ -29,19 +36,29 @@ const normalizeSpaceBody = (body: Record<string, unknown>) => {
 // Request Body Schemas
 // ============================================================================
 
-// Use passthrough() to allow additional fields that TypeScript will validate
-const SessionBackendConfigSchema = z
-	.object({
-		kind: z.enum(['mock', 'pi', 'agent-sdk', 'agent-sdk-session', 'playback']),
-	})
-	.passthrough()
-	.optional();
+const LegacyPermissionPolicySchema = z.discriminatedUnion('mode', [
+	z.object({ mode: z.literal('ask') }),
+	z.object({ mode: z.literal('auto-allow') }),
+	z.object({ mode: z.literal('acceptlist'), allow: z.array(z.string()) }),
+]);
 
 const PermissionPolicySchema = z
-	.object({
-		mode: z.enum(['ask', 'auto-allow', 'acceptlist']).optional(),
+	.union([
+		z.object({ alwaysAllowTools: z.array(z.string()).optional() }),
+		LegacyPermissionPolicySchema,
+	])
+	.transform((value) => {
+		if ('mode' in value) {
+			if (value.mode === 'auto-allow') {
+				return { alwaysAllowTools: ['*'] };
+			}
+			if (value.mode === 'acceptlist') {
+				return { alwaysAllowTools: value.allow };
+			}
+			return { alwaysAllowTools: [] };
+		}
+		return value;
 	})
-	.passthrough()
 	.optional();
 
 const PersonaSchema = z.object({
@@ -87,7 +104,7 @@ const AspTargetSchema = z
 const CreateSpaceSchema = z.object({
 	projectId: z.string().optional(),
 	rootDir: z.string({ required_error: 'rootDir is required' }),
-	sessionBackend: SessionBackendConfigSchema,
+	sessionBackend: SessionBackendConfigSchema.optional(),
 	permissionPolicy: PermissionPolicySchema,
 	agentSpaces: z.array(z.string()).optional(),
 	aspTarget: AspTargetSchema,
@@ -101,7 +118,7 @@ const CreateSpaceSchema = z.object({
 
 const UpdateSpaceSchema = z.object({
 	rootDir: z.string().optional(),
-	sessionBackend: SessionBackendConfigSchema,
+	sessionBackend: SessionBackendConfigSchema.optional(),
 	permissionPolicy: PermissionPolicySchema,
 	agentSpaces: z.array(z.string()).optional(),
 	aspTarget: AspTargetSchema,
@@ -128,7 +145,7 @@ const CreateBindingSchema = z.object({
 		})
 		.passthrough()
 		.refine((binding) => Boolean(binding.projectId || binding.spaceId), {
-			message: 'projectId or spaceId is required',
+			message: 'projectId required (spaceId deprecated)',
 			path: ['projectId'],
 		}),
 });
@@ -299,6 +316,8 @@ export function createAdminRouter(deps: {
 		const {
 			projectId,
 			rootDir,
+			sessionBackend,
+			permissionPolicy,
 			agentSpaces,
 			personas,
 			sidecar,
@@ -306,12 +325,11 @@ export function createAdminRouter(deps: {
 			wrkqEnabled,
 			wrkqDisplayName,
 		} = parseResult.data;
-		// Pass through sessionBackend and permissionPolicy with full types from req.body
 		const space = deps.registry.upsertProject({
 			projectId,
 			rootDir,
-			sessionBackend: req.body?.sessionBackend,
-			permissionPolicy: req.body?.permissionPolicy,
+			sessionBackend,
+			permissionPolicy,
 			agentSpaces,
 			personas,
 			sidecar,
@@ -358,6 +376,8 @@ export function createAdminRouter(deps: {
 		const {
 			projectId,
 			rootDir,
+			sessionBackend,
+			permissionPolicy,
 			agentSpaces,
 			personas,
 			sidecar,
@@ -365,10 +385,6 @@ export function createAdminRouter(deps: {
 			wrkqEnabled,
 			wrkqDisplayName,
 		} = parseResult.data;
-		const sessionBackend = (body as { sessionBackend?: ProjectConfig['sessionBackend'] })
-			.sessionBackend;
-		const permissionPolicy = (body as { permissionPolicy?: ProjectConfig['permissionPolicy'] })
-			.permissionPolicy;
 		const space = deps.registry.upsertProject({
 			projectId,
 			rootDir,
@@ -406,13 +422,22 @@ export function createAdminRouter(deps: {
 		if (!parseResult.success) {
 			return handleValidationError(res, parseResult.error);
 		}
-		const { rootDir, agentSpaces, personas, sidecar, wrkqDbPath, wrkqEnabled, wrkqDisplayName } =
-			parseResult.data;
+		const {
+			rootDir,
+			sessionBackend,
+			permissionPolicy,
+			agentSpaces,
+			personas,
+			sidecar,
+			wrkqDbPath,
+			wrkqEnabled,
+			wrkqDisplayName,
+		} = parseResult.data;
 		try {
 			const updated = deps.registry.updateProject(spaceId, {
 				...(rootDir ? { rootDir } : {}),
-				...(req.body?.sessionBackend ? { sessionBackend: req.body.sessionBackend } : {}),
-				...(req.body?.permissionPolicy ? { permissionPolicy: req.body.permissionPolicy } : {}),
+				...(sessionBackend ? { sessionBackend } : {}),
+				...(permissionPolicy ? { permissionPolicy } : {}),
 				...(agentSpaces ? { agentSpaces } : {}),
 				...(personas ? { personas } : {}),
 				...(sidecar ? { sidecar } : {}),
@@ -463,14 +488,22 @@ export function createAdminRouter(deps: {
 		if (!parseResult.success) {
 			return handleValidationError(res, parseResult.error);
 		}
-		const { rootDir, agentSpaces, personas, sidecar, wrkqDbPath, wrkqEnabled, wrkqDisplayName } =
-			parseResult.data;
+		const {
+			rootDir,
+			sessionBackend,
+			permissionPolicy,
+			agentSpaces,
+			personas,
+			sidecar,
+			wrkqDbPath,
+			wrkqEnabled,
+			wrkqDisplayName,
+		} = parseResult.data;
 		try {
-			// Pass through sessionBackend and permissionPolicy with full types from req.body
 			const updated = deps.registry.updateProject(projectId, {
 				...(rootDir ? { rootDir } : {}),
-				...(req.body?.sessionBackend ? { sessionBackend: req.body.sessionBackend } : {}),
-				...(req.body?.permissionPolicy ? { permissionPolicy: req.body.permissionPolicy } : {}),
+				...(sessionBackend ? { sessionBackend } : {}),
+				...(permissionPolicy ? { permissionPolicy } : {}),
 				...(agentSpaces ? { agentSpaces } : {}),
 				...(personas ? { personas } : {}),
 				...(sidecar ? { sidecar } : {}),
@@ -1429,12 +1462,22 @@ export function createAdminRouter(deps: {
 	});
 
 	router.get('/status', (req, res) => {
+		const serverTime = new Date().toISOString();
+		const uptime = process.uptime();
+		const version = process.env.CP_VERSION ?? process.env.npm_package_version;
 		const projects = deps.registry.listProjects().map((project) => ({
 			projectId: project.projectId,
 			rootDir: project.rootDir,
 			activeRun: deps.runs.getActiveRun(project.projectId) ?? null,
 		}));
-		return res.json({ serverTime: Date.now(), projects, spaces: projects.map(withSpaceId) });
+		return res.json({
+			serverTime,
+			uptime,
+			stateDir: deps.stateDir,
+			version,
+			projects,
+			spaces: projects.map(withSpaceId),
+		});
 	});
 
 	router.post('/send', (req, res) => {

@@ -13,6 +13,8 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import type { ProjectConfig, ProjectId } from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 import {
 	type Sha256Integrity,
 	type SpaceKey,
@@ -22,8 +24,6 @@ import {
 } from 'spaces-core';
 import { type SkillMetadata, materializeFromRefs } from 'spaces-engine';
 import { PathResolver, ensureDir } from 'spaces-store';
-import type { ProjectConfig, ProjectId } from '@lherron/shared';
-import { createLogger } from '@lherron/shared';
 
 const log = createLogger({ component: 'control-plane' });
 

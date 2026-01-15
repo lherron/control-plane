@@ -1,6 +1,6 @@
 # Control-Plane Refactoring Implementation Plan
 
-> **Last Updated:** 2026-01-14
+> **Last Updated:** 2026-01-15
 > **Project:** cp-refactor-impl (praesidium collective)
 > **Status:** Implementation Phase - Critical items 1-4 complete; SQLite-only storage complete
 
@@ -100,9 +100,9 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Router-level `requireAuth` now handles header and query token cases
   - Consistent unauthorized payload via shared helper
 
-### 6. [TODO] Unify Naming Convention (CP_* prefix)
+### 6. [DONE] Unify Naming Convention (CP_* prefix)
 **Spec Reference:** Item 2
-**Verification Status:** VERIFIED - NOT FIXED - Multiple inconsistencies found
+**Verification Status:** DONE - 2026-01-14
 
 - **Description:** Standardize on CP_* environment variables and consistent CLI flags
 - **Files Affected:**
@@ -149,22 +149,23 @@ This document tracks the prioritized implementation of control-plane refactoring
   - README + `docs/reference/SQLITE_MIGRATION.md` updated for SQLite-only
 - **Validation:** `npm run test --workspace=@lherron/control-plane` (after `npm rebuild better-sqlite3`)
 
-### 8. [TODO] Agent Spaces Integration Cleanup (Fold into RunManager PR 5)
+### 8. [DONE] Agent Spaces Integration Cleanup (Fold into RunManager PR 5)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 5
-**Verification Status:** REASSESS - Code is active but type/import is stubbed
+**Verification Status:** DONE - 2026-01-15
 
 - **Description:** Agent-spaces materialization in `run-manager.ts` is active, but the import/type is stubbed with a “needs bundling fix” comment. This should be cleaned up as part of AgentSpacesPreparer extraction.
 - **Files Affected:**
   - `packages/control-plane/src/run-manager.ts`
-  - `packages/control-plane/src/agent-spaces-integration.ts.disabled` (or replacement module)
+  - `packages/control-plane/src/agent-spaces-integration.ts`
+  - `packages/control-plane/src/index.ts`
 - **Dependencies:** Item 14 (AgentSpacesPreparer + PromptComposer)
 - **Details:**
-  - Replace stub type with real import once bundling is resolved
-  - Document bundling fix or remove the disabled module if no longer needed
+  - Replace stub type with real import (agent-spaces integration enabled)
+  - Enable AgentSpacesService initialization in control-plane bootstrap
 
-### 9. [TODO] Fix Sync Blocking in Control Plane
+### 9. [DONE] Fix Sync Blocking in Control Plane
 **Spec Reference:** Item 9
-**Verification Status:** VERIFIED - NOT FIXED - Multiple sync blocking locations found
+**Verification Status:** DONE - 2026-01-14
 
 - **Description:** `appendFileSync` and other sync I/O blocks hot paths (access logging, ledger, recordings, session logs)
 - **Files Affected:**
@@ -176,13 +177,13 @@ This document tracks the prioritized implementation of control-plane refactoring
 - **Dependencies:** None
 - **Details:**
   - Replace with async/streaming logging sinks (shared logger + buffered file writer)
-  - Avoid per-request `appendFileSync` in access log; use rolling stream
-  - Address all sync file ops on hot paths (ledger, session logs, recordings)
+  - Avoid per-request `appendFileSync` in access log; use buffered async appends
+  - Address sync file ops on hot paths (ledger dump, session logs, recordings)
   - Decide on `better-sqlite3` sync DB usage: keep (documented risk) or migrate to async DB API (bigger change)
 
-### 10. [TODO] Fix Sync Blocking in Discord Gateway
+### 10. [DONE] Fix Sync Blocking in Discord Gateway
 **Spec Reference:** Item 9
-**Verification Status:** VERIFIED - NOT FIXED - execSync used for Consul lookups
+**Verification Status:** DONE - 2026-01-15
 
 - **Description:** `execSync` for Consul lookups blocks Discord gateway
 - **Files Affected:**
@@ -190,28 +191,29 @@ This document tracks the prioritized implementation of control-plane refactoring
 - **Dependencies:** None
 - **Verified Locations:** Called multiple times during initialization (lines 187, 193, 252-255)
 - **Details:**
-  - Replace with async Consul client
-  - Add caching for config reads
+  - Replace sync Consul CLI reads with async Consul client (HTTP, async CLI fallback)
+  - Add caching for config reads (TTL-based)
 
 ---
 
 ## Medium Priority (Major Refactoring)
 
-### 11. [TODO] Introduce RunStore (RunManager PR 2)
+### 11. [DONE] Introduce RunStore (RunManager PR 2)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 2
-**Verification Status:** Plan accurate per specs/runmanager-refactor.md
+**Verification Status:** DONE - 2026-01-15
 
 - **Description:** Extract storage responsibility from RunManager
 - **Files Affected:**
   - Create: `packages/control-plane/src/run-store.ts`
-  - `packages/control-plane/src/run-manager.ts` (verified: 1793 LOC)
+  - Create: `packages/control-plane/src/run-text.ts`
+  - `packages/control-plane/src/run-manager.ts`
 - **Dependencies:** Items 2, 3 (Fix lifecycle holes first)
 - **Details:**
   - Move maps: `byRunId`, `activeBySession`, `queueBySession`, `completedBySession`
-  - Move `persistRun()`, `buildRunDetail()`
-  - Add invariant assertions
-  - Expose narrow methods: `get()`, `getActive()`, `enqueue()`, `dequeue()`, etc.
-  - Add lint/CI rule after refactor to cap `run-manager.ts` size (prevent regrowth)
+  - Move `persistRun()` + `buildRunDetail()` into RunStore
+  - Add invariant warnings for queue/active/terminal state consistency
+  - Expose narrow methods for lookup/queue/active/completed operations
+  - Introduce shared `truncateText` helper in `run-text.ts` to keep RunStore and RunManager consistent
 
 ### 12. [TODO] Add RunStateMachine (RunManager PR 3)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 3
@@ -243,15 +245,20 @@ This document tracks the prioritized implementation of control-plane refactoring
   - sendUserPrompt
   - Target: `startRun()` becomes 30-60 LOC
 
-### 14. [TODO] Extract AgentSpacesPreparer + PromptComposer (RunManager PR 5)
+### 14. [DONE] Extract AgentSpacesPreparer + PromptComposer (RunManager PR 5)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 5
+**Verification Status:** DONE - 2026-01-15
 
 - **Description:** Separate agent spaces materialization and prompt assembly
 - **Files Affected:**
   - Create: `packages/control-plane/src/agent-spaces-preparer.ts`
   - Create: `packages/control-plane/src/prompt-composer.ts`
-  - `packages/control-plane/src/run-starter.ts`
-- **Dependencies:** Item 13 (RunStarter)
+  - `packages/control-plane/src/run-manager.ts`
+- **Dependencies:** None (extracted directly inside RunManager ahead of RunStarter split)
+ - **Details:**
+  - `RunManager.startRun()` now delegates agent-space materialization/injections to AgentSpacesPreparer
+  - Prompt patching + injection merging moved into PromptComposer
+  - AgentSpacesPreparer now runs when either `agentSpaces` or `aspTarget` is configured
 
 ### 15. [TODO] Extract Hook Handler + Tool Formatter (RunManager PR 6)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 6
@@ -370,18 +377,23 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Add server-side aggregation endpoints (Dashboard makes 7-11 API calls)
   - Add lint/CI rule to prevent these components from regrowing past the cap
 
-### 22. [TODO] Fix Runtime Validation (Zod Issues)
+### 22. [DONE] Fix Runtime Validation (Zod Issues)
 **Spec Reference:** Item 7
+**Verification Status:** DONE - 2026-01-15
 
 - **Description:** Stop using raw `req.body` after Zod validation, fix `.passthrough()` usage
 - **Files Affected:**
   - `packages/control-plane/src/admin-router.ts`
   - `packages/admin-ui/src/lib/api-client.ts`
+  - `packages/admin-ui/src/lib/api-schemas.ts`
+  - `packages/admin-ui/package.json`
 - **Dependencies:** None (can be done before or after router breakup)
 - **Details:**
   - Use discriminated unions for sessionBackend, permission policy
   - Use `parseResult.data` consistently
-  - Add client-side runtime validation
+  - Add client-side runtime validation (api schemas + fetch wrapper)
+  - Align `/admin/status` payload with admin UI expectations (serverTime/uptime/stateDir/version)
+  - Fix admin-ui binding create payload to match `{ binding: ... }` server schema
 
 ### 23. [TODO] Remove Project-Level Run Fallback (RunManager PR 8)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 8
@@ -410,11 +422,11 @@ Critical (No Dependencies)
 High (Foundation)
   |
   +-- [5] Auth Middleware (VERIFIED - NOT STARTED)
-  +-- [6] Naming Convention (VERIFIED - NOT FIXED)
+  +-- [6] Naming Convention (DONE)
   +-- [7] Delete File Storage (READY FOR DELETION - all 9 have SQLite replacements)
   +-- [8] Agent Spaces Integration Cleanup --> depends on [14]
-  +-- [9] Fix Sync Logger (VERIFIED - NOT FIXED - 4 locations)
-  +-- [10] Fix Sync Discord (VERIFIED - NOT FIXED)
+  +-- [9] Fix Sync Logger (DONE)
+  +-- [10] Fix Sync Discord (DONE)
   |
 Medium (RunManager Refactor Chain)
   |
@@ -446,7 +458,7 @@ Medium (Router Breakup)
 Low (Final Cleanup)
   |
   [11-16] --> [23] Remove Project-Level Fallback
-  [22] Fix Zod Validation
+  [22] Fix Zod Validation (DONE)
 ```
 
 ---

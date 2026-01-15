@@ -55,7 +55,16 @@ describe('api-client', () => {
 	});
 
 	it('sends materialize options payload', async () => {
-		fetchMock.mockResolvedValueOnce(jsonResponse({ outputDir: '/tmp/materialized' }));
+		fetchMock.mockResolvedValueOnce(
+			jsonResponse({
+				manifest: {
+					version: 1,
+					projectId: 'proj-1',
+					generatedAt: Date.now(),
+					entries: [],
+				},
+			}),
+		);
 
 		await materializeProject('proj-1', { outputDir: '/tmp/materialized' });
 
@@ -66,7 +75,17 @@ describe('api-client', () => {
 	});
 
 	it('sends dematerialize options payload', async () => {
-		fetchMock.mockResolvedValueOnce(jsonResponse({ inputDir: '/tmp/materialized' }));
+		fetchMock.mockResolvedValueOnce(
+			jsonResponse({
+				projectId: 'proj-2',
+				manifestPath: '/tmp/materialized/manifest.json',
+				created: [],
+				updated: [],
+				deleted: [],
+				unchanged: [],
+				systemPromptUpdated: false,
+			}),
+		);
 
 		await dematerializeProject('proj-2', { inputDir: '/tmp/materialized', deleteMissing: true });
 
@@ -91,11 +110,10 @@ describe('api-client', () => {
 	it('creates space code entries', async () => {
 		fetchMock.mockResolvedValueOnce(
 			jsonResponse({
+				success: true,
 				codeId: 'code-1',
-				name: 'skill-a',
-				kind: 'skill',
-				enabled: true,
 				contentHash: 'hash',
+				compiled: true,
 			}),
 		);
 
@@ -114,7 +132,19 @@ describe('api-client', () => {
 	});
 
 	it('previews session prompt via POST', async () => {
-		fetchMock.mockResolvedValueOnce(jsonResponse({ composedPrompt: 'Hello' }));
+		fetchMock.mockResolvedValueOnce(
+			jsonResponse({
+				sessionId: 'sess-1',
+				runId: 'run-1',
+				projectId: 'proj-1',
+				cwd: '/tmp',
+				basePrompt: 'Base prompt',
+				composedPrompt: 'Hello',
+				requestMessages: [],
+				timestamp: Date.now(),
+				tokenEstimate: 128,
+			}),
+		);
 
 		await previewSessionPrompt('sess-1', { userPrompt: 'test prompt' });
 

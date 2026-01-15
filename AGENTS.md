@@ -114,8 +114,8 @@ wrkq touch --project webwrkq inbox/new-task -t "New Task"
 
 ## Configuration & Security
 
-- Copy `.env.example` to `.env` for local runs; never commit tokens (e.g., `DISCORD_TOKEN`, `REX_TOKEN`).
-- Local state/logs commonly live under `~/.rex/` (configurable via `REX_STATE_DIR`, `REX_LOG_DIR`).
+- Copy `.env.example` to `.env` for local runs; never commit tokens (e.g., `DISCORD_TOKEN`, `CP_TOKEN`).
+- Local state/logs commonly live under `~/.control-plane/` (configurable via `CP_STATE_DIR`, `CP_LOG_DIR`).
 
 ## Control Plane API (curl)
 

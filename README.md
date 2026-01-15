@@ -306,8 +306,8 @@ Command-line interface for managing spaces, bindings, recordings, and backfill o
 
 | Command | Subcommands |
 |---------|-------------|
-| `space` | `add <rootDir>`, `list`, `remove <spaceId>` |
-| `bind` | `discord <guildId> <channelId> [spaceId]`, `list`, `remove <bindingId>` |
+| `space` | `add <rootDir>`, `list`, `remove <projectId>` |
+| `bind` | `discord <guildId> <channelId> <projectId>`, `list`, `remove <bindingId>` |
 | `status` | Shows CP status |
 | `tail-ledger` | View audit trail events |
 | `record` | `start`, `stop`, `list` |
@@ -421,7 +421,7 @@ asp run coding,writing -p "Help me refactor this code"
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `CP_SPACES_HOME` | Spaces home directory (or `ASP_HOME`) | `~/.asp` |
+| `CP_SPACES_HOME` | Spaces home directory (legacy: `ASP_HOME`) | `~/.asp` |
 | `CP_SPACES_REGISTRY_PATH` | Registry repo path override | `<aspHome>/repo` |
 | `CP_SPACES_LOCK_DIR` | Per-project lock files | `<stateDir>/spaces` |
 
@@ -533,11 +533,11 @@ Rex can record full Claude Code hook payloads to disk and replay them through th
 ```bash
 # Start recording
 CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
-  node packages/cli/dist/index.js record start --space myspace --name "ui-pass-1"
+  node packages/cli/dist/index.js record start --project myspace --name "ui-pass-1"
 
 # Stop recording
 CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
-  node packages/cli/dist/index.js record stop --space myspace
+  node packages/cli/dist/index.js record stop --project myspace
 
 # List recordings
 CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
@@ -570,7 +570,7 @@ CP_URL=http://127.0.0.1:18420 CP_TOKEN=dev \
 | `DISCORD_TOKEN` | Legacy single-bot token (fallback) | — |
 | `CP_HOOK_EVENT_TIMEOUT_MS` | Hook event timeout | `1000` |
 | `CP_HOOK_PERMISSION_TIMEOUT_MS` | Permission request timeout | `600000` |
-| `CP_SPACES_HOME` | Spaces home directory (or `ASP_HOME`) | `~/.asp` |
+| `CP_SPACES_HOME` | Spaces home directory (legacy: `ASP_HOME`) | `~/.asp` |
 | `CP_SPACES_REGISTRY_PATH` | Registry repo path override | `<aspHome>/repo` |
 | `CP_SPACES_LOCK_DIR` | Per-project lock files | `<stateDir>/spaces` |
 | `CP_SPACES_MATERIALIZE_TTL_MS` | Materialization cache TTL | `3600000` |

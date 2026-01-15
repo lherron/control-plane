@@ -13,7 +13,7 @@ program
 	.requiredOption('--project <projectId>', 'Project ID to watch/attach')
 	.option('--attach <runId>', 'Attach to a specific run')
 	.option('--watch', 'Watch mode (default when --attach is omitted)')
-	.option('--ws <url>', 'WebSocket URL for control-plane (default: REX_CP_WS_URL)')
+	.option('--ws <url>', 'WebSocket URL for control-plane (default: CP_WS_URL)')
 	.option('--gateway-id <id>', 'Gateway ID (default: terminal-<uuid>)')
 	.parse();
 
@@ -25,16 +25,26 @@ const opts = program.opts<{
 	gatewayId?: string;
 }>();
 
-const wsUrl = opts.ws ?? process.env.REX_CP_WS_URL;
-const authToken = process.env.REX_TOKEN;
+const legacyWsUrl = process.env.REX_CP_WS_URL;
+const legacyToken = process.env.REX_TOKEN;
+const wsUrl = opts.ws ?? process.env.CP_WS_URL ?? legacyWsUrl;
+const authToken = process.env.CP_TOKEN ?? legacyToken;
+
+if (!process.env.CP_WS_URL && legacyWsUrl) {
+	console.warn('[gateway-terminal] REX_CP_WS_URL is deprecated; use CP_WS_URL instead.');
+}
+
+if (!process.env.CP_TOKEN && legacyToken) {
+	console.warn('[gateway-terminal] REX_TOKEN is deprecated; use CP_TOKEN instead.');
+}
 
 if (!wsUrl) {
-	console.error('Error: WebSocket URL required. Set REX_CP_WS_URL or use --ws');
+	console.error('Error: WebSocket URL required. Set CP_WS_URL or use --ws');
 	process.exit(1);
 }
 
 if (!authToken) {
-	console.error('Error: REX_TOKEN environment variable required');
+	console.error('Error: CP_TOKEN environment variable required');
 	process.exit(1);
 }
 

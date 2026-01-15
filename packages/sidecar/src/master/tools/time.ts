@@ -43,8 +43,9 @@ Use this tool when:
 		execute: async (
 			_toolCallId: string,
 			params: TimeParams,
-			_signal?: AbortSignal,
 			_onUpdate?: unknown,
+			_ctx?: unknown,
+			_signal?: AbortSignal,
 		) => {
 			const now = new Date();
 			const format = params.format ?? 'full';

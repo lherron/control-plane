@@ -83,21 +83,21 @@ after(async () => {
 	if (stateDir) await fs.rm(stateDir, { recursive: true, force: true });
 });
 
-async function createSpace() {
-	const spaceId = `space-${randomUUID().slice(0, 8)}`;
+async function createProject() {
+	const projectId = `project-${randomUUID().slice(0, 8)}`;
 	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-space-'));
 
-	const res = await fetch(`${baseUrl}/admin/spaces`, {
+	const res = await fetch(`${baseUrl}/admin/projects`, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
 			'x-cp-token': token,
 		},
-		body: JSON.stringify({ spaceId, rootDir }),
+		body: JSON.stringify({ projectId, rootDir }),
 	});
-	if (!res.ok) throw new Error(`Failed to create space: ${res.status}`);
+	if (!res.ok) throw new Error(`Failed to create project: ${res.status}`);
 
-	return { spaceId, rootDir };
+	return { projectId, rootDir };
 }
 
 function createClient(gatewayId) {
@@ -117,11 +117,11 @@ function createClient(gatewayId) {
 	});
 }
 
-function spawnViewer(spaceId, opts = {}) {
+function spawnViewer(projectId, opts = {}) {
 	const args = [
 		'packages/text-viewer/dist/index.js',
-		'--space',
-		spaceId,
+		'--project',
+		projectId,
 		'--ws',
 		wsUrl,
 		'--token',
@@ -170,9 +170,9 @@ function spawnViewer(spaceId, opts = {}) {
 }
 
 test('text-viewer connects and shows startup info', { timeout: 15_000 }, async () => {
-	const { spaceId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 
-	const viewer = spawnViewer(spaceId);
+	const viewer = spawnViewer(projectId);
 
 	try {
 		// Wait for connection
@@ -199,10 +199,10 @@ test('text-viewer connects and shows startup info', { timeout: 15_000 }, async (
 });
 
 test('text-viewer displays run events', { timeout: 20_000 }, async () => {
-	const { spaceId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 	const producerGatewayId = `producer-${randomUUID().slice(0, 6)}`;
 
-	const viewer = spawnViewer(spaceId);
+	const viewer = spawnViewer(projectId);
 	const producer = createClient(producerGatewayId);
 
 	try {
@@ -216,7 +216,7 @@ test('text-viewer displays run events', { timeout: 20_000 }, async () => {
 		// Subscribe producer
 		const ackP = once(producer, 'cp.session.subscribe.ack');
 		producer.send('gateway.session.subscribe', {
-			spaceId,
+			projectId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -225,7 +225,7 @@ test('text-viewer displays run events', { timeout: 20_000 }, async () => {
 
 		// Send input to create a run
 		producer.send('gateway.session.input', {
-			spaceId,
+			projectId,
 			content: 'test prompt for viewer',
 		});
 
@@ -248,10 +248,10 @@ test('text-viewer displays run events', { timeout: 20_000 }, async () => {
 });
 
 test('text-viewer handles verbose mode', { timeout: 15_000 }, async () => {
-	const { spaceId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 	const producerGatewayId = `producer-${randomUUID().slice(0, 6)}`;
 
-	const viewer = spawnViewer(spaceId, { verbose: true });
+	const viewer = spawnViewer(projectId, { verbose: true });
 	const producer = createClient(producerGatewayId);
 
 	try {
@@ -265,7 +265,7 @@ test('text-viewer handles verbose mode', { timeout: 15_000 }, async () => {
 		// Subscribe
 		const ackP = once(producer, 'cp.session.subscribe.ack');
 		producer.send('gateway.session.subscribe', {
-			spaceId,
+			projectId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -274,7 +274,7 @@ test('text-viewer handles verbose mode', { timeout: 15_000 }, async () => {
 
 		// Send input
 		producer.send('gateway.session.input', {
-			spaceId,
+			projectId,
 			content: 'verbose test prompt',
 		});
 
@@ -297,10 +297,10 @@ test('text-viewer handles verbose mode', { timeout: 15_000 }, async () => {
 });
 
 test('text-viewer attach mode', { timeout: 15_000 }, async () => {
-	const { spaceId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 	const runId = randomUUID();
 
-	const viewer = spawnViewer(spaceId, { attach: runId });
+	const viewer = spawnViewer(projectId, { attach: runId });
 
 	try {
 		// Wait for connection
@@ -321,7 +321,7 @@ test('text-viewer attach mode', { timeout: 15_000 }, async () => {
 });
 
 test('text-viewer prompt option starts a run', { timeout: 20_000 }, async () => {
-	const { spaceId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 	const observerGatewayId = `observer-${randomUUID().slice(0, 6)}`;
 	const prompt = 'viewer prompt run';
 
@@ -334,14 +334,14 @@ test('text-viewer prompt option starts a run', { timeout: 20_000 }, async () => 
 
 		const ackP = once(observer, 'cp.session.subscribe.ack');
 		observer.send('gateway.session.subscribe', {
-			spaceId,
+			projectId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
 		});
 		await ackP;
 
-		viewer = spawnViewer(spaceId, { prompt });
+		viewer = spawnViewer(projectId, { prompt });
 
 		const runQueued = await Promise.race([
 			new Promise((resolve) => {
@@ -364,9 +364,9 @@ test('text-viewer prompt option starts a run', { timeout: 20_000 }, async () => 
 });
 
 test('text-viewer handles disconnection gracefully', { timeout: 20_000 }, async () => {
-	const { spaceId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 
-	const viewer = spawnViewer(spaceId);
+	const viewer = spawnViewer(projectId);
 
 	try {
 		// Wait for initial connection

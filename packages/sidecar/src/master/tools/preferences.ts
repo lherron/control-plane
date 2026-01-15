@@ -74,8 +74,9 @@ Common preference keys:
 		execute: async (
 			_toolCallId: string,
 			params: GetPreferenceParams,
-			_signal?: AbortSignal,
 			_onUpdate?: unknown,
+			_ctx?: unknown,
+			_signal?: AbortSignal,
 		) => {
 			const pref = await getPreference(params.key);
 
@@ -143,8 +144,9 @@ Set value to null to clear/remove a preference.`,
 		execute: async (
 			_toolCallId: string,
 			params: SetPreferenceParams,
-			_signal?: AbortSignal,
 			_onUpdate?: unknown,
+			_ctx?: unknown,
+			_signal?: AbortSignal,
 		) => {
 			await setPreference(params.key, params.value);
 
@@ -188,8 +190,9 @@ Use this tool when:
 		execute: async (
 			_toolCallId: string,
 			_params: Record<string, never>,
-			_signal?: AbortSignal,
 			_onUpdate?: unknown,
+			_ctx?: unknown,
+			_signal?: AbortSignal,
 		) => {
 			const prefs = await listPreferences();
 

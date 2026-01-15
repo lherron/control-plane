@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { appendFileSync } from 'node:fs';
 import type { HookIngressMeta, HookPermissionResponse, ProjectId } from '@lherron/shared';
 import { extractLastAssistantResponse } from '@lherron/shared';
+import { AsyncLineWriter } from '../async-line-writer.js';
 import { atomicWriteJson, ensureDir } from '../fs.js';
 import type {
 	IRecordingsRepository,
@@ -14,6 +14,7 @@ interface ActiveRecording {
 	summary: RecordingSummary;
 	seq: number;
 	hookCounts: Record<string, number>;
+	writer: AsyncLineWriter;
 }
 
 export class RecordingsManager {
@@ -47,11 +48,11 @@ export class RecordingsManager {
 
 		const dir = this.repo.recordingDir(recordingId);
 		ensureDir(dir);
-		// Ensure events file exists
-		appendFileSync(this.repo.eventsPath(recordingId), '');
+		const writer = new AsyncLineWriter(this.repo.eventsPath(recordingId));
+		writer.touch();
 
 		this.repo.upsert(summary);
-		this.activeBySpace.set(projectId, { summary, seq: 0, hookCounts: {} });
+		this.activeBySpace.set(projectId, { summary, seq: 0, hookCounts: {}, writer });
 		return summary;
 	}
 
@@ -71,6 +72,8 @@ export class RecordingsManager {
 		};
 
 		atomicWriteJson(this.repo.metaPath(stopped.recordingId), meta);
+		active.writer.close();
+		void active.writer.flush();
 		this.repo.upsert(stopped);
 		this.activeBySpace.delete(stopped.projectId);
 		return stopped;
@@ -107,7 +110,7 @@ export class RecordingsManager {
 		const derived = this.tryDeriveLastResponse(hook);
 		if (derived) tape.derived = { lastResponse: derived };
 
-		appendFileSync(this.repo.eventsPath(active.summary.recordingId), `${JSON.stringify(tape)}\n`);
+		active.writer.append(`${JSON.stringify(tape)}\n`);
 
 		active.summary = { ...active.summary, eventCount: active.summary.eventCount + 1 };
 		this.repo.upsert(active.summary);
@@ -139,7 +142,7 @@ export class RecordingsManager {
 			permissionResponse: resp,
 		};
 
-		appendFileSync(this.repo.eventsPath(active.summary.recordingId), `${JSON.stringify(tape)}\n`);
+		active.writer.append(`${JSON.stringify(tape)}\n`);
 
 		active.summary = { ...active.summary, eventCount: active.summary.eventCount + 1 };
 		this.repo.upsert(active.summary);

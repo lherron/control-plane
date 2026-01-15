@@ -59,8 +59,9 @@ If no run_id is provided, cancels the currently active run.`,
 		execute: async (
 			_toolCallId: string,
 			params: CancelParams,
-			_signal?: AbortSignal,
 			_onUpdate?: unknown,
+			_ctx?: unknown,
+			_signal?: AbortSignal,
 		) => {
 			const result = await cancelRun(params.run_id as RunId | undefined);
 

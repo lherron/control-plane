@@ -1,6 +1,8 @@
 import type { ProjectConfig } from '@lherron/shared';
 import type { IProjectRepository } from '../repository-interfaces.js';
 
+let warnedLegacyDbPath = false;
+
 export class WrkqDbUnavailableError extends Error {
 	constructor(
 		message: string,
@@ -24,6 +26,10 @@ export class WrkqNotSupportedError extends Error {
 }
 
 export function getCanonicalWrkqDbPath(): string | null {
+	if (!warnedLegacyDbPath && process.env.WRKQ_DB_PATH && !process.env.CP_WRKQ_DB_PATH) {
+		warnedLegacyDbPath = true;
+		console.warn('[wrkq] WRKQ_DB_PATH is deprecated; use CP_WRKQ_DB_PATH instead.');
+	}
 	return process.env.CP_WRKQ_DB_PATH || process.env.WRKQ_DB_PATH || null;
 }
 

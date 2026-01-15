@@ -36,6 +36,8 @@ Create or update `.env.local` in the project directory (and ensure these vars ar
 
 ```bash
 cat > /Users/lherron/projects/<project-name>/.env.local << 'EOF'
+CP_WRKQ_DB_PATH=/Users/lherron/.control-plane/projects-wrkq.db
+# Legacy alias for wrkq CLI compatibility (deprecated)
 WRKQ_DB_PATH=/Users/lherron/.control-plane/projects-wrkq.db
 WRKQ_PROJECT_ROOT=<project-id>
 WRKQ_ACTOR=claude-code-agent

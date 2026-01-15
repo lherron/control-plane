@@ -1,4 +1,4 @@
-import { appendFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LedgerEvent } from '@lherron/shared';
 
@@ -28,12 +28,12 @@ export class Ledger {
 		return out;
 	}
 
-	dumpJsonl(stateDir: string, filename?: string): string {
+	async dumpJsonl(stateDir: string, filename?: string): Promise<string> {
 		const path = join(stateDir, filename || `ledger-${Date.now()}.jsonl`);
 		const lines = this.tail(this.size)
 			.map((e) => JSON.stringify(e))
 			.join('\n');
-		appendFileSync(path, `${lines}\n`);
+		await writeFile(path, `${lines}\n`);
 		return path;
 	}
 }

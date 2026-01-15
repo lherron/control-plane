@@ -34,7 +34,7 @@ Envelope shape (simplified):
   "id": "uuid",
   "ts": 1700000000000,
   "type": "gateway.hello",
-  "trace": { "gatewayId": "gw-1", "spaceId": "rex-rearch" },
+  "trace": { "gatewayId": "gw-1", "projectId": "rex-rearch" },
   "payload": { "..." : "..." }
 }
 ```
@@ -75,13 +75,14 @@ If auth fails, CP closes the socket (code 4003).
 
 ## Subscribing to Session Events
 
-Gateways subscribe to a space stream using `gateway.session.subscribe`.
+Gateways subscribe to a project stream using `gateway.session.subscribe`.
+Legacy alias: `spaceId` is still accepted in payloads but deprecated.
 
 ```json
 {
   "type": "gateway.session.subscribe",
   "payload": {
-    "spaceId": "rex-rearch",
+    "projectId": "rex-rearch",
     "mode": "watch",
     "streamId": "main",
     "wantSnapshot": true
@@ -94,7 +95,7 @@ Modes:
 - `attach`: receive events only for a specific runId.
 
 Streams:
-- `main`: space-level stream (all sessions).
+- `main`: project-level stream (all sessions).
 - `<sessionId>`: session-specific stream (only events for that session).
 
 CP replies with `cp.session.subscribe.ack`:
@@ -102,7 +103,7 @@ CP replies with `cp.session.subscribe.ack`:
 {
   "type": "cp.session.subscribe.ack",
   "payload": {
-    "spaceId": "rex-rearch",
+    "projectId": "rex-rearch",
     "mode": "watch",
     "streamId": "main",
     "snapshot": { "seq": 42, "runs": [ ... ] }
@@ -115,7 +116,7 @@ After that, CP sends `cp.session.event` envelopes:
 {
   "type": "cp.session.event",
   "payload": {
-    "spaceId": "rex-rearch",
+    "projectId": "rex-rearch",
     "runId": "run-123",
     "streamId": "main",
     "seq": 43,
@@ -188,7 +189,7 @@ Gateways create runs by sending `gateway.session.input`:
 {
   "type": "gateway.session.input",
   "payload": {
-    "spaceId": "rex-rearch",
+    "projectId": "rex-rearch",
     "content": "Hello",
     "conversation": {
       "kind": "discord",
@@ -235,7 +236,7 @@ Gateway response:
 {
   "type": "gateway.session.action",
   "payload": {
-    "spaceId": "rex-rearch",
+    "projectId": "rex-rearch",
     "runId": "run-123",
     "actionId": "perm:abcd1234:allow",
     "actor": "user",

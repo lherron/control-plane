@@ -26,6 +26,7 @@ import WebSocket, { WebSocketServer } from 'ws';
 import type { IProjectRepository } from './repository-interfaces.js';
 
 const log = createLogger({ component: 'control-plane' });
+let warnedLegacySpaceId = false;
 
 export interface GatewayConnection {
 	ws: WebSocket;
@@ -242,6 +243,13 @@ export class GatewayServer {
 					const payload = GatewaySessionSubscribeSchema.parse(
 						env.payload,
 					) as GatewaySessionSubscribe & { spaceId?: string };
+					if (!warnedLegacySpaceId && !payload.projectId && payload.spaceId) {
+						warnedLegacySpaceId = true;
+						log.warn('cp.ws.legacy_space_id', {
+							message: 'spaceId is deprecated in gateway.session.subscribe; use projectId instead.',
+							trace: { gatewayId: authedGatewayId },
+						});
+					}
 					const projectId = payload.projectId ?? payload.spaceId;
 					if (!projectId) {
 						log.warn('cp.ws.subscribe.missing_project', {
@@ -258,6 +266,13 @@ export class GatewayServer {
 					const payload = GatewaySessionInputSchema.parse(env.payload) as GatewaySessionInput & {
 						spaceId?: string;
 					};
+					if (!warnedLegacySpaceId && !payload.projectId && payload.spaceId) {
+						warnedLegacySpaceId = true;
+						log.warn('cp.ws.legacy_space_id', {
+							message: 'spaceId is deprecated in gateway.session.input; use projectId instead.',
+							trace: { gatewayId: authedGatewayId },
+						});
+					}
 					const projectId = payload.projectId ?? payload.spaceId;
 					if (!projectId) {
 						log.warn('cp.ws.input.missing_project', {
@@ -274,6 +289,13 @@ export class GatewayServer {
 					const payload = GatewaySessionActionSchema.parse(env.payload) as GatewaySessionAction & {
 						spaceId?: string;
 					};
+					if (!warnedLegacySpaceId && !payload.projectId && payload.spaceId) {
+						warnedLegacySpaceId = true;
+						log.warn('cp.ws.legacy_space_id', {
+							message: 'spaceId is deprecated in gateway.session.action; use projectId instead.',
+							trace: { gatewayId: authedGatewayId },
+						});
+					}
 					const projectId = payload.projectId ?? payload.spaceId;
 					if (!projectId) {
 						log.warn('cp.ws.action.missing_project', {

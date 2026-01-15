@@ -25,6 +25,33 @@ import type {
 	SessionRecord,
 	WrkqTasksResponse,
 } from '@/types/api';
+import { type ZodType, z } from 'zod';
+import {
+	BindingListResponseSchema,
+	BindingSchema,
+	CatalogIntegrityResultSchema,
+	CodeInjectionSchema,
+	GatewayListResponseSchema,
+	InjectionResultSchema,
+	ProjectCodeRegistrySchema,
+	ProjectCodeResultSchema,
+	ProjectCodeSchema,
+	ProjectConfigSchema,
+	ProjectDematerializeResponseSchema,
+	ProjectListResponseSchema,
+	ProjectMaterializeResponseSchema,
+	PromptContextSchema,
+	PromptHistoryEntrySchema,
+	PromptPatchRecordSchema,
+	PromptPatchResultSchema,
+	RunDetailSchema,
+	RunListResponseSchema,
+	ServerStatusSchema,
+	SessionEventSchema,
+	SessionListResponseSchema,
+	SessionRecordSchema,
+	WrkqTasksResponseSchema,
+} from './api-schemas';
 
 // API base URL - defaults to same origin in production, configurable for dev
 const API_BASE = import.meta.env.VITE_API_BASE || '';
@@ -70,7 +97,11 @@ export class ApiError extends Error {
 }
 
 // Fetch wrapper with auth header injection
-async function fetchWithAuth<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+async function fetchWithAuth<T>(
+	endpoint: string,
+	options: RequestInit = {},
+	schema?: ZodType<T>,
+): Promise<T> {
 	const headers = new Headers(options.headers);
 
 	if (authToken) {
@@ -101,7 +132,17 @@ async function fetchWithAuth<T>(endpoint: string, options: RequestInit = {}): Pr
 		return {} as T;
 	}
 
-	return JSON.parse(text) as T;
+	const parsed = JSON.parse(text) as unknown;
+	if (!schema) {
+		return parsed as T;
+	}
+
+	const result = schema.safeParse(parsed);
+	if (!result.success) {
+		throw new ApiError(502, 'Bad Response', result.error.message);
+	}
+
+	return result.data;
 }
 
 // =============================================================================
@@ -111,6 +152,8 @@ async function fetchWithAuth<T>(endpoint: string, options: RequestInit = {}): Pr
 export async function listProjects(): Promise<ProjectConfig[]> {
 	const result = await fetchWithAuth<ProjectConfig[] | { projects: ProjectConfig[] }>(
 		'/admin/projects',
+		{},
+		ProjectListResponseSchema,
 	);
 	// Handle both array response and wrapped response
 	return Array.isArray(result) ? result : result.projects || [];
@@ -119,10 +162,14 @@ export async function listProjects(): Promise<ProjectConfig[]> {
 export async function createProject(
 	project: Omit<ProjectConfig, 'createdAt'>,
 ): Promise<ProjectConfig> {
-	return fetchWithAuth<ProjectConfig>('/admin/projects', {
-		method: 'POST',
-		body: JSON.stringify(project),
-	});
+	return fetchWithAuth<ProjectConfig>(
+		'/admin/projects',
+		{
+			method: 'POST',
+			body: JSON.stringify(project),
+		},
+		ProjectConfigSchema,
+	);
 }
 
 export async function deleteProject(projectId: string): Promise<void> {
@@ -132,17 +179,25 @@ export async function deleteProject(projectId: string): Promise<void> {
 }
 
 export async function getProject(projectId: string): Promise<ProjectConfig> {
-	return fetchWithAuth<ProjectConfig>(`/admin/projects/${encodeURIComponent(projectId)}`);
+	return fetchWithAuth<ProjectConfig>(
+		`/admin/projects/${encodeURIComponent(projectId)}`,
+		{},
+		ProjectConfigSchema,
+	);
 }
 
 export async function updateProject(
 	projectId: string,
 	updates: Partial<Omit<ProjectConfig, 'projectId' | 'createdAt'>>,
 ): Promise<ProjectConfig> {
-	return fetchWithAuth<ProjectConfig>(`/admin/projects/${encodeURIComponent(projectId)}`, {
-		method: 'PATCH',
-		body: JSON.stringify(updates),
-	});
+	return fetchWithAuth<ProjectConfig>(
+		`/admin/projects/${encodeURIComponent(projectId)}`,
+		{
+			method: 'PATCH',
+			body: JSON.stringify(updates),
+		},
+		ProjectConfigSchema,
+	);
 }
 
 // Get aggregated project detail (project + sessions + bindings)
@@ -198,12 +253,16 @@ export async function getProjectDetail(projectId: string): Promise<ProjectDetail
 export async function getProjectCode(projectId: string): Promise<ProjectCodeRegistry> {
 	return fetchWithAuth<ProjectCodeRegistry>(
 		`/admin/projects/${encodeURIComponent(projectId)}/code`,
+		{},
+		ProjectCodeRegistrySchema,
 	);
 }
 
 export async function getProjectCodeItem(projectId: string, codeId: string): Promise<ProjectCode> {
 	return fetchWithAuth<ProjectCode>(
 		`/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}`,
+		{},
+		ProjectCodeSchema,
 	);
 }
 
@@ -233,10 +292,14 @@ export async function createProjectCode(
 	projectId: string,
 	payload: ProjectCodeCreatePayload,
 ): Promise<ProjectCodeResult> {
-	return fetchWithAuth<ProjectCodeResult>(`/admin/projects/${encodeURIComponent(projectId)}/code`, {
-		method: 'POST',
-		body: JSON.stringify(payload),
-	});
+	return fetchWithAuth<ProjectCodeResult>(
+		`/admin/projects/${encodeURIComponent(projectId)}/code`,
+		{
+			method: 'POST',
+			body: JSON.stringify(payload),
+		},
+		ProjectCodeResultSchema,
+	);
 }
 
 export async function updateProjectCode(
@@ -250,6 +313,7 @@ export async function updateProjectCode(
 			method: 'PUT',
 			body: JSON.stringify(payload),
 		},
+		ProjectCodeResultSchema,
 	);
 }
 
@@ -260,6 +324,7 @@ export async function deleteProjectCode(
 	return fetchWithAuth<ProjectCodeResult>(
 		`/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}`,
 		{ method: 'DELETE' },
+		ProjectCodeResultSchema,
 	);
 }
 
@@ -270,6 +335,7 @@ export async function enableProjectCode(
 	return fetchWithAuth<ProjectCodeResult>(
 		`/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}/enable`,
 		{ method: 'POST' },
+		ProjectCodeResultSchema,
 	);
 }
 
@@ -280,6 +346,7 @@ export async function disableProjectCode(
 	return fetchWithAuth<ProjectCodeResult>(
 		`/admin/projects/${encodeURIComponent(projectId)}/code/${encodeURIComponent(codeId)}/disable`,
 		{ method: 'POST' },
+		ProjectCodeResultSchema,
 	);
 }
 
@@ -297,6 +364,7 @@ export async function materializeProject(
 			method: 'POST',
 			body: JSON.stringify(options),
 		},
+		ProjectMaterializeResponseSchema,
 	);
 }
 
@@ -310,12 +378,15 @@ export async function dematerializeProject(
 			method: 'POST',
 			body: JSON.stringify(options),
 		},
+		ProjectDematerializeResponseSchema,
 	);
 }
 
 export async function getProjectIntegrity(projectId: string): Promise<CatalogIntegrityResult> {
 	return fetchWithAuth<CatalogIntegrityResult>(
 		`/admin/projects/${encodeURIComponent(projectId)}/integrity`,
+		{},
+		CatalogIntegrityResultSchema,
 	);
 }
 
@@ -324,17 +395,25 @@ export async function getProjectIntegrity(projectId: string): Promise<CatalogInt
 // =============================================================================
 
 export async function listBindings(): Promise<Binding[]> {
-	const result = await fetchWithAuth<Binding[] | { bindings: Binding[] }>('/admin/bindings');
+	const result = await fetchWithAuth<Binding[] | { bindings: Binding[] }>(
+		'/admin/bindings',
+		{},
+		BindingListResponseSchema,
+	);
 	return Array.isArray(result) ? result : result.bindings || [];
 }
 
 export async function createBinding(
 	binding: Omit<Binding, 'bindingId' | 'createdAt'>,
 ): Promise<Binding> {
-	return fetchWithAuth<Binding>('/admin/bindings', {
-		method: 'POST',
-		body: JSON.stringify(binding),
-	});
+	return fetchWithAuth<Binding>(
+		'/admin/bindings',
+		{
+			method: 'POST',
+			body: JSON.stringify({ binding }),
+		},
+		BindingSchema,
+	);
 }
 
 export async function deleteBinding(bindingId: string): Promise<void> {
@@ -350,6 +429,8 @@ export async function deleteBinding(bindingId: string): Promise<void> {
 export async function listSessions(): Promise<SessionRecord[]> {
 	const result = await fetchWithAuth<SessionRecord[] | { sessions: SessionRecord[] }>(
 		'/admin/sessions',
+		{},
+		SessionListResponseSchema,
 	);
 	return Array.isArray(result) ? result : result.sessions || [];
 }
@@ -370,12 +451,18 @@ export async function listSessionsWithRunCounts(): Promise<SessionRecord[]> {
 }
 
 export async function getSession(sessionId: string): Promise<SessionRecord> {
-	return fetchWithAuth<SessionRecord>(`/admin/sessions/${encodeURIComponent(sessionId)}`);
+	return fetchWithAuth<SessionRecord>(
+		`/admin/sessions/${encodeURIComponent(sessionId)}`,
+		{},
+		SessionRecordSchema,
+	);
 }
 
 export async function getSessionRuns(sessionId: string): Promise<Run[]> {
 	const result = await fetchWithAuth<{ runs: Run[] }>(
 		`/admin/sessions/${encodeURIComponent(sessionId)}/runs`,
+		{},
+		RunListResponseSchema,
 	);
 	return result.runs || [];
 }
@@ -390,7 +477,11 @@ export async function getSessionEvents(
 
 	const query = params.toString();
 	const endpoint = `/admin/sessions/${encodeURIComponent(sessionId)}/events${query ? `?${query}` : ''}`;
-	const result = await fetchWithAuth<{ events: SessionEvent[] }>(endpoint);
+	const result = await fetchWithAuth<{ events: SessionEvent[] }>(
+		endpoint,
+		{},
+		z.object({ events: z.array(SessionEventSchema) }).passthrough(),
+	);
 	return result.events || [];
 }
 
@@ -405,6 +496,7 @@ export async function previewSessionPrompt(
 			method: 'POST',
 			body: JSON.stringify(options),
 		},
+		PromptContextSchema,
 	);
 }
 
@@ -412,6 +504,8 @@ export async function previewSessionPrompt(
 export async function listPromptPatches(sessionId: string): Promise<PromptPatchRecord[]> {
 	return fetchWithAuth<PromptPatchRecord[]>(
 		`/admin/sessions/${encodeURIComponent(sessionId)}/prompt/patches`,
+		{},
+		z.array(PromptPatchRecordSchema),
 	);
 }
 
@@ -425,6 +519,7 @@ export async function applyPromptPatch(
 			method: 'POST',
 			body: JSON.stringify(patch),
 		},
+		PromptPatchResultSchema,
 	);
 }
 
@@ -472,12 +567,16 @@ export type InjectionCreatePayload =
 export async function listInjections(sessionId: string): Promise<CodeInjection[]> {
 	return fetchWithAuth<CodeInjection[]>(
 		`/admin/sessions/${encodeURIComponent(sessionId)}/injections`,
+		{},
+		z.array(CodeInjectionSchema),
 	);
 }
 
 export async function getInjection(sessionId: string, injectionId: string): Promise<CodeInjection> {
 	return fetchWithAuth<CodeInjection>(
 		`/admin/sessions/${encodeURIComponent(sessionId)}/injections/${encodeURIComponent(injectionId)}`,
+		{},
+		CodeInjectionSchema,
 	);
 }
 
@@ -499,6 +598,7 @@ export async function createInjection(
 			method: 'POST',
 			body: JSON.stringify(payload),
 		},
+		InjectionResultSchema,
 	);
 }
 
@@ -542,12 +642,12 @@ export async function listRuns(options: ListRunsOptions = {}): Promise<Run[]> {
 
 	const query = params.toString();
 	const endpoint = `/admin/runs${query ? `?${query}` : ''}`;
-	const result = await fetchWithAuth<{ runs: Run[] }>(endpoint);
+	const result = await fetchWithAuth<{ runs: Run[] }>(endpoint, {}, RunListResponseSchema);
 	return result.runs || [];
 }
 
 export async function getRun(runId: string): Promise<RunDetail> {
-	return fetchWithAuth<RunDetail>(`/admin/runs/${encodeURIComponent(runId)}`);
+	return fetchWithAuth<RunDetail>(`/admin/runs/${encodeURIComponent(runId)}`, {}, RunDetailSchema);
 }
 
 export async function getRunDetail(runId: string): Promise<RunDetail> {
@@ -588,7 +688,7 @@ export async function getRunsSummary(): Promise<{
 // =============================================================================
 
 export async function getServerStatus(): Promise<ServerStatus> {
-	return fetchWithAuth<ServerStatus>('/admin/status');
+	return fetchWithAuth<ServerStatus>('/admin/status', {}, ServerStatusSchema);
 }
 
 // =============================================================================
@@ -596,7 +696,11 @@ export async function getServerStatus(): Promise<ServerStatus> {
 // =============================================================================
 
 export async function listGateways(): Promise<Gateway[]> {
-	const result = await fetchWithAuth<{ gateways: Gateway[] }>('/admin/gateways');
+	const result = await fetchWithAuth<{ gateways: Gateway[] }>(
+		'/admin/gateways',
+		{},
+		GatewayListResponseSchema,
+	);
 	return result.gateways || [];
 }
 
@@ -633,7 +737,7 @@ export async function listWrkqTasks(
 
 	const query = params.toString();
 	const endpoint = `/admin/wrkq/tasks${query ? `?${query}` : ''}`;
-	return fetchWithAuth<WrkqTasksResponse>(endpoint);
+	return fetchWithAuth<WrkqTasksResponse>(endpoint, {}, WrkqTasksResponseSchema);
 }
 
 // =============================================================================
@@ -661,6 +765,8 @@ export async function sendMessage(request: SendMessageRequest): Promise<void> {
 export async function getPromptHistory(sessionId: string): Promise<PromptHistoryEntry[]> {
 	return fetchWithAuth<PromptHistoryEntry[]>(
 		`/admin/sessions/${encodeURIComponent(sessionId)}/prompt/history`,
+		{},
+		z.array(PromptHistoryEntrySchema),
 	);
 }
 

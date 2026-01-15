@@ -14,6 +14,8 @@ function parseArgs(argv) {
 		else if (a === '--color') out.color = argv[++i] ?? 'auto';
 		else if (a.startsWith('--component=')) out.component = a.slice('--component='.length);
 		else if (a === '--component') out.component = argv[++i] ?? '';
+		else if (a.startsWith('--project=')) out.project = a.slice('--project='.length);
+		else if (a === '--project') out.project = argv[++i] ?? '';
 		else if (a.startsWith('--space=')) out.space = a.slice('--space='.length);
 		else if (a === '--space') out.space = argv[++i] ?? '';
 		else if (a.startsWith('--run=')) out.run = a.slice('--run='.length);
@@ -33,7 +35,7 @@ function usage() {
 		'',
 		'Options:',
 		'  --component <name>    Filter by component (substring match)',
-		'  --space <spaceId>     Filter by trace.spaceId',
+		'  --project <projectId> Filter by trace.projectId',
 		'  --run <runId>         Filter by trace.runId',
 		'  --event <substr>      Filter by event (substring match)',
 		'  --level <lvl>         Min level: debug|info|warn|error',
@@ -41,7 +43,7 @@ function usage() {
 		'  --no-color            Disable ANSI color',
 		'',
 		'Env vars (alternative to flags):',
-		'  CP_WATCH_COMPONENT / CP_WATCH_SPACE / CP_WATCH_RUN / CP_WATCH_EVENT / CP_WATCH_LEVEL',
+		'  CP_WATCH_COMPONENT / CP_WATCH_PROJECT / CP_WATCH_RUN / CP_WATCH_EVENT / CP_WATCH_LEVEL',
 	].join('\n');
 }
 
@@ -216,9 +218,14 @@ function matchesFilter(n, filters) {
 	if (filters.minLevel && rank(n.level) < filters.minLevel) return false;
 	if (filters.component && !n.component.includes(filters.component)) return false;
 	if (filters.event && !n.event.includes(filters.event)) return false;
-	const spaceId = typeof n.trace?.spaceId === 'string' ? n.trace.spaceId : '';
+	const projectId =
+		typeof n.trace?.projectId === 'string'
+			? n.trace.projectId
+			: typeof n.trace?.spaceId === 'string'
+				? n.trace.spaceId
+				: '';
 	const runId = typeof n.trace?.runId === 'string' ? n.trace.runId : '';
-	if (filters.space && spaceId !== filters.space) return false;
+	if (filters.project && projectId !== filters.project) return false;
 	if (filters.run && runId !== filters.run) return false;
 	return true;
 }
@@ -226,7 +233,9 @@ function matchesFilter(n, filters) {
 function summarizeTrace(trace) {
 	if (!trace || typeof trace !== 'object') return '';
 	const parts = [];
-	if (trace.spaceId) parts.push(`space=${trace.spaceId}`);
+	if (trace.projectId || trace.spaceId) {
+		parts.push(`project=${trace.projectId ?? trace.spaceId}`);
+	}
 	if (trace.runId) parts.push(`r=${trace.runId}`);
 	if (trace.sessionId) parts.push(`s=${trace.sessionId}`);
 	if (trace.toolUseId) parts.push(`t=${trace.toolUseId}`);
@@ -256,9 +265,17 @@ if (args.help) {
 	process.exit(0);
 }
 
+if (!args.project && args.space) {
+	console.warn('[rex-log-viewer] --space is deprecated; use --project instead.');
+}
+if (!process.env.CP_WATCH_PROJECT && process.env.CP_WATCH_SPACE) {
+	console.warn('[rex-log-viewer] CP_WATCH_SPACE is deprecated; use CP_WATCH_PROJECT instead.');
+}
+
 const filters = {
 	component: args.component ?? process.env.CP_WATCH_COMPONENT ?? '',
-	space: args.space ?? process.env.CP_WATCH_SPACE ?? '',
+	project:
+		args.project ?? args.space ?? process.env.CP_WATCH_PROJECT ?? process.env.CP_WATCH_SPACE ?? '',
 	run: args.run ?? process.env.CP_WATCH_RUN ?? '',
 	event: args.event ?? process.env.CP_WATCH_EVENT ?? '',
 	minLevel: minLevelFrom(args.level ?? process.env.CP_WATCH_LEVEL ?? ''),

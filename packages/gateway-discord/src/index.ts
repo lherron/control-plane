@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { execSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
 import { GatewayWsClient } from '@lherron/gateway-core';
 import {
 	type Binding,
@@ -45,8 +46,11 @@ import { SessionEventsManager, runStateToFrame } from './session-events-manager.
 
 const DEFAULT_MAX_CHARS = 2000;
 const DEFAULT_CONSUL_PREFIX = 'cfg/dev/_global';
+const DEFAULT_CONSUL_CACHE_TTL_MS = 30000;
 
 const log = createLogger({ component: 'gateway-discord' });
+
+const execFileAsync = promisify(execFile);
 
 /**
  * Classify Discord API errors for logging
@@ -93,16 +97,65 @@ function classifyDiscordError(
 	}
 }
 
-function getConsulValue(key: string): string | undefined {
-	const prefix = process.env.CP_CONSUL_PREFIX ?? DEFAULT_CONSUL_PREFIX;
-	try {
-		const value = execSync(`consul kv get ${prefix}/${key}`, {
-			encoding: 'utf-8',
-			stdio: ['ignore', 'pipe', 'ignore'],
-		}).trim();
-		return value || undefined;
-	} catch {
-		return undefined;
+class ConsulClient {
+	private readonly prefix: string;
+	private readonly cacheTtlMs: number;
+	private readonly httpAddr?: string;
+	private readonly token?: string;
+	private readonly cache = new Map<string, { value?: string; expiresAt: number }>();
+
+	constructor() {
+		this.prefix = process.env.CP_CONSUL_PREFIX ?? DEFAULT_CONSUL_PREFIX;
+		this.cacheTtlMs =
+			Number.parseInt(process.env.CP_CONSUL_CACHE_TTL_MS || '', 10) || DEFAULT_CONSUL_CACHE_TTL_MS;
+		this.httpAddr = process.env.CP_CONSUL_HTTP_ADDR ?? process.env.CONSUL_HTTP_ADDR;
+		this.token = process.env.CP_CONSUL_HTTP_TOKEN ?? process.env.CONSUL_HTTP_TOKEN;
+	}
+
+	async get(key: string): Promise<string | undefined> {
+		const path = `${this.prefix}/${key}`;
+		const now = Date.now();
+		const cached = this.cache.get(path);
+		if (cached && cached.expiresAt > now) return cached.value;
+
+		const value = await this.fetchValue(path);
+		this.cache.set(path, { value, expiresAt: now + this.cacheTtlMs });
+		return value;
+	}
+
+	private async fetchValue(path: string): Promise<string | undefined> {
+		const fromHttp = await this.fetchViaHttp(path);
+		if (fromHttp !== undefined) return fromHttp;
+		return this.fetchViaCli(path);
+	}
+
+	private async fetchViaHttp(path: string): Promise<string | undefined> {
+		if (!this.httpAddr) return undefined;
+		try {
+			const url = new URL(`/v1/kv/${path}`, this.httpAddr);
+			url.searchParams.set('raw', '1');
+			const res = await fetch(url, {
+				headers: this.token ? { 'X-Consul-Token': this.token } : undefined,
+			});
+			if (!res.ok) return undefined;
+			const text = (await res.text()).trim();
+			return text || undefined;
+		} catch {
+			return undefined;
+		}
+	}
+
+	private async fetchViaCli(path: string): Promise<string | undefined> {
+		try {
+			const { stdout } = await execFileAsync('consul', ['kv', 'get', path], {
+				encoding: 'utf-8',
+				maxBuffer: 1024 * 1024,
+			});
+			const value = stdout.trim();
+			return value || undefined;
+		} catch {
+			return undefined;
+		}
 	}
 }
 
@@ -183,14 +236,12 @@ function requiredEnv(name: string): string {
 	return value;
 }
 
-function requiredConfig(consulKey: string, envFallback: string): string {
-	const value = getConsulValue(consulKey) ?? process.env[envFallback];
-	if (!value) throw new Error(`Missing config: consul:${consulKey} or env:${envFallback}`);
-	return value;
-}
-
-function optionalConfig(consulKey: string, envFallback: string): string | undefined {
-	return getConsulValue(consulKey) ?? process.env[envFallback];
+async function optionalConfig(
+	consul: ConsulClient,
+	consulKey: string,
+	envFallback: string,
+): Promise<string | undefined> {
+	return (await consul.get(consulKey)) ?? process.env[envFallback];
 }
 
 function conversationKey(b: {
@@ -249,10 +300,11 @@ class BindingIndex {
 }
 
 async function main(): Promise<void> {
-	const masterToken = optionalConfig('discord/master_token', 'DISCORD_MASTER_TOKEN');
+	const consul = new ConsulClient();
+	const masterToken = await optionalConfig(consul, 'discord/master_token', 'DISCORD_MASTER_TOKEN');
 	const blasterToken =
-		optionalConfig('discord/blaster_token', 'DISCORD_BLASTER_TOKEN') ??
-		optionalConfig('discord/token', 'DISCORD_TOKEN');
+		(await optionalConfig(consul, 'discord/blaster_token', 'DISCORD_BLASTER_TOKEN')) ??
+		(await optionalConfig(consul, 'discord/token', 'DISCORD_TOKEN'));
 	if (!blasterToken) {
 		throw new Error(
 			'Missing config: blaster token not set (DISCORD_BLASTER_TOKEN or DISCORD_TOKEN)',

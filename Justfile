@@ -22,7 +22,7 @@ wrkq_db := env_var_or_default("CP_WRKQ_DB_PATH", "~/.control-plane/projects-wrkq
 token := env_var_or_default("CP_TOKEN", "dev")
 cp_port := env_var_or_default("CP_PORT", "18420")
 cp_host := env_var_or_default("CP_HOST", "127.0.0.1")
-admin_port := env_var_or_default("REX_ADMIN_PORT", "18430")
+admin_port := env_var_or_default("CP_ADMIN_PORT", env_var_or_default("REX_ADMIN_PORT", "18430"))
 gateway_id := env_var_or_default("CP_GATEWAY_ID", "discord-main")
 use_blockquotes := env_var_or_default("CP_DISCORD_USE_BLOCKQUOTES", "1")
 
@@ -272,7 +272,7 @@ logs n="200" component="" project="" run="" event="" level="" hooks="latest":
     fi
 
     export CP_WATCH_COMPONENT="$component"
-    export CP_WATCH_SPACE="$project"
+    export CP_WATCH_PROJECT="$project"
     export CP_WATCH_RUN="$run"
     export CP_WATCH_EVENT="$event"
     export CP_WATCH_LEVEL="$level"
@@ -307,7 +307,7 @@ watch-logs n="200" component="" project="" run="" event="" level="":
     fi
 
     export CP_WATCH_COMPONENT="{{component}}"
-    export CP_WATCH_SPACE="{{project}}"
+    export CP_WATCH_PROJECT="{{project}}"
     export CP_WATCH_RUN="{{run}}"
     export CP_WATCH_EVENT="{{event}}"
     export CP_WATCH_LEVEL="{{level}}"
@@ -417,14 +417,14 @@ bindings:
 mappings:
     #!/usr/bin/env bash
     curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | \
-        jq -r '.[] | "\(.spaceId) → \(.conversation.channelId)"'
+        jq -r '.[] | "\(.projectId // .spaceId) → \(.conversation.channelId)"'
 
 # Add a project (usage: just add-project /path/to/project myprojectid)
 [group('projects')]
 add-project path id:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
-        -d "{\"rootDir\": \"{{path}}\", \"spaceId\": \"{{id}}\"}" \
+        -d "{\"rootDir\": \"{{path}}\", \"projectId\": \"{{id}}\"}" \
         "http://{{cp_host}}:{{cp_port}}/admin/projects" | jq .
 
 # Remove a project (usage: just remove-project projectId)
@@ -437,7 +437,7 @@ remove-project id:
 bind-discord guild channel project:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
-        -d "{\"binding\": {\"gatewayId\": \"{{gateway_id}}\", \"spaceId\": \"{{project}}\", \"conversation\": {\"kind\": \"discord\", \"workspaceId\": \"{{guild}}\", \"channelId\": \"{{channel}}\"}}}" \
+        -d "{\"binding\": {\"gatewayId\": \"{{gateway_id}}\", \"projectId\": \"{{project}}\", \"conversation\": {\"kind\": \"discord\", \"workspaceId\": \"{{guild}}\", \"channelId\": \"{{channel}}\"}}}" \
         "http://{{cp_host}}:{{cp_port}}/admin/bindings" | jq .
 
 # Remove a binding (usage: just remove-binding bindingId)
@@ -466,7 +466,7 @@ pack project:
 send project message:
     #!/usr/bin/env bash
     channel=$(curl -s -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/bindings" | \
-        jq -r '.[] | select(.spaceId == "{{project}}") | .conversation.channelId' | head -1)
+        jq -r '.[] | select((.projectId // .spaceId) == "{{project}}") | .conversation.channelId' | head -1)
     if [ -z "$channel" ] || [ "$channel" = "null" ]; then
         echo "No binding found for project: {{project}}"
         exit 1
@@ -488,7 +488,7 @@ recordings:
 record-start project name:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
-        -d "{\"spaceId\": \"{{project}}\", \"name\": \"{{name}}\"}" \
+        -d "{\"projectId\": \"{{project}}\", \"name\": \"{{name}}\"}" \
         "http://{{cp_host}}:{{cp_port}}/debug/recordings/start" | jq .
 
 # Stop recording hooks for a project
@@ -496,7 +496,7 @@ record-start project name:
 record-stop project:
     #!/usr/bin/env bash
     curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
-        -d "{\"spaceId\": \"{{project}}\"}" \
+        -d "{\"projectId\": \"{{project}}\"}" \
         "http://{{cp_host}}:{{cp_port}}/debug/recordings/stop" | jq .
 
 # Run terminal gateway for a project in tmux
@@ -505,7 +505,7 @@ terminal project:
     #!/usr/bin/env bash
     session="{{session_prefix}}rex-term-{{project}}"
     tmux new-session -s "$session" \
-        "CP_TOKEN={{token}} CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --space {{project}}" \; \
+        "CP_TOKEN={{token}} CP_WS_URL=ws://{{cp_host}}:{{cp_port}}/ws node packages/gateway-terminal/dist/index.js --project {{project}}" \; \
         set-option status off
 
 # Run text-viewer for a project
@@ -516,7 +516,7 @@ viewer project prompt='' run='':
     #!/usr/bin/env bash
     set -euo pipefail
     args=(
-        --space "{{project}}"
+        --project "{{project}}"
         --ws "ws://{{cp_host}}:{{cp_port}}/ws"
         --interactive
     )
@@ -557,7 +557,7 @@ replay run:
     fi
 
     CP_TOKEN={{token}} node packages/text-viewer/dist/index.js \
-        --space "$project_id" \
+        --project "$project_id" \
         --transport sse \
         --cp-url "http://{{cp_host}}:{{cp_port}}" \
         --stream "$session_id" \

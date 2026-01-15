@@ -1,4 +1,4 @@
 import { ProjectCodeStore } from './project-code-store.js';
 
-// Backwards-compatible alias for older tests/tools
+/** @deprecated Use ProjectCodeStore instead. */
 export class SpaceCodeStore extends ProjectCodeStore {}

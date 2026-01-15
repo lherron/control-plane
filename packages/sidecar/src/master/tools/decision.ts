@@ -61,8 +61,9 @@ When in doubt, escalate.`,
 		execute: async (
 			_toolCallId: string,
 			params: Record<string, unknown>,
-			_signal?: AbortSignal,
 			_onUpdate?: unknown,
+			_ctx?: unknown,
+			_signal?: AbortSignal,
 		) => {
 			const decision = parseDecision(params);
 			onDecision(decision);

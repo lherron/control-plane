@@ -277,7 +277,7 @@ export const NoticeEventSchema = z.object({
 
 export const RexSessionEventSchema = z
 	.union([AgentEventSchema, RunLifecycleEventSchema, PermissionEventSchema, NoticeEventSchema])
-	.and(z.object({ spaceId: z.string().optional() }));
+	.and(z.object({ spaceId: z.string().optional().describe('Deprecated: use projectId') }));
 
 // ============================================================================
 // Snapshot Schemas
@@ -325,7 +325,7 @@ export const ReplayOnConnectOptionsSchema = z.object({
 export const GatewaySessionSubscribeSchema = z
 	.object({
 		projectId: z.string().optional(),
-		spaceId: z.string().optional(),
+		spaceId: z.string().optional().describe('Deprecated: use projectId'),
 		mode: z.enum(['watch', 'attach']),
 		runId: z.string().optional(),
 		streamId: z.string().optional(),
@@ -338,13 +338,13 @@ export const GatewaySessionSubscribeSchema = z
 		replayOnConnect: ReplayOnConnectOptionsSchema.optional(),
 	})
 	.refine((data) => data.projectId || data.spaceId, {
-		message: 'projectId or spaceId required',
+		message: 'projectId required (spaceId deprecated)',
 	});
 
 /** CP -> Gateway: Subscribe acknowledgment */
 export const ControlPlaneSessionSubscribeAckSchema = z.object({
 	projectId: z.string(),
-	spaceId: z.string().optional(),
+	spaceId: z.string().optional().describe('Deprecated: use projectId'),
 	mode: z.enum(['watch', 'attach']),
 	runId: z.string().optional(),
 	streamId: z.string(),
@@ -354,7 +354,7 @@ export const ControlPlaneSessionSubscribeAckSchema = z.object({
 /** CP -> Gateway: Session event delivery */
 export const ControlPlaneSessionEventSchema = z.object({
 	projectId: z.string(),
-	spaceId: z.string().optional(),
+	spaceId: z.string().optional().describe('Deprecated: use projectId'),
 	runId: z.string().optional(),
 	streamId: z.string(),
 	seq: z.number(),
@@ -365,7 +365,7 @@ export const ControlPlaneSessionEventSchema = z.object({
 export const GatewaySessionInputSchema = z
 	.object({
 		projectId: z.string().optional(),
-		spaceId: z.string().optional(),
+		spaceId: z.string().optional().describe('Deprecated: use projectId'),
 		conversation: z
 			.object({
 				kind: z.enum(['discord', 'slack', 'terminal', 'macos']),
@@ -419,14 +419,14 @@ export const GatewaySessionInputSchema = z
 		metadata: z.record(z.string()).optional(),
 	})
 	.refine((data) => data.projectId || data.spaceId, {
-		message: 'projectId or spaceId required',
+		message: 'projectId required (spaceId deprecated)',
 	});
 
 /** Gateway -> CP: Action (permission decision, etc.) */
 export const GatewaySessionActionSchema = z
 	.object({
 		projectId: z.string().optional(),
-		spaceId: z.string().optional(),
+		spaceId: z.string().optional().describe('Deprecated: use projectId'),
 		runId: z.string().optional(),
 		actionId: z.string(),
 		source: z.enum(['agent', 'sidecar']).optional(),
@@ -461,5 +461,5 @@ export const GatewaySessionActionSchema = z
 		at: z.number(),
 	})
 	.refine((data) => data.projectId || data.spaceId, {
-		message: 'projectId or spaceId required',
+		message: 'projectId required (spaceId deprecated)',
 	});

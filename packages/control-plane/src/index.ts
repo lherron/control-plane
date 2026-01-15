@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import { dirname, join } from 'node:path';
@@ -18,10 +18,11 @@ import type {
 import { type Logger, createLogger } from '@lherron/shared';
 import { BasicSidecarResponder } from '@lherron/sidecar';
 import express from 'express';
-// import { AgentSpacesService } from './agent-spaces-integration.js'; // Disabled - needs bundling fix
+import { AgentSpacesService } from './agent-spaces-integration.js';
 
 const log = createLogger({ component: 'control-plane' });
 import { createAdminRouter } from './admin-router.js';
+import { AsyncLineWriter } from './async-line-writer.js';
 import { createBrowserRouter } from './browser/index.js';
 import { CatalogIntegrityChecker } from './catalog-integrity.js';
 import { type ControlPlaneConfig, loadConfig } from './config.js';
@@ -123,12 +124,16 @@ async function main(): Promise<void> {
 	const logsDir = join(os.homedir(), '.control-plane', 'logs');
 	mkdirSync(logsDir, { recursive: true });
 	const accessLogPath = join(logsDir, 'cp-access.log');
+	const accessLogWriter = new AsyncLineWriter(accessLogPath);
+	process.on('beforeExit', () => {
+		void accessLogWriter.flush();
+	});
 	app.use((req, res, next) => {
 		const start = Date.now();
 		res.on('finish', () => {
 			const duration = Date.now() - start;
 			const line = `${new Date().toISOString()} ${req.method} ${req.originalUrl} ${res.statusCode} ${duration}ms\n`;
-			appendFileSync(accessLogPath, line);
+			accessLogWriter.append(line);
 		});
 		next();
 	});
@@ -238,10 +243,10 @@ async function main(): Promise<void> {
 	});
 	const wrkqWriteQueue = new WrkqWriteQueue();
 
-	// Agent Spaces service for composable expertise modules (disabled - needs bundling fix)
-	// const agentSpaces = new AgentSpacesService(cfg.agentSpaces);
-	// agentSpaces.start();
-	const agentSpaces = null;
+	// Agent Spaces service for composable expertise modules
+	const agentSpaces = new AgentSpacesService(cfg.agentSpaces);
+	agentSpaces.start();
+	process.on('beforeExit', () => agentSpaces.stop());
 
 	// Ghostty terminal API client
 	const ghosttyClient = new GhosttyClient(cfg.ghosttyApiHost, cfg.ghosttyApiPort);

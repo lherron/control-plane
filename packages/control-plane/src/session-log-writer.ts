@@ -6,10 +6,11 @@
  * On session archive, a meta.json summary is written.
  */
 
-import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ProjectId, RunId, SessionId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
+import { AsyncLineWriter } from './async-line-writer.js';
 import { atomicWriteJson, ensureDir } from './fs.js';
 
 const log = createLogger({ component: 'control-plane' });
@@ -51,6 +52,8 @@ export class SessionLogWriter {
 	private eventCounts: Record<string, number> = {};
 	private runIds = new Set<RunId>();
 	private initialized = false;
+	private writer?: AsyncLineWriter;
+	private bytesWritten = 0;
 
 	constructor(
 		readonly sessionId: SessionId,
@@ -85,11 +88,8 @@ export class SessionLogWriter {
 		const dir = this.sessionDir();
 		ensureDir(dir);
 
-		// Ensure events file exists (create empty if not)
-		const eventsPath = this.eventsPath();
-		if (!existsSync(eventsPath)) {
-			appendFileSync(eventsPath, '');
-		}
+		this.writer = new AsyncLineWriter(this.eventsPath());
+		this.writer.touch();
 
 		this.initialized = true;
 	}
@@ -116,7 +116,9 @@ export class SessionLogWriter {
 			data,
 		};
 
-		appendFileSync(this.eventsPath(), `${JSON.stringify(event)}\n`);
+		const line = `${JSON.stringify(event)}\n`;
+		this.bytesWritten += Buffer.byteLength(line);
+		this.writer?.append(line);
 	}
 
 	/**
@@ -138,6 +140,8 @@ export class SessionLogWriter {
 		};
 
 		atomicWriteJson(this.metaPath(), meta);
+		this.writer?.close();
+		void this.writer?.flush();
 
 		log.info('session_log.finalized', {
 			message: 'Session log finalized',
@@ -169,6 +173,7 @@ export class SessionLogWriter {
 	 * Get the events file size in bytes.
 	 */
 	getEventsFileSize(): number {
+		if (this.bytesWritten > 0) return this.bytesWritten;
 		try {
 			return statSync(this.eventsPath()).size;
 		} catch {
@@ -189,6 +194,7 @@ export class SessionLogWriter {
 
 		try {
 			const content = readFileSync(eventsPath, 'utf-8');
+			this.bytesWritten = Buffer.byteLength(content);
 			const lines = content.trim().split('\n').filter(Boolean);
 
 			for (const line of lines) {

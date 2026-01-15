@@ -48,13 +48,14 @@ List all projects.
 [
   {
     "projectId": "rex",
-    "spaceId": "rex",
     "rootDir": "/Users/demo/projects/rex",
     "sessionBackend": { "kind": "pi" },
     "sidecar": { "enabled": true, "mode": "hybrid" }
   }
 ]
 ```
+
+Legacy note: `spaceId` may still appear in responses for backward compatibility, but `projectId` is the canonical field.
 
 #### POST /admin/projects
 

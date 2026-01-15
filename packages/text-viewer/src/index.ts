@@ -45,7 +45,7 @@ program
 	)
 	.version(VERSION)
 	.option('--project <id>', 'Project ID to observe')
-	.option('--space <id>', 'Space ID to observe (deprecated)')
+	.option('--space <id>', 'Space ID to observe (deprecated; use --project)')
 	.option('--ws <url>', 'WebSocket URL', process.env.CP_WS_URL || 'ws://localhost:5150')
 	.option('--transport <mode>', 'Transport mode (ws or sse)', process.env.CP_TRANSPORT || 'ws')
 	.option('--token <token>', 'Auth token', process.env.CP_TOKEN)
@@ -199,8 +199,11 @@ async function main(opts: Options): Promise<void> {
 	}
 
 	const project = opts.project ?? opts.space;
+	if (!opts.project && opts.space) {
+		logWarn('`--space` is deprecated; use `--project` instead.', noAnsi);
+	}
 	if (!project) {
-		console.error('[text-viewer] ERROR: --project or --space is required');
+		console.error('[text-viewer] ERROR: --project is required (legacy: --space)');
 		process.exit(1);
 	}
 

@@ -101,7 +101,7 @@ Introduce a thin wrapper in control-plane:
 - Configurable binary path via env: `WRKQ_BIN` and `WRKQADM_BIN`.
 
 Suggested call pattern:
-- `WRKQ_DB_PATH` or `--db` set to project DB path.
+- `CP_WRKQ_DB_PATH` (preferred) or `WRKQ_DB_PATH` (legacy) or `--db` set to project DB path.
 - `--as` set to canonical actor slug.
 - `--json` for single objects, `--ndjson` for streams.
 
@@ -221,7 +221,7 @@ Because CLI and control-plane will write concurrently:
 ## Required wrkq Details (to reduce exploration)
 
 CLI and config:
-- DB path: `WRKQ_DB_PATH` or `--db` flag.
+- DB path: `CP_WRKQ_DB_PATH` (preferred), `WRKQ_DB_PATH` (legacy), or `--db` flag.
 - Actor: `WRKQ_ACTOR` or `--as` flag.
 - JSON output flags: `--json`, `--ndjson`, `--porcelain`.
 

@@ -104,8 +104,9 @@ Returns information about active runs and recent completions.`,
 		execute: async (
 			_toolCallId: string,
 			_params: Record<string, never>,
-			_signal?: AbortSignal,
 			_onUpdate?: unknown,
+			_ctx?: unknown,
+			_signal?: AbortSignal,
 		) => {
 			const status = await getStatus();
 			const formatted = formatStatus(status);

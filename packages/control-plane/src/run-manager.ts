@@ -1,6 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import type {
 	BlasterStatus,
 	GatewayId,
@@ -20,32 +18,21 @@ import type {
 } from '@lherron/shared';
 import { createLogger, extractLastAssistantResponse } from '@lherron/shared';
 import { diffLines } from 'diff';
-// import type { AgentSpacesService } from './agent-spaces-integration.js'; // Disabled - needs bundling fix
-// biome-ignore lint/suspicious/noExplicitAny: stub type while agent-spaces is disabled
-type AgentSpacesService = any;
+import type { AgentSpacesService } from './agent-spaces-integration.js';
+import { AgentSpacesPreparer } from './agent-spaces-preparer.js';
 import type { InjectionRegistry } from './injection-registry.js';
 import type { Ledger } from './ledger.js';
-import { applyPromptPatches } from './prompt-patches.js';
+import { PromptComposer } from './prompt-composer.js';
 import type { IRunHistoryRepository, ISessionRepository } from './repository-interfaces.js';
+import { RunStore } from './run-store.js';
+import { truncateText } from './run-text.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
-import { parseSkillFrontmatter } from './skills/frontmatter.js';
 
 const log = createLogger({ component: 'control-plane' });
 
-const MAX_REQUEST_BYTES = Number.parseInt(process.env.CP_RUN_REQUEST_MAX_BYTES || '16384', 10);
 const MAX_TOOL_INPUT_BYTES = Number.parseInt(process.env.CP_TOOL_INPUT_MAX_BYTES || '16384', 10);
 const MAX_TOOL_OUTPUT_BYTES = Number.parseInt(process.env.CP_TOOL_OUTPUT_MAX_BYTES || '65536', 10);
 const MAX_RESPONSE_BYTES = Number.parseInt(process.env.CP_RUN_RESPONSE_MAX_BYTES || '131072', 10);
-const TRUNCATION_SUFFIX = '\n…(truncated)';
-
-function truncateText(value: string, maxBytes: number): { value: string; truncated: boolean } {
-	const buf = Buffer.from(value, 'utf8');
-	if (buf.length <= maxBytes) return { value, truncated: false };
-	const suffixBytes = Buffer.byteLength(TRUNCATION_SUFFIX, 'utf8');
-	const sliceBytes = Math.max(0, maxBytes - suffixBytes);
-	const sliced = buf.subarray(0, sliceBytes).toString('utf8');
-	return { value: `${sliced}${TRUNCATION_SUFFIX}`, truncated: true };
-}
 
 function stringifyToolValue(value: unknown): string | undefined {
 	if (value === undefined || value === null) return undefined;
@@ -78,10 +65,6 @@ function extractTextFromContent(content: Message['content']): string {
 
 function extractTextFromMessage(message: Message): string {
 	return extractTextFromContent(message.content);
-}
-
-function hashContent(content: string): string {
-	return createHash('sha256').update(content).digest('hex');
 }
 
 type StructuredPatch = {
@@ -311,18 +294,15 @@ function getSessionIdFromRun(run: Run): SessionId | undefined {
 }
 
 export class RunManager {
-	// Session-keyed maps for multi-session support
-	private readonly activeBySession = new Map<string, Run>();
-	private readonly queueBySession = new Map<string, Run[]>();
-	private readonly byRunId = new Map<RunId, Run>();
+	private readonly store: RunStore;
 	// Track approval info by toolUseId for inclusion in tool history
 	private readonly pendingApprovals = new Map<string, { approved: boolean; source: string }>();
 	// Track current turn ID per run for event correlation
 	private readonly turnIds = new Map<RunId, string>();
-	// Bounded history of completed runs per session (most recent first)
-	private readonly completedBySession = new Map<string, Run[]>();
 	private readonly assistantDrafts = new Map<RunId, string>();
 	private onRunCompletedCallback?: (projectId: ProjectId) => Promise<void>;
+	private readonly agentSpacesPreparer: AgentSpacesPreparer;
+	private readonly promptComposer: PromptComposer;
 
 	constructor(
 		private readonly deps: {
@@ -338,7 +318,18 @@ export class RunManager {
 			getSession: (sessionId: SessionId) => SessionRecord | undefined;
 			emitEvent: EmitEvent;
 		},
-	) {}
+	) {
+		this.store = new RunStore({ runHistory: deps.runHistory });
+		this.agentSpacesPreparer = new AgentSpacesPreparer({
+			agentSpaces: deps.agentSpaces,
+			injections: deps.injections,
+			sessionRepo: deps.sessionRepo,
+		});
+		this.promptComposer = new PromptComposer({
+			runtimePatches: deps.runtimePatches,
+			injections: deps.injections,
+		});
+	}
 
 	/**
 	 * Get active run for a space (backward compatible - returns first active run).
@@ -346,7 +337,7 @@ export class RunManager {
 	 */
 	getActiveRun(projectId: ProjectId): Run | undefined {
 		// For backward compatibility, find first active run for space
-		for (const run of this.activeBySession.values()) {
+		for (const run of this.store.activeRuns()) {
 			if (run.projectId === projectId) return run;
 		}
 		return undefined;
@@ -357,17 +348,15 @@ export class RunManager {
 	 */
 	getActiveRunForSession(projectId: ProjectId, sessionId?: SessionId): Run | undefined {
 		const key = sessionKey(projectId, sessionId);
-		return this.activeBySession.get(key);
+		return this.store.getActive(key);
 	}
 
 	getRun(runId: RunId): Run | undefined {
-		return this.byRunId.get(runId);
+		return this.store.getRun(runId);
 	}
 
 	getRunDetail(runId: RunId): RunDetail | undefined {
-		const run = this.byRunId.get(runId);
-		if (!run) return undefined;
-		return this.buildRunDetail(run);
+		return this.store.getRunDetail(runId);
 	}
 
 	setOnRunCompleted(callback: (projectId: ProjectId) => Promise<void>): void {
@@ -398,7 +387,7 @@ export class RunManager {
 
 		// Collect recent completed runs across all sessions for this project
 		const recentRuns: BlasterStatus['recentRuns'] = [];
-		for (const completed of this.completedBySession.values()) {
+		for (const [, completed] of this.store.completedEntries()) {
 			for (const run of completed) {
 				if (run.projectId === projectId && run.status !== 'running') {
 					recentRuns.push({
@@ -437,7 +426,7 @@ export class RunManager {
 		// If no runId provided, find the active run
 		let targetRun: Run | undefined;
 		if (runId) {
-			targetRun = this.byRunId.get(runId);
+			targetRun = this.store.getRun(runId);
 			if (!targetRun || targetRun.projectId !== projectId) {
 				return { success: false, message: `Run ${runId} not found for this project.` };
 			}
@@ -471,27 +460,17 @@ export class RunManager {
 
 		// Remove from queue if it was queued
 		if (wasQueued) {
-			const queue = this.queueBySession.get(key);
-			if (queue) {
-				const filtered = queue.filter((r) => r.runId !== targetRun!.runId);
-				this.queueBySession.set(key, filtered);
-			}
+			this.store.removeFromQueue(key, targetRun.runId);
 		}
 
 		// Clear from active if it was active
-		const activeRun = this.activeBySession.get(key);
+		const activeRun = this.store.getActive(key);
 		if (activeRun && activeRun.runId === targetRun.runId) {
-			this.activeBySession.delete(key);
+			this.store.clearActive(key);
 		}
 
 		// Track in completed history (most recent first)
-		const completed = this.completedBySession.get(key) ?? [];
-		completed.unshift(targetRun);
-		if (completed.length > MAX_COMPLETED_RUNS_PER_SESSION) {
-			const evicted = completed.pop();
-			if (evicted) this.byRunId.delete(evicted.runId);
-		}
-		this.completedBySession.set(key, completed);
+		this.store.addCompleted(key, targetRun, MAX_COMPLETED_RUNS_PER_SESSION);
 
 		// Emit run_cancelled event
 		this.deps.emitEvent(
@@ -530,7 +509,7 @@ export class RunManager {
 		sessionId?: SessionId,
 	): void {
 		if (!runId) return;
-		const run = this.byRunId.get(runId);
+		const run = this.store.getRun(runId);
 		if (!run || run.projectId !== projectId) return;
 
 		if (event.type === 'message_start') {
@@ -563,7 +542,7 @@ export class RunManager {
 			const response = truncateText(content, MAX_RESPONSE_BYTES);
 			run.finalOutput = response.value;
 			run.finalOutputTruncated = response.truncated;
-			this.persistRun(run);
+			this.store.persistRun(run);
 		}
 	}
 
@@ -577,7 +556,7 @@ export class RunManager {
 		const sessionsIncluded = new Set<string>();
 
 		// Add queued runs from all sessions for this space
-		for (const [key, queue] of this.queueBySession) {
+		for (const [, queue] of this.store.queueEntries()) {
 			for (const run of queue) {
 				if (run.projectId === projectId) {
 					const sid = getSessionIdFromRun(run) ?? 'default';
@@ -595,7 +574,7 @@ export class RunManager {
 		}
 
 		// Add active runs from all sessions for this space
-		for (const run of this.activeBySession.values()) {
+		for (const run of this.store.activeRuns()) {
 			if (run.projectId === projectId) {
 				const sid = getSessionIdFromRun(run) ?? 'default';
 				sessionsIncluded.add(sid);
@@ -612,7 +591,7 @@ export class RunManager {
 
 		// Add recently completed runs from all sessions for this space (most recent first)
 		// Apply session cap to completed runs to avoid unbounded growth
-		for (const completed of this.completedBySession.values()) {
+		for (const [, completed] of this.store.completedEntries()) {
 			for (const run of completed) {
 				if (run.projectId === projectId) {
 					const sid = getSessionIdFromRun(run) ?? 'default';
@@ -643,7 +622,7 @@ export class RunManager {
 	 */
 	getLastCompletedRunId(projectId: ProjectId): RunId | undefined {
 		let mostRecent: Run | undefined;
-		for (const completed of this.completedBySession.values()) {
+		for (const [, completed] of this.store.completedEntries()) {
 			for (const run of completed) {
 				if (run.projectId === projectId) {
 					if (!mostRecent || run.createdAt > mostRecent.createdAt) {
@@ -671,8 +650,8 @@ export class RunManager {
 			status: 'queued',
 		};
 
-		this.byRunId.set(runId, run);
-		this.persistRun(run);
+		this.store.setRun(run);
+		this.store.persistRun(run);
 		this.deps.ledger.append({
 			t: now,
 			k: 'gateway.input',
@@ -698,9 +677,7 @@ export class RunManager {
 			},
 		});
 
-		const q = this.queueBySession.get(key) ?? [];
-		q.push(run);
-		this.queueBySession.set(key, q);
+		const queuePosition = this.store.enqueue(key, run) - 1;
 
 		// Emit run_queued event
 		this.deps.emitEvent(
@@ -717,7 +694,7 @@ export class RunManager {
 						filename: a.filename,
 					})),
 				},
-				queuePosition: q.length - 1,
+				queuePosition,
 			},
 			runId,
 			resolvedSessionId,
@@ -759,8 +736,8 @@ export class RunManager {
 			status: 'queued',
 		};
 
-		this.byRunId.set(runId, run);
-		this.persistRun(run);
+		this.store.setRun(run);
+		this.store.persistRun(run);
 
 		this.deps.ledger.append({
 			t: now,
@@ -788,7 +765,7 @@ export class RunManager {
 		);
 
 		const key = sessionKey(projectId, sessionId);
-		this.activeBySession.set(key, run);
+		this.store.setActive(key, run);
 		this.setStatus(projectId, runId, 'running');
 		this.emitRunStartEvents(run, sessionId, now);
 		return run;
@@ -824,8 +801,8 @@ export class RunManager {
 			status: 'launched',
 		};
 
-		this.byRunId.set(runId, run);
-		this.persistRun(run);
+		this.store.setRun(run);
+		this.store.persistRun(run);
 
 		this.deps.ledger.append({
 			t: now,
@@ -845,14 +822,14 @@ export class RunManager {
 	}
 
 	setStatus(projectId: ProjectId, runId: RunId, to: Run['status']): void {
-		const run = this.byRunId.get(runId);
+		const run = this.store.getRun(runId);
 		if (!run || run.projectId !== projectId) return;
 		const from = run.status;
 		run.status = to;
 		if ((to === 'completed' || to === 'failed' || to === 'cancelled') && !run.completedAt) {
 			run.completedAt = Date.now();
 		}
-		this.persistRun(run);
+		this.store.persistRun(run);
 		this.deps.ledger.append({
 			t: Date.now(),
 			k: 'run.state',
@@ -884,7 +861,7 @@ export class RunManager {
 
 		if (cpRunId) {
 			// Look up run by cp_run_id for terminal-launched runs
-			run = this.byRunId.get(cpRunId);
+			run = this.store.getRun(cpRunId);
 			if (run && run.projectId === projectId) {
 				// If this is the first hook for a 'launched' run, activate it
 				if (run.status === 'launched') {
@@ -893,9 +870,9 @@ export class RunManager {
 					if (sessionId && !run.sessionId) {
 						run.sessionId = sessionId;
 					}
-					// Add to activeBySession map
+					// Add to active run map
 					const key = sessionKey(projectId, run.sessionId);
-					this.activeBySession.set(key, run);
+					this.store.setActive(key, run);
 					// Transition to running
 					this.setStatus(projectId, run.runId, 'running');
 					// Emit start events
@@ -1179,7 +1156,7 @@ export class RunManager {
 			run.toolHistory.push(entry);
 		}
 
-		this.persistRun(run);
+		this.store.persistRun(run);
 	}
 
 	private recordToolEnd(
@@ -1226,58 +1203,14 @@ export class RunManager {
 			run.toolHistory.push(entry);
 		}
 
-		this.persistRun(run);
-	}
-
-	private buildRunDetail(run: Run): RunDetail {
-		const inputResult = truncateText(run.input.content, MAX_REQUEST_BYTES);
-		const responseContent = run.finalOutput
-			? { value: run.finalOutput, truncated: run.finalOutputTruncated ?? false }
-			: undefined;
-
-		return {
-			runId: run.runId,
-			projectId: run.projectId,
-			sessionId: run.sessionId,
-			status: run.status,
-			createdAt: run.createdAt,
-			completedAt: run.completedAt,
-			input: {
-				content: inputResult.value,
-				truncated: inputResult.truncated,
-				attachments: run.input.attachments?.map((a) => ({
-					kind: a.kind,
-					filename: a.filename,
-				})),
-			},
-			progress: run.progress,
-			toolHistory: run.toolHistory,
-			...(responseContent
-				? {
-						response: {
-							content: responseContent.value,
-							truncated: responseContent.truncated,
-						},
-					}
-				: {}),
-			...(run.error ? { error: run.error } : {}),
-		};
-	}
-
-	private persistRun(run: Run): void {
-		if (!this.deps.runHistory) return;
-		this.deps.runHistory.saveRunDetail(this.buildRunDetail(run));
+		this.store.persistRun(run);
 	}
 
 	private maybeStartNext(projectId: ProjectId, sessionId?: SessionId): void {
 		const key = sessionKey(projectId, sessionId);
-		if (this.activeBySession.has(key)) return;
-		const q = this.queueBySession.get(key);
-		if (!q || q.length === 0) return;
-
-		const run = q.shift();
+		if (this.store.hasActive(key)) return;
+		const run = this.store.dequeue(key);
 		if (!run) return;
-		this.queueBySession.set(key, q);
 		this.startRun(run).catch((error) => {
 			log.error('run.start.failed', {
 				message: 'Failed to start run',
@@ -1305,7 +1238,7 @@ export class RunManager {
 				run.runId,
 				sessionId,
 			);
-			this.activeBySession.delete(key);
+			this.store.clearActive(key);
 			this.maybeStartNext(projectId, sessionId);
 			this.notifyRunCompleted(projectId);
 		});
@@ -1314,7 +1247,7 @@ export class RunManager {
 	private async startRun(run: Run): Promise<void> {
 		const sessionId = getSessionIdFromRun(run);
 		const key = sessionKey(run.projectId, sessionId);
-		this.activeBySession.set(key, run);
+		this.store.setActive(key, run);
 		this.setStatus(run.projectId, run.runId, 'injecting');
 
 		const detached = run.input.metadata?.mode === 'detached';
@@ -1334,7 +1267,7 @@ export class RunManager {
 				run.runId,
 				sessionId,
 			);
-			this.activeBySession.delete(key);
+			this.store.clearActive(key);
 			this.maybeStartNext(run.projectId, sessionId);
 			this.notifyRunCompleted(run.projectId);
 			return;
@@ -1357,7 +1290,7 @@ export class RunManager {
 				run.runId,
 				sessionId,
 			);
-			this.activeBySession.delete(key);
+			this.store.clearActive(key);
 			this.maybeStartNext(run.projectId, sessionId);
 			this.notifyRunCompleted(run.projectId);
 			return;
@@ -1366,199 +1299,14 @@ export class RunManager {
 		// Get session record for session-aware backend initialization
 		let sessionRecord = sessionId ? this.deps.getSession(sessionId) : undefined;
 
-		// Materialize agent spaces if configured
-		const agentSpaceSkills: Array<{
-			name: string;
-			markdown: string;
-			contentHash: string;
-			sourcePath: string;
-		}> = [];
-		if (this.deps.agentSpaces && space.agentSpaces && space.agentSpaces.length > 0) {
-			try {
-				const materialized = await this.deps.agentSpaces.materializeForProject(space);
-				if (materialized) {
-					log.info('run.agent-spaces.materialized', {
-						message: `Materialized ${materialized.pluginDirs.length} agent space plugins`,
-						trace: { projectId: run.projectId, runId: run.runId },
-						data: {
-							refs: materialized.refs,
-							envHash: materialized.envHash,
-							plugins: materialized.pluginDirs.length,
-							skills: materialized.skills.length,
-						},
-					});
-
-					// Read skill files and prepare for injection
-					// Skills are directories with a SKILL.md file inside
-					for (const skill of materialized.skills) {
-						try {
-							const markdown = await readFile(skill.sourcePath, 'utf8');
-							if (agentSpaceSkills.some((entry) => entry.name === skill.name)) {
-								log.warn('run.agent-spaces.skill-duplicate', {
-									message: `Duplicate agent space skill name: ${skill.name}`,
-									trace: { projectId: run.projectId, runId: run.runId },
-									data: { name: skill.name, path: skill.sourcePath },
-								});
-								continue;
-							}
-							const contentHash = hashContent(markdown);
-							agentSpaceSkills.push({
-								name: skill.name,
-								markdown,
-								contentHash,
-								sourcePath: skill.sourcePath,
-							});
-							log.info('run.agent-spaces.skill-loaded', {
-								message: `Loaded agent space skill: ${skill.name}`,
-								trace: { projectId: run.projectId, runId: run.runId },
-								data: { name: skill.name, path: skill.sourcePath },
-							});
-						} catch (err) {
-							log.warn('run.agent-spaces.skill-read-failed', {
-								message: `Failed to read skill: ${skill.name}`,
-								trace: { projectId: run.projectId, runId: run.runId },
-								err: { message: err instanceof Error ? err.message : String(err) },
-							});
-						}
-					}
-
-					if (sessionId) {
-						const validPluginDirs: string[] = [];
-						for (const pluginDir of materialized.pluginDirs) {
-							const pluginManifest = join(pluginDir, '.claude-plugin', 'plugin.json');
-							try {
-								await stat(pluginManifest);
-								validPluginDirs.push(pluginDir);
-							} catch (err) {
-								log.warn('run.agent-spaces.plugin-missing', {
-									message: 'Agent space plugin manifest missing',
-									trace: { projectId: run.projectId, runId: run.runId, sessionId },
-									data: { pluginDir, pluginManifest },
-									err: { message: err instanceof Error ? err.message : String(err) },
-								});
-							}
-						}
-
-						if (validPluginDirs.length > 0) {
-							const existingConfig = (sessionRecord?.backend?.config ?? {}) as Record<
-								string,
-								unknown
-							>;
-							const existingDirs = Array.isArray(existingConfig.pluginDirs)
-								? existingConfig.pluginDirs.filter((entry) => typeof entry === 'string')
-								: [];
-							const nextDirs = [...existingDirs];
-							for (const pluginDir of validPluginDirs) {
-								if (!nextDirs.includes(pluginDir)) {
-									nextDirs.push(pluginDir);
-								}
-							}
-							const nextConfig = { ...existingConfig, pluginDirs: nextDirs };
-							sessionRecord = this.deps.sessionRepo.updateSession(sessionId, {
-								backend: {
-									config: nextConfig,
-								},
-							});
-							log.info('run.agent-spaces.plugin-configured', {
-								message: 'Configured agent space plugins for session',
-								trace: { projectId: run.projectId, runId: run.runId, sessionId },
-								data: { pluginDirs: nextDirs },
-							});
-						}
-					}
-
-					if (materialized.pluginDirs.length === 0) {
-						log.warn('run.agent-spaces.materialize-empty', {
-							message: 'Agent spaces returned no Claude plugins',
-							trace: { projectId: run.projectId, runId: run.runId, sessionId },
-							data: { refs: materialized.refs },
-						});
-					}
-				} else {
-					log.warn('run.agent-spaces.materialize-empty', {
-						message: 'Agent spaces returned no materialization',
-						trace: { projectId: run.projectId, runId: run.runId, sessionId },
-						data: { spaces: space.agentSpaces },
-					});
-				}
-			} catch (err) {
-				log.error('run.agent-spaces.materialize-failed', {
-					message: 'Failed to materialize agent spaces',
-					trace: { projectId: run.projectId, runId: run.runId },
-					err: { message: err instanceof Error ? err.message : String(err) },
-				});
-				// Continue without agent spaces - don't fail the run
-			}
-		} else if (space.agentSpaces && space.agentSpaces.length > 0) {
-			log.warn('run.agent-spaces.service-missing', {
-				message: 'Agent spaces configured but service is not available',
-				trace: { projectId: run.projectId, runId: run.runId, sessionId },
-				data: { spaces: space.agentSpaces },
+		const { skills: agentSpaceSkills, sessionRecord: preparedSessionRecord } =
+			await this.agentSpacesPreparer.prepare({
+				project: space,
+				run,
+				sessionId,
+				sessionRecord,
 			});
-		}
-
-		if (sessionId && agentSpaceSkills.length > 0) {
-			const existing = this.deps.injections
-				.list(sessionId)
-				.filter((entry) => entry.kind === 'skill' && entry.actor === 'agent-spaces');
-			const existingByName = new Map<string, (typeof existing)[number]>();
-			for (const entry of existing) {
-				const prior = existingByName.get(entry.name);
-				if (!prior) {
-					existingByName.set(entry.name, entry);
-					continue;
-				}
-				const keep = prior.injectedAt >= entry.injectedAt ? prior : entry;
-				const drop = keep === prior ? entry : prior;
-				this.deps.injections.remove(sessionId, drop.injectionId);
-				existingByName.set(entry.name, keep);
-			}
-
-			const desiredNames = new Set(agentSpaceSkills.map((skill) => skill.name));
-			for (const entry of existingByName.values()) {
-				if (!desiredNames.has(entry.name)) {
-					this.deps.injections.remove(sessionId, entry.injectionId);
-				}
-			}
-
-			for (const skill of agentSpaceSkills) {
-				const existingEntry = existingByName.get(skill.name);
-				if (existingEntry && existingEntry.contentHash === skill.contentHash) {
-					continue;
-				}
-				if (existingEntry) {
-					this.deps.injections.remove(sessionId, existingEntry.injectionId);
-				}
-
-				const parsed = parseSkillFrontmatter(skill.markdown);
-				if (parsed.name && parsed.name !== skill.name) {
-					log.warn('run.agent-spaces.skill-frontmatter-mismatch', {
-						message: `Skill frontmatter name mismatch for ${skill.name}`,
-						trace: { projectId: run.projectId, runId: run.runId },
-						data: { name: skill.name, frontmatterName: parsed.name, path: skill.sourcePath },
-					});
-				}
-
-				const description = parsed.description ?? `Skill: ${skill.name}`;
-				try {
-					this.deps.injections.create(sessionId, {
-						kind: 'skill',
-						name: skill.name,
-						description,
-						markdown: skill.markdown,
-						scope: 'session',
-						reason: 'agent-space',
-						actor: 'agent-spaces',
-					});
-				} catch (err) {
-					log.warn('run.agent-spaces.skill-injection-failed', {
-						message: `Failed to inject agent space skill: ${skill.name}`,
-						trace: { projectId: run.projectId, runId: run.runId },
-						err: { message: err instanceof Error ? err.message : String(err) },
-					});
-				}
-			}
-		}
+		sessionRecord = preparedSessionRecord ?? sessionRecord;
 
 		try {
 			await this.deps.session.ensureStarted(space, sessionRecord);
@@ -1585,41 +1333,13 @@ export class RunManager {
 		this.setStatus(run.projectId, run.runId, 'running');
 		this.emitRunStartEvents(run, sessionId, now);
 
-		const sessionPatches = sessionId ? this.deps.runtimePatches.getSessionPatches(sessionId) : [];
-		const runPatches = sessionId ? this.deps.runtimePatches.consumeRunPatches(sessionId) : [];
-		const userPromptPatches = [...sessionPatches, ...runPatches].filter(
-			(patch) => (patch.target ?? 'composedPrompt') === 'userPrompt',
-		);
-		const patchedPrompt =
-			userPromptPatches.length > 0
-				? applyPromptPatches(run.input.content, userPromptPatches).after
-				: run.input.content;
-
-		const runInjections = sessionId ? this.deps.injections.consumeRunInjections(sessionId) : [];
-		const skillInjections = runInjections.filter((entry) => entry.kind === 'skill');
-		const hookInjections = runInjections.filter((entry) => entry.kind === 'hook');
-		const toolInjections = runInjections.filter((entry) => entry.kind === 'tool');
-
-		log.info('run.injections', {
-			message: 'Resolved runtime injections for run',
-			trace: { projectId: run.projectId, runId: run.runId, sessionId },
-			data: {
-				agentSpaceSkills: agentSpaceSkills.map((skill) => skill.name),
-				skills: skillInjections.map((entry) => entry.name),
-				hooks: hookInjections.map((entry) => entry.name),
-				tools: toolInjections.map((entry) => entry.name),
-			},
+		const { prompt: injectedPrompt } = this.promptComposer.compose({
+			projectId: run.projectId,
+			runId: run.runId,
+			sessionId,
+			basePrompt: run.input.content,
+			agentSpaceSkills,
 		});
-
-		// Combine runtime injections with agent space skills
-		const allSkillMarkdown = [
-			...agentSpaceSkills.map((s) => s.markdown),
-			...skillInjections.map((entry) => entry.markdown),
-		];
-		const injectedPrompt =
-			allSkillMarkdown.length > 0
-				? `${patchedPrompt}\n\n${allSkillMarkdown.join('\n\n')}`
-				: patchedPrompt;
 
 		await this.deps.session.sendUserPrompt(run.projectId, injectedPrompt, {
 			attachments: run.input.attachments,
@@ -1839,18 +1559,9 @@ export class RunManager {
 			sessionId,
 		);
 
-		// Track completed run in history (most recent first, per session)
-		const completed = this.completedBySession.get(key) ?? [];
-		completed.unshift(run);
-		// Keep only the most recent N runs
-		if (completed.length > MAX_COMPLETED_RUNS_PER_SESSION) {
-			const evicted = completed.pop();
-			if (evicted) this.byRunId.delete(evicted.runId);
-		}
-		this.completedBySession.set(key, completed);
-
-		this.activeBySession.delete(key);
-		this.persistRun(run);
+		this.store.clearActive(key);
+		this.store.addCompleted(key, run, MAX_COMPLETED_RUNS_PER_SESSION);
+		this.store.persistRun(run);
 		this.maybeStartNext(projectId, sessionId);
 		this.notifyRunCompleted(projectId);
 	}

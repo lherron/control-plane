@@ -74,8 +74,9 @@ Use this tool when:
 		execute: async (
 			_toolCallId: string,
 			_params: Record<string, never>,
-			_signal?: AbortSignal,
 			_onUpdate?: unknown,
+			_ctx?: unknown,
+			_signal?: AbortSignal,
 		) => {
 			const info = await getInfo();
 			const formatted = formatProjectInfo(info);

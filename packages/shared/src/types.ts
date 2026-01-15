@@ -305,6 +305,7 @@ export type MaterializedManifestEntry =
 export interface ProjectMaterializedManifest {
 	version: 1;
 	projectId: ProjectId;
+	/** @deprecated Use projectId instead. */
 	spaceId?: ProjectId;
 	generatedAt: number;
 	entries: MaterializedManifestEntry[];
@@ -787,6 +788,7 @@ export type SideEffect =
 	| { t: 'run.cancel'; projectId: ProjectId; runId: RunId; reason?: string };
 
 export type LedgerEvent = {
+	/** @deprecated Use projectId instead. */
 	spaceId?: ProjectId;
 } & (
 	| {

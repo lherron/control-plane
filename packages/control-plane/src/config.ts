@@ -1,6 +1,14 @@
 import os from 'node:os';
 import { join } from 'node:path';
 
+const warnedLegacyEnv = new Set<string>();
+
+const warnLegacyEnv = (legacyKey: string, preferredKey: string) => {
+	if (warnedLegacyEnv.has(legacyKey)) return;
+	warnedLegacyEnv.add(legacyKey);
+	console.warn(`[config] ${legacyKey} is deprecated; use ${preferredKey} instead.`);
+};
+
 export interface ControlPlaneConfig {
 	host: string;
 	port: number;
@@ -50,6 +58,9 @@ export function loadConfig(): ControlPlaneConfig {
 	const wrkqBin = process.env.WRKQ_BIN || 'wrkq';
 	const wrkqadmBin = process.env.WRKQADM_BIN || 'wrkqadm';
 	const wrkqDbPath = process.env.CP_WRKQ_DB_PATH || process.env.WRKQ_DB_PATH;
+	if (!process.env.CP_WRKQ_DB_PATH && process.env.WRKQ_DB_PATH) {
+		warnLegacyEnv('WRKQ_DB_PATH', 'CP_WRKQ_DB_PATH');
+	}
 
 	// Ghostty terminal API configuration
 	const ghosttyApiPort = Number.parseInt(process.env.GHOSTTY_API_PORT || '19999', 10);
@@ -57,8 +68,14 @@ export function loadConfig(): ControlPlaneConfig {
 
 	// Agent Spaces configuration - CP_SPACES_HOME preferred, ASP_HOME for compat
 	const aspHome = process.env.CP_SPACES_HOME || process.env.ASP_HOME || join(os.homedir(), '.asp');
+	if (!process.env.CP_SPACES_HOME && process.env.ASP_HOME) {
+		warnLegacyEnv('ASP_HOME', 'CP_SPACES_HOME');
+	}
 	const agentSpacesRegistryPath =
 		process.env.CP_SPACES_REGISTRY_PATH || process.env.ASP_REGISTRY_PATH;
+	if (!process.env.CP_SPACES_REGISTRY_PATH && process.env.ASP_REGISTRY_PATH) {
+		warnLegacyEnv('ASP_REGISTRY_PATH', 'CP_SPACES_REGISTRY_PATH');
+	}
 	const agentSpaces = {
 		aspHome,
 		registryPath: agentSpacesRegistryPath || undefined,

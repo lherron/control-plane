@@ -14,6 +14,7 @@ import {
 	type AgentSession,
 	AuthStorage,
 	SessionManager,
+	type ToolDefinition,
 	createAgentSession,
 	discoverModels,
 } from '@mariozechner/pi-coding-agent';
@@ -145,33 +146,30 @@ export class MasterSession {
 			});
 
 			// Build custom tools array - start with core tools
-			const customTools: Array<{ tool: never }> = [
-				{ tool: decisionTool as never },
-				{ tool: createTimeTool() as never },
-			];
+			const customTools: ToolDefinition[] = [decisionTool, createTimeTool()];
 
 			// Add context tools if callbacks are provided
 			if (this.config.getBlasterStatus) {
-				customTools.push({ tool: createBlasterStatusTool(this.config.getBlasterStatus) as never });
+				customTools.push(createBlasterStatusTool(this.config.getBlasterStatus));
 			}
 			if (this.config.getProjectInfo) {
-				customTools.push({ tool: createProjectInfoTool(this.config.getProjectInfo) as never });
+				customTools.push(createProjectInfoTool(this.config.getProjectInfo));
 			}
 
 			// Add control tools if callbacks are provided
 			if (this.config.cancelRun) {
-				customTools.push({ tool: createCancelRunTool(this.config.cancelRun) as never });
+				customTools.push(createCancelRunTool(this.config.cancelRun));
 			}
 
 			// Add preference tools if callbacks are provided
 			if (this.config.getPreference) {
-				customTools.push({ tool: createGetPreferenceTool(this.config.getPreference) as never });
+				customTools.push(createGetPreferenceTool(this.config.getPreference));
 			}
 			if (this.config.setPreference) {
-				customTools.push({ tool: createSetPreferenceTool(this.config.setPreference) as never });
+				customTools.push(createSetPreferenceTool(this.config.setPreference));
 			}
 			if (this.config.listPreferences) {
-				customTools.push({ tool: createListPreferencesTool(this.config.listPreferences) as never });
+				customTools.push(createListPreferencesTool(this.config.listPreferences));
 			}
 
 			// Note: Context compaction is handled automatically by pi-session
@@ -187,8 +185,6 @@ export class MasterSession {
 				tools: [],
 				// Custom tools: make_decision + optionally status/context tools
 				customTools,
-				// No hooks
-				hooks: [],
 				// No skills
 				skills: [],
 				// No context files

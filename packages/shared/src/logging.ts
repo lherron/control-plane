@@ -9,7 +9,8 @@
  * - Correlation via trace fields
  */
 
-import { appendFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs';
+import { appendFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -307,6 +308,8 @@ export class FileSink implements LogSink {
 	private subDir?: string;
 	private currentDate: string;
 	private currentPath: string;
+	private pending: Promise<void> = Promise.resolve();
+	private lastDir?: string;
 
 	constructor(options: {
 		component: LogComponent;
@@ -332,12 +335,28 @@ export class FileSink implements LogSink {
 			this.cleanup();
 		}
 
-		try {
-			mkdirSync(dirname(this.currentPath), { recursive: true });
-			appendFileSync(this.currentPath, `${JSON.stringify(event)}\n`);
-		} catch {
-			// Best effort - don't fail on logging errors
-		}
+		const line = `${JSON.stringify(event)}\n`;
+		const path = this.currentPath;
+		const dir = dirname(path);
+		this.pending = this.pending
+			.then(async () => {
+				try {
+					if (this.lastDir !== dir) {
+						mkdirSync(dir, { recursive: true });
+						this.lastDir = dir;
+					}
+					await appendFile(path, line);
+				} catch {
+					// Best effort - don't fail on logging errors
+				}
+			})
+			.catch(() => {
+				// Swallow errors to keep queue alive
+			});
+	}
+
+	flush(): void {
+		void this.pending;
 	}
 
 	private getDateString(): string {

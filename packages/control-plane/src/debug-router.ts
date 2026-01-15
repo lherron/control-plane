@@ -29,8 +29,8 @@ export function createDebugRouter(deps: {
 		return res.json(entries);
 	});
 
-	router.post('/ledger/dump', (req, res) => {
-		const path = deps.ledger.dumpJsonl(deps.stateDir);
+	router.post('/ledger/dump', async (req, res) => {
+		const path = await deps.ledger.dumpJsonl(deps.stateDir);
 		return res.json({ path });
 	});
 
