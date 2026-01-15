@@ -278,8 +278,9 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Fix Write/Edit formatting lying on failure (only pretty format when !isError)
   - `onHookEvent()` is now a thin adapter and delegates to HookEventHandler
 
-### 16. [TODO] Extract RunCompleter (RunManager PR 7)
+### 16. [DONE] Extract RunCompleter (RunManager PR 7)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 7
+**Verification Status:** DONE - 2026-01-15
 
 - **Description:** Centralize run completion logic
 - **Files Affected:**

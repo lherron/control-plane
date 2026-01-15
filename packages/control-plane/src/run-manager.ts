@@ -16,7 +16,7 @@ import type {
 	SessionId,
 	SessionRecord,
 } from '@lherron/shared';
-import { createLogger, extractLastAssistantResponse } from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 import type { AgentSpacesService } from './agent-spaces-integration.js';
 import { AgentSpacesPreparer } from './agent-spaces-preparer.js';
 import { HookEventHandler } from './hook-event-handler.js';
@@ -24,6 +24,7 @@ import type { InjectionRegistry } from './injection-registry.js';
 import type { Ledger } from './ledger.js';
 import { PromptComposer } from './prompt-composer.js';
 import type { IRunHistoryRepository, ISessionRepository } from './repository-interfaces.js';
+import { RunCompleter } from './run-completer.js';
 import { RunStarter } from './run-starter.js';
 import { transitionRunStatus } from './run-state-machine.js';
 import { RunStore } from './run-store.js';
@@ -104,6 +105,7 @@ export class RunManager {
 	private readonly promptComposer: PromptComposer;
 	private readonly runStarter: RunStarter;
 	private readonly hookEventHandler: HookEventHandler;
+	private readonly runCompleter: RunCompleter;
 
 	constructor(
 		private readonly deps: {
@@ -138,6 +140,11 @@ export class RunManager {
 			getGatewayConnected: deps.getGatewayConnected,
 			getProject: deps.getProject,
 			getSession: deps.getSession,
+		});
+		this.runCompleter = new RunCompleter({
+			session: deps.session,
+			emitEvent: deps.emitEvent,
+			setStatus: (projectId, runId, status) => this.setStatus(projectId, runId, status),
 		});
 		this.hookEventHandler = new HookEventHandler({
 			emitEvent: deps.emitEvent,
@@ -1020,119 +1027,15 @@ export class RunManager {
 
 		const sessionId = getSessionIdFromRun(run);
 		const key = sessionKey(projectId, sessionId);
-		const transcriptPath =
-			typeof hook.transcript_path === 'string' ? hook.transcript_path : undefined;
-		const lastResponse = typeof hook.last_response === 'string' ? hook.last_response : undefined;
-
-		// Fetch SDK session ID from backend (for claude -r resume support)
-		let sdkSessionId: string | undefined;
-		try {
-			const status = await this.deps.session.status(projectId, sessionId);
-			sdkSessionId = status.sdkSessionId;
-		} catch {
-			// Ignore - sdkSessionId will be undefined
-		}
-		if (sdkSessionId) {
-			log.info('run.sdk-session', {
-				message: 'Resolved SDK session id for run',
-				trace: { projectId, runId: run.runId, sessionId },
-				data: { sdkSessionId },
-			});
-		}
-
-		// Try transcript path first (when provided), then last_response, then fallback
-		let output: string;
-		if (transcriptPath) {
-			output = extractLastAssistantResponse(transcriptPath);
-		} else if (lastResponse) {
-			output = lastResponse;
-		} else {
-			output = '[completed]';
-		}
-
-		const now = Date.now();
-		this.setStatus(projectId, run.runId, 'completed');
-		run.completedAt = now;
-
-		if (output !== '[completed]') {
-			const response = truncateText(output, MAX_RESPONSE_BYTES);
-			run.finalOutput = response.value;
-			run.finalOutputTruncated = response.truncated;
-		}
-
-		// Only emit assistant message events if we have actual content
-		// Skip for backends that stream their own content (like pi)
-		if (output !== '[completed]') {
-			const assistantMessageId = randomUUID();
-			this.deps.emitEvent(
-				projectId,
-				{
-					type: 'message_start',
-					messageId: assistantMessageId,
-					message: {
-						role: 'assistant',
-						content: output,
-					},
-				},
-				run.runId,
-				sessionId,
-			);
-			this.deps.emitEvent(
-				projectId,
-				{
-					type: 'message_end',
-					messageId: assistantMessageId,
-					message: {
-						role: 'assistant',
-						content: output,
-					},
-				},
-				run.runId,
-				sessionId,
-			);
-		}
-
-		// Emit turn_end
 		const turnId = this.turnIds.get(run.runId);
 		this.turnIds.delete(run.runId);
-		this.deps.emitEvent(
+		await this.runCompleter.complete({
 			projectId,
-			{
-				type: 'turn_end',
-				turnId,
-			},
-			run.runId,
+			run,
+			hook,
 			sessionId,
-		);
-
-		// Emit agent_end (use CP sessionId, include SDK session ID for resume)
-		this.deps.emitEvent(
-			projectId,
-			{
-				type: 'agent_end',
-				sessionId: sessionId ?? run.runId,
-				sdkSessionId,
-				reason: 'completed',
-			},
-			run.runId,
-			sessionId,
-		);
-
-		// Emit run_completed
-		// Only include finalOutput if we have actual content (not fallback placeholder)
-		this.deps.emitEvent(
-			projectId,
-			{
-				type: 'run_completed',
-				runId: run.runId,
-				projectId,
-				completedAt: now,
-				...(output !== '[completed]' && { finalOutput: output }),
-				...(sdkSessionId && { sdkSessionId }),
-			},
-			run.runId,
-			sessionId,
-		);
+			turnId,
+		});
 
 		this.store.clearActive(key);
 		this.store.addCompleted(key, run, MAX_COMPLETED_RUNS_PER_SESSION);
