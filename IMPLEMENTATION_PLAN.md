@@ -215,19 +215,22 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Expose narrow methods for lookup/queue/active/completed operations
   - Introduce shared `truncateText` helper in `run-text.ts` to keep RunStore and RunManager consistent
 
-### 12. [TODO] Add RunStateMachine (RunManager PR 3)
+### 12. [DONE] Add RunStateMachine (RunManager PR 3)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 3
+**Verification Status:** DONE - 2026-01-15
 
 - **Description:** Create explicit state machine with transition table and guards
 - **Files Affected:**
   - Create: `packages/control-plane/src/run-state-machine.ts`
   - `packages/control-plane/src/run-manager.ts`
+  - Create: `packages/control-plane/src/tests/run-state-machine.test.ts`
 - **Dependencies:** Item 11 (RunStore)
 - **Details:**
   - Define states: queued, launched, injecting, running, awaiting_permission, completed, failed, cancelled
-  - Define allowed transitions
+  - Define allowed transitions and explicit invalid-transition handling
   - Make terminal states absorbing
-  - Route all `setStatus()` calls through machine
+  - Route all `setStatus()` calls through machine with invalid-transition logging
+  - Add focused state-machine tests to lock lifecycle invariants
 
 ### 13. [TODO] Extract RunStarter (RunManager PR 4)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 4

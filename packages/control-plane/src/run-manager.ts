@@ -24,6 +24,7 @@ import type { InjectionRegistry } from './injection-registry.js';
 import type { Ledger } from './ledger.js';
 import { PromptComposer } from './prompt-composer.js';
 import type { IRunHistoryRepository, ISessionRepository } from './repository-interfaces.js';
+import { transitionRunStatus } from './run-state-machine.js';
 import { RunStore } from './run-store.js';
 import { truncateText } from './run-text.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
@@ -825,6 +826,16 @@ export class RunManager {
 		const run = this.store.getRun(runId);
 		if (!run || run.projectId !== projectId) return;
 		const from = run.status;
+		const transition = transitionRunStatus(from, to);
+		if (!transition.allowed) {
+			log.warn('run.state.invalid', {
+				message: 'Invalid run state transition',
+				trace: { projectId, runId },
+				data: { from, to, reason: transition.reason },
+			});
+			return;
+		}
+		if (!transition.changed) return;
 		run.status = to;
 		if ((to === 'completed' || to === 'failed' || to === 'cancelled') && !run.completedAt) {
 			run.completedAt = Date.now();
