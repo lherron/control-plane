@@ -10,24 +10,25 @@ import type {
 	RuntimeSettings,
 } from '@lherron/shared';
 import {
-	type AgentSession,
 	AuthStorage,
+	PiSession as ExecutionPiSession,
 	type ExtensionAPI,
 	type ExtensionFactory,
-	SessionManager,
+	type PiSdkBundleLoadResult,
 	type Skill,
 	type ToolDefinition,
 	buildSystemPrompt,
-	createAgentSession,
 	createCodingTools,
-	discoverAndLoadExtensions,
+	createEventBus,
+	createPermissionHook,
 	discoverContextFiles,
+	discoverExtensions,
 	discoverModels,
 	discoverSkills,
+	loadPiSdkBundle,
 	loadSettings,
-} from '@mariozechner/pi-coding-agent';
+} from 'spaces-execution/pi-session';
 import { type PiAgentSessionEvent, mapPiEventToRexEvent } from './event-adapter.js';
-import { createCPPermissionHook } from './hooks/cp-permission-hook.js';
 import type { EmitRexEvent, PiHookEventBusAdapter } from './pi-backend.js';
 import { materializeSkills } from './skills/materializer.js';
 import { transpileExtensionFactory, transpileToolFactory } from './transpiler/index.js';
@@ -82,6 +83,7 @@ export interface PiSessionConfig {
 	codeSource?: 'injected' | 'materialized';
 	materializedDir?: string;
 	materializedCwd?: 'project' | 'materialized';
+	piSdkBundleDir?: string;
 	systemPrompt?: string;
 	injectionProvider?: {
 		getSessionInjections: (sessionId: string) => import('@lherron/shared').CodeInjection[];
@@ -121,16 +123,12 @@ export type PiSessionState = 'idle' | 'running' | 'streaming' | 'stopped' | 'err
  * without Rex permission gating. Use the agent-sdk backend for full permission support.
  */
 export class PiSession {
-	private state: PiSessionState = 'idle';
-	private lastActivityAt: number = Date.now();
 	private sessionId: string;
 	private currentRunId?: string;
 	private materializedManifest?: ProjectMaterializedManifest | null;
 	private resolvedAgentDir?: string;
-
-	// Pi session components (set during start)
-	private agentSession: AgentSession | null = null;
-	private unsubscribe?: () => void;
+	private piSdkBundle?: PiSdkBundleLoadResult | null;
+	private readonly runtime: ExecutionPiSession;
 
 	constructor(
 		private readonly config: PiSessionConfig,
@@ -139,6 +137,21 @@ export class PiSession {
 	) {
 		// Use CP-canonical sessionId if provided, otherwise generate one
 		this.sessionId = config.customSessionId ?? `pi-${config.projectId}-${Date.now()}`;
+		this.runtime = new ExecutionPiSession({
+			ownerId: config.projectId,
+			cwd: config.cwd,
+			model: config.model,
+			provider: config.provider,
+			thinkingLevel: config.thinkingLevel,
+			persistSessions: config.persistSessions,
+			sessionPath: config.customSessionPath,
+			sessionId: this.sessionId,
+			systemPrompt: config.systemPrompt,
+			additionalExtensionPaths: config.additionalTools,
+			agentDir: this.getAgentDir(),
+			hookEventBus: this.hookEventBus,
+			onEvent: (event: PiAgentSessionEvent, runId?: string) => this.handlePiEvent(event, runId),
+		});
 	}
 
 	/**
@@ -165,96 +178,40 @@ export class PiSession {
 	 * Start the pi session.
 	 */
 	async start(): Promise<void> {
-		if (this.state !== 'idle') {
-			throw new Error(`Cannot start session in state: ${this.state}`);
-		}
+		const agentDir = this.getAgentDir();
+		const piBundle = await this.loadPiSdkBundle();
 
-		try {
-			const agentDir = this.getAgentDir();
+		const projectSkills = await this.buildProjectSkills();
+		const injectionSkills = await this.buildInjectionSkills();
+		const projectHooks = await this.buildProjectHooks();
+		const injectionHooks = await this.buildInjectionHooks();
+		const projectTools = await this.buildProjectToolExtensions();
+		const injectionTools = await this.buildInjectionToolExtensions();
 
-			// Set up auth storage and model registry (like shim-lite does)
-			const globalAgentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent');
-			const authStorage = new AuthStorage(resolveAuthStoragePath(globalAgentDir));
-			const modelRegistry = discoverModels(authStorage, globalAgentDir);
-
-			// Find model if specified using the model registry
-			let model = undefined;
-			if (this.config.model && this.config.provider) {
-				const found = modelRegistry.find(this.config.provider, this.config.model);
-				model = found ?? undefined;
-				if (!model) {
-					console.warn(
-						`[session-pi] Model not found: ${this.config.provider}:${this.config.model}. Falling back to defaults.`,
-					);
-				}
-			}
-
-			// Determine session manager based on config
-			// Use custom session path if provided (for threaded sessions),
-			// otherwise use default cwd-based path
-			let sessionManager;
-			if (!this.config.persistSessions) {
-				sessionManager = SessionManager.inMemory();
-			} else if (this.config.customSessionPath) {
-				// Use custom path for session-specific persistence
-				sessionManager = SessionManager.create(this.config.customSessionPath);
-			} else {
-				// Default: use space cwd
-				sessionManager = SessionManager.create(this.config.cwd);
-			}
-
-			const projectSkills = await this.buildProjectSkills();
-			const injectionSkills = await this.buildInjectionSkills();
-			const projectHooks = await this.buildProjectHooks();
-			const injectionHooks = await this.buildInjectionHooks();
-			const projectTools = await this.buildProjectToolExtensions();
-			const injectionTools = await this.buildInjectionToolExtensions();
-			const extensions = [
-				createCPPermissionHook({
-					projectId: this.config.projectId,
-					hookEventBus: this.hookEventBus,
-					sessionId: this.sessionId,
-					cwd: this.config.cwd,
-				}),
-				...projectHooks,
-				...injectionHooks,
-				...projectTools,
-				...injectionTools,
-			];
-			const skills = [...projectSkills, ...injectionSkills];
-
-			// Create the agent session using the SDK factory
-			const appendPrompt = this.config.systemPrompt;
-
-			const { session } = await createAgentSession({
+		const extensions = [
+			createPermissionHook({
+				ownerId: this.config.projectId,
+				hookEventBus: this.hookEventBus,
+				sessionId: this.sessionId,
 				cwd: this.config.cwd,
-				agentDir,
-				model,
-				thinkingLevel: this.mapThinkingLevel(this.config.thinkingLevel),
-				authStorage,
-				modelRegistry,
-				...(appendPrompt
-					? {
-							systemPrompt: (defaultPrompt: string) => `${defaultPrompt}\n\n${appendPrompt}`,
-						}
-					: {}),
-				additionalExtensionPaths: [...(this.config.additionalTools ?? [])],
-				skills,
-				extensions,
-				sessionManager,
-			});
+			}),
+			...(piBundle?.extensions ?? []),
+			...projectHooks,
+			...injectionHooks,
+			...projectTools,
+			...injectionTools,
+		];
+		const skills = [...(piBundle?.skills ?? []), ...projectSkills, ...injectionSkills];
+		const contextFiles = [...(piBundle?.contextFiles ?? [])];
+		const globalAgentDir = this.resolveGlobalAgentDir(piBundle);
 
-			this.agentSession = session;
-
-			// Subscribe to events and forward to Rex
-			this.subscribeToEvents();
-
-			this.state = 'running';
-			this.lastActivityAt = Date.now();
-		} catch (error) {
-			this.state = 'error';
-			throw error;
-		}
+		await this.runtime.start({
+			skills,
+			extensions,
+			contextFiles,
+			agentDir,
+			globalAgentDir,
+		});
 	}
 
 	private resolveMaterializedDir(): string | undefined {
@@ -287,7 +244,8 @@ export class PiSession {
 			const materializedDir = this.resolveMaterializedDir();
 			const agentDir = this.getAgentDir();
 			if (!manifest || !materializedDir) {
-				return discoverSkills(this.config.cwd, agentDir, loadSettings(this.config.cwd).skills);
+				return discoverSkills(this.config.cwd, agentDir, loadSettings(this.config.cwd).skills)
+					.skills;
 			}
 			const settings = loadSettings(this.config.cwd);
 			const skillsSettings = settings.skills ?? {};
@@ -304,7 +262,7 @@ export class PiSession {
 				enablePiUser: false,
 				customDirectories,
 			} as Parameters<typeof discoverSkills>[2];
-			const discovered = discoverSkills(this.config.cwd, agentDir, discoverySettings);
+			const discovered = discoverSkills(this.config.cwd, agentDir, discoverySettings).skills;
 
 			const enabledPaths = new Set(
 				manifest.entries
@@ -333,7 +291,7 @@ export class PiSession {
 			enableClaudeProject: true,
 			enablePiProject: true,
 		} as Parameters<typeof discoverSkills>[2];
-		const discovered = discoverSkills(this.config.cwd, agentDir, skillsSettings);
+		const discovered = discoverSkills(this.config.cwd, agentDir, skillsSettings).skills;
 		console.log('[pi-session] Skill discovery:', {
 			cwd: this.config.cwd,
 			agentDir,
@@ -518,59 +476,23 @@ export class PiSession {
 	 * @param runId The CP-assigned run ID to correlate events with
 	 */
 	async sendPrompt(text: string, runId?: string): Promise<void> {
-		if (this.state !== 'running' || !this.agentSession) {
-			throw new Error(`Cannot send prompt in state: ${this.state}`);
-		}
-
-		this.lastActivityAt = Date.now();
-		this.state = 'streaming';
-
-		try {
-			// Use CP's runId if provided, otherwise generate one
-			this.currentRunId = runId ?? `run-${Date.now()}`;
-
-			// Call pi's prompt method
-			await this.agentSession.prompt(text);
-		} catch (error) {
-			console.error('[session-pi] Error in sendPrompt:', error);
-			throw error;
-		} finally {
-			this.state = 'running';
-		}
+		// Use CP's runId if provided, otherwise generate one
+		this.currentRunId = runId ?? `run-${Date.now()}`;
+		await this.runtime.sendPrompt(text, this.currentRunId);
 	}
 
 	/**
 	 * Stop the pi session.
 	 */
 	async stop(reason?: string): Promise<void> {
-		if (this.state === 'stopped') return;
-
-		// Unsubscribe from events
-		if (this.unsubscribe) {
-			this.unsubscribe();
-			this.unsubscribe = undefined;
-		}
-
-		// Abort any running operations
-		if (this.agentSession) {
-			this.agentSession.abort();
-		}
-
-		// Emit a hook for session end
-		this.hookEventBus.emitHook(this.config.projectId, {
-			hook_event_name: 'SessionEnd',
-			reason,
-			cwd: this.config.cwd,
-		});
-
-		this.state = 'stopped';
+		await this.runtime.stop(reason);
 	}
 
 	/**
 	 * Check if the session is healthy.
 	 */
 	isHealthy(): boolean {
-		return this.state === 'running' || this.state === 'streaming';
+		return this.runtime.isHealthy();
 	}
 
 	/**
@@ -584,24 +506,28 @@ export class PiSession {
 	 * Get the last activity timestamp.
 	 */
 	getLastActivityAt(): number {
-		return this.lastActivityAt;
+		return this.runtime.getLastActivityAt();
 	}
 
 	/**
 	 * Get the current state.
 	 */
 	getState(): PiSessionState {
-		return this.state;
+		return this.runtime.getState();
 	}
 
 	async previewPrompt(userPrompt?: string): Promise<PromptContext> {
 		const settings = loadSettings(this.config.cwd);
 		const agentDir = this.getAgentDir();
-		const globalAgentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), '.pi', 'agent');
+		const piBundle = await this.loadPiSdkBundle();
+		const globalAgentDir = this.resolveGlobalAgentDir(piBundle);
 		const authStorage = new AuthStorage(resolveAuthStoragePath(globalAgentDir));
 		const modelRegistry = discoverModels(authStorage, globalAgentDir);
-		const contextFiles = discoverContextFiles(this.config.cwd, agentDir);
-		const skills = await this.buildProjectSkills();
+		const contextFiles = [
+			...discoverContextFiles(this.config.cwd, agentDir),
+			...(piBundle?.contextFiles ?? []),
+		];
+		const skills = [...(piBundle?.skills ?? []), ...(await this.buildProjectSkills())];
 		const builtInTools = createCodingTools(this.config.cwd);
 		const materializedManifest =
 			this.config.codeSource === 'materialized' ? await this.loadMaterializedManifest() : null;
@@ -671,6 +597,7 @@ export class PiSession {
 
 		const projectTools = projectCode.tools.filter((entry) => entry.enabled);
 		const projectHooks = projectCode.hooks.filter((entry) => entry.enabled);
+		const bundleHooks = piBundle?.manifest.hooks ?? [];
 
 		const appendPrompt = this.config.systemPrompt;
 		const basePrompt = buildSystemPrompt({
@@ -743,9 +670,12 @@ export class PiSession {
 			})),
 		];
 
-		const extensionDefinitions = agentDir
-			? await discoverAndLoadExtensions(settings.extensions ?? [], this.config.cwd, agentDir)
-			: await discoverAndLoadExtensions(settings.extensions ?? [], this.config.cwd);
+		const previewEventBus = createEventBus();
+		const extensionDefinitions = await discoverExtensions(
+			previewEventBus,
+			this.config.cwd,
+			agentDir,
+		);
 		for (const { path, error } of extensionDefinitions.errors) {
 			console.error(`Failed to load extension "${path}": ${error}`);
 		}
@@ -755,6 +685,10 @@ export class PiSession {
 			...extensionDefinitions.extensions.map((extension) => ({
 				path: extension.path,
 				events: [...extension.handlers.keys()],
+			})),
+			...bundleHooks.map((hook) => ({
+				path: hook.script,
+				events: [hook.event],
 			})),
 			...projectHooks.map((hook) => ({
 				path: `${hookPathPrefix}:${hook.codeId}`,
@@ -891,71 +825,38 @@ export class PiSession {
 	}
 
 	/**
-	 * Subscribe to pi's event stream and forward to Rex.
+	 * Forward pi session events to Rex.
 	 */
-	private subscribeToEvents(): void {
-		if (!this.agentSession) {
-			console.warn('[session-pi] AgentSession not available');
-			return;
+	private handlePiEvent(event: PiAgentSessionEvent, runId?: string): void {
+		const resolvedRunId = runId ?? this.currentRunId;
+		const rexEvents = mapPiEventToRexEvent(event, this.config.projectId, resolvedRunId);
+		for (const rexEvent of rexEvents) {
+			this.emitRexEvent(this.config.projectId, rexEvent, resolvedRunId);
 		}
-
-		this.unsubscribe = this.agentSession.subscribe((event) => {
-			this.lastActivityAt = Date.now();
-
-			// Cast SDK event to our local type for the event adapter
-			const piEvent = event as PiAgentSessionEvent;
-
-			// Map pi event to Rex event(s)
-			const rexEvents = mapPiEventToRexEvent(piEvent, this.config.projectId, this.currentRunId);
-
-			// Emit each Rex event
-			for (const rexEvent of rexEvents) {
-				this.emitRexEvent(this.config.projectId, rexEvent, this.currentRunId);
-			}
-
-			// Also emit hooks for tool lifecycle events (for legacy compatibility)
-			this.emitHookForEvent(piEvent);
-		});
 	}
 
-	/**
-	 * Emit hooks for pi events (legacy compatibility with hook-based systems).
-	 * Includes session_id for proper session-scoped routing.
-	 */
-	private emitHookForEvent(event: PiAgentSessionEvent): void {
-		switch (event.type) {
-			case 'tool_execution_start':
-				this.hookEventBus.emitHook(this.config.projectId, {
-					hook_event_name: 'PreToolUse',
-					tool_name: event.toolName,
-					tool_input: event.args,
-					tool_use_id: event.toolCallId,
-					cwd: this.config.cwd,
-					session_id: this.sessionId,
-				});
-				break;
-
-			case 'tool_execution_end':
-				this.hookEventBus.emitHook(this.config.projectId, {
-					hook_event_name: 'PostToolUse',
-					tool_name: event.toolName,
-					tool_input: event.args,
-					tool_response: event.result,
-					tool_use_id: event.toolCallId,
-					is_error: event.isError,
-					cwd: this.config.cwd,
-					session_id: this.sessionId,
-				});
-				break;
-
-			case 'agent_end':
-				this.hookEventBus.emitHook(this.config.projectId, {
-					hook_event_name: 'Stop',
-					cwd: this.config.cwd,
-					session_id: this.sessionId,
-				});
-				break;
+	private async loadPiSdkBundle(): Promise<PiSdkBundleLoadResult | null> {
+		if (this.piSdkBundle !== undefined) return this.piSdkBundle;
+		if (!this.config.piSdkBundleDir) {
+			this.piSdkBundle = null;
+			return null;
 		}
+
+		const bundle = await loadPiSdkBundle(this.config.piSdkBundleDir, {
+			cwd: this.config.cwd,
+			agentDir: this.getAgentDir(),
+		});
+		this.piSdkBundle = bundle;
+		return bundle;
+	}
+
+	private resolveGlobalAgentDir(bundle?: PiSdkBundleLoadResult | null): string {
+		return (
+			bundle?.bundleRoot ??
+			this.config.piSdkBundleDir ??
+			process.env.PI_CODING_AGENT_DIR ??
+			join(homedir(), '.pi', 'agent')
+		);
 	}
 }
 

@@ -477,6 +477,7 @@ async function main(): Promise<void> {
 						(process.env.CP_PI_THINKING_LEVEL as 'none' | 'low' | 'medium' | 'high') ?? 'none',
 					stateDir: cfg.stateDir,
 					injectionProvider: injectionRegistry,
+					agentSpaces,
 				},
 			),
 	);

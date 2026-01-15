@@ -22,109 +22,12 @@ import type {
 	TurnEndEvent,
 	TurnStartEvent,
 } from '@lherron/shared';
+import type { PiAgentSessionEvent } from 'spaces-execution/pi-session';
 
-// ============================================================================
-// Pi AgentSessionEvent Types (subset used for mapping)
-// ============================================================================
+// Re-export for consumers
+export type { PiAgentSessionEvent };
 
-/**
- * Pi's AgentSessionEvent union type (simplified for Rex integration).
- * Based on packages/coding-agent/src/core/agent-session.ts
- */
-export type PiAgentSessionEvent =
-	| PiAgentStartEvent
-	| PiAgentEndEvent
-	| PiTurnStartEvent
-	| PiTurnEndEvent
-	| PiMessageStartEvent
-	| PiMessageUpdateEvent
-	| PiMessageEndEvent
-	| PiToolExecutionStartEvent
-	| PiToolExecutionUpdateEvent
-	| PiToolExecutionEndEvent
-	| PiAutoCompactionStartEvent
-	| PiAutoCompactionEndEvent
-	| PiAutoRetryStartEvent
-	| PiAutoRetryEndEvent;
-
-interface PiAgentStartEvent {
-	type: 'agent_start';
-}
-
-interface PiAgentEndEvent {
-	type: 'agent_end';
-	messages?: unknown[];
-}
-
-interface PiTurnStartEvent {
-	type: 'turn_start';
-}
-
-interface PiTurnEndEvent {
-	type: 'turn_end';
-	message?: unknown;
-	toolResults?: unknown[];
-}
-
-interface PiMessageStartEvent {
-	type: 'message_start';
-	message: PiMessage;
-}
-
-interface PiMessageUpdateEvent {
-	type: 'message_update';
-	message?: PiMessage;
-	assistantMessageEvent?: PiAssistantMessageEvent;
-}
-
-interface PiMessageEndEvent {
-	type: 'message_end';
-	message: PiMessage;
-}
-
-interface PiToolExecutionStartEvent {
-	type: 'tool_execution_start';
-	toolCallId: string;
-	toolName: string;
-	args: Record<string, unknown>;
-}
-
-interface PiToolExecutionUpdateEvent {
-	type: 'tool_execution_update';
-	toolCallId: string;
-	toolName: string;
-	args: Record<string, unknown>;
-	partialResult?: unknown;
-}
-
-interface PiToolExecutionEndEvent {
-	type: 'tool_execution_end';
-	toolCallId: string;
-	toolName: string;
-	args?: Record<string, unknown>;
-	result: unknown;
-	isError?: boolean;
-}
-
-// Session-level events (pi-coding-agent additions)
-interface PiAutoCompactionStartEvent {
-	type: 'auto_compaction_start';
-}
-
-interface PiAutoCompactionEndEvent {
-	type: 'auto_compaction_end';
-	summary?: string;
-}
-
-interface PiAutoRetryStartEvent {
-	type: 'auto_retry_start';
-}
-
-interface PiAutoRetryEndEvent {
-	type: 'auto_retry_end';
-}
-
-// Pi message structure
+// Pi message structure (for internal mapping)
 interface PiMessage {
 	role: 'user' | 'assistant' | 'toolResult';
 	content: PiContentBlock[] | string;
@@ -225,16 +128,18 @@ export function mapPiEventToRexEvent(
 				},
 			];
 
-		case 'auto_compaction_end':
+		case 'auto_compaction_end': {
+			const summary = piEvent.summary as string | undefined;
 			return [
 				{
 					type: 'notice',
 					level: 'info',
-					message: `Auto-compaction completed${piEvent.summary ? `: ${piEvent.summary.slice(0, 100)}` : ''}`,
+					message: `Auto-compaction completed${summary ? `: ${summary.slice(0, 100)}` : ''}`,
 					projectId,
 					runId,
 				},
 			];
+		}
 
 		case 'auto_retry_start':
 			return [
@@ -265,27 +170,27 @@ export function mapPiEventToRexEvent(
 	}
 }
 
-function mapAgentStart(_piEvent: PiAgentStartEvent): AgentStartEvent {
+function mapAgentStart(_piEvent: PiAgentSessionEvent): AgentStartEvent {
 	return {
 		type: 'agent_start',
 	};
 }
 
-function mapAgentEnd(piEvent: PiAgentEndEvent): AgentEndEvent {
+function mapAgentEnd(_piEvent: PiAgentSessionEvent): AgentEndEvent {
 	return {
 		type: 'agent_end',
 		reason: 'completed',
 	};
 }
 
-function mapTurnStart(_piEvent: PiTurnStartEvent): TurnStartEvent {
+function mapTurnStart(_piEvent: PiAgentSessionEvent): TurnStartEvent {
 	return {
 		type: 'turn_start',
 	};
 }
 
-function mapTurnEnd(piEvent: PiTurnEndEvent): TurnEndEvent {
-	const toolResults = (piEvent.toolResults ?? []).map((tr: unknown) => {
+function mapTurnEnd(piEvent: PiAgentSessionEvent): TurnEndEvent {
+	const toolResults = ((piEvent.toolResults as unknown[]) ?? []).map((tr: unknown) => {
 		const result = tr as { toolUseId?: string; result?: unknown };
 		return {
 			toolUseId: result.toolUseId ?? '',
@@ -301,65 +206,68 @@ function mapTurnEnd(piEvent: PiTurnEndEvent): TurnEndEvent {
 	};
 }
 
-function mapMessageStart(piEvent: PiMessageStartEvent): MessageStartEvent {
+function mapMessageStart(piEvent: PiAgentSessionEvent): MessageStartEvent {
 	return {
 		type: 'message_start',
-		message: mapPiMessage(piEvent.message),
+		message: mapPiMessage(piEvent.message as PiMessage),
 	};
 }
 
-function mapMessageUpdate(piEvent: PiMessageUpdateEvent): MessageUpdateEvent {
+function mapMessageUpdate(piEvent: PiAgentSessionEvent): MessageUpdateEvent {
 	const event: MessageUpdateEvent = {
 		type: 'message_update',
 	};
 
 	// Handle streaming text deltas (pi-coding-agent uses "delta")
-	if (piEvent.assistantMessageEvent) {
-		const ame = piEvent.assistantMessageEvent;
-		if (ame.type === 'text_delta') {
-			const delta = ame.delta ?? ame.text;
+	const assistantMessageEvent = piEvent.assistantMessageEvent as
+		| PiAssistantMessageEvent
+		| undefined;
+	if (assistantMessageEvent) {
+		if (assistantMessageEvent.type === 'text_delta') {
+			const delta = assistantMessageEvent.delta ?? assistantMessageEvent.text;
 			if (delta) {
 				event.textDelta = delta;
 			}
-		} else if (ame.type === 'text_end' && ame.content) {
+		} else if (assistantMessageEvent.type === 'text_end' && assistantMessageEvent.content) {
 			// Some runtimes provide full content at end instead of deltas
-			event.contentBlocks = [{ type: 'text', text: ame.content }];
+			event.contentBlocks = [{ type: 'text', text: assistantMessageEvent.content }];
 		}
 	}
 
 	// Handle content blocks from partial message
-	if (piEvent.message?.content && Array.isArray(piEvent.message.content)) {
-		event.contentBlocks = mapContentBlocks(piEvent.message.content);
+	const message = piEvent.message as PiMessage | undefined;
+	if (message?.content && Array.isArray(message.content)) {
+		event.contentBlocks = mapContentBlocks(message.content);
 	}
 
 	return event;
 }
 
-function mapMessageEnd(piEvent: PiMessageEndEvent): MessageEndEvent {
+function mapMessageEnd(piEvent: PiAgentSessionEvent): MessageEndEvent {
 	return {
 		type: 'message_end',
-		message: mapPiMessage(piEvent.message),
+		message: mapPiMessage(piEvent.message as PiMessage),
 	};
 }
 
-function mapToolExecutionStart(piEvent: PiToolExecutionStartEvent): ToolExecutionStartEvent {
+function mapToolExecutionStart(piEvent: PiAgentSessionEvent): ToolExecutionStartEvent {
 	return {
 		type: 'tool_execution_start',
-		toolUseId: piEvent.toolCallId,
-		toolName: piEvent.toolName,
-		input: piEvent.args,
+		toolUseId: piEvent.toolCallId ?? '',
+		toolName: piEvent.toolName ?? '',
+		input: piEvent.args ?? {},
 	};
 }
 
-function mapToolExecutionUpdate(piEvent: PiToolExecutionUpdateEvent): ToolExecutionUpdateEvent {
+function mapToolExecutionUpdate(piEvent: PiAgentSessionEvent): ToolExecutionUpdateEvent {
 	return {
 		type: 'tool_execution_update',
-		toolUseId: piEvent.toolCallId,
+		toolUseId: piEvent.toolCallId ?? '',
 		partialOutput: piEvent.partialResult ? String(piEvent.partialResult) : undefined,
 	};
 }
 
-function mapToolExecutionEnd(piEvent: PiToolExecutionEndEvent): ToolExecutionEndEvent {
+function mapToolExecutionEnd(piEvent: PiAgentSessionEvent): ToolExecutionEndEvent {
 	// Convert result to content blocks
 	let resultContent: ContentBlock[];
 	if (typeof piEvent.result === 'string') {
@@ -441,8 +349,8 @@ function mapToolExecutionEnd(piEvent: PiToolExecutionEndEvent): ToolExecutionEnd
 
 	return {
 		type: 'tool_execution_end',
-		toolUseId: piEvent.toolCallId,
-		toolName: piEvent.toolName,
+		toolUseId: piEvent.toolCallId ?? '',
+		toolName: piEvent.toolName ?? '',
 		result: {
 			content: resultContent,
 		},

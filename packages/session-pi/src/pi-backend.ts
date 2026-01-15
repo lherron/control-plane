@@ -52,6 +52,10 @@ export interface PiSessionBackendOptions {
 		getSessionInjections: (sessionId: string) => import('@lherron/shared').CodeInjection[];
 		consumeRunInjections: (sessionId: string) => import('@lherron/shared').CodeInjection[];
 	};
+	/** Optional agent-spaces service for pi-sdk bundle materialization */
+	agentSpaces?: {
+		materializePiSdkForProject(project: ProjectConfig): Promise<{ bundleRoot: string } | null>;
+	} | null;
 }
 
 /**
@@ -99,7 +103,7 @@ export class PiSessionBackend implements SessionBackend {
 		}
 
 		// Resolve configuration from project config and session
-		const config = this.resolveSessionConfig(project, session);
+		const config = await this.resolveSessionConfig(project, session);
 
 		// Create and start new session
 		const piSession = await createPiSession(config, this.hookEventBus, this.emitRexEvent);
@@ -204,7 +208,10 @@ export class PiSessionBackend implements SessionBackend {
 	/**
 	 * Resolve session configuration from project config and optional session record.
 	 */
-	private resolveSessionConfig(project: ProjectConfig, session?: SessionRecord): PiSessionConfig {
+	private async resolveSessionConfig(
+		project: ProjectConfig,
+		session?: SessionRecord,
+	): Promise<PiSessionConfig> {
 		const backend = project.sessionBackend;
 		const piConfig = backend?.kind === 'pi' ? backend : undefined;
 		const codeSource = piConfig?.codeSource ?? 'injected';
@@ -226,6 +233,14 @@ export class PiSessionBackend implements SessionBackend {
 		if (!customSessionPath && session?.sessionId && this.options.stateDir) {
 			// Generate path: <stateDir>/pi/<projectId>/<sessionId>
 			customSessionPath = `${this.options.stateDir}/pi/${project.projectId}/${session.sessionId}`;
+		}
+
+		let piSdkBundleDir: string | undefined;
+		const hasAgentSpacesConfig =
+			(project.agentSpaces && project.agentSpaces.length > 0) || Boolean(project.aspTarget);
+		if (this.options.agentSpaces && hasAgentSpacesConfig) {
+			const bundle = await this.options.agentSpaces.materializePiSdkForProject(project);
+			piSdkBundleDir = bundle?.bundleRoot;
 		}
 
 		// Session-level config overrides (like agent-sdk-session supports)
@@ -251,6 +266,7 @@ export class PiSessionBackend implements SessionBackend {
 			codeSource,
 			materializedDir: resolvedMaterializedDir,
 			materializedCwd,
+			piSdkBundleDir,
 			injectionProvider: this.options.injectionProvider,
 			// Session-specific overrides
 			customSessionPath,

@@ -84,6 +84,25 @@ export interface MaterializedAgentSpaces {
 	lockPath: string;
 }
 
+export interface MaterializedPiSdkBundle {
+	/** Unique ID for this materialization */
+	materializeId: string;
+	/** Space references that were composed */
+	refs: SpaceRefString[];
+	/** Resolved load order */
+	spaceKeys: SpaceKey[];
+	/** Environment hash (lock target envHash) */
+	envHash: Sha256Integrity;
+	/** Bundle root directory for pi-sdk */
+	bundleRoot: string;
+	/** When this was materialized */
+	materializedAt: number;
+	/** When this expires */
+	expiresAt: number;
+	/** Path to the lock file used */
+	lockPath: string;
+}
+
 /**
  * Manages agent-spaces integration for control-plane.
  *
@@ -97,6 +116,7 @@ export class AgentSpacesService {
 	private readonly config: AgentSpacesConfig;
 	private readonly paths: PathResolver;
 	private readonly materialized = new Map<string, MaterializedAgentSpaces>();
+	private readonly piSdkBundles = new Map<string, MaterializedPiSdkBundle>();
 	private cleanupInterval: NodeJS.Timeout | null = null;
 
 	constructor(config?: Partial<AgentSpacesConfig>) {
@@ -210,6 +230,83 @@ export class AgentSpacesService {
 				skills: skills.length,
 				snapshotsCreated: result.snapshotsCreated,
 				envHash: target.envHash,
+			},
+		});
+
+		return materialized;
+	}
+
+	/**
+	 * Get or create a pi-sdk bundle for a project.
+	 * If cached and not expired, returns cached version.
+	 */
+	async materializePiSdkForProject(
+		project: ProjectConfig,
+	): Promise<MaterializedPiSdkBundle | null> {
+		await this.ensureAspHome();
+
+		const registryPath = this.config.registryPath ?? this.paths.repo;
+		const refs = await this.getRefsFromProject(project, registryPath);
+		if (refs.length === 0) {
+			return null;
+		}
+
+		const cacheKey = this.getCacheKey(project.projectId, refs);
+		const cached = this.piSdkBundles.get(cacheKey);
+		if (cached && cached.expiresAt > Date.now() && !this.config.refresh) {
+			log.info('agent-spaces.cache.hit', {
+				message: 'Using cached pi-sdk materialization',
+				data: { projectId: project.projectId, refs },
+			});
+			return cached;
+		}
+
+		log.info('agent-spaces.materialize.pi-sdk.start', {
+			message: `Materializing pi-sdk bundle: ${refs.join(', ')}`,
+			data: { refs, projectId: project.projectId },
+		});
+
+		const lockPath = this.getLockPath(project.projectId);
+		const aspModulesProjectPath = project.aspTarget?.projectPath ?? project.rootDir;
+
+		const result = await materializeFromRefs({
+			targetName: project.projectId,
+			refs,
+			registryPath,
+			aspHome: this.config.aspHome,
+			lockPath,
+			harness: 'pi-sdk',
+			fetchRegistry: this.config.fetchRegistry,
+			refresh: this.config.refresh,
+			projectPath: aspModulesProjectPath,
+		});
+
+		const target = result.lock.targets[project.projectId];
+		if (!target) {
+			throw new Error(`Agent spaces lock missing target: ${project.projectId}`);
+		}
+
+		const now = Date.now();
+		const materialized: MaterializedPiSdkBundle = {
+			materializeId: randomUUID(),
+			refs,
+			spaceKeys: target.loadOrder,
+			envHash: target.envHash,
+			bundleRoot: result.materialization.outputPath,
+			materializedAt: now,
+			expiresAt: now + this.config.materializeTtlMs,
+			lockPath: result.lockPath,
+		};
+
+		this.piSdkBundles.set(cacheKey, materialized);
+
+		log.info('agent-spaces.materialize.pi-sdk.complete', {
+			message: 'Materialized pi-sdk bundle',
+			data: {
+				projectId: project.projectId,
+				refs,
+				envHash: target.envHash,
+				bundleRoot: materialized.bundleRoot,
 			},
 		});
 
@@ -355,6 +452,7 @@ export class AgentSpacesService {
 	private cleanupExpired(): void {
 		const now = Date.now();
 		const expired: string[] = [];
+		const expiredPi: string[] = [];
 
 		for (const [key, value] of this.materialized) {
 			if (value.expiresAt < now) {
@@ -364,6 +462,16 @@ export class AgentSpacesService {
 
 		for (const key of expired) {
 			this.materialized.delete(key);
+		}
+
+		for (const [key, value] of this.piSdkBundles) {
+			if (value.expiresAt < now) {
+				expiredPi.push(key);
+			}
+		}
+
+		for (const key of expiredPi) {
+			this.piSdkBundles.delete(key);
 		}
 	}
 }

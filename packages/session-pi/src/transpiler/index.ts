@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
-import type { ExtensionFactory, ToolDefinition } from '@mariozechner/pi-coding-agent';
 import { build } from 'esbuild';
+import type { ExtensionFactory, ToolDefinition } from 'spaces-execution/pi-session';
 import { TranspilerCache } from './cache.js';
 
 export interface TranspiledModule<T> {
