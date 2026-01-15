@@ -3,11 +3,14 @@ import type {
 	ProjectConfig,
 	ProjectId,
 	RunId,
+	RunKind,
 	SessionBackend,
 	SessionBackendKind,
 	SessionId,
 	SessionRecord,
 	SessionStatus,
+	WorkItemId,
+	WorkItemRoleName,
 } from '@lherron/shared';
 
 export type SessionBackendFactory = () => SessionBackend;
@@ -52,7 +55,15 @@ export class SessionBackendRouter implements SessionBackend {
 	async sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
-		opts?: { attachments?: AttachmentRef[]; runId?: RunId; sessionId?: SessionId },
+		opts?: {
+			attachments?: AttachmentRef[];
+			runId?: RunId;
+			sessionId?: SessionId;
+			workItemId?: WorkItemId;
+			kind?: RunKind;
+			role?: WorkItemRoleName;
+			traceId?: string;
+		},
 	): Promise<void> {
 		const space = this.getProject(projectId);
 		if (!space) throw new Error(`Unknown projectId: ${projectId}`);

@@ -96,6 +96,10 @@ export class RunStarter {
 			attachments: run.input.attachments,
 			runId: run.runId,
 			sessionId,
+			// Pass work item context for CP-aware agents
+			workItemId: run.workItemId,
+			kind: run.kind,
+			role: run.roleName,
 		});
 
 		log.info('run.start.sent', {

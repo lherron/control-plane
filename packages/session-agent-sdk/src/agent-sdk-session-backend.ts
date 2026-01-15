@@ -2,10 +2,13 @@ import type {
 	AttachmentRef,
 	ProjectConfig,
 	ProjectId,
+	RunKind,
 	SessionBackend,
 	SessionId,
 	SessionRecord,
 	SessionStatus,
+	WorkItemId,
+	WorkItemRoleName,
 } from '@lherron/shared';
 import { AgentSession, resolveSessionConfig } from './agent-session.js';
 import type { HookEventBusAdapter } from './hooks-bridge.js';
@@ -157,7 +160,15 @@ export class AgentSDKSessionBackend implements SessionBackend {
 	async sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
-		opts?: { attachments?: AttachmentRef[]; runId?: string; sessionId?: SessionId },
+		opts?: {
+			attachments?: AttachmentRef[];
+			runId?: string;
+			sessionId?: SessionId;
+			workItemId?: WorkItemId;
+			kind?: RunKind;
+			role?: WorkItemRoleName;
+			traceId?: string;
+		},
 	): Promise<void> {
 		const sessionId = opts?.sessionId;
 		if (!sessionId) {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { relative } from 'node:path';
+import { join, relative } from 'node:path';
 import type { ProjectId, Run, RunId, SessionBackend, SessionId } from '@lherron/shared';
 import { createLogger, extractLastAssistantResponse } from '@lherron/shared';
 import type { EmitEvent } from './hook-event-handler.js';
@@ -10,15 +10,43 @@ const log = createLogger({ component: 'control-plane' });
 
 const MAX_RESPONSE_BYTES = Number.parseInt(process.env.CP_RUN_RESPONSE_MAX_BYTES || '131072', 10);
 
+/** Known storage root kinds and their path suffixes relative to stateDir */
+const STORAGE_ROOTS = {
+	cp_transcripts_dir: 'transcripts',
+	cp_media_dir: 'media',
+	cp_recordings_dir: 'recordings',
+	cp_state_dir: '', // Must be last since it matches everything under stateDir
+} as const;
+
 export class RunCompleter {
 	constructor(
 		private readonly deps: {
 			session: SessionBackend;
 			runOutputs: IRunOutputsRepository;
+			stateDir: string;
 			emitEvent: EmitEvent;
 			setStatus: (projectId: ProjectId, runId: string, status: Run['status']) => void;
 		},
 	) {}
+
+	/**
+	 * Try to find a storage root that contains the given absolute path.
+	 * Returns the storage root kind and resolved root path, or null if not under any known root.
+	 */
+	private findStorageRoot(absolutePath: string): { kind: string; rootPath: string } | null {
+		// Check each storage root in order (more specific roots first)
+		for (const [kind, suffix] of Object.entries(STORAGE_ROOTS)) {
+			const rootPath = suffix ? join(this.deps.stateDir, suffix) : this.deps.stateDir;
+			const relativePath = relative(rootPath, absolutePath);
+
+			// If the path is under this root (doesn't start with .. or /)
+			if (!relativePath.startsWith('..') && !relativePath.startsWith('/')) {
+				return { kind, rootPath };
+			}
+		}
+
+		return null;
+	}
 
 	/**
 	 * Register a run output artifact in the database.
@@ -97,6 +125,18 @@ export class RunCompleter {
 		let output: string;
 		if (transcriptPath) {
 			output = extractLastAssistantResponse(transcriptPath);
+
+			// Register transcript as run output if under a known storage root
+			const storageRoot = this.findStorageRoot(transcriptPath);
+			if (storageRoot) {
+				this.registerOutput({
+					runId: run.runId,
+					kind: 'transcript',
+					absolutePath: transcriptPath,
+					storageRootKind: storageRoot.kind,
+					storageRootPath: storageRoot.rootPath,
+				});
+			}
 		} else if (lastResponse) {
 			output = lastResponse;
 		} else {

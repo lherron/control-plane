@@ -871,7 +871,19 @@ export interface SessionBackend {
 	sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
-		opts?: { attachments?: AttachmentRef[]; runId?: RunId; sessionId?: SessionId },
+		opts?: {
+			attachments?: AttachmentRef[];
+			runId?: RunId;
+			sessionId?: SessionId;
+			/** Work item context for multi-agent coordination */
+			workItemId?: WorkItemId;
+			/** Run kind (e.g., triage, implement, review) */
+			kind?: RunKind;
+			/** Role executing this run (e.g., triager, implementer) */
+			role?: WorkItemRoleName;
+			/** Trace ID for distributed tracing */
+			traceId?: string;
+		},
 	): Promise<void>;
 }
 

@@ -2,8 +2,11 @@ import type {
 	AttachmentRef,
 	ProjectConfig,
 	ProjectId,
+	RunKind,
 	SessionBackend,
 	SessionStatus,
+	WorkItemId,
+	WorkItemRoleName,
 } from '@lherron/shared';
 
 export class MockSessionBackend implements SessionBackend {
@@ -31,7 +34,15 @@ export class MockSessionBackend implements SessionBackend {
 	async sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
-		opts?: { attachments?: AttachmentRef[]; runId?: string },
+		opts?: {
+			attachments?: AttachmentRef[];
+			runId?: string;
+			sessionId?: string;
+			workItemId?: WorkItemId;
+			kind?: RunKind;
+			role?: WorkItemRoleName;
+			traceId?: string;
+		},
 	): Promise<void> {
 		const list = this.prompts.get(projectId) ?? [];
 		list.push(text);

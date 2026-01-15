@@ -556,6 +556,7 @@ async function main(): Promise<void> {
 		ledger,
 		runHistory: runHistory ?? undefined,
 		runOutputs,
+		stateDir: cfg.stateDir,
 		runtimePatches,
 		injections: injectionRegistry,
 		agentSpaces: agentSpaces ?? undefined,

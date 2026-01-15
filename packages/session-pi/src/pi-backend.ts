@@ -5,10 +5,13 @@ import type {
 	ProjectConfig,
 	ProjectId,
 	PromptContext,
+	RunKind,
 	SessionBackend,
 	SessionId,
 	SessionRecord,
 	SessionStatus,
+	WorkItemId,
+	WorkItemRoleName,
 } from '@lherron/shared';
 import type { PiSession } from './pi-session.js';
 import { type PiSessionConfig, createPiSession } from './pi-session.js';
@@ -180,7 +183,15 @@ export class PiSessionBackend implements SessionBackend {
 	async sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
-		opts?: { attachments?: AttachmentRef[]; runId?: string; sessionId?: SessionId },
+		opts?: {
+			attachments?: AttachmentRef[];
+			runId?: string;
+			sessionId?: SessionId;
+			workItemId?: WorkItemId;
+			kind?: RunKind;
+			role?: WorkItemRoleName;
+			traceId?: string;
+		},
 	): Promise<void> {
 		const key = sessionKey(projectId, opts?.sessionId);
 		const session = this.sessions.get(key);

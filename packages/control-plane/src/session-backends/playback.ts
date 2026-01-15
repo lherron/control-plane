@@ -4,8 +4,11 @@ import type {
 	AttachmentRef,
 	ProjectConfig,
 	ProjectId,
+	RunKind,
 	SessionBackend,
 	SessionStatus,
+	WorkItemId,
+	WorkItemRoleName,
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 import type { HookEventBus } from '../hook-event-bus.js';
@@ -153,7 +156,15 @@ export class PlaybackSessionBackend implements SessionBackend {
 	async sendUserPrompt(
 		projectId: ProjectId,
 		_text: string,
-		opts?: { attachments?: AttachmentRef[]; runId?: string },
+		opts?: {
+			attachments?: AttachmentRef[];
+			runId?: string;
+			sessionId?: string;
+			workItemId?: WorkItemId;
+			kind?: RunKind;
+			role?: WorkItemRoleName;
+			traceId?: string;
+		},
 	): Promise<void> {
 		void opts;
 		const space = this.requireSpace(projectId);

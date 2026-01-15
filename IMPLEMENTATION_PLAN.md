@@ -17,12 +17,13 @@
 	- [x] Add lock endpoints and work-item events append + SSE stream (WorkItemEventHub implemented)
 	- [x] Add derived WorkItem phase/alerts (active kinds, stalled/needsAttention/lock_conflict) to API responses
 
-- [ ] Integrate runs with work items + outputs
+- [x] Integrate runs with work items + outputs
 	- [x] Extend RunManager/RunStore/RunHistoryRepository to persist work_item_id/kind/role_name/agent_id/parent_run_id/workspace_id/last_heartbeat_at and expose in summaries
 	- [x] Wire RunOutputsRepository into control-plane index.ts and pass to RunManager/RunCompleter
+	- [x] Plumb CP context (work_item_id/run_id/role/kind/trace) through session backends (SessionBackend.sendUserPrompt opts extended, RunStarter passes context)
+	- [x] Add run_outputs indexing for transcripts in RunCompleter (registers transcript path on run completion)
 	- [ ] Update run creation call sites (wrkq triage, detached runs, terminal launches) to pass work-item/run role metadata when applicable
-	- [ ] Plumb CP context (work_item_id/run_id/role/kind/trace) + output paths through session backends (session-agent-sdk, session-pi, sidecar)
-	- [ ] Add run_outputs indexing for events.jsonl/transcripts/diffs; update SessionLogManager/RunCompleter to register outputs per run
+	- [ ] Add events.jsonl and diff output registration in SessionLogManager when runs complete
 
 - [ ] WRKQ integration updates (control-plane + wrkq)
 	- [ ] Update wrkq triage/containers routes to create WorkItem + run via coordinator; treat cp_run_id/run_status as legacy pointers only

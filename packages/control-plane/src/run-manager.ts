@@ -117,6 +117,7 @@ export class RunManager {
 			ledger: Ledger;
 			runHistory?: IRunHistoryRepository;
 			runOutputs: IRunOutputsRepository;
+			stateDir: string;
 			runtimePatches: RuntimePatchStore;
 			injections: InjectionRegistry;
 			agentSpaces?: AgentSpacesService;
@@ -149,6 +150,7 @@ export class RunManager {
 		this.runCompleter = new RunCompleter({
 			session: deps.session,
 			runOutputs: deps.runOutputs,
+			stateDir: deps.stateDir,
 			emitEvent: deps.emitEvent,
 			setStatus: (projectId, runId, status) => this.setStatus(projectId, runId, status),
 		});
