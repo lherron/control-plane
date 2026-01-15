@@ -15,6 +15,11 @@ export { RecordingsRepositoryDb } from './recordings-repository.js';
 export { WrkqActorDirectoryDb } from './wrkq-actor-directory.js';
 export type { WrkqActorRecord } from './wrkq-actor-directory.js';
 export { WrkqIndexServiceDb } from './wrkq-index-service.js';
+export { WorkItemRepositoryDb } from './work-item-repository.js';
+export { WorkItemRoleBindingsRepositoryDb } from './work-item-roles-repository.js';
+export { WorkItemLocksRepositoryDb } from './work-item-locks-repository.js';
+export { WorkItemEventsRepositoryDb } from './work-item-events-repository.js';
+export { RunOutputsRepositoryDb } from './run-outputs-repository.js';
 
 // Catalog stores
 export { SkillCatalogStoreDb } from './skill-catalog-store.js';

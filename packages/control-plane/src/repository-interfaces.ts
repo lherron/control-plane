@@ -15,6 +15,8 @@ import type {
 	ProjectSkillResource,
 	RunDetail,
 	RunId,
+	RunOutput,
+	RunOutputId,
 	RunStatus,
 	RunSummary,
 	SessionBackendKind,
@@ -22,7 +24,20 @@ import type {
 	SessionGatewayMeta,
 	SessionId,
 	SessionRecord,
+	TaskState,
 	ToolCatalogMeta,
+	WorkItem,
+	WorkItemEvent,
+	WorkItemEventId,
+	WorkItemId,
+	WorkItemLock,
+	WorkItemLockId,
+	WorkItemLockMode,
+	WorkItemLockResource,
+	WorkItemRoleBinding,
+	WorkItemRoleName,
+	WorkItemSourceKind,
+	WorkItemSourceRef,
 } from '@lherron/shared';
 
 // =============================================================================
@@ -184,6 +199,150 @@ export interface IRunHistoryRepository {
 
 	// Mutations
 	saveRunDetail(detail: RunDetail): void;
+}
+
+// =============================================================================
+// Work Item Repository Types
+// =============================================================================
+
+export interface CreateWorkItemOptions {
+	workItemId?: WorkItemId;
+	projectId: ProjectId;
+	sourceKind: WorkItemSourceKind;
+	sourceRef: WorkItemSourceRef;
+	policy: Record<string, unknown>;
+	blackboard?: Record<string, unknown>;
+	taskStateCache?: TaskState | null;
+	taskEtagCache?: number | null;
+	taskUpdatedAtMsCache?: number | null;
+	coordinatorRunId?: RunId | null;
+	lastActivityAt?: number | null;
+	archivedAt?: number | null;
+	createdAt?: number;
+}
+
+export interface UpdateWorkItemOptions {
+	policy?: Record<string, unknown>;
+	blackboard?: Record<string, unknown> | null;
+	taskStateCache?: TaskState | null;
+	taskEtagCache?: number | null;
+	taskUpdatedAtMsCache?: number | null;
+	coordinatorRunId?: RunId | null;
+	lastActivityAt?: number | null;
+	archivedAt?: number | null;
+	updatedAt?: number;
+}
+
+export interface IWorkItemRepository {
+	getWorkItem(workItemId: WorkItemId): WorkItem | null;
+	getWorkItemBySource(options: {
+		sourceKind: WorkItemSourceKind;
+		sourceRef: WorkItemSourceRef;
+		projectId?: ProjectId;
+	}): WorkItem | null;
+	listWorkItems(options?: {
+		projectId?: ProjectId;
+		sourceKind?: WorkItemSourceKind;
+		includeArchived?: boolean;
+		limit?: number;
+	}): WorkItem[];
+	createWorkItem(options: CreateWorkItemOptions): WorkItem;
+	updateWorkItem(workItemId: WorkItemId, patch: UpdateWorkItemOptions): WorkItem;
+}
+
+export interface UpsertWorkItemRoleBindingOptions {
+	workItemId: WorkItemId;
+	roleName: WorkItemRoleName;
+	enabled: boolean;
+	maxParallel?: number;
+	roleOverrides?: Record<string, unknown>;
+}
+
+export interface IWorkItemRoleBindingsRepository {
+	listRoles(workItemId: WorkItemId): WorkItemRoleBinding[];
+	upsertRoleBinding(options: UpsertWorkItemRoleBindingOptions): WorkItemRoleBinding;
+	removeRoleBinding(workItemId: WorkItemId, roleName: WorkItemRoleName): boolean;
+}
+
+export interface CreateWorkItemLockOptions {
+	workItemId: WorkItemId;
+	resource: WorkItemLockResource;
+	mode: WorkItemLockMode;
+	holderRunId?: RunId;
+	holderSessionId?: SessionId;
+	acquiredAt?: number;
+	expiresAt: number;
+	meta?: Record<string, unknown>;
+}
+
+export interface UpdateWorkItemLockOptions {
+	holderRunId?: RunId | null;
+	holderSessionId?: SessionId | null;
+	expiresAt?: number;
+	releasedAt?: number | null;
+	meta?: Record<string, unknown> | null;
+}
+
+export interface IWorkItemLocksRepository {
+	getLock(lockId: WorkItemLockId): WorkItemLock | null;
+	listLocks(options?: {
+		workItemId?: WorkItemId;
+		resource?: WorkItemLockResource;
+		onlyActive?: boolean;
+		holderRunId?: RunId;
+		limit?: number;
+	}): WorkItemLock[];
+	createLock(options: CreateWorkItemLockOptions): WorkItemLock;
+	updateLock(lockId: WorkItemLockId, patch: UpdateWorkItemLockOptions): WorkItemLock;
+	releaseLock(lockId: WorkItemLockId, releasedAt?: number): WorkItemLock;
+	deleteLock(lockId: WorkItemLockId): boolean;
+}
+
+export interface CreateWorkItemEventOptions {
+	eventId?: WorkItemEventId;
+	workItemId: WorkItemId;
+	runId?: RunId;
+	type: string;
+	payload?: Record<string, unknown>;
+	createdAt?: number;
+}
+
+export interface IWorkItemEventsRepository {
+	appendEvent(options: CreateWorkItemEventOptions): WorkItemEvent;
+	listEvents(options: {
+		workItemId: WorkItemId;
+		runId?: RunId;
+		limit?: number;
+	}): WorkItemEvent[];
+}
+
+export interface CreateRunOutputOptions {
+	outputId?: RunOutputId;
+	runId: RunId;
+	kind: string;
+	storageRootKind: string;
+	relativePath: string;
+	sizeBytes?: number;
+	contentHash?: string;
+	createdAt?: number;
+}
+
+export interface UpdateRunOutputOptions {
+	sizeBytes?: number;
+	contentHash?: string;
+}
+
+export interface RunOutputRecord extends RunOutput {
+	resolvedPath?: string;
+}
+
+export interface IRunOutputsRepository {
+	getOutput(outputId: RunOutputId): RunOutputRecord | null;
+	listOutputs(options?: { runId?: RunId; kind?: string; limit?: number }): RunOutput[];
+	createOutput(options: CreateRunOutputOptions): RunOutputRecord;
+	updateOutput(outputId: RunOutputId, patch: UpdateRunOutputOptions): RunOutputRecord;
+	deleteOutput(outputId: RunOutputId): boolean;
+	deleteOutputsForRun(runId: RunId): number;
 }
 
 // =============================================================================

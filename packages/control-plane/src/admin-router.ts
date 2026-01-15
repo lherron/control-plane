@@ -11,6 +11,7 @@ import { registerAdminSessionOutputRoutes } from './admin-router/session-outputs
 import { registerAdminSessionRoutes } from './admin-router/sessions.js';
 import type { AdminRouterDeps } from './admin-router/shared.js';
 import { registerAdminStatusRoutes } from './admin-router/status.js';
+import { registerAdminWorkItemRoutes } from './admin-router/work-items.js';
 import { requireAuth } from './middleware/auth.js';
 
 export type { AdminRouterDeps };
@@ -31,6 +32,7 @@ export function createAdminRouter(deps: AdminRouterDeps): Router {
 	registerAdminRecordingRoutes(router, deps);
 	registerAdminSessionOutputRoutes(router, deps);
 	registerAdminMediaRoutes(router, deps);
+	registerAdminWorkItemRoutes(router, deps);
 
 	return router;
 }

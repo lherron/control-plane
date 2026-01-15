@@ -1,7 +1,63 @@
-- [x] Refresh control-plane dependencies for agent-spaces execution exports and verify build/test/lint.
-- [x] Remove direct pi-coding-agent imports from session-pi by consuming re-exports from spaces-execution.
-- [x] Validate control-plane session backends still wire agent-spaces materialization (pi-sdk + agent-sdk) and update tests if needed.
+# Implementation Plan
 
-Notes:
-- Stretch: keep control-plane packages from depending directly on agent-sdk/pi-sdk (now routed through spaces-execution).
-- If control-plane tests fail with better-sqlite3 ABI errors, run `bun install --force` to rebuild native modules.
+- [x] WorkItem schema + shared types (control-plane DB + shared)
+	- [x] Add migrations for work_items, work_item_roles, work_item_locks, work_item_events, run_outputs; extend runs with work_item_id/kind/role_name/agent_id/parent_run_id/workspace_id/required_locks_json/last_heartbeat_at
+	- [x] Add repository interfaces + SQLite repositories for work-items, locks, events, run-outputs; wire into packages/control-plane/src/db/index.ts
+	- [x] Extend @lherron/shared types + zod schemas for WorkItem, RoleDefinition, WorkItemRoleBinding, Lock, Run extensions, RunOutput, and admin API payloads
+
+- [x] WorkItem coordinator + lock manager (shared workspace MVP)
+	- [x] Implement hard-coded role catalog (coordinator/triager/implementer/reviewer/tester) with allowed run kinds, lock requirements, allowed WRKQ transitions, and concurrency limits
+	- [x] Implement WorkItem creation/binding from WRKQ task (policy_json + work_item_roles + blackboard snapshot)
+	- [x] Implement lock acquire/renew/release with shared/exclusive compatibility, TTL expiry, and write-queue integration for WRKQ patches
+	- [x] Implement WorkItemCoordinator run start (assign workspace_id, record run metadata, emit events, enforce role/kind rules)
+	- [x] Implement apply-task patch path enforcing role transition rules + WRKQ etag
+
+- [x] WorkItem/run APIs + event streaming
+	- [x] Add admin routes for work-items (create/by-wrkq, list/get) and work-item runs (start/list)
+	- [x] Add lock endpoints and work-item events append + SSE stream (WorkItemEventHub implemented)
+	- [x] Add derived WorkItem phase/alerts (active kinds, stalled/needsAttention/lock_conflict) to API responses
+
+- [ ] Integrate runs with work items + outputs
+	- [ ] Extend RunManager/RunStore/RunHistoryRepository to persist work_item_id/kind/role_name/agent_id/parent_run_id/workspace_id/last_heartbeat_at and expose in summaries
+	- [ ] Update run creation call sites (wrkq triage, detached runs, terminal launches) to pass work-item/run role metadata when applicable
+	- [ ] Plumb CP context (work_item_id/run_id/role/kind/trace) + output paths through session backends (session-agent-sdk, session-pi, sidecar)
+	- [ ] Add run_outputs indexing for events.jsonl/transcripts/diffs; update SessionLogManager/RunCompleter to register outputs per run
+
+- [ ] WRKQ integration updates (control-plane + wrkq)
+	- [ ] Update wrkq triage/containers routes to create WorkItem + run via coordinator; treat cp_run_id/run_status as legacy pointers only
+	- [ ] Update wrkq index/cache + API schemas to include cp_work_item_id when present; downgrade cp_run_id/cp_session_id in UI/serialization
+	- [ ] (wrkq repo) Add optional cp_work_item_id column + CLI/display support and v_task_paths updates
+
+- [ ] Agent-spaces runtime contract for multi-agent runs (../../agents/spaces)
+	- [ ] Emit structured JSONL run events (job_started/session_started/message/tool_call/tool_result/heartbeat/job_completed) in spaces-execution harness adapters
+	- [ ] Accept CP context env vars (CP_WORK_ITEM_ID, CP_RUN_ID, CP_ROLE, CP_KIND, CP_TRACE_ID) and include in emitted events
+	- [ ] Provide deterministic per-run artifact directories or output-path options for CP indexing
+
+- [ ] Tests + docs
+	- [ ] Add integration tests for work-item creation, role/transition enforcement, lock conflicts, and event streaming
+	- [x] Add unit tests for WorkItemCoordinator role/lock enforcement (packages/control-plane/src/tests/work-item-coordinator.test.ts)
+	- [ ] Update tests that assert WRKQ cp_run_id/run_status updates to reflect work-item model
+	- [ ] Update docs/architecture diagrams and specs to add WorkItem + multi-run and mark cp_run_id/cp_session_id as legacy pointers
+
+- [ ] Agent-spaces reorg compatibility audit
+	- [x] Confirm control-plane and runtime packages import spaces-config/spaces-execution (no legacy package imports found)
+	- [ ] Remove unused @lherron/agent-spaces dependency from packages/control-plane/package.json or document why the CLI bundle is still required
+
+## Notes
+
+- `bun run test` integration suite fails in this environment with `listen EPERM` on `127.0.0.1` for server-based tests.
+- `bun test` unit tests fail with `better-sqlite3` ABI mismatch errors; use `node --test dist/tests/*.test.js` after building to run tests correctly.
+- `npm rebuild better-sqlite3` may help with native module issues.
+
+## Post-MVP (deferred)
+
+- [ ] Parallel writer workspaces
+	- [ ] Add per-run git worktrees + integration lock (merge/apply patch gate)
+	- [ ] Record workspace baseline commit + patch artifacts for merge flows
+
+- [ ] External role definitions
+	- [ ] Add role catalog file in agent-spaces (asp-roles.toml or roles section in asp-targets.toml)
+	- [ ] Load role definitions into control-plane at startup (override hard-coded defaults)
+
+- [ ] Admin UI updates
+	- [ ] Extend ObjectGraph/WorkItem views to show WorkItem -> Run -> WRKQ task links and active roles/locks

@@ -33,6 +33,11 @@ export { RecordingsRepositoryDb } from './repositories/index.js';
 
 export { WrkqActorDirectoryDb, type WrkqActorRecord } from './repositories/index.js';
 export { WrkqIndexServiceDb } from './repositories/index.js';
+export { WorkItemRepositoryDb } from './repositories/index.js';
+export { WorkItemRoleBindingsRepositoryDb } from './repositories/index.js';
+export { WorkItemLocksRepositoryDb } from './repositories/index.js';
+export { WorkItemEventsRepositoryDb } from './repositories/index.js';
+export { RunOutputsRepositoryDb } from './repositories/index.js';
 
 // Catalog stores
 export { SkillCatalogStoreDb } from './repositories/index.js';

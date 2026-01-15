@@ -1,4 +1,5 @@
 import { BindingSchema, SessionBackendConfigSchema, createLogger } from '@lherron/shared';
+import type { SessionBackendKind, SessionRecord } from '@lherron/shared';
 import type { Response } from 'express';
 import type { ZodError } from 'zod';
 import { z } from 'zod';
@@ -17,10 +18,17 @@ import type {
 	IRunHistoryRepository,
 	ISessionOutputsRepository,
 	ISessionRepository,
+	IWorkItemEventsRepository,
+	IWorkItemLocksRepository,
+	IWorkItemRepository,
+	IWorkItemRoleBindingsRepository,
 } from '../repository-interfaces.js';
 import type { RunManager } from '../run-manager.js';
 import type { RuntimePatchStore } from '../runtime-patch-store.js';
 import type { SessionBackendRouter } from '../session-backend-router.js';
+import type { WorkItemCoordinator } from '../work-items/coordinator.js';
+import type { WorkItemEventHub } from '../work-items/event-hub.js';
+import type { WorkItemLockManager } from '../work-items/lock-manager.js';
 
 export interface AdminRouterDeps {
 	registry: IProjectRepository;
@@ -43,6 +51,14 @@ export interface AdminRouterDeps {
 	projectMaterializer: ProjectCodeMaterializer;
 	integrityChecker: CatalogIntegrityChecker;
 	wrkqIndex?: WrkqIndexServiceDb;
+	// Work-item dependencies (optional to avoid breaking existing code)
+	workItems?: IWorkItemRepository;
+	workItemRoles?: IWorkItemRoleBindingsRepository;
+	workItemLocks?: IWorkItemLocksRepository;
+	workItemEvents?: IWorkItemEventsRepository;
+	workItemCoordinator?: WorkItemCoordinator;
+	workItemLockManager?: WorkItemLockManager;
+	workItemEventHub?: WorkItemEventHub;
 }
 
 export const log = createLogger({ component: 'control-plane' });
@@ -262,6 +278,110 @@ export function handleValidationError(res: Response, error: ZodError): Response 
 			message: e.message,
 		})),
 	});
+}
+
+export async function resolveRunSession(
+	deps: AdminRouterDeps,
+	options: {
+		projectId: string;
+		session?: z.infer<typeof PostRunSchema>['session'];
+		maxTurns?: number;
+	},
+): Promise<{ ok: true; session: SessionRecord } | { ok: false; status: number; error: string }> {
+	const sessionReq = options.session;
+	const sessionPolicy = sessionReq?.policy ?? 'new';
+	let sessionRecord: SessionRecord | undefined;
+
+	if (sessionPolicy === 'new') {
+		const backendKind = (sessionReq?.backendKind ?? 'agent-sdk-session') as SessionBackendKind;
+		if (!deps.sessionBackends.isKindSupported(backendKind)) {
+			return { ok: false, status: 400, error: `Unsupported backendKind: ${backendKind}` };
+		}
+
+		const backendConfig: SessionRecord['backend'] | undefined =
+			options.maxTurns || sessionReq?.model
+				? {
+						config: {
+							...(options.maxTurns ? { maxTurns: options.maxTurns } : {}),
+							...(sessionReq?.model ? { model: sessionReq.model } : {}),
+						},
+					}
+				: undefined;
+
+		sessionRecord = deps.sessionRepo.createSession({
+			projectId: options.projectId,
+			backendKind,
+			name: sessionReq?.name ?? `Batch ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`,
+			source: { kind: 'batch' },
+			backend: backendConfig,
+		});
+	} else if (sessionPolicy === 'resume') {
+		const resumeSessionId = sessionReq?.sessionId;
+		if (!resumeSessionId) {
+			return { ok: false, status: 400, error: 'sessionId is required for resume' };
+		}
+		const existing = deps.sessionRepo.getSession(resumeSessionId);
+		if (!existing) return { ok: false, status: 404, error: 'session not found' };
+		if (existing.projectId !== options.projectId) {
+			return { ok: false, status: 400, error: 'session does not belong to project' };
+		}
+		if (sessionReq?.backendKind && sessionReq.backendKind !== existing.backendKind) {
+			return { ok: false, status: 400, error: 'session backendKind mismatch' };
+		}
+		if (sessionReq?.model) {
+			const existingModel = existing.backend?.config?.model;
+			if (existingModel && existingModel !== sessionReq.model) {
+				return { ok: false, status: 400, error: 'session model mismatch' };
+			}
+		}
+		if (!deps.sessionBackends.isKindSupported(existing.backendKind)) {
+			return {
+				ok: false,
+				status: 400,
+				error: `Unsupported backendKind: ${existing.backendKind}`,
+			};
+		}
+		sessionRecord = existing;
+
+		const latestRuns = new Map<string, { createdAt: number; status: string }>();
+		for (const run of deps.runs.getRunSummaries(options.projectId)) {
+			if (run.sessionId !== resumeSessionId) continue;
+			latestRuns.set(run.runId, { createdAt: run.createdAt, status: run.status });
+		}
+		if (deps.runHistory) {
+			for (const entry of deps.runHistory.listIndexEntries({
+				projectId: options.projectId,
+				sessionId: resumeSessionId,
+			})) {
+				if (!latestRuns.has(entry.runId)) {
+					latestRuns.set(entry.runId, { createdAt: entry.createdAt, status: entry.status });
+				}
+			}
+		}
+
+		const sorted = [...latestRuns.values()].sort((a, b) => b.createdAt - a.createdAt);
+		const latest = sorted[0];
+		if (!latest || latest.status !== 'completed') {
+			return {
+				ok: false,
+				status: 409,
+				error: 'session cannot be resumed until last run is completed',
+			};
+		}
+
+		const status = await deps.sessionBackends.status(options.projectId, resumeSessionId);
+		if (!status.healthy) {
+			return { ok: false, status: 409, error: 'session backend not available for resume' };
+		}
+	} else {
+		return { ok: false, status: 400, error: `Unsupported session policy: ${sessionPolicy}` };
+	}
+
+	if (!sessionRecord) {
+		return { ok: false, status: 500, error: 'Failed to resolve session' };
+	}
+
+	return { ok: true, session: sessionRecord };
 }
 
 export { BindingSchema };

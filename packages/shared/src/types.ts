@@ -1,8 +1,21 @@
+import type { TaskState } from './schemas/wrkq.js';
+
 export type EventId = string;
 export type GatewayId = string;
 export type ProjectId = string;
 export type RunId = string;
 export type SessionId = string;
+export type WorkItemId = string;
+export type WorkItemLockId = string;
+export type WorkItemEventId = string;
+export type RunOutputId = string;
+export type WorkItemRoleName = string;
+export type RunKind = string;
+export type WorkspaceId = string;
+
+export type WorkItemSourceKind = 'wrkq';
+export type WorkItemLockResource = 'wrkq_task_write' | 'repo_write' | 'repo_read' | 'integration';
+export type WorkItemLockMode = 'exclusive' | 'shared';
 
 export interface Envelope<T extends object = object> {
 	v: 1;
@@ -624,6 +637,14 @@ export interface Run {
 	projectId: ProjectId;
 	/** Session this run belongs to (for threaded sessions) */
 	sessionId?: SessionId;
+	workItemId?: WorkItemId;
+	kind?: RunKind;
+	roleName?: WorkItemRoleName;
+	agentId?: string;
+	parentRunId?: RunId;
+	workspaceId?: WorkspaceId;
+	requiredLocks?: WorkItemLockRequest[];
+	lastHeartbeatAt?: number;
 	createdAt: number;
 	completedAt?: number;
 	input: NormalizedInput;
@@ -647,6 +668,14 @@ export interface RunDetail {
 	runId: RunId;
 	projectId: ProjectId;
 	sessionId?: SessionId;
+	workItemId?: WorkItemId;
+	kind?: RunKind;
+	roleName?: WorkItemRoleName;
+	agentId?: string;
+	parentRunId?: RunId;
+	workspaceId?: WorkspaceId;
+	requiredLocks?: WorkItemLockRequest[];
+	lastHeartbeatAt?: number;
 	status: RunStatus;
 	createdAt: number;
 	completedAt?: number;
@@ -667,6 +696,109 @@ export interface RunDetail {
 	error?: {
 		code: string;
 		message: string;
+	};
+}
+
+export interface WorkItemSourceRef {
+	dbPath: string;
+	taskUuid: string;
+	taskId?: string;
+	path?: string;
+}
+
+export type WorkItemPolicy = Record<string, unknown>;
+export type WorkItemBlackboard = Record<string, unknown>;
+
+export interface WorkItemLockRequest {
+	resource: WorkItemLockResource;
+	mode: WorkItemLockMode;
+}
+
+export interface WorkItem {
+	workItemId: WorkItemId;
+	projectId: ProjectId;
+	sourceKind: WorkItemSourceKind;
+	sourceRef: WorkItemSourceRef;
+	taskStateCache?: TaskState;
+	taskEtagCache?: number;
+	taskUpdatedAtMsCache?: number;
+	policy: WorkItemPolicy;
+	blackboard?: WorkItemBlackboard;
+	coordinatorRunId?: RunId;
+	createdAt: number;
+	updatedAt: number;
+	lastActivityAt?: number;
+	archivedAt?: number;
+}
+
+export interface WorkItemRoleBinding {
+	workItemId: WorkItemId;
+	roleName: WorkItemRoleName;
+	enabled: boolean;
+	maxParallel?: number;
+	roleOverrides?: Record<string, unknown>;
+	createdAt: number;
+	updatedAt: number;
+}
+
+export interface RoleDefinition {
+	roleName: WorkItemRoleName;
+	description?: string;
+	allowedRunKinds: RunKind[];
+	agentConfigSelector?: Record<string, unknown>;
+	lockRequirements?: WorkItemLockRequest[];
+	capabilities?: {
+		repoAccess?: 'none' | 'read' | 'write';
+		wrkqMutations?: 'none' | 'comment_only' | 'labels' | 'state_transitions' | 'full';
+		canSpawnRoles?: boolean;
+	};
+	allowedWrkqTransitions?: Array<{ from: TaskState; to: TaskState }>;
+	maxParallelPerWorkItem?: number;
+}
+
+export interface WorkItemLock {
+	lockId: WorkItemLockId;
+	workItemId: WorkItemId;
+	resource: WorkItemLockResource;
+	mode: WorkItemLockMode;
+	holderRunId?: RunId;
+	holderSessionId?: SessionId;
+	acquiredAt: number;
+	expiresAt: number;
+	releasedAt?: number;
+	meta?: Record<string, unknown>;
+}
+
+export interface WorkItemEvent {
+	eventId: WorkItemEventId;
+	workItemId: WorkItemId;
+	runId?: RunId;
+	type: string;
+	payload?: Record<string, unknown>;
+	createdAt: number;
+}
+
+export interface RunOutput {
+	outputId: RunOutputId;
+	runId: RunId;
+	kind: string;
+	storageRootKind: string;
+	relativePath: string;
+	sizeBytes?: number;
+	contentHash?: string;
+	createdAt: number;
+}
+
+export interface WorkItemStatus {
+	phase: {
+		primary?: string;
+		secondary?: string[];
+		activeKinds: string[];
+	};
+	alerts: {
+		needsAttention: boolean;
+		stalled: boolean;
+		lockConflict: boolean;
 	};
 }
 

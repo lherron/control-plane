@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { taskStateSchema } from './wrkq.js';
 
 export const SpaceCodeBaseSchema = z.object({
 	codeId: z.string(),
@@ -177,3 +178,208 @@ export const WrkqWorkspaceListResponseSchema = z.object({
 });
 
 export type WrkqWorkspaceListResponse = z.infer<typeof WrkqWorkspaceListResponseSchema>;
+
+// ============================================================================
+// Work Items Schemas
+// ============================================================================
+
+export const WorkItemSourceRefSchema = z.object({
+	dbPath: z.string(),
+	taskUuid: z.string(),
+	taskId: z.string().optional(),
+	path: z.string().optional(),
+});
+
+export const WorkItemLockResourceSchema = z.enum([
+	'wrkq_task_write',
+	'repo_write',
+	'repo_read',
+	'integration',
+]);
+export const WorkItemLockModeSchema = z.enum(['exclusive', 'shared']);
+
+export const WorkItemLockRequestSchema = z.object({
+	resource: WorkItemLockResourceSchema,
+	mode: WorkItemLockModeSchema,
+});
+
+export const WorkItemSchema = z.object({
+	workItemId: z.string(),
+	projectId: z.string(),
+	sourceKind: z.enum(['wrkq']),
+	sourceRef: WorkItemSourceRefSchema,
+	taskStateCache: taskStateSchema.optional(),
+	taskEtagCache: z.number().optional(),
+	taskUpdatedAtMsCache: z.number().optional(),
+	policy: z.record(z.unknown()),
+	blackboard: z.record(z.unknown()).optional(),
+	coordinatorRunId: z.string().optional(),
+	createdAt: z.number(),
+	updatedAt: z.number(),
+	lastActivityAt: z.number().optional(),
+	archivedAt: z.number().optional(),
+});
+
+export const WorkItemRoleBindingSchema = z.object({
+	workItemId: z.string(),
+	roleName: z.string(),
+	enabled: z.boolean(),
+	maxParallel: z.number().optional(),
+	roleOverrides: z.record(z.unknown()).optional(),
+	createdAt: z.number(),
+	updatedAt: z.number(),
+});
+
+export const RoleDefinitionSchema = z.object({
+	roleName: z.string(),
+	description: z.string().optional(),
+	allowedRunKinds: z.array(z.string()),
+	agentConfigSelector: z.record(z.unknown()).optional(),
+	lockRequirements: z.array(WorkItemLockRequestSchema).optional(),
+	capabilities: z
+		.object({
+			repoAccess: z.enum(['none', 'read', 'write']).optional(),
+			wrkqMutations: z
+				.enum(['none', 'comment_only', 'labels', 'state_transitions', 'full'])
+				.optional(),
+			canSpawnRoles: z.boolean().optional(),
+		})
+		.optional(),
+	allowedWrkqTransitions: z
+		.array(
+			z.object({
+				from: taskStateSchema,
+				to: taskStateSchema,
+			}),
+		)
+		.optional(),
+	maxParallelPerWorkItem: z.number().optional(),
+});
+
+export const WorkItemLockSchema = z.object({
+	lockId: z.string(),
+	workItemId: z.string(),
+	resource: WorkItemLockResourceSchema,
+	mode: WorkItemLockModeSchema,
+	holderRunId: z.string().optional(),
+	holderSessionId: z.string().optional(),
+	acquiredAt: z.number(),
+	expiresAt: z.number(),
+	releasedAt: z.number().optional(),
+	meta: z.record(z.unknown()).optional(),
+});
+
+export const WorkItemEventSchema = z.object({
+	eventId: z.string(),
+	workItemId: z.string(),
+	runId: z.string().optional(),
+	type: z.string(),
+	payload: z.record(z.unknown()).optional(),
+	createdAt: z.number(),
+});
+
+export const RunOutputSchema = z.object({
+	outputId: z.string(),
+	runId: z.string(),
+	kind: z.string(),
+	storageRootKind: z.string(),
+	relativePath: z.string(),
+	sizeBytes: z.number().optional(),
+	contentHash: z.string().optional(),
+	createdAt: z.number(),
+});
+
+export const WorkItemListResponseSchema = z.object({
+	workItems: z.array(WorkItemSchema),
+});
+
+export const WorkItemRoleBindingsResponseSchema = z.object({
+	roles: z.array(WorkItemRoleBindingSchema),
+});
+
+export const WorkItemEventsResponseSchema = z.object({
+	events: z.array(WorkItemEventSchema),
+});
+
+export const RunOutputsResponseSchema = z.object({
+	outputs: z.array(RunOutputSchema),
+});
+
+// ============================================================================
+// Work Items API Request/Response Schemas
+// ============================================================================
+
+export const CreateWorkItemByWrkqSchema = z.object({
+	projectId: z.string(),
+	sourceRef: WorkItemSourceRefSchema,
+	allowedRoles: z.array(z.string()).optional(),
+	blackboard: z.record(z.unknown()).optional(),
+	policyOverrides: z.record(z.unknown()).optional(),
+});
+
+export const UpdateWorkItemSchema = z.object({
+	policy: z.record(z.unknown()).optional(),
+	blackboard: z.record(z.unknown()).optional(),
+	archivedAt: z.number().optional(),
+});
+
+export const StartWorkItemRunSchema = z.object({
+	roleName: z.string(),
+	kind: z.string(),
+	agentId: z.string().optional(),
+	parentRunId: z.string().optional(),
+	workspaceId: z.string().optional(),
+	prompt: z.string({ required_error: 'prompt required' }),
+	session: z
+		.object({
+			policy: z.enum(['new', 'resume']).optional(),
+			sessionId: z.string().optional(),
+			backendKind: z.string().optional(),
+			model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+			name: z.string().optional(),
+		})
+		.optional(),
+	maxTurns: z.number().int().positive().optional(),
+	metadata: z.record(z.string()).optional(),
+});
+
+export const AcquireLockSchema = z.object({
+	resource: WorkItemLockResourceSchema,
+	mode: WorkItemLockModeSchema,
+	holderRunId: z.string().optional(),
+	holderSessionId: z.string().optional(),
+	ttlMs: z.number().positive().optional(),
+	meta: z.record(z.unknown()).optional(),
+});
+
+export const RenewLockSchema = z.object({
+	ttlMs: z.number().positive().optional(),
+});
+
+export const AppendWorkItemEventSchema = z.object({
+	runId: z.string().optional(),
+	type: z.string(),
+	payload: z.record(z.unknown()).optional(),
+});
+
+export const WorkItemStatusSchema = z.object({
+	phase: z.object({
+		primary: z.string().optional(),
+		secondary: z.array(z.string()).optional(),
+		activeKinds: z.array(z.string()),
+	}),
+	alerts: z.object({
+		needsAttention: z.boolean(),
+		stalled: z.boolean(),
+		lockConflict: z.boolean(),
+	}),
+});
+
+export const WorkItemDetailResponseSchema = WorkItemSchema.extend({
+	roles: z.array(WorkItemRoleBindingSchema).optional(),
+	status: WorkItemStatusSchema.optional(),
+});
+
+export const WorkItemLocksResponseSchema = z.object({
+	locks: z.array(WorkItemLockSchema),
+});
