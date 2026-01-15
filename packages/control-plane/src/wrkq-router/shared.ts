@@ -695,6 +695,16 @@ export function sortTasks<T extends SortableTask>(
 	});
 }
 
+export function truncateDescriptionToLines(
+	text: string | undefined,
+	maxLines?: number,
+): string | undefined {
+	if (!text) return undefined;
+	if (maxLines === undefined) return text;
+	const lines = text.split('\n').slice(0, maxLines);
+	return lines.join('\n') || undefined;
+}
+
 export async function listProjectTasks(
 	wrkqCli: WrkqCli,
 	registry: IProjectRepository,
@@ -745,6 +755,10 @@ export async function listProjectTasks(
 	// Batch fetch current state of all blocking tasks
 	const blockerDetails = await fetchTaskDetails(wrkqCli, dbPath, [...allBlockerIds]);
 	const blockerStateMap = new Map(blockerDetails.map((t) => [t.id, t.state]));
+
+	// Determine if description should be included
+	const includeDescription =
+		query.includeDescriptionLines !== undefined || query.includeDescription;
 
 	return sorted.map((task) => {
 		const detail = detailMap.get(task.uuid);
@@ -804,6 +818,14 @@ export async function listProjectTasks(
 				title: container?.title ?? container?.slug ?? '',
 				path: relativeContainerPath,
 			},
+			...(includeDescription
+				? {
+						description: truncateDescriptionToLines(
+							detail?.description,
+							query.includeDescriptionLines,
+						),
+					}
+				: {}),
 		};
 	});
 }

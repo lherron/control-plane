@@ -197,6 +197,7 @@ export const taskListItemSchema = z.object({
 	sdk_session_id: z.string().nullable().optional(),
 	run_status: taskRunStatusSchema.nullable().optional(),
 	blocked_by: z.array(blockingTaskReferenceSchema),
+	description: z.string().optional(),
 });
 
 export type TaskListItem = z.infer<typeof taskListItemSchema>;
@@ -465,6 +466,8 @@ export const taskListQuerySchema = z.object({
 	sort: z.enum(['priority', 'due', 'updated_at']).default('priority'),
 	direction: z.enum(['asc', 'desc']).optional(),
 	limit: z.coerce.number().min(1).max(500).default(200),
+	includeDescription: z.coerce.boolean().default(false),
+	includeDescriptionLines: z.coerce.number().min(1).max(100).optional(),
 });
 
 export type TaskListQuery = z.infer<typeof taskListQuerySchema>;

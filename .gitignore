@@ -55,3 +55,9 @@ packages/admin-ui/playwright-report/
 
 # Generated archives
 *.zip
+
+# Backup files
+*.bak.*
+
+# ASP cache
+.asp-cache.json
