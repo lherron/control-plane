@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 const limits = [
 	{ path: 'packages/control-plane/src/wrkq-router.ts', maxLines: 300 },
 	{ path: 'packages/control-plane/src/admin-router.ts', maxLines: 300 },
+	{ path: 'packages/gateway-discord/src/index.ts', maxLines: 200 },
 ];
 
 let failed = false;

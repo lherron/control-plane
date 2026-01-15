@@ -322,19 +322,25 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Route definitions now live in feature modules; shared parsing/validation/helpers live in `shared.ts`
   - Added file-size guard for admin router entrypoint
 
-### 19. [TODO] Break Up gateway-discord/src/index.ts (~1312 LOC)
+### 19. [DONE] Break Up gateway-discord/src/index.ts (~1312 LOC)
 **Spec Reference:** Item 4
-**Verification Status:** VERIFIED - large file, mixed responsibilities
+**Verification Status:** VERIFIED - split into focused modules
 
 - **Description:** Split Discord gateway into focused modules (config, Consul lookup, Discord client wiring, rendering, event handling)
 - **Files Affected:**
   - `packages/gateway-discord/src/index.ts`
-  - Create: `packages/gateway-discord/src/config.ts`, `consul.ts`, `client.ts`, `handlers/*`, etc.
-- **Dependencies:** None
-- **Details:**
-  - Pull out Consul config fetching + caching
-  - Separate Discord event handlers from render utilities
-  - Add lint/CI rule to block growth (file-size/LOC cap)
+  - `packages/gateway-discord/src/app.ts`
+  - `packages/gateway-discord/src/attachments.ts`
+  - `packages/gateway-discord/src/bindings.ts`
+  - `packages/gateway-discord/src/config.ts`
+  - `packages/gateway-discord/src/consul.ts`
+  - `packages/gateway-discord/src/discord-errors.ts`
+  - `packages/gateway-discord/src/discord-render.ts`
+  - `scripts/check-file-size.mjs`
+- **Notes:**
+  - Entry point now delegates to `app.ts`
+  - Consul/config handling, bindings, attachments, error handling, and render helper moved to separate modules
+  - Added file-size guard for `gateway-discord/src/index.ts`
 
 ---
 
