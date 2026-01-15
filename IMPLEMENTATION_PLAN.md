@@ -264,8 +264,9 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Prompt patching + injection merging moved into PromptComposer
   - AgentSpacesPreparer now runs when either `agentSpaces` or `aspTarget` is configured
 
-### 15. [TODO] Extract Hook Handler + Tool Formatter (RunManager PR 6)
+### 15. [DONE] Extract Hook Handler + Tool Formatter (RunManager PR 6)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 6
+**Verification Status:** DONE - 2026-01-15
 
 - **Description:** Separate hook handling and tool output formatting
 - **Files Affected:**
@@ -275,7 +276,7 @@ This document tracks the prioritized implementation of control-plane refactoring
 - **Dependencies:** Item 12 (RunStateMachine)
 - **Details:**
   - Fix Write/Edit formatting lying on failure (only pretty format when !isError)
-  - `onHookEvent()` becomes thin adapter
+  - `onHookEvent()` is now a thin adapter and delegates to HookEventHandler
 
 ### 16. [TODO] Extract RunCompleter (RunManager PR 7)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 7
