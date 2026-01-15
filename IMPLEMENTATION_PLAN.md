@@ -401,16 +401,19 @@ This document tracks the prioritized implementation of control-plane refactoring
   - Align `/admin/status` payload with admin UI expectations (serverTime/uptime/stateDir/version)
   - Fix admin-ui binding create payload to match `{ binding: ... }` server schema
 
-### 23. [TODO] Remove Project-Level Run Fallback (RunManager PR 8)
+### 23. [DONE] Remove Project-Level Run Fallback (RunManager PR 8)
 **Spec Reference:** Item 6 / runmanager-refactor.md PR 8
+**Verification Status:** DONE - 2026-01-15
 
 - **Description:** Deprecate `getActiveRun(projectId)` for mutations
 - **Files Affected:**
   - `packages/control-plane/src/run-manager.ts`
-  - Any callers using project-level run lookup
+  - `packages/control-plane/src/permission-manager.ts`
+  - `packages/control-plane/src/hook-event-bus.ts`
 - **Dependencies:** Items 11-16 (Full RunManager refactor)
 - **Details:**
   - Require either `runId` or `sessionId` to mutate a run
+  - Remove project-level fallback in permission decisions and hook routing
   - Keep `getActiveRun(projectId)` only for legacy UI/status calls
 
 ---

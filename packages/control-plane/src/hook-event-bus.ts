@@ -143,11 +143,9 @@ export class HookEventBus {
 		// If cp_run_id is present, use that run directly (terminal-launched sessions)
 		let run = cpRunId ? this.deps.runs.getRun(cpRunId) : undefined;
 
-		// Otherwise, find active run by session or project
-		if (!run && !hasUnresolvedSession) {
-			run = resolvedSessionId
-				? this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId)
-				: this.deps.runs.getActiveRun(projectId);
+		// Otherwise, find active run by session when available
+		if (!run && !hasUnresolvedSession && resolvedSessionId) {
+			run = this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId);
 		}
 
 		if (hookName === 'UserPromptSubmit' && resolvedSessionId && prompt) {
@@ -212,11 +210,9 @@ export class HookEventBus {
 		// If cp_run_id is present, use that run directly (terminal-launched sessions)
 		let run = cpRunId ? this.deps.runs.getRun(cpRunId) : undefined;
 
-		// Otherwise, find active run by session or project
-		if (!run && !hasUnresolvedSession) {
-			run = resolvedSessionId
-				? this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId)
-				: this.deps.runs.getActiveRun(projectId);
+		// Otherwise, find active run by session when available
+		if (!run && !hasUnresolvedSession && resolvedSessionId) {
+			run = this.deps.runs.getActiveRunForSession(projectId, resolvedSessionId);
 		}
 		const runId = hasUnresolvedSession ? undefined : run?.runId;
 
@@ -325,12 +321,9 @@ export class HookEventBus {
 
 	/**
 	 * Get the active run for a specific session (for correlation).
-	 * Falls back to space-level lookup if sessionId is not provided.
 	 */
 	getActiveRunIdForSession(projectId: ProjectId, sessionId?: SessionId): RunId | undefined {
-		const run = sessionId
-			? this.deps.runs.getActiveRunForSession(projectId, sessionId)
-			: this.deps.runs.getActiveRun(projectId);
-		return run?.runId;
+		if (!sessionId) return undefined;
+		return this.deps.runs.getActiveRunForSession(projectId, sessionId)?.runId;
 	}
 }

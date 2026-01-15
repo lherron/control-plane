@@ -254,6 +254,7 @@ export class RunManager {
 	cancelRun(
 		projectId: ProjectId,
 		runId?: RunId,
+		sessionId?: SessionId,
 	): { success: boolean; runId?: RunId; message: string } {
 		// If no runId provided, find the active run
 		let targetRun: Run | undefined;
@@ -262,11 +263,13 @@ export class RunManager {
 			if (!targetRun || targetRun.projectId !== projectId) {
 				return { success: false, message: `Run ${runId} not found for this project.` };
 			}
-		} else {
-			targetRun = this.getActiveRun(projectId);
+		} else if (sessionId) {
+			targetRun = this.getActiveRunForSession(projectId, sessionId);
 			if (!targetRun) {
-				return { success: false, message: 'No active run to cancel.' };
+				return { success: false, message: 'No active run to cancel for this session.' };
 			}
+		} else {
+			return { success: false, message: 'runId or sessionId required to cancel a run.' };
 		}
 
 		// Check if run is already in a terminal state (idempotent check)
@@ -282,8 +285,8 @@ export class RunManager {
 			};
 		}
 
-		const sessionId = getSessionIdFromRun(targetRun);
-		const key = sessionKey(projectId, sessionId);
+		const resolvedSessionId = getSessionIdFromRun(targetRun);
+		const key = sessionKey(projectId, resolvedSessionId);
 		const now = Date.now();
 		const wasQueued = targetRun.status === 'queued';
 
@@ -314,17 +317,17 @@ export class RunManager {
 				cancelledAt: now,
 			},
 			targetRun.runId,
-			sessionId,
+			resolvedSessionId,
 		);
 
 		log.info('run.cancelled', {
 			message: 'Run cancelled by user',
-			trace: { projectId, runId: targetRun.runId, sessionId },
+			trace: { projectId, runId: targetRun.runId, sessionId: resolvedSessionId },
 			data: { wasQueued, wasActive: !wasQueued },
 		});
 
 		// Start next queued run if any
-		this.maybeStartNext(projectId, sessionId);
+		this.maybeStartNext(projectId, resolvedSessionId);
 		this.notifyRunCompleted(projectId);
 
 		return {

@@ -58,15 +58,23 @@ export class PermissionManager {
 		hook: Record<string, unknown>,
 		sessionId?: SessionId,
 	): Promise<HookPermissionResponse> {
-		// Use session-scoped lookup if sessionId is provided
-		const run = sessionId
-			? this.deps.getActiveRunForSession(projectId, sessionId)
-			: this.deps.getActiveRun(projectId);
-		if (!run) {
-			return { decision: 'deny', message: 'No active run for space', interrupt: true };
+		if (!sessionId) {
+			return {
+				decision: 'deny',
+				message: 'sessionId required to resolve active run',
+				interrupt: true,
+			};
 		}
 
-		// Use sessionId from run if not explicitly provided
+		const run = this.deps.getActiveRunForSession(projectId, sessionId);
+		if (!run) {
+			return {
+				decision: 'deny',
+				message: 'No active run for session',
+				interrupt: true,
+			};
+		}
+
 		const resolvedSessionId = sessionId ?? run.sessionId;
 
 		const toolName = typeof hook.tool_name === 'string' ? hook.tool_name : undefined;
