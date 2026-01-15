@@ -5,7 +5,6 @@
  * whether to handle them directly or delegate to workers.
  */
 
-import { createSdkMcpServer, query, tool } from '@anthropic-ai/claude-agent-sdk';
 import {
 	type MasterConfig,
 	type MasterDecision,
@@ -15,6 +14,7 @@ import {
 	createLogger,
 } from '@lherron/shared';
 import type { BlasterStatus } from '@lherron/shared';
+import { createSdkMcpServer, query, tool } from 'spaces-execution/agent-sdk';
 import { z } from 'zod';
 import type { CancelResult, PreferenceValue, ProjectInfo, StoredPreference } from './index.js';
 

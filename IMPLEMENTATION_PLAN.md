@@ -3,5 +3,5 @@
 - [x] Validate control-plane session backends still wire agent-spaces materialization (pi-sdk + agent-sdk) and update tests if needed.
 
 Notes:
-- Stretch: keep control-plane packages from depending directly on agent-sdk/pi-sdk (sidecar still imports agent-sdk).
+- Stretch: keep control-plane packages from depending directly on agent-sdk/pi-sdk (now routed through spaces-execution).
 - If control-plane tests fail with better-sqlite3 ABI errors, run `bun install --force` to rebuild native modules.
