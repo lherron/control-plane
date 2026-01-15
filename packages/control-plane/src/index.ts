@@ -814,7 +814,7 @@ async function main(): Promise<void> {
 	};
 
 	app.use('/hooks', createHooksRouter({ hookEventBus, recordings, authToken: cfg.authToken }));
-	app.use(createMediaRouter({ authToken: cfg.authToken, stateDir: cfg.stateDir }));
+	app.use('/media', createMediaRouter({ authToken: cfg.authToken, stateDir: cfg.stateDir }));
 	app.use(
 		'/admin',
 		createAdminRouter({

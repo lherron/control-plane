@@ -11,7 +11,7 @@ export function createMediaRouter(deps: { authToken: string; stateDir: string })
 
 	router.use(requireAuth(deps.authToken));
 
-	router.get('/media/:id', (req, res) => {
+	router.get('/:id', (req, res) => {
 		const id = req.params.id;
 		if (!isValidMediaId(id)) return res.status(400).json({ error: 'invalid media id' });
 

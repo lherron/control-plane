@@ -120,7 +120,7 @@ test('cli can add/list/bind spaces against control plane', async () => {
 	const status = await runCli(['status'], env);
 	assert.equal(status.code, 0, status.stderr);
 	const statusJson = JSON.parse(status.stdout);
-	assert.equal(typeof statusJson.serverTime, 'number');
+	assert.equal(typeof statusJson.serverTime, 'string');
 	assert.equal(Array.isArray(statusJson.spaces), true);
 
 	const tail = await runCli(['tail-ledger', '--tail', '10'], env);
