@@ -73,7 +73,7 @@ describe('resolveAgentConfig', () => {
 
 	test('role model override wins over project model', () => {
 		const project = createProject({
-			sessionBackend: { kind: 'agent-sdk', model: 'sonnet' },
+			sessionBackend: { kind: 'asp', harness: 'agent-sdk', model: 'sonnet' },
 		});
 		const role = createRole({
 			agentConfig: { model: 'opus' },
@@ -84,19 +84,9 @@ describe('resolveAgentConfig', () => {
 		assert.equal(result.model, 'opus');
 	});
 
-	test('project model is ignored when set to inherit', () => {
-		const project = createProject({
-			sessionBackend: { kind: 'agent-sdk', model: 'inherit' },
-		});
-
-		const result = resolveAgentConfig(project);
-
-		assert.equal(result.model, undefined);
-	});
-
 	test('pi project model is used when role does not override', () => {
 		const project = createProject({
-			sessionBackend: { kind: 'pi', model: 'claude-sonnet-4' },
+			sessionBackend: { kind: 'asp', harness: 'pi-sdk', model: 'claude-sonnet-4' },
 		});
 
 		const result = resolveAgentConfig(project);
@@ -106,15 +96,15 @@ describe('resolveAgentConfig', () => {
 
 	test('backendKind prefers role override', () => {
 		const project = createProject({
-			sessionBackend: { kind: 'pi' },
+			sessionBackend: { kind: 'asp', harness: 'pi-sdk' },
 		});
 		const role = createRole({
-			agentConfig: { backendKind: 'agent-sdk' },
+			agentConfig: { backendKind: 'asp' },
 		});
 
 		const result = resolveAgentConfig(project, role);
 
-		assert.equal(result.backendKind, 'agent-sdk');
+		assert.equal(result.backendKind, 'asp');
 	});
 });
 

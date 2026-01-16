@@ -280,15 +280,10 @@ export class ProjectCodeMaterializer {
 			});
 		}
 
-		const systemPrompt =
-			project.sessionBackend?.kind === 'pi' ? project.sessionBackend.systemPrompt : undefined;
+		// systemPrompt is now handled internally by ASP, no longer extracted from CP config
+		const systemPrompt: string | undefined = undefined;
 		let systemPromptHash: string | undefined;
-		if (systemPrompt) {
-			const promptPath = join(outputDir, 'system-prompt.md');
-			await mkdir(dirname(promptPath), { recursive: true });
-			await writeFile(promptPath, systemPrompt, 'utf8');
-			systemPromptHash = hashContent(systemPrompt);
-		} else if (await pathExists(join(outputDir, 'system-prompt.md'))) {
+		if (await pathExists(join(outputDir, 'system-prompt.md'))) {
 			await rm(join(outputDir, 'system-prompt.md'), { force: true });
 		}
 
@@ -435,35 +430,14 @@ export class ProjectCodeMaterializer {
 			nextEntries.push({ ...entry, lastMaterializedAt: now });
 		}
 
-		let systemPromptUpdated = false;
-		const promptPath = join(inputDir, 'system-prompt.md');
-		const promptExists = await pathExists(promptPath);
-		if (project.sessionBackend?.kind === 'pi') {
-			const current = project.sessionBackend.systemPrompt;
-			if (promptExists) {
-				const promptContent = await readFile(promptPath, 'utf8');
-				if (current !== promptContent) {
-					this.registry.updateProject(projectId, {
-						sessionBackend: { ...project.sessionBackend, systemPrompt: promptContent },
-					});
-					systemPromptUpdated = true;
-				}
-			} else if (current !== undefined && deleteMissing) {
-				const { systemPrompt, ...rest } = project.sessionBackend;
-				this.registry.updateProject(projectId, {
-					sessionBackend: { ...rest },
-				});
-				systemPromptUpdated = true;
-			}
-		}
+		// systemPrompt is now handled internally by ASP, no longer synced via CP config
+		const systemPromptUpdated = false;
 
 		const nextManifest: ProjectMaterializedManifest = {
 			...manifest,
 			generatedAt: now,
 			entries: nextEntries.sort(sortEntries),
-			...(promptExists
-				? { systemPromptHash: hashContent(await readFile(promptPath, 'utf8')) }
-				: {}),
+			// systemPrompt is now handled internally by ASP, systemPromptHash no longer needed
 		};
 		atomicWriteJson(manifestPath, nextManifest);
 

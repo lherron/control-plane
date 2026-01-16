@@ -1,10 +1,11 @@
 import type {
+	AspHarnessId,
 	AttachmentRef,
 	ProjectConfig,
 	ProjectId,
 	RunKind,
 	SessionBackend,
-	SessionBackendKind,
+	SessionBackendConfig,
 	SessionId,
 	SessionRecord,
 	SessionStatus,
@@ -37,21 +38,18 @@ export interface AgentSpacesBackendDeps {
 	piOptions?: PiSessionBackendOptions;
 	onSdkSessionId?: (sessionId: SessionId, sdkSessionId: string) => void;
 	getSession?: (sessionId: SessionId) => SessionRecord | undefined;
-	defaultKind?: SessionBackendKind;
-	/** Force a backend kind for this instance (useful when used by router). */
-	forcedKind?: SessionBackendKind;
+	/** Default harness to use when not specified in config (e.g., 'agent-sdk', 'pi-sdk'). */
+	defaultHarness?: AspHarnessId;
 }
 
 export class AgentSpacesBackend implements SessionBackend {
 	private readonly agentSdk: AgentSDKBackend;
 	private readonly agentSdkSession: AgentSDKSessionBackend;
 	private readonly pi: PiSessionBackend;
-	private readonly defaultKind: SessionBackendKind;
-	private readonly forcedKind?: SessionBackendKind;
+	private readonly defaultHarness: AspHarnessId;
 
 	constructor(private readonly deps: AgentSpacesBackendDeps) {
-		this.defaultKind = deps.defaultKind ?? 'agent-sdk';
-		this.forcedKind = deps.forcedKind;
+		this.defaultHarness = deps.defaultHarness ?? 'agent-sdk';
 		this.agentSdk = new AgentSDKBackend(
 			deps.getProject,
 			deps.agentSdkHookEventBus,
@@ -89,7 +87,8 @@ export class AgentSpacesBackend implements SessionBackend {
 	async status(projectId: ProjectId, sessionId?: SessionId): Promise<SessionStatus> {
 		const project = this.deps.getProject(projectId);
 		if (!project) {
-			return { projectId, healthy: false, backendKind: this.forcedKind ?? this.defaultKind };
+			// Return 'asp' as the backend kind since this is the ASP backend
+			return { projectId, healthy: false, backendKind: 'asp' };
 		}
 		const session = sessionId && this.deps.getSession ? this.deps.getSession(sessionId) : undefined;
 		const backend = this.resolveBackend(project, session, sessionId);
@@ -107,7 +106,6 @@ export class AgentSpacesBackend implements SessionBackend {
 			kind?: RunKind;
 			role?: WorkItemRoleName;
 			model?: string;
-			backendKind?: SessionBackendKind;
 			traceId?: string;
 		},
 	): Promise<void> {
@@ -115,7 +113,7 @@ export class AgentSpacesBackend implements SessionBackend {
 		if (!project) throw new Error(`Unknown projectId: ${projectId}`);
 		const session =
 			opts?.sessionId && this.deps.getSession ? this.deps.getSession(opts.sessionId) : undefined;
-		const backend = this.resolveBackend(project, session, opts?.sessionId, opts?.backendKind);
+		const backend = this.resolveBackend(project, session, opts?.sessionId);
 		return backend.sendUserPrompt(projectId, text, opts);
 	}
 
@@ -127,40 +125,38 @@ export class AgentSpacesBackend implements SessionBackend {
 		const project = this.deps.getProject(projectId);
 		if (!project) throw new Error(`Unknown projectId: ${projectId}`);
 		const session = sessionId && this.deps.getSession ? this.deps.getSession(sessionId) : undefined;
-		const backendKind = this.resolveBackendKind(project, session, sessionId);
-		if (backendKind !== 'pi') {
+		const harness = this.resolveHarness(project, session);
+		if (harness !== 'pi-sdk') {
 			throw new Error('prompt preview not supported for backend');
 		}
 		return this.pi.previewPrompt(projectId, sessionId, userPrompt);
 	}
 
-	private resolveBackendKind(
-		project: ProjectConfig,
-		session?: SessionRecord,
-		sessionId?: SessionId,
-		overrideKind?: SessionBackendKind,
-	): SessionBackendKind {
-		if (this.forcedKind) return this.forcedKind;
-		if (overrideKind) return overrideKind;
-		const resolvedSession =
-			session ??
-			(typeof sessionId === 'string' && this.deps.getSession
-				? this.deps.getSession(sessionId)
-				: undefined);
-		if (resolvedSession?.backendKind) return resolvedSession.backendKind;
-		if (project.sessionBackend) return project.sessionBackend.kind;
-		return this.defaultKind;
+	/**
+	 * Resolve the harness to use based on project config.
+	 * For ASP backend, the harness determines which internal backend to use.
+	 */
+	private resolveHarness(project: ProjectConfig, session?: SessionRecord): AspHarnessId {
+		// Check project config for harness (when kind is 'asp')
+		const config = project.sessionBackend;
+		if (config?.kind === 'asp' && config.harness) {
+			return config.harness;
+		}
+		return this.defaultHarness;
 	}
 
+	/**
+	 * Resolve which internal backend to use based on harness.
+	 */
 	private resolveBackend(
 		project: ProjectConfig,
 		session?: SessionRecord,
 		sessionId?: SessionId,
-		overrideKind?: SessionBackendKind,
 	): SessionBackend {
-		const kind = this.resolveBackendKind(project, session, sessionId, overrideKind);
-		if (kind === 'pi') return this.pi;
-		if (kind === 'agent-sdk-session') return this.agentSdkSession;
-		return this.agentSdk;
+		const harness = this.resolveHarness(project, session);
+		// Map harness to internal backend
+		if (harness === 'pi-sdk') return this.pi;
+		// Default to agent-sdk-session for agent-sdk harness (stateful sessions)
+		return this.agentSdkSession;
 	}
 }

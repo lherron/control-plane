@@ -357,7 +357,7 @@ export function registerWrkqContainerRoutes(router: Router, deps: WrkqRouterDeps
 					continue;
 				}
 
-				const backendKind = 'agent-sdk-session';
+				const backendKind = 'asp';
 				const triageAgent = 'agent-sdk';
 				const triageModel = null;
 				if (!sessionBackends.isKindSupported(backendKind)) {

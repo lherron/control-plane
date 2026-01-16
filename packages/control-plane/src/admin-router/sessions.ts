@@ -34,7 +34,9 @@ export function registerAdminSessionRoutes(router: Router, deps: AdminRouterDeps
 			await deps.sessionBackends.ensureStarted(space, session);
 			const backend = deps.sessionBackends.getBackendForKind(session.backendKind);
 			const previewPrompt = (backend as { previewPrompt?: Function }).previewPrompt;
-			if (session.backendKind !== 'pi' || typeof previewPrompt !== 'function') {
+			const supportsPreview =
+				space.sessionBackend?.kind === 'asp' && space.sessionBackend.harness === 'pi-sdk';
+			if (!supportsPreview || typeof previewPrompt !== 'function') {
 				return res.status(400).json({ error: 'prompt preview not supported for backend' });
 			}
 			const userPrompt = typeof req.body?.userPrompt === 'string' ? req.body.userPrompt : undefined;
@@ -131,7 +133,9 @@ export function registerAdminSessionRoutes(router: Router, deps: AdminRouterDeps
 				await deps.sessionBackends.ensureStarted(space, session);
 				const backend = deps.sessionBackends.getBackendForKind(session.backendKind);
 				const previewPrompt = (backend as { previewPrompt?: Function }).previewPrompt;
-				if (session.backendKind === 'pi' && typeof previewPrompt === 'function') {
+				const supportsPreview =
+					space.sessionBackend?.kind === 'asp' && space.sessionBackend.harness === 'pi-sdk';
+				if (supportsPreview && typeof previewPrompt === 'function') {
 					const userPrompt =
 						typeof req.body?.userPrompt === 'string' ? req.body.userPrompt : undefined;
 					const preview = await previewPrompt(session.projectId, session.sessionId, userPrompt);

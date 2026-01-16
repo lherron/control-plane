@@ -7,14 +7,14 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { AgentSpacesBackend } from '@lherron/session-agent-spaces';
-import type { ProjectConfig, SessionRecord } from '@lherron/shared';
+import type { AspHarnessId, ProjectConfig, SessionRecord } from '@lherron/shared';
 
 const baseProject: ProjectConfig = {
 	projectId: 'project-1',
 	rootDir: '/repo/project-1',
 	createdAt: 1,
 	code: { skills: [], hooks: [], tools: [] },
-	sessionBackend: { kind: 'agent-sdk' },
+	sessionBackend: { kind: 'asp', harness: 'agent-sdk' },
 };
 
 const baseSession: SessionRecord = {
@@ -23,7 +23,7 @@ const baseSession: SessionRecord = {
 	status: 'active',
 	createdAt: 1,
 	lastActivityAt: 1,
-	backendKind: 'agent-sdk-session',
+	backendKind: 'asp',
 };
 
 const hookBus = {
@@ -32,40 +32,39 @@ const hookBus = {
 	isToolAutoAllowed: () => true,
 };
 
-type BackendKindCase = {
-	forcedKind: 'agent-sdk' | 'agent-sdk-session' | 'pi';
-	expectedKind: 'agent-sdk' | 'agent-sdk-session' | 'pi';
+type HarnessCase = {
+	defaultHarness: AspHarnessId;
+	expectedBackendKind: 'asp';
 };
 
-const kindCases: BackendKindCase[] = [
-	{ forcedKind: 'agent-sdk', expectedKind: 'agent-sdk' },
-	{ forcedKind: 'agent-sdk-session', expectedKind: 'agent-sdk-session' },
-	{ forcedKind: 'pi', expectedKind: 'pi' },
+const harnessCases: HarnessCase[] = [
+	{ defaultHarness: 'agent-sdk', expectedBackendKind: 'asp' },
+	{ defaultHarness: 'pi-sdk', expectedBackendKind: 'asp' },
 ];
 
 describe('AgentSpacesBackend', () => {
-	for (const { forcedKind, expectedKind } of kindCases) {
-		test(`status uses ${expectedKind} backend when forced`, async () => {
+	for (const { defaultHarness, expectedBackendKind } of harnessCases) {
+		test(`status returns asp backend kind when defaultHarness is ${defaultHarness}`, async () => {
 			const backend = new AgentSpacesBackend({
 				getProject: () => baseProject,
 				agentSdkHookEventBus: hookBus,
 				piHookEventBus: hookBus,
 				emitRexEvent: () => {},
-				forcedKind,
+				defaultHarness,
 			});
 
 			const status = await backend.status(baseProject.projectId);
-			assert.equal(status.backendKind, expectedKind);
+			assert.equal(status.backendKind, expectedBackendKind);
 		});
 	}
 
-	test('previewPrompt rejects when backend kind is not pi', async () => {
+	test('previewPrompt rejects when harness is not pi-sdk', async () => {
 		const backend = new AgentSpacesBackend({
 			getProject: () => baseProject,
 			agentSdkHookEventBus: hookBus,
 			piHookEventBus: hookBus,
 			emitRexEvent: () => {},
-			forcedKind: 'agent-sdk',
+			defaultHarness: 'agent-sdk',
 		});
 
 		await assert.rejects(
@@ -74,10 +73,10 @@ describe('AgentSpacesBackend', () => {
 		);
 	});
 
-	test('status uses project backend kind when configured', async () => {
+	test('status uses project harness when configured', async () => {
 		const project: ProjectConfig = {
 			...baseProject,
-			sessionBackend: { kind: 'pi' },
+			sessionBackend: { kind: 'asp', harness: 'pi-sdk' },
 		};
 		const backend = new AgentSpacesBackend({
 			getProject: () => project,
@@ -87,10 +86,10 @@ describe('AgentSpacesBackend', () => {
 		});
 
 		const status = await backend.status(project.projectId);
-		assert.equal(status.backendKind, 'pi');
+		assert.equal(status.backendKind, 'asp');
 	});
 
-	test('status prefers session record backend kind when available', async () => {
+	test('status returns asp backend kind when session record is available', async () => {
 		const backend = new AgentSpacesBackend({
 			getProject: () => baseProject,
 			getSession: (sessionId) => (sessionId === baseSession.sessionId ? baseSession : undefined),
@@ -100,6 +99,6 @@ describe('AgentSpacesBackend', () => {
 		});
 
 		const status = await backend.status(baseProject.projectId, baseSession.sessionId);
-		assert.equal(status.backendKind, 'agent-sdk-session');
+		assert.equal(status.backendKind, 'asp');
 	});
 });

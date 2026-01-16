@@ -70,7 +70,7 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
 
-			const backendKind = 'agent-sdk-session';
+			const backendKind = 'asp';
 			const triageAgent = 'agent-sdk';
 			const triageModel = null;
 			if (!sessionBackends.isKindSupported(backendKind)) {
@@ -312,7 +312,7 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 
 			await ensureRequestActor(wrkqCli, actorDirectory, dbPath, actorSlug);
 
-			const backendKind = 'pi';
+			const backendKind = 'asp';
 			const triageAgent = 'pi';
 			const triageModel = 'gemini-3-pro-high';
 			if (!sessionBackends.isKindSupported(backendKind)) {

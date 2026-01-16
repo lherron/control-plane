@@ -61,16 +61,11 @@ export const RenderActionSchema = z.object({
 
 export const SessionBackendConfigSchema = z.discriminatedUnion('kind', [
 	z.object({
-		kind: z.literal('agent-sdk'),
-		model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5', 'inherit']).optional(),
-		allowedTools: z.array(z.string()).optional(),
-		cwdMode: z.enum(['space_root', 'rex_state_dir']).optional(),
-	}),
-	z.object({
-		kind: z.literal('agent-sdk-session'),
-		model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5', 'inherit']).optional(),
-		allowedTools: z.array(z.string()).optional(),
-		cwdMode: z.enum(['space_root', 'rex_state_dir']).optional(),
+		kind: z.literal('asp'),
+		/** Harness to use (e.g., 'agent-sdk', 'pi-sdk'). Required for ASP. */
+		harness: z.string(),
+		/** Model identifier (free-form string, e.g., 'api/opus-4-5', 'claude/sonnet-4'). */
+		model: z.string().optional(),
 	}),
 	z.object({ kind: z.literal('mock') }),
 	z.object({
@@ -79,18 +74,6 @@ export const SessionBackendConfigSchema = z.discriminatedUnion('kind', [
 		speed: z.number().optional(),
 		maxDelayMs: z.number().optional(),
 		loop: z.boolean().optional(),
-	}),
-	z.object({
-		kind: z.literal('pi'),
-		model: z.string().optional(),
-		provider: z.string().optional(),
-		thinkingLevel: z.enum(['none', 'low', 'medium', 'high']).optional(),
-		additionalTools: z.array(z.string()).optional(),
-		persistSessions: z.boolean().optional(),
-		systemPrompt: z.string().optional(),
-		codeSource: z.enum(['injected', 'materialized']).optional(),
-		materializedDir: z.string().optional(),
-		materializedCwd: z.enum(['project', 'materialized']).optional(),
 	}),
 ]);
 

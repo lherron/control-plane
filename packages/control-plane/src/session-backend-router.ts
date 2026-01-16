@@ -27,7 +27,7 @@ export class SessionBackendRouter implements SessionBackend {
 	constructor(
 		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
 		private readonly factories: Map<SessionBackendKind, SessionBackendFactory>,
-		private readonly defaultKind: SessionBackendKind = 'agent-sdk',
+		private readonly defaultKind: SessionBackendKind = 'asp',
 		private readonly getSession?: (sessionId: SessionId) => SessionRecord | undefined,
 	) {}
 

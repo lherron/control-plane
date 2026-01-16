@@ -1,4 +1,10 @@
-import type { HookPermissionResponse, ProjectId, RunId, SessionId } from '@lherron/shared';
+import type {
+	HookPermissionResponse,
+	ProjectId,
+	RunId,
+	SessionBackendKind,
+	SessionId,
+} from '@lherron/shared';
 import type { Ledger } from './ledger.js';
 import type { PermissionManager } from './permission-manager.js';
 import type { IProjectRepository } from './repository-interfaces.js';
@@ -106,18 +112,12 @@ export class HookEventBus {
 		return session.sessionId;
 	}
 
-	private getDefaultBackendKind(): 'mock' | 'agent-sdk' | 'agent-sdk-session' | 'playback' | 'pi' {
-		return process.env.CP_SESSION_BACKEND === 'mock'
-			? 'mock'
-			: process.env.CP_SESSION_BACKEND === 'agent-sdk-session'
-				? 'agent-sdk-session'
-				: process.env.CP_SESSION_BACKEND === 'agent-sdk'
-					? 'agent-sdk'
-					: process.env.CP_SESSION_BACKEND === 'playback'
-						? 'playback'
-						: process.env.CP_SESSION_BACKEND === 'pi'
-							? 'pi'
-							: 'agent-sdk';
+	private getDefaultBackendKind(): SessionBackendKind {
+		const env = process.env.CP_SESSION_BACKEND;
+		if (env === 'mock') return 'mock';
+		if (env === 'playback') return 'playback';
+		// Legacy values ('agent-sdk', 'agent-sdk-session', 'pi') and default all map to 'asp'
+		return 'asp';
 	}
 
 	/**

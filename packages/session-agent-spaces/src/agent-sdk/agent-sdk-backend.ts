@@ -86,14 +86,14 @@ export class AgentSDKBackend implements SessionBackend {
 			return {
 				projectId,
 				healthy: false,
-				backendKind: 'agent-sdk',
+				backendKind: 'asp',
 			};
 		}
 
 		return {
 			projectId,
 			healthy: entry.session.isHealthy(),
-			backendKind: 'agent-sdk',
+			backendKind: 'asp',
 			pid: entry.session.getPid(),
 			sdkSessionId: entry.session.getSdkSessionId(),
 			lastSeenAt: entry.session.getLastActivityAt(),

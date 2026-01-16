@@ -505,7 +505,7 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 		const schema = z.object({
 			roleName: z.string(),
 			name: z.string().optional(),
-			backendKind: z.enum(['agent-sdk', 'agent-sdk-session', 'pi', 'playback', 'mock']).optional(),
+			backendKind: z.enum(['asp', 'mock', 'playback']).optional(),
 		});
 
 		const parseResult = schema.safeParse(req.body);
@@ -521,7 +521,7 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 			return res.status(404).json({ error: 'Project not found' });
 		}
 
-		const effectiveBackendKind = backendKind ?? project.sessionBackend?.kind ?? 'agent-sdk-session';
+		const effectiveBackendKind = backendKind ?? project.sessionBackend?.kind ?? 'asp';
 
 		const session = deps.sessionRepo.createSession({
 			projectId: workItem.projectId,

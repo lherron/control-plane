@@ -51,48 +51,37 @@ export function resolveSessionConfig(
 	const backend = project.sessionBackend;
 
 	// Get model (default to opus)
+	// ASP backend stores model as a free-form string (e.g., 'api/opus-4-5', 'claude/sonnet-4')
+	// We extract the model tier from it if possible, otherwise default to opus
 	let model: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' = 'opus';
-	if (
-		(backend?.kind === 'agent-sdk' || backend?.kind === 'agent-sdk-session') &&
-		backend.model &&
-		backend.model !== 'inherit'
-	) {
-		model = backend.model;
+	if (backend?.kind === 'asp' && backend.model) {
+		// Try to extract model tier from ASP model string
+		const modelStr = backend.model.toLowerCase();
+		if (modelStr.includes('haiku')) {
+			model = 'haiku';
+		} else if (modelStr.includes('sonnet')) {
+			model = 'sonnet';
+		} else if (modelStr.includes('opus-4-5') || modelStr.includes('opus-4.5')) {
+			model = 'opus-4-5';
+		} else if (modelStr.includes('opus')) {
+			model = 'opus';
+		}
 	}
 	if (overrides?.model) {
 		model = overrides.model;
 	}
 
-	// Get allowed tools
-	let allowedTools: string[] | undefined;
-	if (
-		(backend?.kind === 'agent-sdk' || backend?.kind === 'agent-sdk-session') &&
-		backend.allowedTools?.length
-	) {
-		allowedTools = backend.allowedTools;
-	}
-	if (allowedTools && !allowedTools.includes('Skill')) {
-		allowedTools = [...allowedTools, 'Skill'];
-	}
+	// Allowed tools are no longer configured in SessionBackendConfig
+	// ASP handles tool configuration internally
+	const allowedTools: string[] | undefined = undefined;
 
-	// Get cwd
-	let cwd = project.rootDir;
-	if (
-		(backend?.kind === 'agent-sdk' || backend?.kind === 'agent-sdk-session') &&
-		backend.cwdMode === 'rex_state_dir'
-	) {
-		// TODO: Support rex_state_dir mode
-		cwd = project.rootDir;
-	}
+	// CWD always uses project.rootDir
+	// ASP handles working directory configuration internally
+	const cwd = project.rootDir;
 
-	// Get custom system prompt
-	let systemPrompt: string | undefined;
-	if (
-		(backend?.kind === 'agent-sdk' || backend?.kind === 'agent-sdk-session') &&
-		backend.systemPrompt
-	) {
-		systemPrompt = backend.systemPrompt;
-	}
+	// System prompt is no longer configured in SessionBackendConfig
+	// ASP handles system prompt configuration internally
+	const systemPrompt: string | undefined = undefined;
 
 	return {
 		projectId: project.projectId,

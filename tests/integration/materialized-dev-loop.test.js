@@ -31,7 +31,8 @@ before(async () => {
 	registry.upsertSpace({
 		spaceId,
 		rootDir,
-		sessionBackend: { kind: 'pi', systemPrompt: 'Initial system prompt.' },
+		// ASP backend with pi-sdk harness; systemPrompt is now handled internally by ASP
+		sessionBackend: { kind: 'asp', harness: 'pi-sdk' },
 	});
 
 	store = new SpaceCodeStore(registry, {
@@ -80,14 +81,13 @@ after(async () => {
 	if (rootDir) await fs.rm(rootDir, { recursive: true, force: true });
 });
 
-test('materialize and dematerialize sync space code and system prompt', async () => {
+test('materialize and dematerialize sync space code', async () => {
 	const manifest = await materializer.materialize(spaceId);
 	const materializedDir = path.join(rootDir, 'materialized');
 	const manifestPath = path.join(materializedDir, 'manifest.json');
-	const systemPromptPath = path.join(materializedDir, 'system-prompt.md');
 
 	assert.equal(manifest.entries.length, 3);
-	assert.equal(await fs.readFile(systemPromptPath, 'utf8'), 'Initial system prompt.');
+	// systemPrompt is now handled internally by ASP, not synced via CP
 	assert.equal(JSON.parse(await fs.readFile(manifestPath, 'utf8')).spaceId, spaceId);
 
 	const skillEntry = manifest.entries.find((entry) => entry.kind === 'skill');
@@ -116,8 +116,6 @@ test('materialize and dematerialize sync space code and system prompt', async ()
 		'utf8',
 	);
 
-	await fs.writeFile(systemPromptPath, 'Updated system prompt.', 'utf8');
-
 	const result = await materializer.dematerialize(spaceId);
 	assert.ok(result.created.length >= 1);
 	assert.ok(result.deleted.length >= 1);
@@ -125,9 +123,7 @@ test('materialize and dematerialize sync space code and system prompt', async ()
 	const catalogResourcePath = path.join(stateDir, 'skills', skillId, 'references', 'note.txt');
 	assert.equal(await fs.readFile(catalogResourcePath, 'utf8'), 'catalog resource');
 
-	const updatedSpace = registry.getSpace(spaceId);
-	assert.equal(updatedSpace.sessionBackend.systemPrompt, 'Updated system prompt.');
-
+	// systemPrompt sync is no longer tested as ASP handles it internally
 	const code = store.list(spaceId);
 	assert.equal(code.hooks.length, 0);
 	assert.equal(code.tools.length, 2);

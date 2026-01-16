@@ -14,10 +14,12 @@ import {
 } from '@lherron/control-plane/db';
 import type {
 	Binding,
+	LegacySessionBackendKind,
 	ProjectConfig,
 	SessionBackendConfig,
 	SessionBackendKind,
 } from '@lherron/shared';
+import { mapLegacyBackendToAsp } from '@lherron/shared';
 import { Command } from 'commander';
 import { rexFetchJson } from './http.js';
 
@@ -29,30 +31,62 @@ const token = process.env.CP_TOKEN;
 const space = program.command('space').description('Manage spaces');
 
 /**
+ * CLI backend kind - accepts both new SessionBackendKind values and legacy values for backward compatibility.
+ */
+type CliBackendKind = SessionBackendKind | LegacySessionBackendKind;
+
+/**
  * Build sessionBackend config from CLI options.
+ * Supports both new backend kinds ('asp', 'mock', 'playback') and legacy values ('agent-sdk', 'pi')
+ * for backward compatibility.
  */
 function buildSessionBackend(
-	backend: SessionBackendKind | undefined,
+	backend: CliBackendKind | undefined,
 	model: string | undefined,
 	recordingId: string | undefined,
+	harness: string | undefined,
 ): SessionBackendConfig | undefined {
 	if (!backend) {
 		return undefined;
 	}
 
 	switch (backend) {
+		// New ASP backend - requires harness specification
+		case 'asp': {
+			if (!harness) {
+				throw new Error("asp backend requires --harness <harness> (e.g., 'agent-sdk', 'pi-sdk')");
+			}
+			const config: SessionBackendConfig = { kind: 'asp', harness };
+			if (model) config.model = model;
+			return config;
+		}
+
+		// Legacy 'agent-sdk' maps to ASP with harness='agent-sdk'
 		case 'agent-sdk':
-			return {
-				kind: 'agent-sdk',
-				model: (model as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') || 'opus',
-			};
+		case 'agent-sdk-session': {
+			const aspConfig = mapLegacyBackendToAsp(backend);
+			if (model) {
+				return { ...aspConfig, model };
+			}
+			return aspConfig;
+		}
+
+		// Legacy 'pi' maps to ASP with harness='pi-sdk'
+		case 'pi': {
+			const aspConfig = mapLegacyBackendToAsp(backend);
+			if (model) {
+				return { ...aspConfig, model };
+			}
+			return aspConfig;
+		}
+
 		case 'mock':
 			return { kind: 'mock' };
+
 		case 'playback':
 			if (!recordingId) throw new Error('playback backend requires --recording <recordingId>');
 			return { kind: 'playback', recordingId };
-		case 'pi':
-			return { kind: 'pi' };
+
 		default:
 			throw new Error(`Unknown backend: ${backend}`);
 	}
@@ -61,18 +95,21 @@ function buildSessionBackend(
 space
 	.command('add <rootDir>')
 	.option('--id <projectId>', 'Project id (defaults to directory name)')
-	.option('--backend <kind>', 'Session backend: agent-sdk, playback, mock, or pi')
-	.option(
-		'--model <model>',
-		'Model for agent-sdk backend: haiku, sonnet, opus, opus-4-5 (default: opus)',
-	)
+	.option('--backend <kind>', 'Session backend: asp, mock, playback (or legacy: agent-sdk, pi)')
+	.option('--harness <harness>', "Harness for asp backend (e.g., 'agent-sdk', 'pi-sdk')")
+	.option('--model <model>', "Model identifier (e.g., 'api/opus-4-5', 'claude/sonnet-4')")
 	.option('--recording <recordingId>', 'Recording id for playback backend')
 	.option(
 		'--agent-spaces <spaces>',
 		'Comma-separated list of agent spaces to compose (e.g., space:rex@stable,space:tools@^1.0.0)',
 	)
 	.action(async (rootDir, options) => {
-		const sessionBackend = buildSessionBackend(options.backend, options.model, options.recording);
+		const sessionBackend = buildSessionBackend(
+			options.backend,
+			options.model,
+			options.recording,
+			options.harness,
+		);
 
 		const body: Record<string, unknown> = {
 			rootDir,

@@ -369,24 +369,22 @@ export interface InjectionResult {
 }
 
 // Session backend configuration types
-export type SessionBackendKind = 'agent-sdk' | 'agent-sdk-session' | 'mock' | 'playback' | 'pi';
+// ASP handles all real agent backends (agent-sdk, pi, etc.) - CP just routes to ASP
+export type SessionBackendKind = 'asp' | 'mock' | 'playback';
+
+/**
+ * Harness identifiers for ASP backend. These map to ASP's internal harness implementations.
+ * Common values: 'agent-sdk', 'pi-sdk'
+ */
+export type AspHarnessId = string;
 
 export type SessionBackendConfig =
 	| {
-			kind: 'agent-sdk';
-			model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' | 'inherit';
-			allowedTools?: string[];
-			cwdMode?: 'space_root' | 'rex_state_dir';
-			/** Custom system prompt to override default Claude Code prompt */
-			systemPrompt?: string;
-	  }
-	| {
-			kind: 'agent-sdk-session';
-			model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' | 'inherit';
-			allowedTools?: string[];
-			cwdMode?: 'space_root' | 'rex_state_dir';
-			/** Custom system prompt to override default Claude Code prompt */
-			systemPrompt?: string;
+			kind: 'asp';
+			/** Harness to use (e.g., 'agent-sdk', 'pi-sdk'). Required for ASP. */
+			harness: AspHarnessId;
+			/** Model identifier (free-form string, e.g., 'api/opus-4-5', 'claude/sonnet-4'). */
+			model?: string;
 	  }
 	| { kind: 'mock' }
 	| {
@@ -397,28 +395,30 @@ export type SessionBackendConfig =
 			/** Max delay between events after scaling (compress long idle gaps). */
 			maxDelayMs?: number;
 			loop?: boolean;
-	  }
-	| {
-			kind: 'pi';
-			/** Model to use (e.g. 'claude-sonnet-4-20250514'). Uses pi's default if not specified. */
-			model?: string;
-			/** Provider to use (e.g. 'anthropic', 'openai'). Uses pi's default if not specified. */
-			provider?: string;
-			/** Thinking level for reasoning models ('none' | 'low' | 'medium' | 'high'). */
-			thinkingLevel?: 'none' | 'low' | 'medium' | 'high';
-			/** Additional tools to enable beyond the defaults. */
-			additionalTools?: string[];
-			/** Whether to persist pi sessions to disk. Default true. */
-			persistSessions?: boolean;
-			/** Optional system prompt to append to pi's base prompt. */
-			systemPrompt?: string;
-			/** Where to load project code from. Default: injected. */
-			codeSource?: 'injected' | 'materialized';
-			/** Materialized directory for project code (when codeSource=materialized). */
-			materializedDir?: string;
-			/** Working directory selection when codeSource=materialized. Default: project. */
-			materializedCwd?: 'project' | 'materialized';
 	  };
+
+/**
+ * @deprecated Use SessionBackendConfig with kind: 'asp' and harness field instead.
+ * Legacy type alias for backward compatibility during migration.
+ */
+export type LegacySessionBackendKind = 'agent-sdk' | 'agent-sdk-session' | 'pi';
+
+/**
+ * Maps legacy backend kind values to their ASP harness equivalents.
+ * Used during migration to convert old configurations.
+ */
+export function mapLegacyBackendToAsp(legacyKind: LegacySessionBackendKind): {
+	kind: 'asp';
+	harness: string;
+} {
+	switch (legacyKind) {
+		case 'agent-sdk':
+		case 'agent-sdk-session':
+			return { kind: 'asp', harness: 'agent-sdk' };
+		case 'pi':
+			return { kind: 'asp', harness: 'pi-sdk' };
+	}
+}
 
 export interface MasterConfig {
 	/** Model for Master pi-session. Default: claude-3-haiku-20240307 */

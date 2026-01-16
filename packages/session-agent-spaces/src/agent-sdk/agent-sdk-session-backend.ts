@@ -90,7 +90,7 @@ export class AgentSDKSessionBackend implements SessionBackend {
 	 */
 	async status(projectId: ProjectId, sessionId?: SessionId): Promise<SessionStatus> {
 		if (!sessionId) {
-			return { projectId, healthy: false, backendKind: 'agent-sdk-session' };
+			return { projectId, healthy: false, backendKind: 'asp' };
 		}
 
 		const session = this.sessions.get(sessionId);
@@ -99,7 +99,7 @@ export class AgentSDKSessionBackend implements SessionBackend {
 				projectId,
 				sessionId,
 				healthy: false,
-				backendKind: 'agent-sdk-session',
+				backendKind: 'asp',
 			};
 		}
 
@@ -107,7 +107,7 @@ export class AgentSDKSessionBackend implements SessionBackend {
 			projectId,
 			sessionId,
 			healthy: session.session.isHealthy(),
-			backendKind: 'agent-sdk-session',
+			backendKind: 'asp',
 			pid: session.session.getPid(),
 			sdkSessionId: session.session.getSdkSessionId(),
 			lastSeenAt: session.session.getLastActivityAt(),

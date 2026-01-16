@@ -30,34 +30,38 @@ This plan implements the clean separation between Control-Plane (CP) and Agent-S
 
 ---
 
-## Phase 2: CP Data Model Alignment (NOT STARTED)
+## Phase 2: CP Data Model Alignment (IN PROGRESS)
 
-### 2.1 Replace SessionBackendKind with Harness+Model
+### 2.1 Replace SessionBackendKind with Harness+Model (COMPLETE)
 
-- [ ] **P1: Update `SessionBackendKind` type** - `packages/shared/src/types.ts:372`
-  - Current: `'agent-sdk' | 'agent-sdk-session' | 'mock' | 'playback' | 'pi'`
-  - Target: Replace with `'asp' | 'mock' | 'playback'` (ASP handles all real backends)
-  - Add `harness?: string` field (e.g., `'agent-sdk'`, `'pi-sdk'`)
-  - Add `model?: string` field (free-form string, e.g., `'api/opus'`, `'openai-codex/gpt-5.2'`)
+- [x] **P1: Update `SessionBackendKind` type** - `packages/shared/src/types.ts`
+  - Changed from `'agent-sdk' | 'agent-sdk-session' | 'mock' | 'playback' | 'pi'` to `'asp' | 'mock' | 'playback'`
+  - Added helper types: `AspHarnessId`, `LegacySessionBackendKind`, and `mapLegacyBackendToAsp` function
+  - Updated ~30 files that referenced the old types
 
-- [ ] **P1: Update `SessionBackendConfig` discriminated union** - `packages/shared/src/types.ts:374-421`
-  - Current: 5 discriminated variants with harness-specific model enums (`'haiku' | 'sonnet' | 'opus'`)
-  - Simplify to: `{ harness: string; model?: string; ... }` for ASP-routed backends
-  - Keep `{ kind: 'mock' }` and `{ kind: 'playback'; ... }` for CP-internal paths
-  - Remove harness-specific model enums
+- [x] **P1: Update `SessionBackendConfig` discriminated union** - `packages/shared/src/types.ts`
+  - Simplified from 5 discriminated variants to 3:
+    - `{ kind: 'asp'; harness: string; model?: string }`
+    - `{ kind: 'mock' }`
+    - `{ kind: 'playback'; ... }`
+  - Removed harness-specific model enums
+  - Removed `systemPrompt` field (ASP handles it internally)
 
-- [x] **P2: Add `harnessSessionId` to `SessionRecord`** - `packages/shared/src/types.ts` - Added harnessSessionId field
-  - Current: NO `harnessSessionId` field exists
-  - Add field: `harnessSessionId?: string` (ASP's opaque session continuity key)
-  - Remove `backend.sessionId` (replaced by `harnessSessionId`)
+- [x] **P1: Database migration for backend_kind** - Created migration `020-backend-kind-asp.ts`
+  - Updated backend_kind constraint to allow 'asp' | 'mock' | 'playback'
+  - Migrates legacy values ('agent-sdk', 'agent-sdk-session', 'pi') to 'asp'
 
-- [x] **P2: Add `harnessSessionId` to `SessionBackendRef`** - `packages/shared/src/types.ts` - Added harnessSessionId field
-  - Current: NO `harnessSessionId` field exists
-  - Add: `harnessSessionId?: string`
+- [x] **P2: Updated integration tests** - `packages/control-plane/src/tests/integration/materialized-dev-loop.test.ts`
+  - Updated to use new config format with `{ kind: 'asp', harness: 'agent-sdk' }`
 
-- [x] **P1: Add `harnessSessionId` column to database** - Created migration 019-harness-session-id.ts
-  - Current: NO `harnessSessionId` column in sessions table (migration 005-sessions.ts)
-  - Create new migration to add `harness_session_id TEXT` column
+- [x] **P2: Add `harnessSessionId` to `SessionRecord`** - `packages/shared/src/types.ts`
+  - Added `harnessSessionId?: string` field (ASP's opaque session continuity key)
+
+- [x] **P2: Add `harnessSessionId` to `SessionBackendRef`** - `packages/shared/src/types.ts`
+  - Added `harnessSessionId?: string` field
+
+- [x] **P1: Add `harnessSessionId` column to database** - Created migration `019-harness-session-id.ts`
+  - Added `harness_session_id TEXT` column to sessions table
 
 ### 2.2 Simplify aspTarget Config
 

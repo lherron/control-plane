@@ -1,4 +1,3 @@
-import { resolve as resolvePath } from 'node:path';
 import type {
 	AttachmentRef,
 	HookPermissionResponse,
@@ -157,7 +156,7 @@ export class PiSessionBackend implements SessionBackend {
 				projectId,
 				sessionId,
 				healthy: false,
-				backendKind: 'pi',
+				backendKind: 'asp',
 			};
 		}
 
@@ -165,7 +164,7 @@ export class PiSessionBackend implements SessionBackend {
 			projectId,
 			sessionId,
 			healthy: session.session.isHealthy(),
-			backendKind: 'pi',
+			backendKind: 'asp',
 			pid: process.pid, // Pi runs in-process
 			sdkSessionId: session.session.getSessionId(),
 			lastSeenAt: session.session.getLastActivityAt(),
@@ -238,20 +237,9 @@ export class PiSessionBackend implements SessionBackend {
 		session?: SessionRecord,
 		overrides?: { model?: string },
 	): Promise<PiSessionConfig> {
-		const backend = project.sessionBackend;
-		const piConfig = backend?.kind === 'pi' ? backend : undefined;
-		const codeSource = piConfig?.codeSource ?? 'injected';
-		const materializedDir = piConfig?.materializedDir;
-		const materializedCwd = piConfig?.materializedCwd ?? 'project';
-		const resolvedMaterializedDir = materializedDir
-			? materializedDir.startsWith('/')
-				? materializedDir
-				: resolvePath(project.rootDir, materializedDir)
-			: undefined;
-		const resolvedCwd =
-			codeSource === 'materialized' && resolvedMaterializedDir && materializedCwd === 'materialized'
-				? resolvedMaterializedDir
-				: project.rootDir;
+		// Pi-specific config fields are no longer in SessionBackendConfig since ASP handles them internally
+		// Use defaults for all pi-specific settings (codeSource: 'injected', no materialized dir)
+		const resolvedCwd = project.rootDir;
 
 		// Determine session-specific path for persistence
 		// Priority: stored path > generate from stateDir + sessionId > undefined (use cwd)
@@ -277,22 +265,20 @@ export class PiSessionBackend implements SessionBackend {
 		return {
 			projectId: project.projectId,
 			cwd: resolvedCwd,
-			model:
-				overrides?.model ?? sessionConfig?.model ?? piConfig?.model ?? this.options.defaultModel,
-			provider: sessionConfig?.provider ?? piConfig?.provider ?? this.options.defaultProvider,
+			model: overrides?.model ?? sessionConfig?.model ?? this.options.defaultModel,
+			provider: sessionConfig?.provider ?? this.options.defaultProvider,
 			thinkingLevel:
 				(sessionConfig?.thinkingLevel as 'none' | 'low' | 'medium' | 'high') ??
-				piConfig?.thinkingLevel ??
 				this.options.defaultThinkingLevel ??
 				'none',
-			additionalTools: piConfig?.additionalTools,
-			persistSessions: piConfig?.persistSessions ?? true,
-			systemPrompt: piConfig?.systemPrompt,
+			additionalTools: undefined,
+			persistSessions: true,
+			systemPrompt: undefined,
 			stateDir: this.options.stateDir,
 			projectCode: project.code,
-			codeSource,
-			materializedDir: resolvedMaterializedDir,
-			materializedCwd,
+			codeSource: 'injected',
+			materializedDir: undefined,
+			materializedCwd: 'project',
 			piSdkBundleDir,
 			injectionProvider: this.options.injectionProvider,
 			// Session-specific overrides

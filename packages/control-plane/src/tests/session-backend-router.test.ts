@@ -2,6 +2,10 @@
  * Tests for SessionBackendRouter override routing.
  *
  * Why: Role-driven backend overrides should route prompts to the correct backend.
+ *
+ * SessionBackendKind is 'asp' | 'mock' | 'playback'. The router routes based on these
+ * kinds, with different harness configurations (e.g., 'agent-sdk', 'pi-sdk') being
+ * handled within the 'asp' backend itself.
  */
 
 import assert from 'node:assert/strict';
@@ -41,39 +45,39 @@ function createProject(): ProjectConfig {
 		rootDir: '/repo/project-1',
 		createdAt: 1,
 		code: { skills: [], hooks: [], tools: [] },
-		sessionBackend: { kind: 'agent-sdk' },
+		sessionBackend: { kind: 'asp', harness: 'agent-sdk' },
 	};
 }
 
 describe('SessionBackendRouter', () => {
 	test('routes prompts to backend override and ensures it is started', async () => {
 		const project = createProject();
-		const agentCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
-		const piCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
+		const aspCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
+		const mockCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
 		const factories = new Map<SessionBackendKind, () => SessionBackend>([
-			['agent-sdk', () => createBackend('agent-sdk', agentCalls)],
-			['pi', () => createBackend('pi', piCalls)],
+			['asp', () => createBackend('asp', aspCalls)],
+			['mock', () => createBackend('mock', mockCalls)],
 		]);
 		const router = new SessionBackendRouter(
 			(projectId) => (projectId === project.projectId ? project : undefined),
 			factories,
-			'agent-sdk',
+			'asp',
 		);
 
-		await router.sendUserPrompt(project.projectId, 'hello', { backendKind: 'pi' });
+		await router.sendUserPrompt(project.projectId, 'hello', { backendKind: 'mock' });
 
-		assert.equal(agentCalls.sendUserPrompt, 0);
-		assert.equal(piCalls.sendUserPrompt, 1);
-		assert.equal(piCalls.ensureStarted, 1);
+		assert.equal(aspCalls.sendUserPrompt, 0);
+		assert.equal(mockCalls.sendUserPrompt, 1);
+		assert.equal(mockCalls.ensureStarted, 1);
 	});
 
 	test('routes prompts to backend kind from session record', async () => {
 		const project = createProject();
-		const agentCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
-		const piCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
+		const aspCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
+		const mockCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
 		const factories = new Map<SessionBackendKind, () => SessionBackend>([
-			['agent-sdk', () => createBackend('agent-sdk', agentCalls)],
-			['pi', () => createBackend('pi', piCalls)],
+			['asp', () => createBackend('asp', aspCalls)],
+			['mock', () => createBackend('mock', mockCalls)],
 		]);
 		const sessionRecord: SessionRecord = {
 			sessionId: 'session-1',
@@ -81,12 +85,12 @@ describe('SessionBackendRouter', () => {
 			status: 'active',
 			createdAt: 1,
 			lastActivityAt: 1,
-			backendKind: 'pi',
+			backendKind: 'mock',
 		};
 		const router = new SessionBackendRouter(
 			(projectId) => (projectId === project.projectId ? project : undefined),
 			factories,
-			'agent-sdk',
+			'asp',
 			(sessionId) => (sessionId === sessionRecord.sessionId ? sessionRecord : undefined),
 		);
 
@@ -94,30 +98,30 @@ describe('SessionBackendRouter', () => {
 			sessionId: sessionRecord.sessionId,
 		});
 
-		assert.equal(agentCalls.sendUserPrompt, 0);
-		assert.equal(piCalls.sendUserPrompt, 1);
+		assert.equal(aspCalls.sendUserPrompt, 0);
+		assert.equal(mockCalls.sendUserPrompt, 1);
 	});
 
 	test('ensureStarted uses project backend kind when configured', async () => {
 		const project: ProjectConfig = {
 			...createProject(),
-			sessionBackend: { kind: 'pi' },
+			sessionBackend: { kind: 'mock' },
 		};
-		const agentCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
-		const piCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
+		const aspCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
+		const mockCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
 		const factories = new Map<SessionBackendKind, () => SessionBackend>([
-			['agent-sdk', () => createBackend('agent-sdk', agentCalls)],
-			['pi', () => createBackend('pi', piCalls)],
+			['asp', () => createBackend('asp', aspCalls)],
+			['mock', () => createBackend('mock', mockCalls)],
 		]);
 		const router = new SessionBackendRouter(
 			(projectId) => (projectId === project.projectId ? project : undefined),
 			factories,
-			'agent-sdk',
+			'asp',
 		);
 
 		await router.ensureStarted(project);
 
-		assert.equal(agentCalls.ensureStarted, 0);
-		assert.equal(piCalls.ensureStarted, 1);
+		assert.equal(aspCalls.ensureStarted, 0);
+		assert.equal(mockCalls.ensureStarted, 1);
 	});
 });

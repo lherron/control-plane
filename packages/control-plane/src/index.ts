@@ -377,18 +377,17 @@ async function main(): Promise<void> {
 	};
 
 	// Determine default backend from environment
+	// CP_SESSION_BACKEND can be 'asp', 'mock', or 'playback'
+	// Legacy values 'agent-sdk', 'agent-sdk-session', 'pi' are mapped to 'asp'
+	const envBackend = process.env.CP_SESSION_BACKEND;
 	const defaultBackend: SessionBackendKind =
-		process.env.CP_SESSION_BACKEND === 'mock'
-			? 'mock'
-			: process.env.CP_SESSION_BACKEND === 'agent-sdk-session'
-				? 'agent-sdk-session'
-				: process.env.CP_SESSION_BACKEND === 'agent-sdk'
-					? 'agent-sdk'
-					: process.env.CP_SESSION_BACKEND === 'playback'
-						? 'playback'
-						: process.env.CP_SESSION_BACKEND === 'pi'
-							? 'pi'
-							: 'agent-sdk';
+		envBackend === 'mock' ? 'mock' : envBackend === 'playback' ? 'playback' : 'asp'; // 'asp' is the default, also handles legacy 'agent-sdk', 'agent-sdk-session', 'pi'
+
+	// Determine default harness from environment (for ASP backend)
+	// CP_SESSION_HARNESS can be 'agent-sdk', 'pi-sdk', etc.
+	// Legacy CP_SESSION_BACKEND values are mapped to harness: 'agent-sdk' -> 'agent-sdk', 'pi' -> 'pi-sdk'
+	const defaultHarness: string =
+		process.env.CP_SESSION_HARNESS ?? (envBackend === 'pi' ? 'pi-sdk' : 'agent-sdk');
 
 	// Configure session backend factories
 	const backendFactories = new Map<SessionBackendKind, SessionBackendFactory>();
@@ -476,7 +475,7 @@ async function main(): Promise<void> {
 		agentSpaces,
 	};
 
-	const createAgentSpacesBackend = (forcedKind: SessionBackendKind) =>
+	const createAgentSpacesBackend = () =>
 		new AgentSpacesBackend({
 			getProject: (projectId) => registry.getProject(projectId),
 			agentSdkHookEventBus,
@@ -496,13 +495,11 @@ async function main(): Promise<void> {
 				});
 			},
 			getSession: (sessionId) => sessionRepo.getSession(sessionId),
-			defaultKind: defaultBackend,
-			forcedKind,
+			defaultHarness,
 		});
 
-	backendFactories.set('agent-sdk', () => createAgentSpacesBackend('agent-sdk'));
-	backendFactories.set('agent-sdk-session', () => createAgentSpacesBackend('agent-sdk-session'));
-	backendFactories.set('pi', () => createAgentSpacesBackend('pi'));
+	// Register the ASP backend factory - handles all real agent backends
+	backendFactories.set('asp', createAgentSpacesBackend);
 	backendFactories.set(
 		'playback',
 		() =>

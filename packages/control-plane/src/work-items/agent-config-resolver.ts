@@ -33,16 +33,8 @@ export function resolveAgentConfig(
 	const roleModel = role?.agentConfig?.model;
 	if (roleModel) {
 		result.model = roleModel;
-	} else if (
-		project.sessionBackend &&
-		(project.sessionBackend.kind === 'agent-sdk' ||
-			project.sessionBackend.kind === 'agent-sdk-session')
-	) {
-		const model = project.sessionBackend.model;
-		if (model && model !== 'inherit') {
-			result.model = model;
-		}
-	} else if (project.sessionBackend?.kind === 'pi') {
+	} else if (project.sessionBackend?.kind === 'asp' && project.sessionBackend.model) {
+		// ASP backend has a free-form model string
 		result.model = project.sessionBackend.model;
 	}
 
