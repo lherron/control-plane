@@ -422,6 +422,14 @@ export class SessionRepositoryDb {
 	}
 
 	/**
+	 * Clear the harness session ID for a session.
+	 * Used for harness_session_not_found recovery to create a new harness session.
+	 */
+	clearHarnessSessionId(sessionId: SessionId): SessionRecord {
+		return this.updateSession(sessionId, { harnessSessionId: null });
+	}
+
+	/**
 	 * Find or create a session for a conversation.
 	 * This is the main session resolution entry point.
 	 */

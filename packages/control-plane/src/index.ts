@@ -507,6 +507,7 @@ async function main(): Promise<void> {
 			emitRexEvent: (projectId, event, runId) => getEventHub().emit(projectId, event, runId),
 			updateHarnessSessionId: (sessionId, harnessSessionId) =>
 				sessionRepo.updateHarnessSessionId(sessionId, harnessSessionId),
+			clearHarnessSessionId: (sessionId) => sessionRepo.clearHarnessSessionId(sessionId),
 			config: {
 				aspHome: cfg.agentSpaces.aspHome,
 				defaultHarness,

@@ -27,6 +27,7 @@ import type {
 import type {
 	AgentSpacesClient,
 	AgentEvent as AspAgentEvent,
+	HarnessCapabilities,
 	RunTurnRequest,
 	SpaceSpec,
 } from 'agent-spaces';
@@ -219,6 +220,9 @@ export interface AspClientBackendConfig {
 	defaultModel?: string;
 }
 
+/** Function to clear harnessSessionId on a session record (for harness_session_not_found recovery) */
+export type ClearHarnessSessionId = (sessionId: SessionId) => void;
+
 /** Dependencies for ASP client backend */
 export interface AspClientBackendDeps {
 	/** Get project configuration by ID */
@@ -229,6 +233,8 @@ export interface AspClientBackendDeps {
 	emitRexEvent: EmitRexEvent;
 	/** Update harnessSessionId on session record after first turn */
 	updateHarnessSessionId?: UpdateHarnessSessionId;
+	/** Clear harnessSessionId on session record (for harness_session_not_found recovery) */
+	clearHarnessSessionId?: ClearHarnessSessionId;
 	/** Backend configuration */
 	config: AspClientBackendConfig;
 }
@@ -242,10 +248,56 @@ export interface AspClientBackendDeps {
 export class AspClientBackend implements SessionBackend {
 	private readonly client: AgentSpacesClient;
 	private readonly deps: AspClientBackendDeps;
+	/** Cached harness capabilities - populated lazily on first access */
+	private capabilities: HarnessCapabilities | null = null;
+	/** Promise to prevent concurrent initialization */
+	private capabilitiesPromise: Promise<HarnessCapabilities> | null = null;
 
 	constructor(deps: AspClientBackendDeps) {
 		this.deps = deps;
 		this.client = createAgentSpacesClient();
+	}
+
+	/**
+	 * Get harness capabilities, caching the result.
+	 * Thread-safe: concurrent calls will wait for the same initialization.
+	 */
+	async getCapabilities(): Promise<HarnessCapabilities> {
+		if (this.capabilities) {
+			return this.capabilities;
+		}
+
+		if (this.capabilitiesPromise) {
+			return this.capabilitiesPromise;
+		}
+
+		this.capabilitiesPromise = this.client.getHarnessCapabilities().then((caps) => {
+			this.capabilities = caps;
+			return caps;
+		});
+
+		return this.capabilitiesPromise;
+	}
+
+	/**
+	 * Validate that the harness and model combination is supported.
+	 * Returns an error message if invalid, null if valid.
+	 */
+	async validateHarnessModel(harness: string, model?: string): Promise<string | null> {
+		const caps = await this.getCapabilities();
+		const harnessInfo = caps.harnesses.find((h) => h.id === harness);
+
+		if (!harnessInfo) {
+			const availableHarnesses = caps.harnesses.map((h) => h.id).join(', ');
+			return `Unknown harness '${harness}'. Available harnesses: ${availableHarnesses}`;
+		}
+
+		if (model && !harnessInfo.models.includes(model)) {
+			const availableModels = harnessInfo.models.join(', ');
+			return `Model '${model}' is not supported by harness '${harness}'. Available models: ${availableModels}`;
+		}
+
+		return null;
 	}
 
 	async ensureStarted(project: ProjectConfig, session?: SessionRecord): Promise<void> {
@@ -332,6 +384,27 @@ export class AspClientBackend implements SessionBackend {
 		// Resolve model from options or project config
 		const model = opts?.model ?? this.resolveModel(project);
 
+		// Validate harness+model combination before calling runTurn
+		const validationError = await this.validateHarnessModel(harness, model);
+		if (validationError) {
+			// Emit run_failed event for model_not_supported
+			this.deps.emitRexEvent(
+				projectId,
+				{
+					type: 'run_failed',
+					runId: opts?.runId as RunId,
+					projectId,
+					failedAt: Date.now(),
+					error: {
+						code: 'model_not_supported',
+						message: validationError,
+					},
+				},
+				opts?.runId,
+			);
+			throw new Error(validationError);
+		}
+
 		// Get harnessSessionId from session record for resume
 		const harnessSessionId = session?.harnessSessionId;
 
@@ -342,36 +415,41 @@ export class AspClientBackend implements SessionBackend {
 			?.filter((a) => a.kind === 'file' && a.url)
 			.map((a) => a.url as string);
 
+		// Track the current harnessSessionId for the closure
+		let currentHarnessSessionId = harnessSessionId;
+
+		// Build the event callback
+		const onEvent = (event: AspAgentEvent) => {
+			// Map ASP events to Rex events and emit
+			const rexEvents = mapAspEventToRexEvent(event, projectId, opts?.runId);
+			for (const rexEvent of rexEvents) {
+				this.deps.emitRexEvent(projectId, rexEvent, opts?.runId);
+			}
+
+			// Capture harnessSessionId from events for persistence
+			if (event.harnessSessionId && opts?.sessionId && this.deps.updateHarnessSessionId) {
+				// Only update if we have a sessionId and the harnessSessionId is new
+				if (!currentHarnessSessionId || currentHarnessSessionId !== event.harnessSessionId) {
+					this.deps.updateHarnessSessionId(opts.sessionId, event.harnessSessionId);
+					currentHarnessSessionId = event.harnessSessionId;
+				}
+			}
+		};
+
 		// Build runTurn request
-		const request: RunTurnRequest = {
+		const buildRequest = (sessionId?: string): RunTurnRequest => ({
 			externalSessionId: opts?.sessionId ?? projectId, // Use sessionId or projectId as fallback
 			externalRunId: opts?.runId ?? `run-${Date.now()}`,
 			aspHome: this.deps.config.aspHome,
 			spec,
 			harness,
 			model,
-			harnessSessionId,
+			harnessSessionId: sessionId,
 			cwd: project.rootDir,
 			prompt: text,
 			attachments: attachmentPaths,
-			callbacks: {
-				onEvent: (event: AspAgentEvent) => {
-					// Map ASP events to Rex events and emit
-					const rexEvents = mapAspEventToRexEvent(event, projectId, opts?.runId);
-					for (const rexEvent of rexEvents) {
-						this.deps.emitRexEvent(projectId, rexEvent, opts?.runId);
-					}
-
-					// Capture harnessSessionId from events for persistence
-					if (event.harnessSessionId && opts?.sessionId && this.deps.updateHarnessSessionId) {
-						// Only update if we have a sessionId and the harnessSessionId is new
-						if (!session?.harnessSessionId || session.harnessSessionId !== event.harnessSessionId) {
-							this.deps.updateHarnessSessionId(opts.sessionId, event.harnessSessionId);
-						}
-					}
-				},
-			},
-		};
+			callbacks: { onEvent },
+		});
 
 		// Emit run_started event
 		this.deps.emitRexEvent(
@@ -385,17 +463,93 @@ export class AspClientBackend implements SessionBackend {
 			opts?.runId,
 		);
 
-		// Execute turn through ASP client
-		const response = await this.client.runTurn(request);
+		// Execute turn through ASP client with error handling
+		const response = await this.executeWithRetry(
+			buildRequest(harnessSessionId),
+			opts?.sessionId,
+			projectId,
+			opts?.runId,
+			buildRequest,
+		);
 
 		// Persist harnessSessionId after successful turn (if not already done via event)
 		if (response.harnessSessionId && opts?.sessionId && this.deps.updateHarnessSessionId) {
-			if (!session?.harnessSessionId) {
+			if (!currentHarnessSessionId) {
 				this.deps.updateHarnessSessionId(opts.sessionId, response.harnessSessionId);
 			}
 		}
 
 		// Note: run_completed/run_failed events are emitted from the 'complete' event handler
+	}
+
+	/**
+	 * Execute runTurn with retry logic for harness_session_not_found errors.
+	 * If the harness session is not found, clears the harnessSessionId and retries once.
+	 */
+	private async executeWithRetry(
+		request: RunTurnRequest,
+		sessionId: SessionId | undefined,
+		projectId: ProjectId,
+		runId: string | undefined,
+		buildRequest: (harnessSessionId?: string) => RunTurnRequest,
+	): Promise<Awaited<ReturnType<AgentSpacesClient['runTurn']>>> {
+		try {
+			return await this.client.runTurn(request);
+		} catch (error) {
+			// Check if this is a harness_session_not_found error
+			if (this.isHarnessSessionNotFoundError(error)) {
+				// Clear the harnessSessionId and retry with a fresh session
+				if (sessionId && this.deps.clearHarnessSessionId) {
+					this.deps.clearHarnessSessionId(sessionId);
+				}
+
+				// Emit a notice about the session recovery
+				this.deps.emitRexEvent(
+					projectId,
+					{
+						type: 'notice',
+						level: 'warn',
+						message: 'Harness session not found, creating new session',
+						projectId,
+						runId,
+					},
+					runId,
+				);
+
+				// Retry without harnessSessionId (creates new session)
+				const retryRequest = buildRequest(undefined);
+				return await this.client.runTurn(retryRequest);
+			}
+
+			// Re-throw other errors
+			throw error;
+		}
+	}
+
+	/**
+	 * Check if an error is a harness_session_not_found error.
+	 */
+	private isHarnessSessionNotFoundError(error: unknown): boolean {
+		if (error && typeof error === 'object') {
+			// Check for error code in the error object
+			if ('code' in error && error.code === 'harness_session_not_found') {
+				return true;
+			}
+			// Check for error code in nested error property
+			if ('error' in error && typeof error.error === 'object' && error.error !== null) {
+				const nestedError = error.error as Record<string, unknown>;
+				if (nestedError.code === 'harness_session_not_found') {
+					return true;
+				}
+			}
+			// Check for error message containing the error type
+			if ('message' in error && typeof error.message === 'string') {
+				if (error.message.includes('harness_session_not_found')) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/**

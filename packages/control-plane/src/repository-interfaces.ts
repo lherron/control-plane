@@ -185,6 +185,8 @@ export interface ISessionRepository {
 	updateBackendRef(sessionId: SessionId, backend: SessionBackendRef): SessionRecord;
 	/** Update the ASP harness session ID after first successful turn */
 	updateHarnessSessionId(sessionId: SessionId, harnessSessionId: string): SessionRecord;
+	/** Clear the ASP harness session ID (for harness_session_not_found recovery) */
+	clearHarnessSessionId(sessionId: SessionId): SessionRecord;
 	touchSession(sessionId: SessionId): void;
 	archiveSession(sessionId: SessionId): SessionRecord | undefined;
 	deleteSession(sessionId: SessionId): boolean;

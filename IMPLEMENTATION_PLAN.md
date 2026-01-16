@@ -191,15 +191,17 @@ Files with `spaces-config` or `spaces-execution` imports to clean (17 files tota
   - Reads `harnessSessionId` from `SessionRecord` before calling `runTurn`
   - Passes as `harnessSessionId` parameter to resume same harness session
 
-### 4.4 Cache and Validate Harness Capabilities
+### 4.4 Cache and Validate Harness Capabilities (COMPLETE)
 
-- [ ] **P2: Call `getHarnessCapabilities()` at startup**
-  - Cache available harnesses and models
-  - Validate harness+model combinations before `runTurn`
+- [x] **P2: Call `getHarnessCapabilities()` at startup**
+  - Added `getCapabilities()` method to `AspClientBackend` that lazily fetches and caches capabilities
+  - Thread-safe caching prevents concurrent initialization issues
+  - Added `validateHarnessModel()` method to check harness+model combinations before `runTurn`
 
-- [ ] **P2: Handle `model_not_supported` error**
-  - Surface clear error to user/UI
-  - Suggest valid models for selected harness
+- [x] **P2: Handle `model_not_supported` error**
+  - Validates harness+model before calling `runTurn`
+  - Emits `run_failed` event with `model_not_supported` error code
+  - Error message includes available harnesses and models for the selected harness
 
 ### 4.5 Retire Old Backend Routing
 
@@ -279,14 +281,17 @@ Files with `spaces-config` or `spaces-execution` imports to clean (17 files tota
   - Hook runs, terminal flows, etc. must respect serialization
   - Audit all run entry points
 
-### 6.2 Handle harness_session_not_found
+### 6.2 Handle harness_session_not_found (COMPLETE)
 
-- [ ] **P2: Implement error handling for stale sessions**
-  - Current: NOT implemented (error code not found in codebase)
+- [x] **P2: Implement error handling for stale sessions**
+  - Implemented in `AspClientBackend.executeWithRetry()`
   - On `harness_session_not_found` error:
-    - Option A: Clear `harnessSessionId` and retry (new session)
-    - Option B: Surface error to user
-  - Decide policy per use case
+    - Clears `harnessSessionId` via `clearHarnessSessionId()` callback
+    - Emits `notice` event with warning message
+    - Retries `runTurn` without `harnessSessionId` to create new session
+  - Added `clearHarnessSessionId()` method to `ISessionRepository` interface
+  - Implemented `clearHarnessSessionId()` in `SessionRepositoryDb`
+  - Wired up callback in control-plane `index.ts`
 
 ---
 
@@ -496,5 +501,49 @@ Wired up `AspClientBackend` to control-plane startup in `packages/control-plane/
 
 **Next steps**:
 1. Add integration tests for the new backend
-2. Validate harness capabilities at startup
-3. Once stable, make AspClientBackend the default
+2. ~~Validate harness capabilities at startup~~ (DONE)
+
+### Harness Capabilities Validation (Added 2026-01-16)
+
+Enhanced `AspClientBackend` with harness+model validation:
+
+- **Capabilities Caching**:
+  - Added `getCapabilities()` method that lazily fetches capabilities from `client.getHarnessCapabilities()`
+  - Thread-safe: concurrent calls wait for same initialization promise
+  - Capabilities cached for lifetime of backend instance
+
+- **Validation**:
+  - Added `validateHarnessModel(harness, model)` method
+  - Validates harness exists in capabilities
+  - Validates model is supported by harness (if model specified)
+  - Returns error message with available options if invalid
+
+- **model_not_supported Error Handling**:
+  - Validation runs before `runTurn` in `sendUserPrompt()`
+  - On validation failure, emits `run_failed` event with `model_not_supported` code
+  - Throws Error with detailed message for caller
+
+### harness_session_not_found Recovery (Added 2026-01-16)
+
+Implemented automatic recovery from stale harness sessions:
+
+- **Error Detection**:
+  - Added `isHarnessSessionNotFoundError()` to detect the error from various formats
+  - Checks error code, nested error, and message content
+
+- **Recovery Flow**:
+  - Added `executeWithRetry()` method wrapping `runTurn`
+  - On `harness_session_not_found`:
+    1. Calls `clearHarnessSessionId()` to clear stale session ID
+    2. Emits `notice` event warning user of session recovery
+    3. Retries `runTurn` without `harnessSessionId` (creates new session)
+
+- **Infrastructure**:
+  - Added `clearHarnessSessionId` callback to `AspClientBackendDeps`
+  - Added `clearHarnessSessionId()` method to `ISessionRepository` interface
+  - Implemented in `SessionRepositoryDb` using `updateSession({ harnessSessionId: null })`
+  - Wired up callback in `packages/control-plane/src/index.ts`
+
+**Remaining Next Steps**:
+1. Add integration tests for the new backend
+2. Once stable, make AspClientBackend the default
