@@ -45,9 +45,9 @@
 	- [ ] Update tests that assert WRKQ cp_run_id/run_status updates to reflect work-item model
 	- [ ] Update docs/architecture diagrams and specs to add WorkItem + multi-run and mark cp_run_id/cp_session_id as legacy pointers
 
-- [ ] Agent-spaces reorg compatibility audit
+- [x] Agent-spaces reorg compatibility audit
 	- [x] Confirm control-plane and runtime packages import spaces-config/spaces-execution (no legacy package imports found)
-	- [ ] Remove unused @lherron/agent-spaces dependency from packages/control-plane/package.json or document why the CLI bundle is still required
+	- [x] Remove unused @lherron/agent-spaces dependency from packages/control-plane/package.json (the package provides the CLI but was NOT directly imported in TypeScript source; actual imports use spaces-config and spaces-execution from root package.json)
 
 ## Notes
 
