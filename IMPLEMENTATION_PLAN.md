@@ -9,7 +9,8 @@
 	- [x] LockManager for resource coordination
 	- [x] Admin API routes for work-items CRUD, runs, roles, locks, events
 	- [x] Integration with triage flows (cp_work_item_id set on WRKQ tasks)
-	- [x] 20 integration tests passing
+	- [x] POST /work-items/:workItemId/apply endpoint for WRKQ task patches with role/lock validation
+	- [x] 25 work-items integration tests passing
 
 ## Completed (external repos)
 

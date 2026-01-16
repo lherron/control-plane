@@ -69,6 +69,28 @@ async function runWrkqAdm(args, cwd, env) {
 	return { code, stdout, stderr };
 }
 
+async function runWrkq(args, cwd, env) {
+	const mergedEnv = { ...(env ?? {}), WRKQ_PROJECT_ROOT: '' };
+	if (!Object.prototype.hasOwnProperty.call(mergedEnv, 'WRKQ_ACTOR')) {
+		mergedEnv.WRKQ_ACTOR = 'itest-agent';
+	}
+	const child = spawn('wrkq', args, {
+		env: mergedEnv,
+		cwd,
+		stdio: ['ignore', 'pipe', 'pipe'],
+	});
+	let stdout = '';
+	let stderr = '';
+	child.stdout.on('data', (d) => {
+		stdout += d.toString('utf-8');
+	});
+	child.stderr.on('data', (d) => {
+		stderr += d.toString('utf-8');
+	});
+	const [code] = await once(child, 'exit');
+	return { code, stdout, stderr };
+}
+
 // =============================================================================
 // Module-level state
 // =============================================================================
@@ -740,6 +762,183 @@ describe('Work Item Runs', () => {
 		assert.equal(res.status, 200);
 		const data = await res.json();
 		assert.ok(Array.isArray(data.runs), 'runs should be an array');
+	});
+});
+
+// =============================================================================
+// Task Patch Apply Tests
+// =============================================================================
+
+describe('Task Patch Apply (POST /work-items/:workItemId/apply)', () => {
+	let applyTestWorkItemId;
+	let applyTestTaskUuid;
+
+	before(async () => {
+		// Create inbox container using wrkq CLI (will be used for creating tasks)
+		const mkdir = await runWrkq(
+			['mkdir', '-p', 'apply-test/inbox', '--db', wrkqDbPath],
+			stateDir,
+			process.env,
+		);
+		// Ignore error if container already exists
+		if (mkdir.code !== 0 && !mkdir.stderr.includes('exists')) {
+			assert.fail(`wrkq mkdir failed: ${mkdir.stderr}`);
+		}
+
+		// Create a task using wrkq touch
+		const touch = await runWrkq(
+			[
+				'touch',
+				'apply-test/inbox/apply-task',
+				'-t',
+				'Apply Test Task',
+				'-d',
+				'Test task for apply endpoint',
+				'--state',
+				'draft',
+				'--db',
+				wrkqDbPath,
+			],
+			stateDir,
+			process.env,
+		);
+		assert.equal(touch.code, 0, `wrkq touch failed: ${touch.stderr}`);
+
+		// Get the task UUID from the created task
+		const cat = await runWrkq(
+			['cat', '--json', 'apply-test/inbox/apply-task', '--db', wrkqDbPath],
+			stateDir,
+			process.env,
+		);
+		assert.equal(cat.code, 0, `wrkq cat failed: ${cat.stderr}`);
+		const tasks = JSON.parse(cat.stdout);
+		assert.ok(tasks.length > 0, 'Expected at least one task');
+		applyTestTaskUuid = tasks[0].uuid;
+
+		// Create a work item for the task
+		const res = await fetch(`${baseUrl}/admin/work-items/by-wrkq`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				projectId: 'work-item-test',
+				sourceRef: {
+					dbPath: wrkqDbPath,
+					taskUuid: applyTestTaskUuid,
+				},
+				allowedRoles: ['triager', 'implementer', 'reviewer'],
+			}),
+		});
+		assert.equal(res.status, 201, `Failed to create work item: ${await res.clone().text()}`);
+		const data = await res.json();
+		applyTestWorkItemId = data.workItem.workItemId;
+	});
+
+	test('applies task patch with valid triager role', async () => {
+		const res = await fetch(`${baseUrl}/admin/work-items/${applyTestWorkItemId}/apply`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				roleName: 'triager',
+				actorSlug: 'itest-agent',
+				patch: {
+					state: 'open',
+					comment: 'Task triaged and opened',
+				},
+			}),
+		});
+		assert.equal(res.status, 200, `Unexpected status: ${await res.clone().text()}`);
+		const data = await res.json();
+		assert.ok(data.task, 'task should be returned');
+		assert.equal(data.task.state, 'open', 'state should be updated');
+		assert.equal(data.workItemId, applyTestWorkItemId);
+	});
+
+	test('applies label update with implementer role', async () => {
+		// Implementer role has wrkqMutations: 'state_transitions' which allows labels
+		const res = await fetch(`${baseUrl}/admin/work-items/${applyTestWorkItemId}/apply`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				roleName: 'implementer',
+				actorSlug: 'itest-agent',
+				patch: {
+					labels: ['in-review', 'backend'],
+				},
+			}),
+		});
+		assert.equal(res.status, 200, `Unexpected status: ${await res.clone().text()}`);
+		const data = await res.json();
+		assert.ok(data.task, 'task should be returned');
+	});
+
+	test('returns 403 when role cannot make transition', async () => {
+		// Reviewer cannot transition from open to in_progress
+		const res = await fetch(`${baseUrl}/admin/work-items/${applyTestWorkItemId}/apply`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				roleName: 'reviewer',
+				actorSlug: 'itest-agent',
+				patch: {
+					state: 'in_progress',
+				},
+			}),
+		});
+		assert.equal(res.status, 403, `Expected 403, got ${res.status}`);
+		const data = await res.json();
+		assert.ok(data.error, 'error message should exist');
+	});
+
+	test('returns 409 when lock required but not held', async () => {
+		// Request with runId but no lock held
+		const fakeRunId = randomUUID();
+		const res = await fetch(`${baseUrl}/admin/work-items/${applyTestWorkItemId}/apply`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				roleName: 'triager',
+				runId: fakeRunId, // providing runId triggers lock check
+				actorSlug: 'itest-agent',
+				patch: {
+					comment: 'This should fail',
+				},
+			}),
+		});
+		assert.equal(res.status, 409, `Expected 409, got ${res.status}`);
+		const data = await res.json();
+		assert.ok(data.error, 'error message should exist');
+		assert.ok(data.error.includes('lock'), 'error should mention lock');
+	});
+
+	test('returns 404 for non-existent work item', async () => {
+		const res = await fetch(`${baseUrl}/admin/work-items/non-existent-id/apply`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({
+				roleName: 'triager',
+				actorSlug: 'itest-agent',
+				patch: { comment: 'Test' },
+			}),
+		});
+		assert.equal(res.status, 404);
 	});
 });
 

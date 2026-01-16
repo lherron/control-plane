@@ -2,6 +2,7 @@ import type { Run, WorkItemEvent, WorkItemLock } from '@lherron/shared';
 import {
 	AcquireLockSchema,
 	AppendWorkItemEventSchema,
+	ApplyTaskPatchSchema,
 	CreateWorkItemByWrkqSchema,
 	RenewLockSchema,
 	StartWorkItemRunSchema,
@@ -20,6 +21,7 @@ import { type AdminRouterDeps, handleValidationError, log, resolveRunSession } f
  *   GET    /work-items                   - List work items
  *   GET    /work-items/:workItemId       - Get work item with roles and status
  *   PATCH  /work-items/:workItemId       - Update work item
+ *   POST   /work-items/:workItemId/apply - Apply WRKQ task patch through role/lock validation
  *   POST   /work-items/:workItemId/runs  - Start a run for a work item
  *   GET    /work-items/:workItemId/runs  - List runs for a work item
  *   GET    /work-items/:workItemId/roles - List role bindings
@@ -184,6 +186,81 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 			return res.status(400).json({
 				error: error instanceof Error ? error.message : 'Failed to update work item',
 			});
+		}
+	});
+
+	/**
+	 * POST /work-items/:workItemId/apply
+	 * Apply a WRKQ task patch through the WorkItemCoordinator.
+	 *
+	 * This endpoint validates:
+	 * - Role permissions (enabled, WRKQ mutation level)
+	 * - State transition rules
+	 * - Lock requirements (if runId provided, must hold wrkq_task_write lock)
+	 */
+	router.post('/work-items/:workItemId/apply', async (req, res) => {
+		if (!deps.workItemCoordinator || !deps.workItems) {
+			return res.status(503).json({ error: 'Work items not available' });
+		}
+
+		const { workItemId } = req.params;
+		const workItem = deps.workItems.getWorkItem(workItemId);
+		if (!workItem) {
+			return res.status(404).json({ error: 'Work item not found' });
+		}
+
+		const parseResult = ApplyTaskPatchSchema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+
+		const { roleName, runId, actorSlug, etag, patch } = parseResult.data;
+
+		try {
+			const updatedTask = await deps.workItemCoordinator.applyTaskPatch({
+				workItemId,
+				roleName,
+				runId,
+				actorSlug,
+				etag,
+				patch,
+			});
+
+			return res.json({
+				task: updatedTask,
+				workItemId,
+			});
+		} catch (error) {
+			// Return appropriate status codes for specific error types
+			const errorName = error instanceof Error ? error.name : '';
+			const errorMessage = error instanceof Error ? error.message : String(error);
+
+			if (
+				errorName === 'WorkItemRoleError' ||
+				errorName === 'WorkItemTransitionError' ||
+				errorName === 'WorkItemMutationError'
+			) {
+				return res.status(403).json({ error: errorMessage });
+			}
+
+			if (errorName === 'WorkItemLockRequiredError') {
+				return res.status(409).json({ error: errorMessage });
+			}
+
+			if (errorName === 'WrkqNotFoundError') {
+				return res.status(404).json({ error: errorMessage });
+			}
+
+			if (errorName === 'WrkqConflictError') {
+				return res.status(409).json({ error: errorMessage });
+			}
+
+			log.error('admin.work-items.apply.error', {
+				message: 'Failed to apply task patch',
+				data: { workItemId, roleName, runId },
+				err: { message: errorMessage },
+			});
+			return res.status(400).json({ error: errorMessage });
 		}
 	});
 

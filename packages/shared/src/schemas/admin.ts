@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { taskStateSchema } from './wrkq.js';
+import { taskKindSchema, taskStateSchema } from './wrkq.js';
 
 export const SpaceCodeBaseSchema = z.object({
 	codeId: z.string(),
@@ -382,4 +382,31 @@ export const WorkItemDetailResponseSchema = WorkItemSchema.extend({
 
 export const WorkItemLocksResponseSchema = z.object({
 	locks: z.array(WorkItemLockSchema),
+});
+
+/**
+ * Schema for applying a WRKQ task patch through WorkItemCoordinator.
+ * Excludes CP-managed fields that should not be set directly.
+ */
+export const ApplyTaskPatchSchema = z.object({
+	roleName: z.string(),
+	runId: z.string().optional(),
+	actorSlug: z.string(),
+	etag: z.number().optional(),
+	patch: z.object({
+		title: z.string().min(1).optional(),
+		description: z.string().optional(),
+		state: taskStateSchema.optional(),
+		priority: z.number().int().optional(),
+		kind: taskKindSchema.optional(),
+		assignee_actor_uuid: z.string().nullable().optional(),
+		labels: z.array(z.string()).optional(),
+		meta: z.record(z.unknown()).nullable().optional(),
+		due_at: z.string().nullable().optional(),
+		start_at: z.string().nullable().optional(),
+		requested_by_project_id: z.string().nullable().optional(),
+		assigned_project_id: z.string().nullable().optional(),
+		resolution: z.string().nullable().optional(),
+		comment: z.string().optional(),
+	}),
 });
