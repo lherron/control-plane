@@ -11,11 +11,21 @@
 	- [x] Integration with triage flows (cp_work_item_id set on WRKQ tasks)
 	- [x] 20 integration tests passing
 
-## External Dependencies (other repos)
+## Completed (external repos)
 
-- [ ] WRKQ integration updates (wrkq repo: ~/projects/wrkq)
-	- [ ] Add optional cp_work_item_id column + CLI/display support (--cp-work-item-id flag) and v_task_paths updates
+** ../../agents/wrkq **
+- [x] WRKQ integration updates (wrkq repo: ~/projects/wrkq)
+	- [x] Add optional cp_work_item_id column + CLI support (--cp-work-item-id flag) and v_task_paths updates
+	- [x] Migration 000011: cp_work_item_id column with index, v_task_paths view updated
+	- [x] domain/types.go: CPWorkItemID field in Task struct
+	- [x] cli/set.go: --cp-work-item-id flag
+	- [x] cli/ls.go, cli/cat.go: Include cp_work_item_id in output
+	- [x] store/tasks.go: Include in GetByUUID query
+	- [x] webhooks/webhooks.go: Include in webhook payload
 
+## External Dependencies (other repos) - YOU CAN WORK ON THESE OTHER REPOS. COMMIT WHEN DONE
+
+** ../../agents/spaces **
 - [ ] Agent-spaces runtime contract for multi-agent runs (../../agents/spaces)
 	- [ ] Emit structured JSONL run events (job_started/session_started/message/tool_call/tool_result/heartbeat/job_completed) in spaces-execution harness adapters
 	- [ ] Accept CP context env vars (CP_WORK_ITEM_ID, CP_RUN_ID, CP_ROLE, CP_KIND, CP_TRACE_ID) and include in emitted events
