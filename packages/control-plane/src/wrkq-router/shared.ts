@@ -58,6 +58,7 @@ import type {
 	IProjectRepository,
 	IRunHistoryRepository,
 	ISessionRepository,
+	IWorkItemRepository,
 	IWrkqActorDirectory,
 } from '../repository-interfaces.js';
 import type { RunManager } from '../run-manager.js';
@@ -76,6 +77,7 @@ import {
 } from '../services/wrkq-utils.js';
 import type { WrkqWriteQueue } from '../services/wrkq-write-queue.js';
 import type { SessionBackendRouter } from '../session-backend-router.js';
+import type { WorkItemCoordinator } from '../work-items/coordinator.js';
 
 export interface WrkqRouterDeps {
 	registry: IProjectRepository;
@@ -89,6 +91,9 @@ export interface WrkqRouterDeps {
 	runHistory?: IRunHistoryRepository;
 	sessionBackends?: SessionBackendRouter;
 	sessionRepo?: ISessionRepository;
+	// Work-item integration (optional for backwards compatibility)
+	workItems?: IWorkItemRepository;
+	workItemCoordinator?: WorkItemCoordinator;
 }
 
 export const ACTOR_CACHE_TTL_MS = 30_000;

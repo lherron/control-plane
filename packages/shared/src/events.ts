@@ -8,7 +8,16 @@
  * Rex extensions (run_*, permission_*) handle CP-owned concerns that don't exist in pi.
  */
 
-import type { ProjectId, RunId, UiHandle } from './types.js';
+import type {
+	ProjectId,
+	RunId,
+	RunKind,
+	UiHandle,
+	WorkItemId,
+	WorkItemLockRequest,
+	WorkItemRoleName,
+	WorkspaceId,
+} from './types.js';
 
 // ============================================================================
 // Message Types (pi-compatible)
@@ -316,6 +325,14 @@ export interface RunSummary {
 	runId: RunId;
 	/** Session this run belongs to (for threaded sessions) */
 	sessionId?: string;
+	workItemId?: WorkItemId;
+	kind?: RunKind;
+	roleName?: WorkItemRoleName;
+	agentId?: string;
+	parentRunId?: RunId;
+	workspaceId?: WorkspaceId;
+	requiredLocks?: WorkItemLockRequest[];
+	lastHeartbeatAt?: number;
 	status: 'queued' | 'running' | 'awaiting_permission' | 'completed' | 'failed' | 'cancelled';
 	createdAt: number;
 	completedAt?: number;

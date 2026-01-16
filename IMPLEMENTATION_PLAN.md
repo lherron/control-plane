@@ -22,11 +22,15 @@
 	- [x] Wire RunOutputsRepository into control-plane index.ts and pass to RunManager/RunCompleter
 	- [x] Plumb CP context (work_item_id/run_id/role/kind/trace) through session backends (SessionBackend.sendUserPrompt opts extended, RunStarter passes context)
 	- [x] Add run_outputs indexing for transcripts in RunCompleter (registers transcript path on run completion)
-	- [ ] Update run creation call sites (wrkq triage, detached runs, terminal launches) to pass work-item/run role metadata when applicable
+	- [x] Wire WorkItem repositories + coordinator in index.ts and pass to admin router and wrkq router
+	- [x] Update wrkq triage routes to create WorkItem + run via coordinator (triager/triage role); includes cp_work_item_id in task updates
+	- [ ] Update containers batch triage routes to use coordinator
+	- [ ] Update terminal launches and detached runs to pass work-item/run role metadata when applicable
 	- [ ] Add events.jsonl and diff output registration in SessionLogManager when runs complete
 
 - [ ] WRKQ integration updates (control-plane + wrkq)
-	- [ ] Update wrkq triage/containers routes to create WorkItem + run via coordinator; treat cp_run_id/run_status as legacy pointers only
+	- [x] Update wrkq triage routes to create WorkItem + run via coordinator; treat cp_run_id/run_status as legacy pointers only (done in control-plane)
+	- [ ] Update wrkq containers batch triage routes to use coordinator
 	- [ ] Update wrkq index/cache + API schemas to include cp_work_item_id when present; downgrade cp_run_id/cp_session_id in UI/serialization
 	- [ ] (wrkq repo) Add optional cp_work_item_id column + CLI/display support and v_task_paths updates
 

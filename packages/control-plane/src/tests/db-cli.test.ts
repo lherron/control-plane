@@ -11,6 +11,7 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import type { ControlPlaneConfig } from '../config.js';
 import { getDbStatus } from '../db/db-cli.js';
+import { migrations } from '../db/migrations/index.js';
 import { SqliteState } from '../db/sqlite-state.js';
 
 function createTestConfig(dir: string): ControlPlaneConfig {
@@ -60,6 +61,8 @@ function cleanupDir(dir: string): void {
 describe('db status command', () => {
 	test('returns status when database does not exist', () => {
 		const stateDir = createTestDir();
+		const latestMigration =
+			migrations.length > 0 ? Math.max(...migrations.map((migration) => migration.version)) : 0;
 		try {
 			const cfg = createTestConfig(stateDir);
 			const status = getDbStatus(cfg);
@@ -69,8 +72,8 @@ describe('db status command', () => {
 			assert.equal(status.journalMode, 'N/A');
 			assert.equal(status.schemaVersion, 0);
 			assert.equal(status.appliedMigrations.length, 0);
-			assert.equal(status.latestAvailableMigration, 15);
-			assert.equal(status.pendingMigrations, 15);
+			assert.equal(status.latestAvailableMigration, latestMigration);
+			assert.equal(status.pendingMigrations, migrations.length);
 		} finally {
 			cleanupDir(stateDir);
 		}
@@ -78,6 +81,8 @@ describe('db status command', () => {
 
 	test('returns full status when database exists', () => {
 		const stateDir = createTestDir();
+		const latestMigration =
+			migrations.length > 0 ? Math.max(...migrations.map((migration) => migration.version)) : 0;
 		let sqliteState: SqliteState | undefined;
 		try {
 			// Create database and close it
@@ -91,8 +96,8 @@ describe('db status command', () => {
 			assert.equal(status.exists, true);
 			assert.ok(status.fileSizeBytes !== null && status.fileSizeBytes > 0);
 			assert.equal(status.journalMode, 'wal');
-			assert.equal(status.schemaVersion, 15);
-			assert.equal(status.appliedMigrations.length, 15);
+			assert.equal(status.schemaVersion, latestMigration);
+			assert.equal(status.appliedMigrations.length, migrations.length);
 			assert.equal(status.pendingMigrations, 0);
 			assert.ok(status.tableCounts.projects !== undefined);
 			assert.ok(status.tableCounts.sessions !== undefined);

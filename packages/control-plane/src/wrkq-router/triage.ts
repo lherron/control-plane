@@ -36,6 +36,7 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 		runHistory,
 		sessionBackends,
 		sessionRepo,
+		workItemCoordinator,
 	} = deps;
 
 	router.post(
@@ -103,7 +104,33 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 				receivedAt: Date.now(),
 			};
 
-			const run = runs.enqueue(normalizedInput);
+			// Create/ensure WorkItem via coordinator if available
+			let workItemId: string | undefined;
+			let run: ReturnType<typeof runs.enqueue>;
+			if (workItemCoordinator) {
+				const result = await workItemCoordinator.ensureWorkItemForWrkqTask({
+					projectId: project.projectId,
+					sourceRef: {
+						dbPath,
+						taskUuid: task.uuid,
+						taskId: task.id,
+						path: task.path,
+					},
+				});
+				workItemId = result.workItem.workItemId;
+
+				// Start run via coordinator with triager role
+				const { run: coordRun } = workItemCoordinator.startRun({
+					workItemId,
+					roleName: 'triager',
+					kind: 'triage',
+					createRun: () => runs.enqueue(normalizedInput),
+				});
+				run = coordRun;
+			} else {
+				// Fallback to direct run creation when coordinator not available
+				run = runs.enqueue(normalizedInput);
+			}
 			const initialStatus = mapRunStatus(run.status) ?? 'queued';
 			const initialTriageStatus = normalizeTriageStatus(initialStatus) ?? 'queued';
 			let currentEtag = task.etag;
@@ -121,6 +148,8 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 						cp_run_id: run.runId,
 						cp_session_id: sessionRecord.sessionId,
 						run_status: initialStatus,
+						// Include work item ID if available (new model)
+						...(workItemId ? { cp_work_item_id: workItemId } : {}),
 					},
 					etag: currentEtag,
 					metaBuilder: (current) => {
@@ -245,6 +274,8 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 					sessionId: sessionRecord.sessionId,
 					status: initialStatus,
 					task: { id: task.id, uuid: task.uuid },
+					// Include work item ID if created (new model)
+					...(workItemId ? { workItemId } : {}),
 				}),
 			);
 		}),
@@ -320,7 +351,33 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 				receivedAt: Date.now(),
 			};
 
-			const run = runs.enqueue(normalizedInput);
+			// Create/ensure WorkItem via coordinator if available
+			let workItemId: string | undefined;
+			let run: ReturnType<typeof runs.enqueue>;
+			if (workItemCoordinator) {
+				const result = await workItemCoordinator.ensureWorkItemForWrkqTask({
+					projectId: project.projectId,
+					sourceRef: {
+						dbPath,
+						taskUuid: task.uuid,
+						taskId: task.id,
+						path: task.path,
+					},
+				});
+				workItemId = result.workItem.workItemId;
+
+				// Start run via coordinator with triager role
+				const { run: coordRun } = workItemCoordinator.startRun({
+					workItemId,
+					roleName: 'triager',
+					kind: 'triage',
+					createRun: () => runs.enqueue(normalizedInput),
+				});
+				run = coordRun;
+			} else {
+				// Fallback to direct run creation when coordinator not available
+				run = runs.enqueue(normalizedInput);
+			}
 			const initialStatus = mapRunStatus(run.status) ?? 'queued';
 			const initialTriageStatus = normalizeTriageStatus(initialStatus) ?? 'queued';
 			let currentEtag = task.etag;
@@ -338,6 +395,8 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 						cp_run_id: run.runId,
 						cp_session_id: sessionRecord.sessionId,
 						run_status: initialStatus,
+						// Include work item ID if available (new model)
+						...(workItemId ? { cp_work_item_id: workItemId } : {}),
 					},
 					etag: currentEtag,
 					metaBuilder: (current) => {
@@ -462,6 +521,8 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 					sessionId: sessionRecord.sessionId,
 					status: initialStatus,
 					task: { id: task.id, uuid: task.uuid },
+					// Include work item ID if created (new model)
+					...(workItemId ? { workItemId } : {}),
 				}),
 			);
 		}),

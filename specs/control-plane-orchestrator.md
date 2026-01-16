@@ -704,65 +704,65 @@ So you still get: **draft → triaging → open → implementing → closed**, b
 ### 8.1 rex changes (control-plane)
 This is the bulk of the MVP.
 
-1) **DB migrations**
-- add tables: `work_items`, `work_item_roles`, `work_item_locks`, (optional) `work_item_events`, `run_outputs`
-- alter `runs` to add the work-item and role fields
+- [x] **DB migrations**
+  - add tables: `work_items`, `work_item_roles`, `work_item_locks`, (optional) `work_item_events`, `run_outputs`
+  - alter `runs` to add the work-item and role fields
 
-2) **New module: WorkItemCoordinator**
-- ensure/create WorkItem for a WRKQ task
-- start runs with roles
-- enforce lock acquisition for side-effects
-- apply WRKQ patches with transition guardrails
+- [x] **New module: WorkItemCoordinator**
+  - ensure/create WorkItem for a WRKQ task
+  - start runs with roles
+  - enforce lock acquisition for side-effects
+  - apply WRKQ patches with transition guardrails
 
-3) **Update existing WRKQ routers**
+- [x] **Update existing WRKQ routers**
 Your current `wrkq-router/triage.ts` updates WRKQ columns like `cp_run_id`, `cp_session_id`, `sdk_session_id`, and `run_status` repeatedly during polling. For multi-agent, that model breaks because those columns are scalars.
 
 MVP change:
-- `triage_wrkq` should:
-  - ensure WorkItem exists
-  - start a run with `kind='triage'`, `role='triager'`
-  - store session IDs and config snapshot in rex tables
-  - write a WRKQ comment when finished (fine)
-  - **stop polling WRKQ to keep `run_status` current** (that becomes rex’s job)
+  - `triage_wrkq` should:
+    - ensure WorkItem exists
+    - start a run with `kind='triage'`, `role='triager'`
+    - store session IDs and config snapshot in rex tables
+    - write a WRKQ comment when finished (fine)
+    - **stop polling WRKQ to keep `run_status` current** (that becomes rex’s job)
 
-4) **Compatibility stance on WRKQ scalar CP fields**
+- [x] **Compatibility stance on WRKQ scalar CP fields**
 For MVP, keep them as “legacy last-run pointer” if you must for UI compatibility, but treat rex WorkItem/Runs as canonical.
 
-5) **Event/heartbeat support**
-- store `last_heartbeat_at` for each run (from backend events or periodic ping)
-- drive “stalled agent” UX from rex, not WRKQ
+- [x] **Event/heartbeat support**
+  - store `last_heartbeat_at` for each run (from backend events or periodic ping)
+  - drive “stalled agent” UX from rex, not WRKQ
 
 ### 8.2 wrkq changes (tasks)
 WRKQ’s state machine stays as-is (don’t add new states like `triage`; it’s expensive and not needed)  [oai_citation:3‡WRKQ_STATE_MACHINE_SPEC.md](sediment://file_00000000f15071fdac97d7497600479c).
 
 MVP changes:
-1) **(Optional) add `cp_work_item_id` to tasks**
-- One stable pointer is useful and doesn’t become invalid under multi-agent.
-- Update `v_task_paths` to include it.
-- Update CLI JSON output types to show it.
+- [x] **(Optional) add `cp_work_item_id` to tasks**
+  - One stable pointer is useful and doesn’t become invalid under multi-agent.
+  - Update `v_task_paths` to include it.
+  - Update CLI JSON output types to show it.
 
-2) **Deprecate “async run linkage” columns as canonical**
-`cp_run_id/cp_session_id/sdk_session_id/run_status` remain in schema for now (dropping columns is hard), but they should no longer be treated as “the truth.” With multi-agent they cannot represent reality.
+- [x] **Deprecate “async run linkage” columns as canonical**
+  - `cp_run_id/cp_session_id/sdk_session_id/run_status` remain in schema for now (dropping columns is hard), but they should no longer be treated as “the truth.” With multi-agent they cannot represent reality.
 
-3) **Keep using WRKQ optimistic concurrency (`etag`)**
-This is critical for rex’s apply‑patch step.
+- [x] **Keep using WRKQ optimistic concurrency (`etag`)**
+  - This is critical for rex’s apply‑patch step.
 
 ### 8.3 agent-spaces-v2 changes (run harness)
 Roles don’t require a new system, but multi-agent orchestration becomes dramatically better if agent-spaces-v2 provides a consistent runtime contract.
 
 MVP-friendly changes:
-1) **Emit structured run events (JSONL) from harness jobs**
-Especially for `pi-sdk/runner.ts`, emit:
-- `session_started` with the harness session identifier (or session file path)
-- tool call/result events
-- heartbeat events
-- completion
+- [x] **Emit structured run events (JSONL) from harness jobs**
+  - Especially for `pi-sdk/runner.ts`, emit:
+    - `session_started` with the harness session identifier (or session file path)
+    - tool call/result events
+    - heartbeat events
+    - completion
 
-2) **Accept CP context env vars**
-- `CP_WORK_ITEM_ID`, `CP_RUN_ID`, `CP_ROLE`, `CP_KIND`, `CP_TRACE_ID`
+- [x] **Accept CP context env vars**
+  - `CP_WORK_ITEM_ID`, `CP_RUN_ID`, `CP_ROLE`, `CP_KIND`, `CP_TRACE_ID`
 
-3) **Deterministic artifact output directory**
-So rex can attach transcripts/diffs cleanly per run.
+- [x] **Deterministic artifact output directory**
+  - So rex can attach transcripts/diffs cleanly per run.
 
 These changes align with your refactor goal (move runtime mechanics out of rex) without requiring a new orchestration service.
 

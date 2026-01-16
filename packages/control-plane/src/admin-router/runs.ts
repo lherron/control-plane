@@ -1,4 +1,4 @@
-import type { RunStatus, SessionBackendKind, SessionRecord } from '@lherron/shared';
+import type { RunStatus } from '@lherron/shared';
 import type { Router } from 'express';
 import {
 	type AdminRouterDeps,
@@ -6,6 +6,7 @@ import {
 	handleValidationError,
 	log,
 	normalizeSpaceBody,
+	resolveRunSession,
 } from './shared.js';
 
 export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): void {
@@ -38,92 +39,15 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 			return res.status(400).json({ error: `Unsupported mode: ${runMode}` });
 		}
 
-		const sessionPolicy = sessionReq?.policy ?? 'new';
-		let sessionRecord: SessionRecord | undefined;
-
-		if (sessionPolicy === 'new') {
-			const backendKind = (sessionReq?.backendKind ?? 'agent-sdk-session') as SessionBackendKind;
-			if (!deps.sessionBackends.isKindSupported(backendKind)) {
-				return res.status(400).json({ error: `Unsupported backendKind: ${backendKind}` });
-			}
-
-			const backendConfig: SessionRecord['backend'] | undefined =
-				maxTurns || sessionReq?.model
-					? {
-							config: {
-								...(maxTurns ? { maxTurns } : {}),
-								...(sessionReq?.model ? { model: sessionReq.model } : {}),
-							},
-						}
-					: undefined;
-
-			sessionRecord = deps.sessionRepo.createSession({
-				projectId,
-				backendKind,
-				name:
-					sessionReq?.name ?? `Batch ${new Date().toISOString().slice(0, 19).replace('T', ' ')}`,
-				source: { kind: 'batch' },
-				backend: backendConfig,
-			});
-		} else if (sessionPolicy === 'resume') {
-			const resumeSessionId = sessionReq?.sessionId;
-			if (!resumeSessionId) {
-				return res.status(400).json({ error: 'sessionId is required for resume' });
-			}
-			const existing = deps.sessionRepo.getSession(resumeSessionId);
-			if (!existing) return res.status(404).json({ error: 'session not found' });
-			if (existing.projectId !== projectId) {
-				return res.status(400).json({ error: 'session does not belong to project' });
-			}
-			if (sessionReq?.backendKind && sessionReq.backendKind !== existing.backendKind) {
-				return res.status(400).json({ error: 'session backendKind mismatch' });
-			}
-			if (sessionReq?.model) {
-				const existingModel = existing.backend?.config?.model;
-				if (existingModel && existingModel !== sessionReq.model) {
-					return res.status(400).json({ error: 'session model mismatch' });
-				}
-			}
-			if (!deps.sessionBackends.isKindSupported(existing.backendKind)) {
-				return res.status(400).json({ error: `Unsupported backendKind: ${existing.backendKind}` });
-			}
-			sessionRecord = existing;
-
-			const latestRuns = new Map<string, { createdAt: number; status: string }>();
-			for (const run of deps.runs.getRunSummaries(projectId)) {
-				if (run.sessionId !== resumeSessionId) continue;
-				latestRuns.set(run.runId, { createdAt: run.createdAt, status: run.status });
-			}
-			if (deps.runHistory) {
-				for (const entry of deps.runHistory.listIndexEntries({
-					projectId,
-					sessionId: resumeSessionId,
-				})) {
-					if (!latestRuns.has(entry.runId)) {
-						latestRuns.set(entry.runId, { createdAt: entry.createdAt, status: entry.status });
-					}
-				}
-			}
-
-			const sorted = [...latestRuns.values()].sort((a, b) => b.createdAt - a.createdAt);
-			const latest = sorted[0];
-			if (!latest || latest.status !== 'completed') {
-				return res
-					.status(409)
-					.json({ error: 'session cannot be resumed until last run is completed' });
-			}
-
-			const status = await deps.sessionBackends.status(projectId, resumeSessionId);
-			if (!status.healthy) {
-				return res.status(409).json({ error: 'session backend not available for resume' });
-			}
-		} else {
-			return res.status(400).json({ error: `Unsupported session policy: ${sessionPolicy}` });
+		const sessionResult = await resolveRunSession(deps, {
+			projectId,
+			session: sessionReq,
+			maxTurns,
+		});
+		if (!sessionResult.ok) {
+			return res.status(sessionResult.status).json({ error: sessionResult.error });
 		}
-
-		if (!sessionRecord) {
-			return res.status(500).json({ error: 'Failed to resolve session' });
-		}
+		const sessionRecord = sessionResult.session;
 
 		const normalizedInput = {
 			gatewayId: 'internal',

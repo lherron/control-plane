@@ -283,9 +283,29 @@ export const RexSessionEventSchema = z
 // Snapshot Schemas
 // ============================================================================
 
+const WorkItemLockResourceSchema = z.enum([
+	'wrkq_task_write',
+	'repo_write',
+	'repo_read',
+	'integration',
+]);
+const WorkItemLockModeSchema = z.enum(['exclusive', 'shared']);
+const WorkItemLockRequestSchema = z.object({
+	resource: WorkItemLockResourceSchema,
+	mode: WorkItemLockModeSchema,
+});
+
 export const RunSummarySchema = z.object({
 	runId: z.string(),
 	sessionId: z.string().optional(),
+	workItemId: z.string().optional(),
+	kind: z.string().optional(),
+	roleName: z.string().optional(),
+	agentId: z.string().optional(),
+	parentRunId: z.string().optional(),
+	workspaceId: z.string().optional(),
+	requiredLocks: z.array(WorkItemLockRequestSchema).optional(),
+	lastHeartbeatAt: z.number().optional(),
 	status: z.enum(['queued', 'running', 'awaiting_permission', 'completed', 'failed', 'cancelled']),
 	createdAt: z.number(),
 	inputPreview: z.string().optional(),

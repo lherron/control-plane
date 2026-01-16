@@ -1634,7 +1634,7 @@
 
     "slice-ansi/is-fullwidth-code-point": ["is-fullwidth-code-point@5.1.0", "", { "dependencies": { "get-east-asian-width": "^1.3.1" } }, "sha512-5XHYaSyiqADb4RnZ1Bdad6cPp8Toise4TzEjcOYDHZkTCbKgiUl7WTUCpNWHuxmDt91wnsZBc9xinNzopv3JMQ=="],
 
-    "spaces-execution/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", {}],
+    "spaces-execution/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2", "semver": "^7.7.2" }, "devDependencies": { "@types/bun": "latest", "@types/proper-lockfile": "^4.1.4", "@types/semver": "^7.7.0", "typescript": "^5.8.3" } }],
 
     "string-width-cjs/emoji-regex": ["emoji-regex@8.0.0", "", {}, "sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A=="],
 
@@ -1674,11 +1674,11 @@
 
     "@lherron/control-plane/@lherron/agent-spaces/spaces-execution": ["spaces-execution@file:../../agents/spaces/packages/execution", { "dependencies": { "@anthropic-ai/claude-agent-sdk": "^0.1.72", "@mariozechner/pi-coding-agent": "^0.45.7", "spaces-config": "*" }, "devDependencies": { "@types/bun": "latest", "typescript": "^5.8.3" } }],
 
-    "@lherron/session-agent-sdk/spaces-execution/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", {}],
+    "@lherron/session-agent-sdk/spaces-execution/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2", "semver": "^7.7.2" }, "devDependencies": { "@types/bun": "latest", "@types/proper-lockfile": "^4.1.4", "@types/semver": "^7.7.0", "typescript": "^5.8.3" } }],
 
-    "@lherron/session-pi/spaces-execution/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", {}],
+    "@lherron/session-pi/spaces-execution/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2", "semver": "^7.7.2" }, "devDependencies": { "@types/bun": "latest", "@types/proper-lockfile": "^4.1.4", "@types/semver": "^7.7.0", "typescript": "^5.8.3" } }],
 
-    "@lherron/sidecar/spaces-execution/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", {}],
+    "@lherron/sidecar/spaces-execution/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2", "semver": "^7.7.2" }, "devDependencies": { "@types/bun": "latest", "@types/proper-lockfile": "^4.1.4", "@types/semver": "^7.7.0", "typescript": "^5.8.3" } }],
 
     "@mariozechner/pi-tui/mime-types/mime-db": ["mime-db@1.54.0", "", {}, "sha512-aU5EJuIN2WDemCcAp2vFBfp/m4EAhWJnUNSSw0ixs7/kXbd6Pg64EmwJkNdFhB8aWt1sH2CTXrLxo/iAGV3oPQ=="],
 
@@ -1790,7 +1790,7 @@
 
     "@aws-crypto/util/@smithy/util-utf8/@smithy/util-buffer-from/@smithy/is-array-buffer": ["@smithy/is-array-buffer@2.2.0", "", { "dependencies": { "tslib": "^2.6.2" } }, "sha512-GGP3O9QFD24uGeAXYUjwSTXARoqpZykHadOmA8G5vfJPK0/DC67qa//0qvqrJzL1xc8WQWX7/yc7fwudjPHPhA=="],
 
-    "@lherron/control-plane/@lherron/agent-spaces/spaces-execution/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", {}],
+    "@lherron/control-plane/@lherron/agent-spaces/spaces-execution/spaces-config": ["spaces-config@file:../../agents/spaces/packages/config", { "dependencies": { "@iarna/toml": "^2.2.5", "ajv": "^8.17.1", "ajv-formats": "^3.0.1", "proper-lockfile": "^4.1.2", "semver": "^7.7.2" }, "devDependencies": { "@types/bun": "latest", "@types/proper-lockfile": "^4.1.4", "@types/semver": "^7.7.0", "typescript": "^5.8.3" } }],
 
     "cli-highlight/yargs/cliui/strip-ansi": ["strip-ansi@6.0.1", "", { "dependencies": { "ansi-regex": "^5.0.1" } }, "sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A=="],
 

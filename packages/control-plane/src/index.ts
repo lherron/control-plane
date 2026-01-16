@@ -39,6 +39,10 @@ import {
 	SkillCatalogStoreDb,
 	SqliteState,
 	ToolCatalogStoreDb,
+	WorkItemEventsRepositoryDb,
+	WorkItemLocksRepositoryDb,
+	WorkItemRepositoryDb,
+	WorkItemRoleBindingsRepositoryDb,
 	WrkqActorDirectoryDb,
 	resolveStateDbPath,
 	sqliteDbExists,
@@ -66,6 +70,10 @@ import type {
 	IRunOutputsRepository,
 	ISessionOutputsRepository,
 	ISessionRepository,
+	IWorkItemEventsRepository,
+	IWorkItemLocksRepository,
+	IWorkItemRepository,
+	IWorkItemRoleBindingsRepository,
 } from './repository-interfaces.js';
 import { RunManager } from './run-manager.js';
 import { RuntimePatchStore } from './runtime-patch-store.js';
@@ -80,6 +88,9 @@ import { handleSessionEventsStream } from './session-events-sse.js';
 import { SessionLogManager } from './session-log-manager.js';
 import { SessionObserver } from './session-observer.js';
 import { createTerminalRouter } from './terminal-router.js';
+import { WorkItemCoordinator } from './work-items/coordinator.js';
+import { WorkItemEventHub } from './work-items/event-hub.js';
+import { WorkItemLockManager } from './work-items/lock-manager.js';
 import { createWrkqRouter } from './wrkq-router.js';
 
 function initSqliteState(cfg: ControlPlaneConfig, logger: Logger): SqliteState {
@@ -301,6 +312,44 @@ async function main(): Promise<void> {
 		sqliteState.db,
 		cfg.stateDir,
 	);
+
+	// Work item repositories (SQLite-only)
+	const workItemsRepo: IWorkItemRepository = new WorkItemRepositoryDb(sqliteState.db);
+	const workItemRolesRepo: IWorkItemRoleBindingsRepository = new WorkItemRoleBindingsRepositoryDb(
+		sqliteState.db,
+	);
+	const workItemLocksRepo: IWorkItemLocksRepository = new WorkItemLocksRepositoryDb(sqliteState.db);
+	const workItemEventsRepo: IWorkItemEventsRepository = new WorkItemEventsRepositoryDb(
+		sqliteState.db,
+	);
+	const workItemLockManager = new WorkItemLockManager({ locks: workItemLocksRepo });
+	const workItemEventHub = new WorkItemEventHub();
+
+	// Lazy runs reference for WorkItemCoordinator concurrency checks
+	let workItemRunsRef: RunManager | null = null;
+	const workItemCoordinator = new WorkItemCoordinator({
+		workItems: workItemsRepo,
+		workItemRoles: workItemRolesRepo,
+		workItemEvents: workItemEventsRepo,
+		lockManager: workItemLockManager,
+		wrkqCli,
+		writeQueue: wrkqWriteQueue,
+		actorDirectory: wrkqActorDirectory,
+		listRuns: () => {
+			if (!workItemRunsRef) return [];
+			const runs: NonNullable<ReturnType<typeof workItemRunsRef.getRun>>[] = [];
+			for (const project of registry.listProjects()) {
+				for (const summary of workItemRunsRef.getRunSummaries(project.projectId)) {
+					const run = workItemRunsRef.getRun(summary.runId);
+					if (run) runs.push(run);
+				}
+			}
+			return runs;
+		},
+	});
+	log.info('cp.work_items.init', {
+		message: 'Work item repositories and coordinator initialized',
+	});
 
 	const ledger = new Ledger(cfg.ledgerSize);
 
@@ -575,6 +624,7 @@ async function main(): Promise<void> {
 		},
 	});
 	runsRef = runs;
+	workItemRunsRef = runs;
 
 	// User preference store (SQLite-only)
 	const preferences: IPreferenceStore = new PreferenceStoreDb(sqliteState.db);
@@ -849,6 +899,14 @@ async function main(): Promise<void> {
 			projectMaterializer,
 			integrityChecker,
 			wrkqIndex: undefined,
+			// Work-item dependencies
+			workItems: workItemsRepo,
+			workItemRoles: workItemRolesRepo,
+			workItemLocks: workItemLocksRepo,
+			workItemEvents: workItemEventsRepo,
+			workItemCoordinator,
+			workItemLockManager,
+			workItemEventHub,
 		}),
 	);
 	app.get('/sessions/:sessionId/events/stream', (req, res) => {
@@ -869,6 +927,9 @@ async function main(): Promise<void> {
 		runHistory: runHistory ?? undefined,
 		sessionBackends: sessionBackend,
 		sessionRepo,
+		// Work-item integration
+		workItems: workItemsRepo,
+		workItemCoordinator,
 	});
 	app.use('/admin/wrkq', wrkqRouter);
 	app.use('/admin/tasks', wrkqRouter);
