@@ -37,6 +37,7 @@ function createTestConfig(dir: string): ControlPlaneConfig {
 			fetchRegistry: true,
 			refresh: false,
 		},
+		useAspClient: false,
 	};
 }
 

@@ -5,7 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentSpacesBackend } from '@lherron/session-agent-spaces';
+import { AgentSpacesBackend, AspClientBackend } from '@lherron/session-agent-spaces';
 import type {
 	GatewayAction,
 	GatewaySessionAction,
@@ -475,7 +475,8 @@ async function main(): Promise<void> {
 		agentSpaces,
 	};
 
-	const createAgentSpacesBackend = () =>
+	// Factory for the legacy AgentSpacesBackend (routes internally to agent-sdk/pi-sdk)
+	const createLegacyAgentSpacesBackend = () =>
 		new AgentSpacesBackend({
 			getProject: (projectId) => registry.getProject(projectId),
 			agentSdkHookEventBus,
@@ -498,8 +499,32 @@ async function main(): Promise<void> {
 			defaultHarness,
 		});
 
+	// Factory for the new AspClientBackend (uses public createAgentSpacesClient API)
+	const createAspClientBackend = () =>
+		new AspClientBackend({
+			getProject: (projectId) => registry.getProject(projectId),
+			getSession: (sessionId) => sessionRepo.getSession(sessionId),
+			emitRexEvent: (projectId, event, runId) => getEventHub().emit(projectId, event, runId),
+			updateHarnessSessionId: (sessionId, harnessSessionId) =>
+				sessionRepo.updateHarnessSessionId(sessionId, harnessSessionId),
+			config: {
+				aspHome: cfg.agentSpaces.aspHome,
+				defaultHarness,
+				defaultModel: agentSdkDefaults.defaultModel,
+			},
+		});
+
 	// Register the ASP backend factory - handles all real agent backends
-	backendFactories.set('asp', createAgentSpacesBackend);
+	// Use AspClientBackend when CP_USE_ASP_CLIENT=1, otherwise use legacy AgentSpacesBackend
+	if (cfg.useAspClient) {
+		log.info('cp.backend.asp-client', {
+			message: 'Using new AspClientBackend for ASP sessions',
+			data: { aspHome: cfg.agentSpaces.aspHome, defaultHarness },
+		});
+		backendFactories.set('asp', createAspClientBackend);
+	} else {
+		backendFactories.set('asp', createLegacyAgentSpacesBackend);
+	}
 	backendFactories.set(
 		'playback',
 		() =>

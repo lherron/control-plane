@@ -41,6 +41,8 @@ export interface ControlPlaneConfig {
 		/** Force re-materialization even if cached (default: false). */
 		refresh: boolean;
 	};
+	/** Use the new AspClientBackend instead of AgentSpacesBackend for 'asp' sessions (default: false). */
+	useAspClient: boolean;
 }
 
 export function loadConfig(): ControlPlaneConfig {
@@ -85,6 +87,9 @@ export function loadConfig(): ControlPlaneConfig {
 		refresh: process.env.CP_SPACES_REFRESH === '1',
 	};
 
+	// Use new AspClientBackend instead of AgentSpacesBackend for ASP sessions
+	const useAspClient = process.env.CP_USE_ASP_CLIENT === '1';
+
 	return {
 		host,
 		port,
@@ -102,5 +107,6 @@ export function loadConfig(): ControlPlaneConfig {
 		ghosttyApiPort,
 		ghosttyApiHost,
 		agentSpaces,
+		useAspClient,
 	};
 }

@@ -152,6 +152,12 @@ Files with `spaces-config` or `spaces-execution` imports to clean (17 files tota
   - Import `createAgentSpacesClient` from `agent-spaces` package
   - Created `AspClientBackend` class that wraps the ASP client
 
+- [x] **P1: Wire up AspClientBackend to control-plane startup** - `packages/control-plane/src/index.ts`
+  - Added `CP_USE_ASP_CLIENT=1` feature flag to enable new backend
+  - Added `useAspClient` config option in `packages/control-plane/src/config.ts`
+  - Created `createAspClientBackend()` factory with all dependencies wired
+  - Logs which backend is being used at startup
+
 - [x] **P1: Implement ASP-backed session backend** - New file `asp-client-backend.ts`
   - Created `AspClientBackend` class implementing `SessionBackend` interface
   - Uses `client.runTurn()` with all required parameters:
@@ -471,7 +477,24 @@ Created new `AspClientBackend` class in `packages/session-agent-spaces/src/asp-c
   - `updateHarnessSessionId`: Persist harnessSessionId after first turn
   - `config`: ASP home directory and default harness/model settings
 
+### AspClientBackend Wiring (Added 2026-01-16)
+
+Wired up `AspClientBackend` to control-plane startup in `packages/control-plane/src/index.ts`:
+
+- **Feature flag**: `CP_USE_ASP_CLIENT=1` enables the new backend (default: off for safe transition)
+- **Config**: Added `useAspClient` to `ControlPlaneConfig` in `packages/control-plane/src/config.ts`
+- **Factory**: Created `createAspClientBackend()` factory function with proper dependencies:
+  - `getProject`: From registry
+  - `getSession`: From sessionRepo
+  - `emitRexEvent`: From EventHub
+  - `updateHarnessSessionId`: From sessionRepo.updateHarnessSessionId()
+  - `config.aspHome`: From cfg.agentSpaces.aspHome
+  - `config.defaultHarness`: From environment (CP_SESSION_HARNESS or legacy mapping)
+  - `config.defaultModel`: From agentSdkDefaults.defaultModel
+
+**Usage**: Set `CP_USE_ASP_CLIENT=1` environment variable to enable the new AspClientBackend instead of the legacy AgentSpacesBackend.
+
 **Next steps**:
-1. Wire up `AspClientBackend` to the control-plane startup (replace or augment existing `AgentSpacesBackend`)
-2. Add integration tests for the new backend
-3. Validate harness capabilities at startup
+1. Add integration tests for the new backend
+2. Validate harness capabilities at startup
+3. Once stable, make AspClientBackend the default
