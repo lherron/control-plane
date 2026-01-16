@@ -138,6 +138,7 @@ export type WrkqFindEntry = {
 	cp_project_id?: string | null;
 	cp_run_id?: string | null;
 	cp_session_id?: string | null;
+	cp_work_item_id?: string | null;
 	sdk_session_id?: string | null;
 	run_status?: string | null;
 };
@@ -183,6 +184,7 @@ export type WrkqCatTask = {
 	cp_project_id?: string | null;
 	cp_run_id?: string | null;
 	cp_session_id?: string | null;
+	cp_work_item_id?: string | null;
 	sdk_session_id?: string | null;
 	run_status?: string | null;
 	project_uuid: string;
@@ -813,6 +815,7 @@ export async function listProjectTasks(
 			cp_project_id: detail?.cp_project_id ?? task.cp_project_id ?? null,
 			cp_run_id: detail?.cp_run_id ?? task.cp_run_id ?? null,
 			cp_session_id: detail?.cp_session_id ?? task.cp_session_id ?? null,
+			cp_work_item_id: detail?.cp_work_item_id ?? task.cp_work_item_id ?? null,
 			sdk_session_id: detail?.sdk_session_id ?? task.sdk_session_id ?? null,
 			run_status: normalizeRunStatus(detail?.run_status ?? task.run_status),
 			blocked_by: blockedBy,
@@ -970,6 +973,7 @@ export async function fetchTaskDetail(
 		cp_project_id: task.cp_project_id ?? null,
 		cp_run_id: task.cp_run_id ?? null,
 		cp_session_id: task.cp_session_id ?? null,
+		cp_work_item_id: task.cp_work_item_id ?? null,
 		sdk_session_id: task.sdk_session_id ?? null,
 		run_status: normalizeRunStatus(task.run_status),
 		path: relativeTaskPath,
@@ -1391,6 +1395,7 @@ export type AsyncTriageTaskFields = {
 	cp_project_id?: string | null;
 	cp_run_id?: string | null;
 	cp_session_id?: string | null;
+	cp_work_item_id?: string | null;
 	sdk_session_id?: string | null;
 	run_status?: TaskRunStatus | null;
 	meta?: Record<string, unknown> | null;
@@ -1419,6 +1424,9 @@ export async function updateTaskFieldsWithRetry(options: {
 			...(fields.cp_run_id !== undefined ? ['--cp-run-id', fields.cp_run_id ?? ''] : []),
 			...(fields.cp_session_id !== undefined
 				? ['--cp-session-id', fields.cp_session_id ?? '']
+				: []),
+			...(fields.cp_work_item_id !== undefined
+				? ['--cp-work-item-id', fields.cp_work_item_id ?? '']
 				: []),
 			...(fields.sdk_session_id !== undefined
 				? ['--sdk-session-id', fields.sdk_session_id ?? '']

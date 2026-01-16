@@ -31,8 +31,8 @@
 - [ ] WRKQ integration updates (control-plane + wrkq)
 	- [x] Update wrkq triage routes to create WorkItem + run via coordinator; treat cp_run_id/run_status as legacy pointers only (done in control-plane)
 	- [x] Update wrkq containers batch triage routes to use coordinator
-	- [ ] Update wrkq index/cache + API schemas to include cp_work_item_id when present; downgrade cp_run_id/cp_session_id in UI/serialization
-	- [ ] (wrkq repo) Add optional cp_work_item_id column + CLI/display support and v_task_paths updates
+	- [x] Add cp_work_item_id to control-plane API schemas (triageWrkqResponseSchema, taskListItemSchema, taskDetailSchema, createTaskRequestSchema, updateTaskRequestSchema, WrkqFindEntry, WrkqCatTask, AsyncTriageTaskFields, updateTaskFieldsWithRetry)
+	- [ ] (wrkq repo) Add optional cp_work_item_id column + CLI/display support (--cp-work-item-id flag) and v_task_paths updates
 
 - [ ] Agent-spaces runtime contract for multi-agent runs (../../agents/spaces)
 	- [ ] Emit structured JSONL run events (job_started/session_started/message/tool_call/tool_result/heartbeat/job_completed) in spaces-execution harness adapters

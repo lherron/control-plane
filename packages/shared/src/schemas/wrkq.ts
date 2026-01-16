@@ -61,6 +61,7 @@ export const triageWrkqResponseSchema = z.object({
 		id: z.string(),
 		uuid: z.string(),
 	}),
+	workItemId: z.string().optional(),
 });
 export type TriageWrkqResponse = z.infer<typeof triageWrkqResponseSchema>;
 
@@ -194,6 +195,7 @@ export const taskListItemSchema = z.object({
 	cp_project_id: z.string().nullable().optional(),
 	cp_run_id: z.string().nullable().optional(),
 	cp_session_id: z.string().nullable().optional(),
+	cp_work_item_id: z.string().nullable().optional(),
 	sdk_session_id: z.string().nullable().optional(),
 	run_status: taskRunStatusSchema.nullable().optional(),
 	blocked_by: z.array(blockingTaskReferenceSchema),
@@ -331,6 +333,7 @@ export const taskDetailSchema = z.object({
 	cp_project_id: z.string().nullable().optional(),
 	cp_run_id: z.string().nullable().optional(),
 	cp_session_id: z.string().nullable().optional(),
+	cp_work_item_id: z.string().nullable().optional(),
 	sdk_session_id: z.string().nullable().optional(),
 	run_status: taskRunStatusSchema.nullable().optional(),
 	path: z.string(),
@@ -383,6 +386,7 @@ export const createTaskRequestSchema = z.object({
 	cp_project_id: z.string().nullable().optional(),
 	cp_run_id: z.string().nullable().optional(),
 	cp_session_id: z.string().nullable().optional(),
+	cp_work_item_id: z.string().nullable().optional(),
 	sdk_session_id: z.string().nullable().optional(),
 	run_status: taskRunStatusSchema.nullable().optional(),
 });
@@ -406,6 +410,7 @@ export const updateTaskRequestSchema = z.object({
 	cp_project_id: z.string().nullable().optional(),
 	cp_run_id: z.string().nullable().optional(),
 	cp_session_id: z.string().nullable().optional(),
+	cp_work_item_id: z.string().nullable().optional(),
 	sdk_session_id: z.string().nullable().optional(),
 	run_status: taskRunStatusSchema.nullable().optional(),
 });
