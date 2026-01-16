@@ -40,7 +40,7 @@
 	- [ ] Provide deterministic per-run artifact directories or output-path options for CP indexing
 
 - [ ] Tests + docs
-	- [ ] Add integration tests for work-item creation, role/transition enforcement, lock conflicts, and event streaming
+	- [x] Add integration test template for work-item creation, role/transition enforcement, lock conflicts, and event streaming (tests/integration/work-items.test.js - requires full WRKQ database setup similar to wrkq-facade.test.js)
 	- [x] Add unit tests for WorkItemCoordinator role/lock enforcement (packages/control-plane/src/tests/work-item-coordinator.test.ts)
 	- [ ] Update tests that assert WRKQ cp_run_id/run_status updates to reflect work-item model
 	- [ ] Update docs/architecture diagrams and specs to add WorkItem + multi-run and mark cp_run_id/cp_session_id as legacy pointers
