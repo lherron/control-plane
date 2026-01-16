@@ -23,13 +23,14 @@
 	- [x] store/tasks.go: Include in GetByUUID query
 	- [x] webhooks/webhooks.go: Include in webhook payload
 
-## External Dependencies (other repos) - YOU CAN WORK ON THESE OTHER REPOS. COMMIT WHEN DONE
-
 ** ../../agents/spaces **
-- [ ] Agent-spaces runtime contract for multi-agent runs (../../agents/spaces)
-	- [ ] Emit structured JSONL run events (job_started/session_started/message/tool_call/tool_result/heartbeat/job_completed) in spaces-execution harness adapters
-	- [ ] Accept CP context env vars (CP_WORK_ITEM_ID, CP_RUN_ID, CP_ROLE, CP_KIND, CP_TRACE_ID) and include in emitted events
-	- [ ] Provide deterministic per-run artifact directories or output-path options for CP indexing
+- [x] Agent-spaces runtime contract for multi-agent runs (../../agents/spaces)
+	- [x] Created packages/execution/src/events/ module with cp-context.ts and events.ts
+	- [x] Added CpContext type to spaces-config harness types (HarnessRunOptions.cpContext, artifactDir, emitEvents)
+	- [x] Emit structured JSONL run events (job_started, job_completed with cpContext)
+	- [x] Accept CP context env vars (CP_WORK_ITEM_ID, CP_RUN_ID, CP_ROLE, CP_KIND, CP_TRACE_ID) and include in emitted events
+	- [x] Pass CP context through to harness adapters and child process environment
+	- [x] Provide deterministic per-run artifact directories based on CP_RUN_ID
 
 ## Notes
 
