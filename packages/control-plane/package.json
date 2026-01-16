@@ -28,8 +28,7 @@
 		"test": "tsc --build && node --test --test-reporter spec dist/tests/*.test.js"
 	},
 	"dependencies": {
-		"@lherron/session-agent-sdk": "*",
-		"@lherron/session-pi": "*",
+		"@lherron/session-agent-spaces": "*",
 		"@lherron/shared": "*",
 		"@lherron/sidecar": "*",
 		"diff": "^8.0.2",

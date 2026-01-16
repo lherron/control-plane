@@ -4,6 +4,7 @@ import type {
 	ProjectId,
 	RunKind,
 	SessionBackend,
+	SessionBackendKind,
 	SessionStatus,
 	WorkItemId,
 	WorkItemRoleName,
@@ -21,6 +22,8 @@ export interface AgentSDKBackendOptions {
 	defaultAllowedTools?: string[];
 }
 
+type AgentModel = 'haiku' | 'sonnet' | 'opus' | 'opus-4-5';
+
 /**
  * SessionBackend implementation using the Claude Agent SDK.
  *
@@ -30,7 +33,7 @@ export interface AgentSDKBackendOptions {
  * - Supports one session per project
  */
 export class AgentSDKBackend implements SessionBackend {
-	private readonly sessions = new Map<ProjectId, AgentSession>();
+	private readonly sessions = new Map<ProjectId, { session: AgentSession; model: AgentModel }>();
 
 	constructor(
 		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
@@ -44,34 +47,17 @@ export class AgentSDKBackend implements SessionBackend {
 	 */
 	async ensureStarted(project: ProjectConfig): Promise<void> {
 		const existing = this.sessions.get(project.projectId);
-		if (existing?.isHealthy()) {
+		if (existing?.session.isHealthy()) {
 			return;
 		}
 
 		// Clean up any existing unhealthy session
 		if (existing) {
-			existing.stop('restarting');
+			existing.session.stop('restarting');
 			this.sessions.delete(project.projectId);
 		}
 
-		// Resolve configuration
-		const config = resolveSessionConfig(project);
-
-		// Apply defaults from options
-		if (!config.model) {
-			config.model = this.options.defaultModel ?? 'opus';
-		}
-		if (!config.allowedTools && this.options.defaultAllowedTools?.length) {
-			config.allowedTools = this.options.defaultAllowedTools;
-		}
-		if (config.allowedTools && !config.allowedTools.includes('Skill')) {
-			config.allowedTools = [...config.allowedTools, 'Skill'];
-		}
-
-		// Create and start new session
-		const session = new AgentSession(config, this.hookEventBus);
-		session.start();
-		this.sessions.set(project.projectId, session);
+		this.startSession(project);
 	}
 
 	/**
@@ -80,7 +66,7 @@ export class AgentSDKBackend implements SessionBackend {
 	async restart(projectId: ProjectId, reason?: string): Promise<void> {
 		const existing = this.sessions.get(projectId);
 		if (existing) {
-			existing.stop(reason ?? 'restart requested');
+			existing.session.stop(reason ?? 'restart requested');
 			this.sessions.delete(projectId);
 		}
 
@@ -94,9 +80,9 @@ export class AgentSDKBackend implements SessionBackend {
 	 * Get the status of the session for a project.
 	 */
 	async status(projectId: ProjectId): Promise<SessionStatus> {
-		const session = this.sessions.get(projectId);
+		const entry = this.sessions.get(projectId);
 
-		if (!session) {
+		if (!entry) {
 			return {
 				projectId,
 				healthy: false,
@@ -106,11 +92,11 @@ export class AgentSDKBackend implements SessionBackend {
 
 		return {
 			projectId,
-			healthy: session.isHealthy(),
+			healthy: entry.session.isHealthy(),
 			backendKind: 'agent-sdk',
-			pid: session.getPid(),
-			sdkSessionId: session.getSdkSessionId(),
-			lastSeenAt: session.getLastActivityAt(),
+			pid: entry.session.getPid(),
+			sdkSessionId: entry.session.getSdkSessionId(),
+			lastSeenAt: entry.session.getLastActivityAt(),
 		};
 	}
 
@@ -127,11 +113,27 @@ export class AgentSDKBackend implements SessionBackend {
 			workItemId?: WorkItemId;
 			kind?: RunKind;
 			role?: WorkItemRoleName;
+			model?: string;
+			backendKind?: SessionBackendKind;
 			traceId?: string;
 		},
 	): Promise<void> {
-		const session = this.sessions.get(projectId);
-		if (!session || !session.isHealthy()) {
+		const overrideModel = this.resolveOverrideModel(opts?.model);
+		let entry = this.sessions.get(projectId);
+		if (!entry || !entry.session.isHealthy() || (overrideModel && overrideModel !== entry.model)) {
+			const project = this.getProject(projectId);
+			if (!project) {
+				throw new Error(`Unknown projectId: ${projectId}`);
+			}
+			if (entry) {
+				entry.session.stop('restarting');
+				this.sessions.delete(projectId);
+			}
+			this.startSession(project, overrideModel);
+			entry = this.sessions.get(projectId);
+		}
+
+		if (!entry || !entry.session.isHealthy()) {
 			throw new Error(`No healthy session for project ${projectId}`);
 		}
 
@@ -147,14 +149,16 @@ export class AgentSDKBackend implements SessionBackend {
 			content += `\n\nAttachments:\n${attachmentLines.join('\n')}`;
 		}
 
-		session.sendPrompt(content);
+		entry.session.sendPrompt(content);
 	}
 
 	/**
 	 * Get all active sessions.
 	 */
 	getActiveSessions(): Map<ProjectId, AgentSession> {
-		return new Map(this.sessions);
+		return new Map(
+			Array.from(this.sessions.entries(), ([projectId, entry]) => [projectId, entry.session]),
+		);
 	}
 
 	/**
@@ -162,8 +166,37 @@ export class AgentSDKBackend implements SessionBackend {
 	 */
 	stopAll(reason?: string): void {
 		for (const [projectId, session] of this.sessions) {
-			session.stop(reason ?? 'backend shutdown');
+			session.session.stop(reason ?? 'backend shutdown');
 			this.sessions.delete(projectId);
 		}
+	}
+
+	private startSession(project: ProjectConfig, overrideModel?: AgentModel): void {
+		const config = resolveSessionConfig(
+			project,
+			overrideModel ? { model: overrideModel } : undefined,
+		);
+
+		// Apply defaults from options
+		if (!config.model) {
+			config.model = this.options.defaultModel ?? 'opus';
+		}
+		if (!config.allowedTools && this.options.defaultAllowedTools?.length) {
+			config.allowedTools = this.options.defaultAllowedTools;
+		}
+		if (config.allowedTools && !config.allowedTools.includes('Skill')) {
+			config.allowedTools = [...config.allowedTools, 'Skill'];
+		}
+
+		const session = new AgentSession(config, this.hookEventBus);
+		session.start();
+		this.sessions.set(project.projectId, { session, model: config.model });
+	}
+
+	private resolveOverrideModel(model?: string): AgentModel | undefined {
+		if (model === 'haiku' || model === 'sonnet' || model === 'opus' || model === 'opus-4-5') {
+			return model;
+		}
+		return undefined;
 	}
 }

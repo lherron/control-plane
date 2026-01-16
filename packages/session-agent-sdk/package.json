@@ -1,6 +1,7 @@
 {
 	"name": "@lherron/session-agent-sdk",
 	"version": "0.2.0",
+	"deprecated": "Use @lherron/session-agent-spaces instead.",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",

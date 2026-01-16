@@ -10,6 +10,10 @@ const roleDefinitions: ReadonlyArray<RoleDefinition> = Object.freeze([
 			wrkqMutations: 'comment_only',
 			canSpawnRoles: true,
 		},
+		agentConfig: {
+			aspTarget: 'coordinator',
+			model: 'sonnet',
+		},
 	},
 	{
 		roleName: 'triager',
@@ -24,6 +28,10 @@ const roleDefinitions: ReadonlyArray<RoleDefinition> = Object.freeze([
 			{ from: 'draft', to: 'open' },
 			{ from: 'draft', to: 'cancelled' },
 		],
+		agentConfig: {
+			aspTarget: 'triager',
+			model: 'sonnet',
+		},
 	},
 	{
 		roleName: 'implementer',
@@ -40,6 +48,10 @@ const roleDefinitions: ReadonlyArray<RoleDefinition> = Object.freeze([
 			{ from: 'open', to: 'blocked' },
 			{ from: 'in_progress', to: 'blocked' },
 		],
+		agentConfig: {
+			aspTarget: 'implementer',
+			model: 'opus',
+		},
 	},
 	{
 		roleName: 'reviewer',
@@ -50,6 +62,10 @@ const roleDefinitions: ReadonlyArray<RoleDefinition> = Object.freeze([
 			repoAccess: 'read',
 			wrkqMutations: 'comment_only',
 		},
+		agentConfig: {
+			aspTarget: 'reviewer',
+			model: 'sonnet',
+		},
 	},
 	{
 		roleName: 'tester',
@@ -59,6 +75,10 @@ const roleDefinitions: ReadonlyArray<RoleDefinition> = Object.freeze([
 		capabilities: {
 			repoAccess: 'read',
 			wrkqMutations: 'comment_only',
+		},
+		agentConfig: {
+			aspTarget: 'tester',
+			model: 'sonnet',
 		},
 	},
 ]);

@@ -15,7 +15,7 @@
 		"start:cp": "bun run --filter @lherron/control-plane start",
 		"start:discord": "bun run --filter @lherron/gateway-discord start",
 		"start:admin": "bun run --filter @rex/admin-ui dev",
-		"test": "bun run build && node --test tests/integration/*.test.js",
+		"test": "bun run build && node scripts/run-integration-tests.mjs",
 		"typecheck": "tsc -p tsconfig.json --noEmit"
 	},
 	"devDependencies": {

@@ -7,6 +7,8 @@ import type { AgentSpacesService } from './agent-spaces-integration.js';
 import type { InjectionRegistry } from './injection-registry.js';
 import type { ISessionRepository } from './repository-interfaces.js';
 import { parseSkillFrontmatter } from './skills/frontmatter.js';
+import { resolveAgentConfigForRun } from './work-items/agent-config-resolver.js';
+import { getRoleDefinition } from './work-items/roles.js';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -45,12 +47,18 @@ export class AgentSpacesPreparer {
 		let sessionRecord = options.sessionRecord;
 		const agentSpaceSkills: AgentSpaceSkill[] = [];
 
+		const agentConfig = resolveAgentConfigForRun(run, project, getRoleDefinition);
+		const effectiveAspTarget = agentConfig.aspTarget ?? project.aspTarget;
+		const effectiveProject = effectiveAspTarget
+			? { ...project, aspTarget: effectiveAspTarget }
+			: project;
+
 		const hasAgentSpacesConfig =
-			(project.agentSpaces && project.agentSpaces.length > 0) || Boolean(project.aspTarget);
+			(project.agentSpaces && project.agentSpaces.length > 0) || Boolean(effectiveAspTarget);
 
 		if (this.deps.agentSpaces && hasAgentSpacesConfig) {
 			try {
-				const materialized = await this.deps.agentSpaces.materializeForProject(project);
+				const materialized = await this.deps.agentSpaces.materializeForProject(effectiveProject);
 				if (materialized) {
 					log.info('run.agent-spaces.materialized', {
 						message: `Materialized ${materialized.pluginDirs.length} agent space plugins`,
@@ -151,7 +159,7 @@ export class AgentSpacesPreparer {
 					log.warn('run.agent-spaces.materialize-empty', {
 						message: 'Agent spaces returned no materialization',
 						trace: { projectId: run.projectId, runId: run.runId, sessionId },
-						data: { spaces: project.agentSpaces, aspTarget: project.aspTarget },
+						data: { spaces: project.agentSpaces, aspTarget: effectiveAspTarget },
 					});
 				}
 			} catch (err) {
@@ -166,7 +174,7 @@ export class AgentSpacesPreparer {
 			log.warn('run.agent-spaces.service-missing', {
 				message: 'Agent spaces configured but service is not available',
 				trace: { projectId: run.projectId, runId: run.runId, sessionId },
-				data: { spaces: project.agentSpaces, aspTarget: project.aspTarget },
+				data: { spaces: project.agentSpaces, aspTarget: effectiveAspTarget },
 			});
 		}
 

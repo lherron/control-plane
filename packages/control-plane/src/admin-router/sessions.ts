@@ -33,15 +33,12 @@ export function registerAdminSessionRoutes(router: Router, deps: AdminRouterDeps
 		try {
 			await deps.sessionBackends.ensureStarted(space, session);
 			const backend = deps.sessionBackends.getBackendForKind(session.backendKind);
-			if (!('previewPrompt' in backend)) {
+			const previewPrompt = (backend as { previewPrompt?: Function }).previewPrompt;
+			if (session.backendKind !== 'pi' || typeof previewPrompt !== 'function') {
 				return res.status(400).json({ error: 'prompt preview not supported for backend' });
 			}
 			const userPrompt = typeof req.body?.userPrompt === 'string' ? req.body.userPrompt : undefined;
-			const preview = await (backend as { previewPrompt: Function }).previewPrompt(
-				session.projectId,
-				session.sessionId,
-				userPrompt,
-			);
+			const preview = await previewPrompt(session.projectId, session.sessionId, userPrompt);
 
 			const sessionPatches = deps.runtimePatches.getSessionPatches(session.sessionId);
 			const composedPatches = sessionPatches.filter(
@@ -133,14 +130,11 @@ export function registerAdminSessionRoutes(router: Router, deps: AdminRouterDeps
 			if (space) {
 				await deps.sessionBackends.ensureStarted(space, session);
 				const backend = deps.sessionBackends.getBackendForKind(session.backendKind);
-				if ('previewPrompt' in backend) {
+				const previewPrompt = (backend as { previewPrompt?: Function }).previewPrompt;
+				if (session.backendKind === 'pi' && typeof previewPrompt === 'function') {
 					const userPrompt =
 						typeof req.body?.userPrompt === 'string' ? req.body.userPrompt : undefined;
-					const preview = await (backend as { previewPrompt: Function }).previewPrompt(
-						session.projectId,
-						session.sessionId,
-						userPrompt,
-					);
+					const preview = await previewPrompt(session.projectId, session.sessionId, userPrompt);
 					const baseText =
 						target === 'userPrompt' ? (preview.userPrompt ?? '') : preview.composedPrompt;
 					const applied = applyPromptPatches(baseText, [patch]);

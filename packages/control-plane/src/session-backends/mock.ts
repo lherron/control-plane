@@ -4,6 +4,7 @@ import type {
 	ProjectId,
 	RunKind,
 	SessionBackend,
+	SessionBackendKind,
 	SessionStatus,
 	WorkItemId,
 	WorkItemRoleName,
@@ -41,6 +42,8 @@ export class MockSessionBackend implements SessionBackend {
 			workItemId?: WorkItemId;
 			kind?: RunKind;
 			role?: WorkItemRoleName;
+			model?: string;
+			backendKind?: SessionBackendKind;
 			traceId?: string;
 		},
 	): Promise<void> {

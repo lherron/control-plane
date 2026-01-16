@@ -5,14 +5,14 @@ import http from 'node:http';
 import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentSDKBackend, AgentSDKSessionBackend } from '@lherron/session-agent-sdk';
-import { PiSessionBackend } from '@lherron/session-pi';
+import { AgentSpacesBackend } from '@lherron/session-agent-spaces';
 import type {
 	GatewayAction,
 	GatewaySessionAction,
 	GatewaySessionInput,
 	GatewaySessionSubscribe,
 	NormalizedInput,
+	ProjectId,
 	SessionBackendKind,
 } from '@lherron/shared';
 import { type Logger, createLogger } from '@lherron/shared';
@@ -367,119 +367,6 @@ async function main(): Promise<void> {
 		return hookEventBusRef;
 	};
 
-	// Configure session backend factories
-	const backendFactories = new Map<SessionBackendKind, SessionBackendFactory>();
-	backendFactories.set('mock', () => new MockSessionBackend());
-	// agent-sdk factory uses lazy hookEventBus reference
-	backendFactories.set(
-		'agent-sdk',
-		() =>
-			new AgentSDKBackend(
-				(projectId) => registry.getProject(projectId),
-				{
-					emitHook: (projectId, hook) => {
-						recordings.recordHookIngress(
-							projectId,
-							'sdk',
-							{
-								hookRunId: `sdk-${randomUUID()}`,
-								pid: process.pid,
-								ts: Date.now(),
-								host: os.hostname(),
-							},
-							hook,
-						);
-						getHookEventBus().emitHook(projectId, hook);
-					},
-					requestPermission: async (projectId, hook) => {
-						const capturedAt = Date.now();
-						const meta = {
-							hookRunId: `sdk-${randomUUID()}`,
-							pid: process.pid,
-							ts: capturedAt,
-							host: os.hostname(),
-						};
-						const decision = await getHookEventBus().requestPermission(projectId, hook);
-						recordings.recordPermissionResponse(projectId, 'sdk', meta, hook, decision, {
-							capturedAt,
-						});
-						return decision;
-					},
-					isToolAutoAllowed: (projectId, toolName) =>
-						getHookEventBus().isToolAutoAllowed(projectId, toolName),
-				},
-				{
-					defaultModel:
-						(process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') ?? 'opus',
-					defaultAllowedTools: process.env.CP_AGENT_SDK_ALLOWED_TOOLS?.split(','),
-				},
-			),
-	);
-	backendFactories.set(
-		'agent-sdk-session',
-		() =>
-			new AgentSDKSessionBackend(
-				(projectId) => registry.getProject(projectId),
-				{
-					emitHook: (projectId, hook) => {
-						recordings.recordHookIngress(
-							projectId,
-							'sdk',
-							{
-								hookRunId: `sdk-${randomUUID()}`,
-								pid: process.pid,
-								ts: Date.now(),
-								host: os.hostname(),
-							},
-							hook,
-						);
-						getHookEventBus().emitHook(projectId, hook);
-					},
-					requestPermission: async (projectId, hook) => {
-						const capturedAt = Date.now();
-						const meta = {
-							hookRunId: `sdk-${randomUUID()}`,
-							pid: process.pid,
-							ts: capturedAt,
-							host: os.hostname(),
-						};
-						const decision = await getHookEventBus().requestPermission(projectId, hook);
-						recordings.recordPermissionResponse(projectId, 'sdk', meta, hook, decision, {
-							capturedAt,
-						});
-						return decision;
-					},
-					isToolAutoAllowed: (projectId, toolName) =>
-						getHookEventBus().isToolAutoAllowed(projectId, toolName),
-				},
-				{
-					defaultModel:
-						(process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') ?? 'opus',
-					defaultAllowedTools: process.env.CP_AGENT_SDK_ALLOWED_TOOLS?.split(','),
-				},
-				(sessionId, sdkSessionId) => {
-					const session = sessionRepo.getSession(sessionId);
-					if (!session) return;
-					const existing = session.backend?.sessionId;
-					if (existing === sdkSessionId) return;
-					sessionRepo.updateBackendRef(sessionId, {
-						...(session.backend ?? {}),
-						sessionId: sdkSessionId,
-					});
-				},
-				(sessionId) => sessionRepo.getSession(sessionId),
-			),
-	);
-	backendFactories.set(
-		'playback',
-		() =>
-			new PlaybackSessionBackend(
-				(projectId) => registry.getProject(projectId),
-				getHookEventBus(),
-				recordingsRepo,
-			),
-	);
-	// pi backend factory - uses pi-coding-agent in-process
 	// Lazy eventHub reference (set after EventHub is created)
 	let eventHubRef: EventHub | null = null;
 	const getEventHub = (): EventHub => {
@@ -488,56 +375,6 @@ async function main(): Promise<void> {
 		}
 		return eventHubRef;
 	};
-	backendFactories.set(
-		'pi',
-		() =>
-			new PiSessionBackend(
-				(projectId) => registry.getProject(projectId),
-				{
-					emitHook: (projectId, hook) => {
-						recordings.recordHookIngress(
-							projectId,
-							'pi',
-							{
-								hookRunId: `pi-${randomUUID()}`,
-								pid: process.pid,
-								ts: Date.now(),
-								host: os.hostname(),
-							},
-							hook,
-						);
-						getHookEventBus().emitHook(projectId, hook);
-					},
-					requestPermission: async (projectId, hook) => {
-						const capturedAt = Date.now();
-						const meta = {
-							hookRunId: `pi-${randomUUID()}`,
-							pid: process.pid,
-							ts: capturedAt,
-							host: os.hostname(),
-						};
-						const decision = await getHookEventBus().requestPermission(projectId, hook);
-						recordings.recordPermissionResponse(projectId, 'pi', meta, hook, decision, {
-							capturedAt,
-						});
-						return decision;
-					},
-					isToolAutoAllowed: (projectId, toolName) =>
-						getHookEventBus().isToolAutoAllowed(projectId, toolName),
-				},
-				// Emit events directly to EventHub
-				(projectId, event, runId) => getEventHub().emit(projectId, event, runId),
-				{
-					defaultModel: process.env.CP_PI_MODEL,
-					defaultProvider: process.env.CP_PI_PROVIDER,
-					defaultThinkingLevel:
-						(process.env.CP_PI_THINKING_LEVEL as 'none' | 'low' | 'medium' | 'high') ?? 'none',
-					stateDir: cfg.stateDir,
-					injectionProvider: injectionRegistry,
-					agentSpaces,
-				},
-			),
-	);
 
 	// Determine default backend from environment
 	const defaultBackend: SessionBackendKind =
@@ -552,6 +389,129 @@ async function main(): Promise<void> {
 						: process.env.CP_SESSION_BACKEND === 'pi'
 							? 'pi'
 							: 'agent-sdk';
+
+	// Configure session backend factories
+	const backendFactories = new Map<SessionBackendKind, SessionBackendFactory>();
+	backendFactories.set('mock', () => new MockSessionBackend());
+
+	const agentSdkHookEventBus = {
+		emitHook: (projectId: ProjectId, hook: Record<string, unknown>) => {
+			recordings.recordHookIngress(
+				projectId,
+				'sdk',
+				{
+					hookRunId: `sdk-${randomUUID()}`,
+					pid: process.pid,
+					ts: Date.now(),
+					host: os.hostname(),
+				},
+				hook,
+			);
+			getHookEventBus().emitHook(projectId, hook);
+		},
+		requestPermission: async (projectId: ProjectId, hook: Record<string, unknown>) => {
+			const capturedAt = Date.now();
+			const meta = {
+				hookRunId: `sdk-${randomUUID()}`,
+				pid: process.pid,
+				ts: capturedAt,
+				host: os.hostname(),
+			};
+			const decision = await getHookEventBus().requestPermission(projectId, hook);
+			recordings.recordPermissionResponse(projectId, 'sdk', meta, hook, decision, {
+				capturedAt,
+			});
+			return decision;
+		},
+		isToolAutoAllowed: (projectId: ProjectId, toolName: string) =>
+			getHookEventBus().isToolAutoAllowed(projectId, toolName),
+	};
+
+	const piHookEventBus = {
+		emitHook: (projectId: ProjectId, hook: Record<string, unknown>) => {
+			recordings.recordHookIngress(
+				projectId,
+				'pi',
+				{
+					hookRunId: `pi-${randomUUID()}`,
+					pid: process.pid,
+					ts: Date.now(),
+					host: os.hostname(),
+				},
+				hook,
+			);
+			getHookEventBus().emitHook(projectId, hook);
+		},
+		requestPermission: async (projectId: ProjectId, hook: Record<string, unknown>) => {
+			const capturedAt = Date.now();
+			const meta = {
+				hookRunId: `pi-${randomUUID()}`,
+				pid: process.pid,
+				ts: capturedAt,
+				host: os.hostname(),
+			};
+			const decision = await getHookEventBus().requestPermission(projectId, hook);
+			recordings.recordPermissionResponse(projectId, 'pi', meta, hook, decision, {
+				capturedAt,
+			});
+			return decision;
+		},
+		isToolAutoAllowed: (projectId: ProjectId, toolName: string) =>
+			getHookEventBus().isToolAutoAllowed(projectId, toolName),
+	};
+
+	const agentSdkDefaults = {
+		defaultModel:
+			(process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') ?? 'opus',
+		defaultAllowedTools: process.env.CP_AGENT_SDK_ALLOWED_TOOLS?.split(','),
+	};
+
+	const piDefaults = {
+		defaultModel: process.env.CP_PI_MODEL,
+		defaultProvider: process.env.CP_PI_PROVIDER,
+		defaultThinkingLevel:
+			(process.env.CP_PI_THINKING_LEVEL as 'none' | 'low' | 'medium' | 'high') ?? 'none',
+		stateDir: cfg.stateDir,
+		injectionProvider: injectionRegistry,
+		agentSpaces,
+	};
+
+	const createAgentSpacesBackend = (forcedKind: SessionBackendKind) =>
+		new AgentSpacesBackend({
+			getProject: (projectId) => registry.getProject(projectId),
+			agentSdkHookEventBus,
+			piHookEventBus,
+			emitRexEvent: (projectId, event, runId) => getEventHub().emit(projectId, event, runId),
+			agentSdkOptions: agentSdkDefaults,
+			agentSdkSessionOptions: agentSdkDefaults,
+			piOptions: piDefaults,
+			onSdkSessionId: (sessionId, sdkSessionId) => {
+				const session = sessionRepo.getSession(sessionId);
+				if (!session) return;
+				const existing = session.backend?.sessionId;
+				if (existing === sdkSessionId) return;
+				sessionRepo.updateBackendRef(sessionId, {
+					...(session.backend ?? {}),
+					sessionId: sdkSessionId,
+				});
+			},
+			getSession: (sessionId) => sessionRepo.getSession(sessionId),
+			defaultKind: defaultBackend,
+			forcedKind,
+		});
+
+	backendFactories.set('agent-sdk', () => createAgentSpacesBackend('agent-sdk'));
+	backendFactories.set('agent-sdk-session', () => createAgentSpacesBackend('agent-sdk-session'));
+	backendFactories.set('pi', () => createAgentSpacesBackend('pi'));
+	backendFactories.set(
+		'playback',
+		() =>
+			new PlaybackSessionBackend(
+				(projectId) => registry.getProject(projectId),
+				getHookEventBus(),
+				recordingsRepo,
+			),
+	);
 
 	// Create the session backend router
 	const sessionBackend = new SessionBackendRouter(
@@ -597,7 +557,7 @@ async function main(): Promise<void> {
 		(projectId, event, runId, sessionId) =>
 			runsRef?.onSessionEvent(projectId, event, runId, sessionId),
 	);
-	// Set the lazy reference for pi backend
+	// Set the lazy reference for session backends
 	eventHubRef = eventHub;
 
 	const runs = new RunManager({

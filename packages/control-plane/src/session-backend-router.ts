@@ -62,12 +62,21 @@ export class SessionBackendRouter implements SessionBackend {
 			workItemId?: WorkItemId;
 			kind?: RunKind;
 			role?: WorkItemRoleName;
+			model?: string;
+			backendKind?: SessionBackendKind;
 			traceId?: string;
 		},
 	): Promise<void> {
 		const space = this.getProject(projectId);
 		if (!space) throw new Error(`Unknown projectId: ${projectId}`);
-		const backend = this.getBackendForSpace(space, undefined, opts?.sessionId);
+		const sessionRecord =
+			opts?.sessionId && this.getSession ? this.getSession(opts.sessionId) : undefined;
+		const desiredKind =
+			opts?.backendKind ?? this.resolveBackendKind(space, sessionRecord, opts?.sessionId);
+		const backend = this.getOrCreateBackend(desiredKind);
+		if (opts?.backendKind) {
+			await backend.ensureStarted(space, sessionRecord);
+		}
 		return backend.sendUserPrompt(projectId, text, opts);
 	}
 

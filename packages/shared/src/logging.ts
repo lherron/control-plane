@@ -27,6 +27,7 @@ export type LogComponent =
 	| 'hooks-bin'
 	| 'hooks-runtime'
 	| 'session-agent-sdk'
+	| 'session-agent-spaces'
 	| 'sidecar'
 	| 'cli';
 

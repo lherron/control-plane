@@ -741,11 +741,19 @@ export interface WorkItemRoleBinding {
 	updatedAt: number;
 }
 
+export interface RoleAgentConfig {
+	/** ASP target name from asp-targets.toml */
+	aspTarget?: string;
+	/** Model override (independent of aspTarget) */
+	model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5';
+	/** Session backend override */
+	backendKind?: SessionBackendKind;
+}
+
 export interface RoleDefinition {
 	roleName: WorkItemRoleName;
 	description?: string;
 	allowedRunKinds: RunKind[];
-	agentConfigSelector?: Record<string, unknown>;
 	lockRequirements?: WorkItemLockRequest[];
 	capabilities?: {
 		repoAccess?: 'none' | 'read' | 'write';
@@ -754,6 +762,7 @@ export interface RoleDefinition {
 	};
 	allowedWrkqTransitions?: Array<{ from: TaskState; to: TaskState }>;
 	maxParallelPerWorkItem?: number;
+	agentConfig?: RoleAgentConfig;
 }
 
 export interface WorkItemLock {
@@ -881,6 +890,10 @@ export interface SessionBackend {
 			kind?: RunKind;
 			/** Role executing this run (e.g., triager, implementer) */
 			role?: WorkItemRoleName;
+			/** Model override resolved at send time */
+			model?: string;
+			/** Backend override resolved at send time */
+			backendKind?: SessionBackendKind;
 			/** Trace ID for distributed tracing */
 			traceId?: string;
 		},

@@ -3,23 +3,12 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-async function getFreePort() {
-	return await new Promise((resolve, reject) => {
-		const srv = net.createServer();
-		srv.on('error', reject);
-		srv.listen(0, '127.0.0.1', () => {
-			const addr = srv.address();
-			if (!addr || typeof addr === 'string') return reject(new Error('Failed to get port'));
-			srv.close((err) => (err ? reject(err) : resolve(addr.port)));
-		});
-	});
-}
+import { reserveTestPort } from '../helpers/net.js';
 
 async function waitForHealth(url, timeoutMs) {
 	const start = Date.now();
@@ -52,15 +41,15 @@ async function cpFetchJson(baseUrl, token, pathname, { method = 'GET', body } = 
 	return await res.json();
 }
 
-async function startCp({ token, port, stateDir }) {
-	const baseUrl = `http://127.0.0.1:${port}`;
+async function startCp({ token, port, stateDir, bindHost, clientHost }) {
+	const baseUrl = `http://${clientHost}:${port}`;
 	const proc = spawn(process.execPath, ['packages/control-plane/dist/index.js'], {
 		stdio: ['ignore', 'ignore', 'pipe'],
 		env: {
 			...process.env,
 			CP_TOKEN: token,
 			CP_PORT: String(port),
-			CP_HOST: '127.0.0.1',
+			CP_HOST: bindHost,
 			CP_STATE_DIR: stateDir,
 			CP_SESSION_BACKEND: 'mock',
 		},
@@ -94,8 +83,14 @@ test('spaces and bindings persist across control-plane restarts', { timeout: 20_
 	const gatewayId = `discord-${randomUUID().slice(0, 6)}`;
 	const bindingId = randomUUID();
 
-	const port1 = await getFreePort();
-	const { proc: cp1, baseUrl: url1 } = await startCp({ token, port: port1, stateDir });
+	const { port: port1, bindHost: bindHost1, clientHost: clientHost1 } = await reserveTestPort();
+	const { proc: cp1, baseUrl: url1 } = await startCp({
+		token,
+		port: port1,
+		stateDir,
+		bindHost: bindHost1,
+		clientHost: clientHost1,
+	});
 	try {
 		await cpFetchJson(url1, token, '/admin/spaces', {
 			method: 'POST',
@@ -117,8 +112,14 @@ test('spaces and bindings persist across control-plane restarts', { timeout: 20_
 		await stopCp(cp1);
 	}
 
-	const port2 = await getFreePort();
-	const { proc: cp2, baseUrl: url2 } = await startCp({ token, port: port2, stateDir });
+	const { port: port2, bindHost: bindHost2, clientHost: clientHost2 } = await reserveTestPort();
+	const { proc: cp2, baseUrl: url2 } = await startCp({
+		token,
+		port: port2,
+		stateDir,
+		bindHost: bindHost2,
+		clientHost: clientHost2,
+	});
 	try {
 		const spaces = await cpFetchJson(url2, token, '/admin/spaces');
 		assert.equal(

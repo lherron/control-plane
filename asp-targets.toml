@@ -11,3 +11,23 @@ compose = ["space:ralph-plan-loop@dev", "space:praesidium-defaults@dev"]
 [targets.ralph-build]
 description = "Ralph build loop"
 compose = ["space:ralph-build-loop@dev"]
+
+[targets.coordinator]
+description = "Coordination role"
+compose = ["space:defaults@stable"]
+
+[targets.triager]
+description = "Triage role"
+compose = ["space:defaults@stable"]
+
+[targets.implementer]
+description = "Implementation role"
+compose = ["space:defaults@stable"]
+
+[targets.reviewer]
+description = "Review role"
+compose = ["space:defaults@stable"]
+
+[targets.tester]
+description = "Testing role"
+compose = ["space:defaults@stable"]

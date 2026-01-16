@@ -7,6 +7,7 @@ import type {
 	PromptContext,
 	RunKind,
 	SessionBackend,
+	SessionBackendKind,
 	SessionId,
 	SessionRecord,
 	SessionStatus,
@@ -79,13 +80,14 @@ function sessionKey(projectId: ProjectId, sessionId?: SessionId): string {
  * - Supports multiple sessions per project (threaded sessions)
  */
 export class PiSessionBackend implements SessionBackend {
-	private readonly sessions = new Map<string, PiSession>();
+	private readonly sessions = new Map<string, { session: PiSession; model?: string }>();
 
 	constructor(
 		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
 		private readonly hookEventBus: PiHookEventBusAdapter,
 		private readonly emitRexEvent: EmitRexEvent,
 		private readonly options: PiSessionBackendOptions = {},
+		private readonly getSession?: (sessionId: SessionId) => SessionRecord | undefined,
 	) {}
 
 	/**
@@ -95,23 +97,17 @@ export class PiSessionBackend implements SessionBackend {
 	async ensureStarted(project: ProjectConfig, session?: SessionRecord): Promise<void> {
 		const key = sessionKey(project.projectId, session?.sessionId);
 		const existing = this.sessions.get(key);
-		if (existing?.isHealthy()) {
+		if (existing?.session.isHealthy()) {
 			return;
 		}
 
 		// Clean up any existing unhealthy session
 		if (existing) {
-			await existing.stop('restarting');
+			await existing.session.stop('restarting');
 			this.sessions.delete(key);
 		}
 
-		// Resolve configuration from project config and session
-		const config = await this.resolveSessionConfig(project, session);
-
-		// Create and start new session
-		const piSession = await createPiSession(config, this.hookEventBus, this.emitRexEvent);
-		await piSession.start();
-		this.sessions.set(key, piSession);
+		await this.startSession(project, session);
 	}
 
 	async previewPrompt(
@@ -121,11 +117,11 @@ export class PiSessionBackend implements SessionBackend {
 	): Promise<PromptContext> {
 		const key = sessionKey(projectId, sessionId);
 		const session = this.sessions.get(key);
-		if (!session || !session.isHealthy()) {
+		if (!session || !session.session.isHealthy()) {
 			const sessionDesc = sessionId ? `session ${sessionId}` : `project ${projectId}`;
 			throw new Error(`No healthy pi session for ${sessionDesc}`);
 		}
-		return session.previewPrompt(userPrompt);
+		return session.session.previewPrompt(userPrompt);
 	}
 
 	/**
@@ -136,7 +132,7 @@ export class PiSessionBackend implements SessionBackend {
 		const key = sessionKey(projectId, sessionId);
 		const existing = this.sessions.get(key);
 		if (existing) {
-			await existing.stop(reason ?? 'restart requested');
+			await existing.session.stop(reason ?? 'restart requested');
 			this.sessions.delete(key);
 		}
 
@@ -168,11 +164,11 @@ export class PiSessionBackend implements SessionBackend {
 		return {
 			projectId,
 			sessionId,
-			healthy: session.isHealthy(),
+			healthy: session.session.isHealthy(),
 			backendKind: 'pi',
 			pid: process.pid, // Pi runs in-process
-			sdkSessionId: session.getSessionId(),
-			lastSeenAt: session.getLastActivityAt(),
+			sdkSessionId: session.session.getSessionId(),
+			lastSeenAt: session.session.getLastActivityAt(),
 		};
 	}
 
@@ -190,12 +186,30 @@ export class PiSessionBackend implements SessionBackend {
 			workItemId?: WorkItemId;
 			kind?: RunKind;
 			role?: WorkItemRoleName;
+			model?: string;
+			backendKind?: SessionBackendKind;
 			traceId?: string;
 		},
 	): Promise<void> {
 		const key = sessionKey(projectId, opts?.sessionId);
-		const session = this.sessions.get(key);
-		if (!session || !session.isHealthy()) {
+		const overrideModel = this.normalizeModelOverride(opts?.model);
+		let entry = this.sessions.get(key);
+		if (!entry || !entry.session.isHealthy() || (overrideModel && overrideModel !== entry.model)) {
+			const project = this.getProject(projectId);
+			if (!project) {
+				throw new Error(`Unknown projectId: ${projectId}`);
+			}
+			const sessionRecord =
+				opts?.sessionId && this.getSession ? this.getSession(opts.sessionId) : undefined;
+			if (entry) {
+				await entry.session.stop('restarting');
+				this.sessions.delete(key);
+			}
+			await this.startSession(project, sessionRecord, overrideModel);
+			entry = this.sessions.get(key);
+		}
+
+		if (!entry || !entry.session.isHealthy()) {
 			const sessionDesc = opts?.sessionId ? `session ${opts.sessionId}` : `project ${projectId}`;
 			throw new Error(`No healthy pi session for ${sessionDesc}`);
 		}
@@ -213,7 +227,7 @@ export class PiSessionBackend implements SessionBackend {
 		}
 
 		// Pass the CP's runId for event correlation
-		await session.sendPrompt(content, opts?.runId);
+		await entry.session.sendPrompt(content, opts?.runId);
 	}
 
 	/**
@@ -222,6 +236,7 @@ export class PiSessionBackend implements SessionBackend {
 	private async resolveSessionConfig(
 		project: ProjectConfig,
 		session?: SessionRecord,
+		overrides?: { model?: string },
 	): Promise<PiSessionConfig> {
 		const backend = project.sessionBackend;
 		const piConfig = backend?.kind === 'pi' ? backend : undefined;
@@ -262,7 +277,8 @@ export class PiSessionBackend implements SessionBackend {
 		return {
 			projectId: project.projectId,
 			cwd: resolvedCwd,
-			model: sessionConfig?.model ?? piConfig?.model ?? this.options.defaultModel,
+			model:
+				overrides?.model ?? sessionConfig?.model ?? piConfig?.model ?? this.options.defaultModel,
 			provider: sessionConfig?.provider ?? piConfig?.provider ?? this.options.defaultProvider,
 			thinkingLevel:
 				(sessionConfig?.thinkingLevel as 'none' | 'low' | 'medium' | 'high') ??
@@ -289,7 +305,7 @@ export class PiSessionBackend implements SessionBackend {
 	 * Get all active sessions (for debugging).
 	 */
 	getActiveSessions(): Map<ProjectId, PiSession> {
-		return new Map(this.sessions);
+		return new Map(Array.from(this.sessions.entries(), ([key, entry]) => [key, entry.session]));
 	}
 
 	/**
@@ -298,9 +314,32 @@ export class PiSessionBackend implements SessionBackend {
 	async stopAll(reason?: string): Promise<void> {
 		const stopPromises: Promise<void>[] = [];
 		for (const [projectId, session] of this.sessions) {
-			stopPromises.push(session.stop(reason ?? 'backend shutdown'));
+			stopPromises.push(session.session.stop(reason ?? 'backend shutdown'));
 			this.sessions.delete(projectId);
 		}
 		await Promise.all(stopPromises);
+	}
+
+	private async startSession(
+		project: ProjectConfig,
+		session?: SessionRecord,
+		overrideModel?: string,
+	): Promise<void> {
+		const key = sessionKey(project.projectId, session?.sessionId);
+		const config = await this.resolveSessionConfig(
+			project,
+			session,
+			overrideModel ? { model: overrideModel } : undefined,
+		);
+
+		const piSession = await createPiSession(config, this.hookEventBus, this.emitRexEvent);
+		await piSession.start();
+		this.sessions.set(key, { session: piSession, model: config.model });
+	}
+
+	private normalizeModelOverride(model?: string): string | undefined {
+		if (typeof model !== 'string') return undefined;
+		const trimmed = model.trim();
+		return trimmed.length > 0 ? trimmed : undefined;
 	}
 }

@@ -4,6 +4,7 @@ import type {
 	ProjectId,
 	RunKind,
 	SessionBackend,
+	SessionBackendKind,
 	SessionId,
 	SessionRecord,
 	SessionStatus,
@@ -23,6 +24,8 @@ export interface AgentSDKSessionBackendOptions {
 	defaultAllowedTools?: string[];
 }
 
+type AgentModel = 'haiku' | 'sonnet' | 'opus' | 'opus-4-5';
+
 /**
  * SessionBackend implementation using the Claude Agent SDK, keyed by CP sessionId.
  *
@@ -32,7 +35,7 @@ export interface AgentSDKSessionBackendOptions {
  * - Requires a SessionRecord to ensureStarted/sendUserPrompt
  */
 export class AgentSDKSessionBackend implements SessionBackend {
-	private readonly sessions = new Map<SessionId, AgentSession>();
+	private readonly sessions = new Map<SessionId, { session: AgentSession; model: AgentModel }>();
 
 	constructor(
 		private readonly getProject: (projectId: ProjectId) => ProjectConfig | undefined,
@@ -51,57 +54,14 @@ export class AgentSDKSessionBackend implements SessionBackend {
 		}
 
 		const existing = this.sessions.get(session.sessionId);
-		if (existing?.isHealthy()) return;
+		if (existing?.session.isHealthy()) return;
 
 		if (existing) {
-			existing.stop('restarting');
+			existing.session.stop('restarting');
 			this.sessions.delete(session.sessionId);
 		}
 
-		const config = resolveSessionConfig(project);
-
-		// Apply defaults from options
-		if (!config.model) {
-			config.model = this.options.defaultModel ?? 'opus';
-		}
-		if (!config.allowedTools && this.options.defaultAllowedTools?.length) {
-			config.allowedTools = this.options.defaultAllowedTools;
-		}
-		if (config.allowedTools && !config.allowedTools.includes('Skill')) {
-			config.allowedTools = [...config.allowedTools, 'Skill'];
-		}
-
-		// Apply per-session config overrides
-		const maxTurnsRaw = session.backend?.config?.maxTurns;
-		if (typeof maxTurnsRaw === 'number' && Number.isFinite(maxTurnsRaw)) {
-			config.maxTurns = Math.max(1, Math.floor(maxTurnsRaw));
-		}
-		const modelRaw = session.backend?.config?.model;
-		if (
-			modelRaw === 'haiku' ||
-			modelRaw === 'sonnet' ||
-			modelRaw === 'opus' ||
-			modelRaw === 'opus-4-5'
-		) {
-			config.model = modelRaw;
-		}
-		config.sessionId = session.sessionId;
-
-		const pluginDirsRaw = session.backend?.config?.pluginDirs;
-		const pluginDirs = Array.isArray(pluginDirsRaw)
-			? pluginDirsRaw.filter(
-					(entry): entry is string => typeof entry === 'string' && entry.length > 0,
-				)
-			: [];
-		if (pluginDirs.length > 0) {
-			config.plugins = pluginDirs.map((path) => ({ type: 'local', path }));
-		}
-
-		const agentSession = new AgentSession(config, this.hookEventBus, {
-			onSdkSessionId: (sdkSessionId) => this.onSdkSessionId?.(session.sessionId, sdkSessionId),
-		});
-		agentSession.start();
-		this.sessions.set(session.sessionId, agentSession);
+		this.startSession(project, session);
 	}
 
 	/**
@@ -114,7 +74,7 @@ export class AgentSDKSessionBackend implements SessionBackend {
 
 		const existing = this.sessions.get(sessionId);
 		if (existing) {
-			existing.stop(reason ?? 'restart requested');
+			existing.session.stop(reason ?? 'restart requested');
 			this.sessions.delete(sessionId);
 		}
 
@@ -146,11 +106,11 @@ export class AgentSDKSessionBackend implements SessionBackend {
 		return {
 			projectId,
 			sessionId,
-			healthy: session.isHealthy(),
+			healthy: session.session.isHealthy(),
 			backendKind: 'agent-sdk-session',
-			pid: session.getPid(),
-			sdkSessionId: session.getSdkSessionId(),
-			lastSeenAt: session.getLastActivityAt(),
+			pid: session.session.getPid(),
+			sdkSessionId: session.session.getSdkSessionId(),
+			lastSeenAt: session.session.getLastActivityAt(),
 		};
 	}
 
@@ -167,6 +127,8 @@ export class AgentSDKSessionBackend implements SessionBackend {
 			workItemId?: WorkItemId;
 			kind?: RunKind;
 			role?: WorkItemRoleName;
+			model?: string;
+			backendKind?: SessionBackendKind;
 			traceId?: string;
 		},
 	): Promise<void> {
@@ -174,8 +136,23 @@ export class AgentSDKSessionBackend implements SessionBackend {
 		if (!sessionId) {
 			throw new Error('agent-sdk-session backend requires sessionId for sendUserPrompt');
 		}
-		const session = this.sessions.get(sessionId);
-		if (!session || !session.isHealthy()) {
+		const overrideModel = this.resolveOverrideModel(opts?.model);
+		let entry = this.sessions.get(sessionId);
+		if (!entry || !entry.session.isHealthy() || (overrideModel && overrideModel !== entry.model)) {
+			const project = this.getProject(projectId);
+			const session = this.getSession ? this.getSession(sessionId) : undefined;
+			if (!project || !session) {
+				throw new Error(`No session record for project ${projectId} session ${sessionId}`);
+			}
+			if (entry) {
+				entry.session.stop('restarting');
+				this.sessions.delete(sessionId);
+			}
+			this.startSession(project, session, overrideModel);
+			entry = this.sessions.get(sessionId);
+		}
+
+		if (!entry || !entry.session.isHealthy()) {
 			throw new Error(`No healthy session for project ${projectId} session ${sessionId}`);
 		}
 
@@ -190,7 +167,7 @@ export class AgentSDKSessionBackend implements SessionBackend {
 			content += `\n\nAttachments:\n${attachmentLines.join('\n')}`;
 		}
 
-		session.sendPrompt(content);
+		entry.session.sendPrompt(content);
 	}
 
 	/**
@@ -205,8 +182,66 @@ export class AgentSDKSessionBackend implements SessionBackend {
 	 */
 	stopAll(reason?: string): void {
 		for (const [sessionId, session] of this.sessions) {
-			session.stop(reason ?? 'backend shutdown');
+			session.session.stop(reason ?? 'backend shutdown');
 			this.sessions.delete(sessionId);
 		}
+	}
+
+	private startSession(
+		project: ProjectConfig,
+		session: SessionRecord,
+		overrideModel?: AgentModel,
+	): void {
+		const config = resolveSessionConfig(
+			project,
+			overrideModel ? { model: overrideModel } : undefined,
+		);
+
+		// Apply defaults from options
+		if (!config.model) {
+			config.model = this.options.defaultModel ?? 'opus';
+		}
+		if (!config.allowedTools && this.options.defaultAllowedTools?.length) {
+			config.allowedTools = this.options.defaultAllowedTools;
+		}
+		if (config.allowedTools && !config.allowedTools.includes('Skill')) {
+			config.allowedTools = [...config.allowedTools, 'Skill'];
+		}
+
+		// Apply per-session config overrides
+		const maxTurnsRaw = session.backend?.config?.maxTurns;
+		if (typeof maxTurnsRaw === 'number' && Number.isFinite(maxTurnsRaw)) {
+			config.maxTurns = Math.max(1, Math.floor(maxTurnsRaw));
+		}
+		const modelRaw = session.backend?.config?.model;
+		const resolvedModel =
+			typeof modelRaw === 'string' ? this.resolveOverrideModel(modelRaw) : undefined;
+		if (!overrideModel && resolvedModel) {
+			config.model = resolvedModel;
+		}
+		config.sessionId = session.sessionId;
+
+		const pluginDirsRaw = session.backend?.config?.pluginDirs;
+		const pluginDirs = Array.isArray(pluginDirsRaw)
+			? pluginDirsRaw.filter(
+					(entry): entry is string => typeof entry === 'string' && entry.length > 0,
+				)
+			: [];
+		if (pluginDirs.length > 0) {
+			config.plugins = pluginDirs.map((path) => ({ type: 'local', path }));
+		}
+
+		const agentSession = new AgentSession(config, this.hookEventBus, {
+			onSdkSessionId: (sdkSessionId) => this.onSdkSessionId?.(session.sessionId, sdkSessionId),
+		});
+		agentSession.start();
+		this.sessions.set(session.sessionId, { session: agentSession, model: config.model });
+	}
+
+	private resolveOverrideModel(model?: string): AgentModel | undefined {
+		if (model === 'haiku' || model === 'sonnet' || model === 'opus' || model === 'opus-4-5') {
+			return model;
+		}
+		return undefined;
 	}
 }

@@ -234,7 +234,6 @@ export const RoleDefinitionSchema = z.object({
 	roleName: z.string(),
 	description: z.string().optional(),
 	allowedRunKinds: z.array(z.string()),
-	agentConfigSelector: z.record(z.unknown()).optional(),
 	lockRequirements: z.array(WorkItemLockRequestSchema).optional(),
 	capabilities: z
 		.object({
@@ -254,6 +253,13 @@ export const RoleDefinitionSchema = z.object({
 		)
 		.optional(),
 	maxParallelPerWorkItem: z.number().optional(),
+	agentConfig: z
+		.object({
+			aspTarget: z.string().optional(),
+			model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+			backendKind: z.enum(['agent-sdk', 'agent-sdk-session', 'mock', 'playback', 'pi']).optional(),
+		})
+		.optional(),
 });
 
 export const WorkItemLockSchema = z.object({

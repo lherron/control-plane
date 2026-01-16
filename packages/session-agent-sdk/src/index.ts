@@ -1,3 +1,4 @@
+// Deprecated: use @lherron/session-agent-spaces.
 // Main exports
 export { AgentSDKBackend, type AgentSDKBackendOptions } from './agent-sdk-backend.js';
 export {

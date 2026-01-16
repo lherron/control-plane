@@ -17,6 +17,7 @@ session_prefix := if stack == "" { "" } else { "stack-" + stack + "-" }
 log_dir := env_var_or_default("CP_LOG_DIR", "~/.control-plane/dev/logs")
 state_dir := env_var_or_default("CP_STATE_DIR", "~/.control-plane/dev/state")
 wrkq_db := env_var_or_default("CP_WRKQ_DB_PATH", "~/.control-plane/projects-wrkq.db")
+tmp_dir := env_var_or_default("CP_TMP_DIR", "/tmp")
 
 # Default tokens/ports (override via .env.local or environment)
 token := env_var_or_default("CP_TOKEN", "dev")
@@ -33,7 +34,14 @@ use_blockquotes := env_var_or_default("CP_DISCORD_USE_BLOCKQUOTES", "1")
 # Install dependencies
 [group('dev')]
 install:
-    bun install
+    mkdir -p {{tmp_dir}}/bun-cache
+    TMPDIR={{tmp_dir}} BUN_TMPDIR={{tmp_dir}} BUN_INSTALL_CACHE_DIR={{tmp_dir}}/bun-cache bun install
+
+# Install dependencies, forcing native module rebuilds
+[group('dev')]
+install-force:
+    mkdir -p {{tmp_dir}}/bun-cache
+    TMPDIR={{tmp_dir}} BUN_TMPDIR={{tmp_dir}} BUN_INSTALL_CACHE_DIR={{tmp_dir}}/bun-cache bun install --force
 
 # Build all packages
 [group('dev')]

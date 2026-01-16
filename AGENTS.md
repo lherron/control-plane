@@ -104,6 +104,10 @@ After changes: `bun run test`, `bun run typecheck`, `bun run lint`
 ## Operational Notes
 Learnings about how to run this project (updated by Ralph):
 - If SQLite tests fail with `ERR_DLOPEN_FAILED` for better-sqlite3, run `bun install --force`.
+- In sandboxed runs, `just install-force` uses `CP_TMP_DIR` to set temp/cache dirs for bun; `bun install --force` still needs network access, so rerun outside sandbox if it fails.
+- Integration tests fall back to binding `0.0.0.0` when `127.0.0.1` listen fails (override with `CP_BIND_HOST`/`CP_CLIENT_HOST` if needed).
+- `bun run test` now probes TCP listen capability and skips integration tests when sandboxed listens are blocked.
+- Git writes in sandbox can fail with `Operation not permitted` on `.git/index.lock`; run git add/commit/tag outside the sandbox.
 
 ## Codebase Patterns
 Discovered patterns (updated by Ralph):

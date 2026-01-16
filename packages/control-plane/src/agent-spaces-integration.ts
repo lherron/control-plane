@@ -337,10 +337,14 @@ export class AgentSpacesService {
 					return refs;
 				}
 			} catch (err) {
-				log.error('agent-spaces.asp-target.load-failed', {
+				const message = err instanceof Error ? err.message : String(err);
+				const isMissingTarget =
+					message.includes('asp-targets.toml not found') || message.includes("Target '");
+				const logFn = isMissingTarget ? log.warn : log.error;
+				logFn('agent-spaces.asp-target.load-failed', {
 					message: 'Failed to load refs from asp-targets.toml',
 					data: { projectId: project.projectId, aspTarget: project.aspTarget },
-					err: { message: err instanceof Error ? err.message : String(err) },
+					err: { message },
 				});
 				// Fall through to agentSpaces
 			}

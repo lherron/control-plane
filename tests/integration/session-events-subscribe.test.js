@@ -10,25 +10,13 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { GatewayWsClient } from '@lherron/gateway-core';
-
-async function getFreePort() {
-	return await new Promise((resolve, reject) => {
-		const srv = net.createServer();
-		srv.on('error', reject);
-		srv.listen(0, '127.0.0.1', () => {
-			const addr = srv.address();
-			if (!addr || typeof addr === 'string') return reject(new Error('Failed to get port'));
-			srv.close((err) => (err ? reject(err) : resolve(addr.port)));
-		});
-	});
-}
+import { reserveTestPort } from '../helpers/net.js';
 
 async function waitForHealth(url, timeoutMs) {
 	const start = Date.now();
@@ -52,9 +40,9 @@ let stateDir;
 
 before(async () => {
 	token = `itest-${randomUUID()}`;
-	const port = await getFreePort();
-	baseUrl = `http://127.0.0.1:${port}`;
-	wsUrl = `ws://127.0.0.1:${port}/ws`;
+	const { port, bindHost, clientHost } = await reserveTestPort();
+	baseUrl = `http://${clientHost}:${port}`;
+	wsUrl = `ws://${clientHost}:${port}/ws`;
 	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-session-events-subscribe-itest-'));
 
 	cpProc = spawn(process.execPath, ['packages/control-plane/dist/index.js'], {
@@ -63,7 +51,7 @@ before(async () => {
 			...process.env,
 			CP_TOKEN: token,
 			CP_PORT: String(port),
-			CP_HOST: '127.0.0.1',
+			CP_HOST: bindHost,
 			CP_STATE_DIR: stateDir,
 			CP_SESSION_BACKEND: 'mock',
 		},

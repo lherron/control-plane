@@ -4,23 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import http from 'node:http';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
-async function getFreePort() {
-	return await new Promise((resolve, reject) => {
-		const srv = net.createServer();
-		srv.on('error', reject);
-		srv.listen(0, '127.0.0.1', () => {
-			const addr = srv.address();
-			if (!addr || typeof addr === 'string') return reject(new Error('Failed to get port'));
-			srv.close((err) => (err ? reject(err) : resolve(addr.port)));
-		});
-	});
-}
+import { getFreePort, reserveTestPort } from '../helpers/net.js';
 
 async function waitForHealth(url, timeoutMs) {
 	const start = Date.now();
@@ -160,13 +149,13 @@ let ghosttyRequests;
 
 before(async () => {
 	token = `itest-${randomUUID()}`;
-	const port = await getFreePort();
-	baseUrl = `http://127.0.0.1:${port}`;
-	ghosttyPort = await getFreePort();
+	const { port, bindHost, clientHost } = await reserveTestPort();
+	baseUrl = `http://${clientHost}:${port}`;
+	ghosttyPort = await getFreePort(bindHost);
 	const ghostty = startGhosttyMock(ghosttyPort);
 	ghosttyServer = ghostty.server;
 	ghosttyRequests = ghostty.requests;
-	await new Promise((resolve) => ghosttyServer.listen(ghosttyPort, '127.0.0.1', resolve));
+	await new Promise((resolve) => ghosttyServer.listen(ghosttyPort, bindHost, resolve));
 
 	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-terminal-launch-itest-'));
 	wrkqCwd = stateDir;
@@ -181,11 +170,11 @@ before(async () => {
 			...process.env,
 			CP_TOKEN: token,
 			CP_PORT: String(port),
-			CP_HOST: '127.0.0.1',
+			CP_HOST: bindHost,
 			CP_STATE_DIR: stateDir,
 			CP_WRKQ_DB_PATH: canonicalDbPath,
 			CP_SESSION_BACKEND: 'mock',
-			GHOSTTY_API_HOST: '127.0.0.1',
+			GHOSTTY_API_HOST: clientHost,
 			GHOSTTY_API_PORT: String(ghosttyPort),
 			WRKQ_BIN: 'wrkq',
 			WRKQADM_BIN: 'wrkqadm',

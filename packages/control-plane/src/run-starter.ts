@@ -11,6 +11,8 @@ import { createLogger } from '@lherron/shared';
 import type { AgentSpacesPreparer } from './agent-spaces-preparer.js';
 import type { Ledger } from './ledger.js';
 import type { PromptComposer } from './prompt-composer.js';
+import { resolveAgentConfig } from './work-items/agent-config-resolver.js';
+import { getRoleDefinition } from './work-items/roles.js';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -50,6 +52,10 @@ export class RunStarter {
 		if (!project) {
 			return { ok: false, error: { code: 'unknown_space', message: 'Unknown space' } };
 		}
+
+		const role = run.roleName ? getRoleDefinition(run.roleName) : undefined;
+		const agentConfig = resolveAgentConfig(project, role);
+		const backendKindOverride = role?.agentConfig?.backendKind;
 
 		// Get session record for session-aware backend initialization
 		let sessionRecord = sessionId ? this.deps.getSession(sessionId) : undefined;
@@ -100,6 +106,8 @@ export class RunStarter {
 			workItemId: run.workItemId,
 			kind: run.kind,
 			role: run.roleName,
+			model: agentConfig.model,
+			backendKind: backendKindOverride,
 		});
 
 		log.info('run.start.sent', {
