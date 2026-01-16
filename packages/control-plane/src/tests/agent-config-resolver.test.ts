@@ -32,9 +32,9 @@ function createRole(overrides: Partial<RoleDefinition> = {}): RoleDefinition {
 }
 
 describe('resolveAgentConfig', () => {
-	test('uses role aspTarget while keeping project path', () => {
+	test('uses role aspTarget when available', () => {
 		const project = createProject({
-			aspTarget: { projectPath: '/repo', target: 'dev' },
+			aspTarget: { targetName: 'dev' },
 		});
 		const role = createRole({
 			roleName: 'implementer',
@@ -43,21 +43,21 @@ describe('resolveAgentConfig', () => {
 
 		const result = resolveAgentConfig(project, role);
 
-		assert.deepEqual(result.aspTarget, { projectPath: '/repo', target: 'implementer' });
+		assert.deepEqual(result.aspTarget, { targetName: 'implementer' });
 	});
 
 	test('falls back to project aspTarget when role has none', () => {
 		const project = createProject({
-			aspTarget: { projectPath: '/repo', target: 'dev' },
+			aspTarget: { targetName: 'dev' },
 		});
 		const role = createRole({ roleName: 'reviewer' });
 
 		const result = resolveAgentConfig(project, role);
 
-		assert.deepEqual(result.aspTarget, { projectPath: '/repo', target: 'dev' });
+		assert.deepEqual(result.aspTarget, { targetName: 'dev' });
 	});
 
-	test('uses project rootDir when role overrides target but project lacks path', () => {
+	test('includes aspTarget from role override', () => {
 		const project = createProject();
 		const role = createRole({
 			agentConfig: { aspTarget: 'tester' },
@@ -66,8 +66,7 @@ describe('resolveAgentConfig', () => {
 		const result = resolveAgentConfig(project, role);
 
 		assert.deepEqual(result.aspTarget, {
-			projectPath: project.rootDir,
-			target: 'tester',
+			targetName: 'tester',
 		});
 	});
 
@@ -122,8 +121,7 @@ describe('resolveAgentConfigForRun', () => {
 		);
 
 		assert.deepEqual(result.aspTarget, {
-			projectPath: project.rootDir,
-			target: 'reviewer',
+			targetName: 'reviewer',
 		});
 	});
 });

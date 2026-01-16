@@ -20,6 +20,7 @@ import { migration017 } from './017-extend-runs.js';
 import { migration018 } from './018-session-workitem.js';
 import { migration019 } from './019-harness-session-id.js';
 import { migration020 } from './020-backend-kind-asp.js';
+import { migration021 } from './021-asp-target-simplify.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;
 
@@ -50,6 +51,7 @@ export const migrations: Migration[] = [
 	migration018,
 	migration019,
 	migration020,
+	migration021,
 ];
 
 function hasMigrationsTable(db: SqliteDatabase): boolean {

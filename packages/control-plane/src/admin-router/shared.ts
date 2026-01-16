@@ -140,8 +140,7 @@ const SidecarConfigSchema = z
 
 const AspTargetSchema = z
 	.object({
-		projectPath: z.string(),
-		target: z.string(),
+		targetName: z.string(),
 	})
 	.optional();
 

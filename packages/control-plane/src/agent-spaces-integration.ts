@@ -177,7 +177,7 @@ export class AgentSpacesService {
 
 		// Determine lock path and project path for asp_modules output
 		const lockPath = this.getLockPath(project.projectId);
-		const aspModulesProjectPath = project.aspTarget?.projectPath ?? project.rootDir;
+		const aspModulesProjectPath = project.rootDir;
 
 		// Call the low-level helper from agent-spaces execution
 		const result = await materializeFromRefs({
@@ -267,7 +267,7 @@ export class AgentSpacesService {
 		});
 
 		const lockPath = this.getLockPath(project.projectId);
-		const aspModulesProjectPath = project.aspTarget?.projectPath ?? project.rootDir;
+		const aspModulesProjectPath = project.rootDir;
 
 		const result = await materializeFromRefs({
 			targetName: project.projectId,
@@ -324,7 +324,7 @@ export class AgentSpacesService {
 		// Priority 1: aspTarget - load from asp-targets.toml
 		if (project.aspTarget) {
 			try {
-				const refs = await this.loadRefsFromAspTarget(project.aspTarget);
+				const refs = await this.loadRefsFromAspTarget(project.aspTarget, project.rootDir);
 				if (refs.length > 0) {
 					log.info('agent-spaces.refs.from-asp-target', {
 						message: `Loaded ${refs.length} refs from asp-targets.toml`,
@@ -379,20 +379,21 @@ export class AgentSpacesService {
 	/**
 	 * Load space refs from an asp-targets.toml target.
 	 */
-	private async loadRefsFromAspTarget(aspTarget: { projectPath: string; target: string }): Promise<
-		SpaceRefString[]
-	> {
-		const targetsPath = join(aspTarget.projectPath, 'asp-targets.toml');
+	private async loadRefsFromAspTarget(
+		aspTarget: { targetName: string },
+		projectRootDir: string,
+	): Promise<SpaceRefString[]> {
+		const targetsPath = join(projectRootDir, 'asp-targets.toml');
 
 		if (!existsSync(targetsPath)) {
 			throw new Error(`asp-targets.toml not found at ${targetsPath}`);
 		}
 
 		const manifest = await readTargetsToml(targetsPath);
-		const targetDef = manifest.targets[aspTarget.target];
+		const targetDef = manifest.targets[aspTarget.targetName];
 
 		if (!targetDef) {
-			throw new Error(`Target '${aspTarget.target}' not found in ${targetsPath}`);
+			throw new Error(`Target '${aspTarget.targetName}' not found in ${targetsPath}`);
 		}
 
 		return (targetDef.compose ?? []) as SpaceRefString[];

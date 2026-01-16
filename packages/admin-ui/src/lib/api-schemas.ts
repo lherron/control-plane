@@ -53,8 +53,7 @@ export const ProjectConfigSchema = z
 		agentSpaces: z.array(z.string()).optional(),
 		aspTarget: z
 			.object({
-				projectPath: z.string(),
-				target: z.string(),
+				targetName: z.string(),
 			})
 			.optional(),
 	})

@@ -58,7 +58,7 @@ describe('AgentSpacesPreparer', () => {
 		});
 
 		const project = createProject({
-			aspTarget: { projectPath: '/repo', target: 'dev' },
+			aspTarget: { targetName: 'dev' },
 		});
 		const run = {
 			runId: 'run-1',
@@ -68,6 +68,6 @@ describe('AgentSpacesPreparer', () => {
 
 		await preparer.prepare({ project, run });
 
-		assert.deepEqual(capturedAspTarget, { projectPath: '/repo', target: 'implementer' });
+		assert.deepEqual(capturedAspTarget, { targetName: 'implementer' });
 	});
 });

@@ -7,7 +7,7 @@ import type {
 } from '@lherron/shared';
 
 export interface ResolvedAgentConfig {
-	aspTarget?: { projectPath: string; target: string };
+	aspTarget?: { targetName: string };
 	model?: string;
 	backendKind?: SessionBackendKind;
 }
@@ -22,11 +22,10 @@ export function resolveAgentConfig(
 ): ResolvedAgentConfig {
 	const result: ResolvedAgentConfig = {};
 
-	const targetName = role?.agentConfig?.aspTarget ?? project.aspTarget?.target;
+	const targetName = role?.agentConfig?.aspTarget ?? project.aspTarget?.targetName;
 	if (targetName) {
 		result.aspTarget = {
-			projectPath: project.aspTarget?.projectPath ?? project.rootDir,
-			target: targetName,
+			targetName: targetName,
 		};
 	}
 

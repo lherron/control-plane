@@ -63,12 +63,15 @@ This plan implements the clean separation between Control-Plane (CP) and Agent-S
 - [x] **P1: Add `harnessSessionId` column to database** - Created migration `019-harness-session-id.ts`
   - Added `harness_session_id TEXT` column to sessions table
 
-### 2.2 Simplify aspTarget Config
+### 2.2 Simplify aspTarget Config (COMPLETE)
 
-- [ ] **P2: Change `aspTarget` structure in `ProjectConfig`** - `packages/shared/src/types.ts:489-494`
-  - Current: `{ projectPath: string; target: string }`
-  - Target: `{ targetName: string }` only (derive `targetDir` from `project.rootDir`)
-  - Reason: Per spec, CP sets `targetDir` to project root; no need for separate `projectPath`
+- [x] **P2: Change `aspTarget` structure in `ProjectConfig`** - `packages/shared/src/types.ts:489-494`
+  - Changed from `{ projectPath: string; target: string }` to `{ targetName: string }`
+  - `targetDir` is now derived from `project.rootDir` at usage sites
+  - Created migration `021-asp-target-simplify.ts` to convert existing database records
+  - Updated schemas in `admin-router/shared.ts` and `admin-ui/api-schemas.ts`
+  - Updated `agent-config-resolver.ts` and `agent-spaces-integration.ts`
+  - Updated all related tests
 
 - [x] **P3: Update `RoleAgentConfig.aspTarget`** - `packages/shared/src/types.ts:748-755`
   - Current: `aspTarget?: string` (already simplified - just targetName)
