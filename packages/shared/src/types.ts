@@ -585,7 +585,7 @@ export interface SessionRecord {
 	createdAt: number;
 	/** Last activity timestamp */
 	lastActivityAt: number;
-	/** Optional human-readable name */
+	/** Optional human-readable name (e.g., "Auth module", "Database layer") */
 	name?: string;
 	/** Optional description */
 	description?: string;
@@ -597,6 +597,10 @@ export interface SessionRecord {
 	source?: SessionSource;
 	/** Gateway-specific metadata */
 	gatewayMeta?: SessionGatewayMeta;
+	/** WorkItem this session is associated with (for multi-agent coordination) */
+	workItemId?: WorkItemId;
+	/** Role this session is bound to (e.g., 'implementer', 'reviewer') */
+	roleName?: WorkItemRoleName;
 }
 
 /** Sessions index schema for persistence */

@@ -17,6 +17,7 @@ import { migration014 } from './014-preferences.js';
 import { migration015 } from './015-media.js';
 import { migration016 } from './016-work-items.js';
 import { migration017 } from './017-extend-runs.js';
+import { migration018 } from './018-session-workitem.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;
 
@@ -44,6 +45,7 @@ export const migrations: Migration[] = [
 	migration015,
 	migration016,
 	migration017,
+	migration018,
 ];
 
 function hasMigrationsTable(db: SqliteDatabase): boolean {

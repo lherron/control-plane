@@ -54,6 +54,10 @@ export interface CreateSessionOptions {
 	backend?: SessionBackendRef;
 	source?: SessionRecord['source'];
 	gatewayMeta?: SessionGatewayMeta;
+	/** WorkItem association for multi-agent coordination */
+	workItemId?: WorkItemId;
+	/** Role this session is bound to */
+	roleName?: WorkItemRoleName;
 }
 
 /** Options for updating a session */
@@ -64,6 +68,10 @@ export interface UpdateSessionOptions {
 	source?: SessionRecord['source'];
 	gatewayMeta?: SessionGatewayMeta;
 	lastActivityAt?: number;
+	/** WorkItem association for multi-agent coordination */
+	workItemId?: WorkItemId | null;
+	/** Role this session is bound to */
+	roleName?: WorkItemRoleName | null;
 }
 
 /** Callbacks for session lifecycle events */
@@ -72,6 +80,18 @@ export interface SessionRepositoryCallbacks {
 	onSessionCreated?: (session: SessionRecord) => void;
 	/** Called when a session is archived or deleted */
 	onSessionRemoved?: (sessionId: SessionId) => void;
+}
+
+/** Query options for WorkItem-scoped session lookups */
+export interface WorkItemSessionQuery {
+	/** Filter by role name */
+	roleName?: WorkItemRoleName;
+	/** Filter by session name */
+	name?: string;
+	/** Filter by session status */
+	status?: 'active' | 'archived';
+	/** Selection strategy: 'all' returns array, 'latest' returns most recent */
+	select?: 'all' | 'latest';
 }
 
 // =============================================================================
@@ -131,6 +151,27 @@ export interface ISessionRepository {
 	listActiveSessionsForProject(projectId: ProjectId): SessionRecord[];
 	getSession(sessionId: SessionId): SessionRecord | undefined;
 	findByBackendSessionId(backendSessionId: string): SessionRecord | undefined;
+
+	// WorkItem-scoped queries
+	/** List all sessions associated with a WorkItem */
+	listSessionsForWorkItem(workItemId: WorkItemId, query?: WorkItemSessionQuery): SessionRecord[];
+	/** Get session by (workItemId, roleName, name) - returns undefined if not found or multiple matches */
+	getSessionByWorkItemRoleName(
+		workItemId: WorkItemId,
+		roleName: WorkItemRoleName,
+		name: string,
+	): SessionRecord | undefined;
+	/** Get most recent session for a role on a WorkItem */
+	getLatestSessionForWorkItemRole(
+		workItemId: WorkItemId,
+		roleName: WorkItemRoleName,
+	): SessionRecord | undefined;
+	/** Bind an existing session to a WorkItem and role */
+	bindSessionToWorkItem(
+		sessionId: SessionId,
+		workItemId: WorkItemId,
+		roleName: WorkItemRoleName,
+	): SessionRecord;
 
 	// Mutations
 	createSession(opts: CreateSessionOptions): SessionRecord;

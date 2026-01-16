@@ -22,6 +22,8 @@ import type {
 	SessionId,
 	SessionRecord,
 	SessionRecordStatus,
+	WorkItemId,
+	WorkItemRoleName,
 } from '@lherron/shared';
 import type Database from 'better-sqlite3';
 import { ensureDir } from '../../fs.js';
@@ -41,6 +43,10 @@ export interface CreateSessionOptions {
 	backend?: SessionBackendRef;
 	source?: SessionRecord['source'];
 	gatewayMeta?: SessionGatewayMeta;
+	/** WorkItem association for multi-agent coordination */
+	workItemId?: WorkItemId;
+	/** Role this session is bound to */
+	roleName?: WorkItemRoleName;
 }
 
 /** Options for updating a session */
@@ -51,6 +57,10 @@ export interface UpdateSessionOptions {
 	source?: SessionRecord['source'];
 	gatewayMeta?: SessionGatewayMeta;
 	lastActivityAt?: number;
+	/** WorkItem association for multi-agent coordination */
+	workItemId?: WorkItemId | null;
+	/** Role this session is bound to */
+	roleName?: WorkItemRoleName | null;
 }
 
 export interface SessionRepositoryCallbacks {
@@ -76,6 +86,8 @@ interface SessionRow {
 	backend_json: string | null;
 	source_json: string | null;
 	gateway_meta_json: string | null;
+	work_item_id: string | null;
+	role_name: string | null;
 }
 
 // =============================================================================
@@ -106,6 +118,12 @@ function sessionRowToRecord(row: SessionRow): SessionRecord {
 	}
 	if (row.gateway_meta_json) {
 		record.gatewayMeta = JSON.parse(row.gateway_meta_json);
+	}
+	if (row.work_item_id) {
+		record.workItemId = row.work_item_id;
+	}
+	if (row.role_name) {
+		record.roleName = row.role_name;
 	}
 
 	return record;
@@ -186,6 +204,8 @@ export class SessionRepositoryDb {
 			...(opts.backend ? { backend: opts.backend } : {}),
 			...(opts.source ? { source: opts.source } : {}),
 			...(opts.gatewayMeta ? { gatewayMeta: opts.gatewayMeta } : {}),
+			...(opts.workItemId ? { workItemId: opts.workItemId } : {}),
+			...(opts.roleName ? { roleName: opts.roleName } : {}),
 		};
 
 		// Insert into DB
@@ -194,8 +214,9 @@ export class SessionRepositoryDb {
 				`
 			INSERT INTO sessions (
 				session_id, project_id, status, created_at, last_activity_at,
-				name, description, backend_kind, backend_json, source_json, gateway_meta_json
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				name, description, backend_kind, backend_json, source_json, gateway_meta_json,
+				work_item_id, role_name
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`,
 			)
 			.run(
@@ -210,6 +231,8 @@ export class SessionRepositoryDb {
 				session.backend ? JSON.stringify(session.backend) : null,
 				session.source ? JSON.stringify(session.source) : null,
 				session.gatewayMeta ? JSON.stringify(session.gatewayMeta) : null,
+				session.workItemId ?? null,
+				session.roleName ?? null,
 			);
 
 		this.sessions.set(sessionId, session);
@@ -228,6 +251,18 @@ export class SessionRepositoryDb {
 			throw new Error(`Session not found: ${sessionId}`);
 		}
 
+		// Handle workItemId: undefined = no change, null = clear, value = set
+		let workItemId = existing.workItemId;
+		if (opts.workItemId !== undefined) {
+			workItemId = opts.workItemId ?? undefined;
+		}
+
+		// Handle roleName: undefined = no change, null = clear, value = set
+		let roleName = existing.roleName;
+		if (opts.roleName !== undefined) {
+			roleName = opts.roleName ?? undefined;
+		}
+
 		const updated: SessionRecord = {
 			...existing,
 			lastActivityAt: opts.lastActivityAt ?? Date.now(),
@@ -238,7 +273,13 @@ export class SessionRepositoryDb {
 			...(opts.gatewayMeta
 				? { gatewayMeta: { ...existing.gatewayMeta, ...opts.gatewayMeta } }
 				: {}),
+			...(workItemId !== undefined ? { workItemId } : {}),
+			...(roleName !== undefined ? { roleName } : {}),
 		};
+
+		// Remove undefined fields (when clearing)
+		if (workItemId === undefined) updated.workItemId = undefined;
+		if (roleName === undefined) updated.roleName = undefined;
 
 		// Update in DB
 		this.db
@@ -250,7 +291,9 @@ export class SessionRepositoryDb {
 				description = ?,
 				backend_json = ?,
 				source_json = ?,
-				gateway_meta_json = ?
+				gateway_meta_json = ?,
+				work_item_id = ?,
+				role_name = ?
 			WHERE session_id = ?
 		`,
 			)
@@ -261,6 +304,8 @@ export class SessionRepositoryDb {
 				updated.backend ? JSON.stringify(updated.backend) : null,
 				updated.source ? JSON.stringify(updated.source) : null,
 				updated.gatewayMeta ? JSON.stringify(updated.gatewayMeta) : null,
+				updated.workItemId ?? null,
+				updated.roleName ?? null,
 				sessionId,
 			);
 
@@ -480,5 +525,98 @@ export class SessionRepositoryDb {
 		});
 		// Note: Actual binding update happens in the caller (registry)
 		return session;
+	}
+
+	// =========================================================================
+	// WorkItem-Scoped Session Queries
+	// =========================================================================
+
+	/**
+	 * List all sessions associated with a WorkItem.
+	 * Supports filtering by role, name, and status.
+	 */
+	listSessionsForWorkItem(
+		workItemId: WorkItemId,
+		query?: {
+			roleName?: WorkItemRoleName;
+			name?: string;
+			status?: 'active' | 'archived';
+			select?: 'all' | 'latest';
+		},
+	): SessionRecord[] {
+		let sessions = [...this.sessions.values()].filter((s) => s.workItemId === workItemId);
+
+		// Apply filters
+		if (query?.roleName) {
+			sessions = sessions.filter((s) => s.roleName === query.roleName);
+		}
+		if (query?.name) {
+			sessions = sessions.filter((s) => s.name === query.name);
+		}
+		if (query?.status) {
+			sessions = sessions.filter((s) => s.status === query.status);
+		}
+
+		// Sort by lastActivityAt descending (most recent first)
+		sessions.sort((a, b) => b.lastActivityAt - a.lastActivityAt);
+
+		// If select=latest, return only the most recent
+		if (query?.select === 'latest' && sessions.length > 0) {
+			return [sessions[0]];
+		}
+
+		return sessions;
+	}
+
+	/**
+	 * Get session by (workItemId, roleName, name).
+	 * Returns undefined if not found or if multiple matches exist.
+	 */
+	getSessionByWorkItemRoleName(
+		workItemId: WorkItemId,
+		roleName: WorkItemRoleName,
+		name: string,
+	): SessionRecord | undefined {
+		const matches = [...this.sessions.values()].filter(
+			(s) =>
+				s.workItemId === workItemId &&
+				s.roleName === roleName &&
+				s.name === name &&
+				s.status === 'active',
+		);
+
+		// Return undefined if multiple matches (ambiguous)
+		if (matches.length !== 1) {
+			return undefined;
+		}
+
+		return matches[0];
+	}
+
+	/**
+	 * Get most recent active session for a role on a WorkItem.
+	 */
+	getLatestSessionForWorkItemRole(
+		workItemId: WorkItemId,
+		roleName: WorkItemRoleName,
+	): SessionRecord | undefined {
+		const sessions = this.listSessionsForWorkItem(workItemId, {
+			roleName,
+			status: 'active',
+			select: 'latest',
+		});
+		return sessions[0];
+	}
+
+	/**
+	 * Bind an existing session to a WorkItem and role.
+	 * Updates the session's workItemId and roleName fields.
+	 */
+	bindSessionToWorkItem(
+		sessionId: SessionId,
+		workItemId: WorkItemId,
+		roleName: WorkItemRoleName,
+	): SessionRecord {
+		return this.updateSession(sessionId, { workItemId, roleName });
 	}
 }

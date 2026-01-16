@@ -14,7 +14,7 @@ import { deriveWorkItemStatus } from '../work-items/status.js';
 import { type AdminRouterDeps, handleValidationError, log, resolveRunSession } from './shared.js';
 
 /**
- * Register admin routes for work-items, locks, roles, and events.
+ * Register admin routes for work-items, locks, roles, sessions, and events.
  *
  * Routes:
  *   POST   /work-items/by-wrkq           - Create/ensure work item from WRKQ task
@@ -24,6 +24,10 @@ import { type AdminRouterDeps, handleValidationError, log, resolveRunSession } f
  *   POST   /work-items/:workItemId/apply - Apply WRKQ task patch through role/lock validation
  *   POST   /work-items/:workItemId/runs  - Start a run for a work item
  *   GET    /work-items/:workItemId/runs  - List runs for a work item
+ *   GET    /work-items/:workItemId/sessions - List sessions for a work item
+ *   POST   /work-items/:workItemId/sessions - Create session bound to work item/role
+ *   GET    /work-items/:workItemId/sessions/by-role/:roleName - Get sessions for role
+ *   POST   /work-items/:workItemId/sessions/:sessionId/bind - Bind session to work item/role
  *   GET    /work-items/:workItemId/roles - List role bindings
  *   POST   /work-items/:workItemId/locks - Acquire lock
  *   GET    /work-items/:workItemId/locks - List locks
@@ -418,6 +422,238 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 				createdAt: run.createdAt,
 				completedAt: run.completedAt,
 			})),
+		});
+	});
+
+	// ==========================================================================
+	// Sessions
+	// ==========================================================================
+
+	/**
+	 * GET /work-items/:workItemId/sessions
+	 * List sessions associated with a work item.
+	 * Supports filtering by role, name, and status.
+	 */
+	router.get('/work-items/:workItemId/sessions', (req, res) => {
+		if (!deps.workItems) {
+			return res.status(503).json({ error: 'Work items not available' });
+		}
+
+		const { workItemId } = req.params;
+		const workItem = deps.workItems.getWorkItem(workItemId);
+		if (!workItem) {
+			return res.status(404).json({ error: 'Work item not found' });
+		}
+
+		const { roleName, name, status } = req.query as {
+			roleName?: string;
+			name?: string;
+			status?: 'active' | 'archived';
+		};
+
+		const sessions = deps.sessionRepo.listSessionsForWorkItem(workItemId, {
+			roleName,
+			name,
+			status,
+		});
+
+		// Group sessions by role for convenience
+		const byRole: Record<string, Array<{ sessionId: string; name?: string }>> = {};
+		const roles = ['coordinator', 'triager', 'implementer', 'reviewer', 'tester'];
+		for (const role of roles) {
+			byRole[role] = [];
+		}
+		for (const session of sessions) {
+			if (session.roleName && byRole[session.roleName]) {
+				byRole[session.roleName].push({
+					sessionId: session.sessionId,
+					name: session.name,
+				});
+			}
+		}
+
+		return res.json({
+			sessions: sessions.map((s) => ({
+				sessionId: s.sessionId,
+				roleName: s.roleName,
+				name: s.name,
+				status: s.status,
+				backendKind: s.backendKind,
+				lastActivityAt: s.lastActivityAt,
+				createdAt: s.createdAt,
+				backend: s.backend,
+			})),
+			byRole,
+		});
+	});
+
+	/**
+	 * POST /work-items/:workItemId/sessions
+	 * Create a new session bound to a work item and role.
+	 */
+	router.post('/work-items/:workItemId/sessions', (req, res) => {
+		if (!deps.workItems) {
+			return res.status(503).json({ error: 'Work items not available' });
+		}
+
+		const { workItemId } = req.params;
+		const workItem = deps.workItems.getWorkItem(workItemId);
+		if (!workItem) {
+			return res.status(404).json({ error: 'Work item not found' });
+		}
+
+		const schema = z.object({
+			roleName: z.string(),
+			name: z.string().optional(),
+			backendKind: z.enum(['agent-sdk', 'agent-sdk-session', 'pi', 'playback', 'mock']).optional(),
+		});
+
+		const parseResult = schema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+
+		const { roleName, name, backendKind } = parseResult.data;
+
+		// Get project for default backend kind
+		const project = deps.registry.getProject(workItem.projectId);
+		if (!project) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+
+		const effectiveBackendKind = backendKind ?? project.sessionBackend?.kind ?? 'agent-sdk-session';
+
+		const session = deps.sessionRepo.createSession({
+			projectId: workItem.projectId,
+			backendKind: effectiveBackendKind,
+			name: name ?? `${roleName} session`,
+			workItemId,
+			roleName,
+		});
+
+		return res.status(201).json({
+			sessionId: session.sessionId,
+			workItemId: session.workItemId,
+			roleName: session.roleName,
+			name: session.name,
+			created: true,
+		});
+	});
+
+	/**
+	 * GET /work-items/:workItemId/sessions/by-role/:roleName
+	 * Get sessions for a specific role. Returns array of sessions.
+	 * Use ?name=X to filter by name, ?select=latest to get most recent only.
+	 */
+	router.get('/work-items/:workItemId/sessions/by-role/:roleName', (req, res) => {
+		if (!deps.workItems) {
+			return res.status(503).json({ error: 'Work items not available' });
+		}
+
+		const { workItemId, roleName } = req.params;
+		const workItem = deps.workItems.getWorkItem(workItemId);
+		if (!workItem) {
+			return res.status(404).json({ error: 'Work item not found' });
+		}
+
+		const { name, select } = req.query as { name?: string; select?: 'latest' };
+
+		// If name provided, get specific session
+		if (name) {
+			const session = deps.sessionRepo.getSessionByWorkItemRoleName(workItemId, roleName, name);
+			if (!session) {
+				return res.status(404).json({ error: 'Session not found' });
+			}
+			return res.json({
+				sessionId: session.sessionId,
+				roleName: session.roleName,
+				name: session.name,
+				status: session.status,
+				backendKind: session.backendKind,
+				backend: session.backend,
+				resumeCommand: session.backend?.sessionId
+					? `claude --resume ${session.backend.sessionId}`
+					: undefined,
+			});
+		}
+
+		// Get sessions for role
+		const sessions = deps.sessionRepo.listSessionsForWorkItem(workItemId, {
+			roleName,
+			status: 'active',
+			select: select === 'latest' ? 'latest' : 'all',
+		});
+
+		if (select === 'latest') {
+			const session = sessions[0];
+			if (!session) {
+				return res.status(404).json({ error: 'No sessions found for role' });
+			}
+			return res.json({
+				sessionId: session.sessionId,
+				roleName: session.roleName,
+				name: session.name,
+				status: session.status,
+				backendKind: session.backendKind,
+				backend: session.backend,
+				resumeCommand: session.backend?.sessionId
+					? `claude --resume ${session.backend.sessionId}`
+					: undefined,
+			});
+		}
+
+		return res.json({
+			sessions: sessions.map((s) => ({
+				sessionId: s.sessionId,
+				roleName: s.roleName,
+				name: s.name,
+				status: s.status,
+				backendKind: s.backendKind,
+				lastActivityAt: s.lastActivityAt,
+				backend: s.backend,
+				resumeCommand: s.backend?.sessionId ? `claude --resume ${s.backend.sessionId}` : undefined,
+			})),
+		});
+	});
+
+	/**
+	 * POST /work-items/:workItemId/sessions/:sessionId/bind
+	 * Bind an existing session to a work item and role.
+	 */
+	router.post('/work-items/:workItemId/sessions/:sessionId/bind', (req, res) => {
+		if (!deps.workItems) {
+			return res.status(503).json({ error: 'Work items not available' });
+		}
+
+		const { workItemId, sessionId } = req.params;
+		const workItem = deps.workItems.getWorkItem(workItemId);
+		if (!workItem) {
+			return res.status(404).json({ error: 'Work item not found' });
+		}
+
+		const existingSession = deps.sessionRepo.getSession(sessionId);
+		if (!existingSession) {
+			return res.status(404).json({ error: 'Session not found' });
+		}
+
+		const schema = z.object({
+			roleName: z.string(),
+		});
+
+		const parseResult = schema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+
+		const { roleName } = parseResult.data;
+
+		const session = deps.sessionRepo.bindSessionToWorkItem(sessionId, workItemId, roleName);
+
+		return res.json({
+			sessionId: session.sessionId,
+			workItemId: session.workItemId,
+			roleName: session.roleName,
+			name: session.name,
 		});
 	});
 
