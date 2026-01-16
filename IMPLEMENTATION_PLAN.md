@@ -143,48 +143,47 @@ Files with `spaces-config` or `spaces-execution` imports to clean (17 files tota
 
 ---
 
-## Phase 4: Rebuild session-agent-spaces as ASP Adapter (NOT STARTED)
+## Phase 4: Rebuild session-agent-spaces as ASP Adapter (IN PROGRESS)
 
 ### 4.1 Create New ASP Client Wrapper
 
-- [ ] **P1: Add `createAgentSpacesClient` usage** - `packages/session-agent-spaces/src/index.ts`
-  - Current: NOT imported/used anywhere (only in docs/specs)
-  - Import from `agent-spaces` package (public surface only)
-  - Create single `AgentSpacesClient` instance
+- [x] **P1: Add `createAgentSpacesClient` usage** - `packages/session-agent-spaces/src/asp-client-backend.ts`
+  - Added `agent-spaces` dependency to root `package.json` and `packages/session-agent-spaces/package.json`
+  - Import `createAgentSpacesClient` from `agent-spaces` package
+  - Created `AspClientBackend` class that wraps the ASP client
 
-- [ ] **P1: Implement ASP-backed session backend** - New file or refactor `agent-spaces-backend.ts`
-  - Current: `AgentSpacesBackend` routes to `AgentSDKBackend`, `AgentSDKSessionBackend`, `PiSessionBackend`
-  - Use `client.runTurn()` with:
-    - `externalSessionId` = CP's `sessionId`
+- [x] **P1: Implement ASP-backed session backend** - New file `asp-client-backend.ts`
+  - Created `AspClientBackend` class implementing `SessionBackend` interface
+  - Uses `client.runTurn()` with all required parameters:
+    - `externalSessionId` = CP's `sessionId` (or projectId as fallback)
     - `externalRunId` = CP's `runId`
-    - `spec` = build from project's `aspTarget` or `agentSpaces`
-    - `harness` = from session/project config
+    - `spec` = built from project's `aspTarget` or `agentSpaces`
+    - `harness` = from session/project config (default: 'agent-sdk')
     - `model` = from session/project config
     - `harnessSessionId` = from `SessionRecord.harnessSessionId` (if resuming)
     - `cwd` = `project.rootDir`
-    - `aspHome` = from config (project root or global)
-    - `env` = passthrough, no CP-specific parsing
-    - `callbacks.onEvent` = forward to CP event system
+    - `aspHome` = from config
+    - `attachments` = converted from AttachmentRef to absolute paths
+    - `callbacks.onEvent` = forwards to CP event system via `emitRexEvent`
 
 ### 4.2 Build SpaceSpec from Config
 
-- [ ] **P2: Implement SpaceSpec builder** - `packages/session-agent-spaces/src/...`
-  - Current: SpaceSpec builder does NOT exist
+- [x] **P2: Implement SpaceSpec builder** - `packages/session-agent-spaces/src/asp-client-backend.ts:162-182`
+  - Implemented `buildSpaceSpec()` function
   - If `project.aspTarget`: `{ target: { targetName, targetDir: project.rootDir } }`
   - Else if `project.agentSpaces`: `{ spaces: [...] }`
-  - Else: empty/default
+  - Else: returns `null` (no space configuration)
 
 ### 4.3 Persist harnessSessionId
 
-- [ ] **P1: Store `harnessSessionId` after first successful turn**
-  - Current: NOT implemented
-  - On `runTurn` response, save `harnessSessionId` to `SessionRecord`
-  - Use `SessionRepository.updateSession()` or equivalent
+- [x] **P1: Store `harnessSessionId` after first successful turn**
+  - Implemented in `sendUserPrompt()` via `updateHarnessSessionId` callback
+  - Captures `harnessSessionId` from ASP events and runTurn response
+  - Caller provides `updateHarnessSessionId` dependency for persistence
 
-- [ ] **P1: Include `harnessSessionId` on subsequent turns**
-  - Current: NOT implemented
-  - Read from `SessionRecord` before calling `runTurn`
-  - Pass as `harnessSessionId` parameter
+- [x] **P1: Include `harnessSessionId` on subsequent turns**
+  - Reads `harnessSessionId` from `SessionRecord` before calling `runTurn`
+  - Passes as `harnessSessionId` parameter to resume same harness session
 
 ### 4.4 Cache and Validate Harness Capabilities
 
@@ -209,15 +208,28 @@ Files with `spaces-config` or `spaces-execution` imports to clean (17 files tota
 
 ---
 
-## Phase 5: Event Bridge (AgentEvent to RexSessionEvent) (PARTIALLY COMPLETE)
+## Phase 5: Event Bridge (AgentEvent to RexSessionEvent) (IN PROGRESS)
 
 ### 5.1 Create Event Adapter
 
-- [~] **P1: Implement `AgentEvent -> RexSessionEvent` adapter**
-  - **COMPLETE:** `mapPiEventToRexEvent()` EXISTS in both:
+- [x] **P1: Implement `AgentEvent -> RexSessionEvent` adapter for ASP client**
+  - **NEW:** `mapAspEventToRexEvent()` in `packages/session-agent-spaces/src/asp-client-backend.ts:34-145`
+  - Maps ASP client's AgentEvent types to Rex's RexSessionEvent types:
+    - `state` (running) -> `notice` (info)
+    - `state` (error) -> `notice` (error)
+    - `message` (user/assistant) -> `message_start` + `message_end`
+    - `message_delta` -> `message_update` (textDelta)
+    - `tool_call` -> `tool_execution_start`
+    - `tool_result` -> `tool_execution_end`
+    - `log` -> `notice`
+    - `complete` (success) -> `run_completed`
+    - `complete` (failure) -> `run_failed`
+
+- [~] **P1: Existing Pi event adapter** (for legacy paths)
+  - `mapPiEventToRexEvent()` EXISTS in both:
     - `packages/session-agent-spaces/src/pi/event-adapter.ts` (433 lines)
     - `packages/session-pi/src/event-adapter.ts`
-  - **COMPLETE:** Event types mapped:
+  - Event types mapped for Pi's schema:
     - `agent_start` -> `agent_start`
     - `agent_end` -> `agent_end`
     - `turn_start` -> `turn_start`
@@ -230,15 +242,14 @@ Files with `spaces-config` or `spaces-execution` imports to clean (17 files tota
     - `tool_execution_end` -> `tool_execution_end`
     - `auto_compaction_*` -> `notice`
     - `auto_retry_*` -> `notice`
-  - **TODO:** Review mapping for ASP client's `AgentEvent` schema (may differ from pi's schema)
-  - **TODO:** Add mapping for ASP's `state`, `message`, `message_delta`, `log`, `complete` event types per spec
 
 ### 5.2 Update Run Completion
 
-- [~] **P1: Complete runs from `complete` event** - `packages/control-plane/src/run-manager.ts` or related
-  - **PARTIAL:** RunCompleter handles run completion from `agent_end` events
-  - **TODO:** Verify handling of ASP `complete` event with `result.success` and `result.finalOutput`
-  - **TODO:** On `result.success: false`, mark run failed with error
+- [x] **P1: Complete runs from `complete` event** - `packages/session-agent-spaces/src/asp-client-backend.ts`
+  - ASP client's `complete` event is now mapped to `run_completed` or `run_failed` in `mapAspEventToRexEvent()`
+  - On `result.success: true`: emits `run_completed` with `finalOutput`
+  - On `result.success: false`: emits `run_failed` with error code and message
+  - Events are forwarded to EventHub via `emitRexEvent`
 
 ### 5.3 Evaluate Hook Event Infrastructure
 
@@ -437,3 +448,30 @@ Phase 3 (cleanup) happens after Phase 4 is working.
 ## Bugs Fixed During Implementation
 
 - **pi-session.ts sendPrompt API update** - Fixed TypeError in `packages/session-agent-spaces/src/pi/pi-session.ts:481` where `sendPrompt()` was being called with a string as second argument, but the spaces-execution API now expects a `PromptOptions` object. Changed `await this.runtime.sendPrompt(text, this.currentRunId)` to `await this.runtime.sendPrompt(text, { runId: this.currentRunId })`.
+
+---
+
+## Implementation Notes
+
+### AspClientBackend (Added 2026-01-16)
+
+Created new `AspClientBackend` class in `packages/session-agent-spaces/src/asp-client-backend.ts`:
+
+- **Purpose**: Provides a SessionBackend implementation that uses the public `createAgentSpacesClient()` API from the agent-spaces package
+- **Key features**:
+  - Wraps the ASP client's `runTurn()` method with Rex's `SessionBackend` interface
+  - Builds `SpaceSpec` from project's `aspTarget` or `agentSpaces` configuration
+  - Maps ASP's `AgentEvent` types to Rex's `RexSessionEvent` types
+  - Handles `harnessSessionId` persistence for session continuity
+  - Supports attachment handling (converts `AttachmentRef` to absolute paths)
+- **Dependencies**:
+  - `getProject`: Get project configuration
+  - `getSession`: Get session record (for harnessSessionId)
+  - `emitRexEvent`: Emit Rex session events to EventHub
+  - `updateHarnessSessionId`: Persist harnessSessionId after first turn
+  - `config`: ASP home directory and default harness/model settings
+
+**Next steps**:
+1. Wire up `AspClientBackend` to the control-plane startup (replace or augment existing `AgentSpacesBackend`)
+2. Add integration tests for the new backend
+3. Validate harness capabilities at startup

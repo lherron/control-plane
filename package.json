@@ -29,14 +29,16 @@
 	},
 	"dependencies": {
 		"@crosscopy/clipboard": "^0.2.8",
+		"agent-spaces": "file:../agent-spaces/packages/agent-spaces",
 		"ajv": "^8.17.1",
 		"better-sqlite3": "^12.6.0",
 		"discord.js": "^14.16.0",
-		"spaces-config": "file:../../agents/spaces/packages/config",
-		"spaces-execution": "file:../../agents/spaces/packages/execution"
+		"spaces-config": "file:../agent-spaces/packages/config",
+		"spaces-execution": "file:../agent-spaces/packages/execution"
 	},
 	"overrides": {
-		"spaces-config": "file:../../agents/spaces/packages/config",
-		"spaces-execution": "file:../../agents/spaces/packages/execution"
+		"agent-spaces": "file:../agent-spaces/packages/agent-spaces",
+		"spaces-config": "file:../agent-spaces/packages/config",
+		"spaces-execution": "file:../agent-spaces/packages/execution"
 	}
 }
