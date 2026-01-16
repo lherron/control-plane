@@ -70,6 +70,15 @@ const TaskSchema = z.object({
 	title: z.string().optional(),
 });
 
+const WorkItemContextSchema = z.object({
+	workItemId: z.string().optional(),
+	kind: z.string().optional(),
+	roleName: z.string().optional(),
+	agentId: z.string().optional(),
+	parentRunId: z.string().optional(),
+	workspaceId: z.string().optional(),
+});
+
 const LaunchSchema = z.object({
 	projectId: z.string(),
 	location: z.enum(['window', 'tab']).optional(),
@@ -85,6 +94,7 @@ const LaunchSchema = z.object({
 	statusbar: StatusBarSchema.optional(),
 	foregroundColor: z.string().optional(),
 	backgroundColor: z.string().optional(),
+	workItem: WorkItemContextSchema.optional(),
 });
 
 export interface TerminalRouterDeps {
@@ -93,7 +103,18 @@ export interface TerminalRouterDeps {
 	registry: IProjectRepository;
 	wrkqCli: WrkqCli;
 	runManager?: {
-		createTerminalRun: (projectId: string, sessionId?: string) => { runId: string };
+		createTerminalRun: (
+			projectId: string,
+			options?: {
+				sessionId?: string;
+				workItemId?: string;
+				kind?: string;
+				roleName?: string;
+				agentId?: string;
+				parentRunId?: string;
+				workspaceId?: string;
+			},
+		) => { runId: string };
 	};
 }
 
@@ -573,12 +594,26 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 		// Create run record for tracking if runManager is available
 		let runId: string | undefined;
 		if (runManager) {
-			const run = runManager.createTerminalRun(data.projectId);
+			const run = runManager.createTerminalRun(data.projectId, {
+				workItemId: data.workItem?.workItemId,
+				kind: data.workItem?.kind,
+				roleName: data.workItem?.roleName,
+				agentId: data.workItem?.agentId,
+				parentRunId: data.workItem?.parentRunId,
+				workspaceId: data.workItem?.workspaceId,
+			});
 			runId = run.runId;
 		}
 
-		// Add CP_RUN_ID to env if we created a run
-		const finalEnv = runId ? { ...env, CP_RUN_ID: runId } : env;
+		// Build CP context environment variables
+		const cpEnvVars: Record<string, string> = {};
+		if (runId) cpEnvVars.CP_RUN_ID = runId;
+		if (data.workItem?.workItemId) cpEnvVars.CP_WORK_ITEM_ID = data.workItem.workItemId;
+		if (data.workItem?.roleName) cpEnvVars.CP_ROLE = data.workItem.roleName;
+		if (data.workItem?.kind) cpEnvVars.CP_KIND = data.workItem.kind;
+
+		// Add CP context to env if any vars are set
+		const finalEnv = Object.keys(cpEnvVars).length > 0 ? { ...env, ...cpEnvVars } : env;
 
 		const request: CreateTerminalRequest = {
 			location: data.location,
@@ -596,6 +631,9 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 				toolKind,
 				origin: data.origin,
 				runId,
+				workItemId: data.workItem?.workItemId,
+				roleName: data.workItem?.roleName,
+				kind: data.workItem?.kind,
 			},
 		});
 

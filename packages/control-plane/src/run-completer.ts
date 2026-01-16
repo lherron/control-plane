@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { ProjectId, Run, RunId, SessionBackend, SessionId } from '@lherron/shared';
 import { createLogger, extractLastAssistantResponse } from '@lherron/shared';
@@ -26,6 +27,8 @@ export class RunCompleter {
 			stateDir: string;
 			emitEvent: EmitEvent;
 			setStatus: (projectId: ProjectId, runId: string, status: Run['status']) => void;
+			/** Session log manager for accessing session events paths */
+			getSessionEventsPath?: (sessionId: SessionId) => string | undefined;
 		},
 	) {}
 
@@ -106,6 +109,8 @@ export class RunCompleter {
 		const transcriptPath =
 			typeof hook.transcript_path === 'string' ? hook.transcript_path : undefined;
 		const lastResponse = typeof hook.last_response === 'string' ? hook.last_response : undefined;
+		const diffPath = typeof hook.diff_path === 'string' ? hook.diff_path : undefined;
+		const eventsPath = typeof hook.events_path === 'string' ? hook.events_path : undefined;
 
 		let sdkSessionId: string | undefined;
 		try {
@@ -141,6 +146,37 @@ export class RunCompleter {
 			output = lastResponse;
 		} else {
 			output = '[completed]';
+		}
+
+		// Register events.jsonl as run output
+		// Try hook-provided events_path first, then session events path
+		const resolvedEventsPath =
+			eventsPath ?? (sessionId ? this.deps.getSessionEventsPath?.(sessionId) : undefined);
+		if (resolvedEventsPath && existsSync(resolvedEventsPath)) {
+			const storageRoot = this.findStorageRoot(resolvedEventsPath);
+			if (storageRoot) {
+				this.registerOutput({
+					runId: run.runId,
+					kind: 'events',
+					absolutePath: resolvedEventsPath,
+					storageRootKind: storageRoot.kind,
+					storageRootPath: storageRoot.rootPath,
+				});
+			}
+		}
+
+		// Register diff output if provided by hook
+		if (diffPath && existsSync(diffPath)) {
+			const storageRoot = this.findStorageRoot(diffPath);
+			if (storageRoot) {
+				this.registerOutput({
+					runId: run.runId,
+					kind: 'diff',
+					absolutePath: diffPath,
+					storageRootKind: storageRoot.kind,
+					storageRootPath: storageRoot.rootPath,
+				});
+			}
 		}
 
 		const now = Date.now();

@@ -153,6 +153,7 @@ export class RunManager {
 			stateDir: deps.stateDir,
 			emitEvent: deps.emitEvent,
 			setStatus: (projectId, runId, status) => this.setStatus(projectId, runId, status),
+			getSessionEventsPath: (sessionId) => `${deps.stateDir}/sessions/${sessionId}/events.jsonl`,
 		});
 		this.hookEventHandler = new HookEventHandler({
 			emitEvent: deps.emitEvent,
@@ -618,11 +619,26 @@ export class RunManager {
 	 * Create a terminal-launched run without starting it.
 	 * Used for tracking terminal sessions before hooks arrive.
 	 * Does NOT emit run_queued or run_started events - those come when hooks arrive.
+	 *
+	 * @param projectId - The project this run belongs to
+	 * @param options - Optional configuration including sessionId and work-item metadata
 	 */
-	createTerminalRun(projectId: ProjectId, sessionId?: SessionId): Run {
+	createTerminalRun(
+		projectId: ProjectId,
+		options?: {
+			sessionId?: SessionId;
+			workItemId?: string;
+			kind?: string;
+			roleName?: string;
+			agentId?: string;
+			parentRunId?: string;
+			workspaceId?: string;
+		},
+	): Run {
 		const runId = randomUUID();
 		const now = Date.now();
 		const ui: Run['ui'] = { gatewayId: 'terminal', kind: 'stream', id: 'main' };
+		const sessionId = options?.sessionId;
 		const input: NormalizedInput = {
 			gatewayId: 'terminal',
 			conversation: { kind: 'terminal' },
@@ -642,6 +658,13 @@ export class RunManager {
 			input,
 			ui,
 			status: 'launched',
+			// Work-item metadata fields (optional)
+			workItemId: options?.workItemId,
+			kind: options?.kind,
+			roleName: options?.roleName,
+			agentId: options?.agentId,
+			parentRunId: options?.parentRunId,
+			workspaceId: options?.workspaceId,
 		};
 
 		this.store.setRun(run);
@@ -659,6 +682,11 @@ export class RunManager {
 		log.info('run.terminal-created', {
 			message: 'Terminal run created',
 			trace: { projectId, runId, sessionId },
+			data: {
+				workItemId: options?.workItemId,
+				kind: options?.kind,
+				roleName: options?.roleName,
+			},
 		});
 
 		return run;
