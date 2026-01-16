@@ -478,7 +478,7 @@ export class PiSession {
 	async sendPrompt(text: string, runId?: string): Promise<void> {
 		// Use CP's runId if provided, otherwise generate one
 		this.currentRunId = runId ?? `run-${Date.now()}`;
-		await this.runtime.sendPrompt(text, this.currentRunId);
+		await this.runtime.sendPrompt(text, { runId: this.currentRunId });
 	}
 
 	/**

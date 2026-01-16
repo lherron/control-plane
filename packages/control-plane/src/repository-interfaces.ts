@@ -58,6 +58,8 @@ export interface CreateSessionOptions {
 	workItemId?: WorkItemId;
 	/** Role this session is bound to */
 	roleName?: WorkItemRoleName;
+	/** ASP harness session continuity key (typically set after first turn) */
+	harnessSessionId?: string;
 }
 
 /** Options for updating a session */
@@ -72,6 +74,8 @@ export interface UpdateSessionOptions {
 	workItemId?: WorkItemId | null;
 	/** Role this session is bound to */
 	roleName?: WorkItemRoleName | null;
+	/** ASP harness session continuity key */
+	harnessSessionId?: string | null;
 }
 
 /** Callbacks for session lifecycle events */
@@ -151,6 +155,8 @@ export interface ISessionRepository {
 	listActiveSessionsForProject(projectId: ProjectId): SessionRecord[];
 	getSession(sessionId: SessionId): SessionRecord | undefined;
 	findByBackendSessionId(backendSessionId: string): SessionRecord | undefined;
+	/** Find session by ASP harness session ID */
+	findByHarnessSessionId(harnessSessionId: string): SessionRecord | undefined;
 
 	// WorkItem-scoped queries
 	/** List all sessions associated with a WorkItem */
@@ -177,6 +183,8 @@ export interface ISessionRepository {
 	createSession(opts: CreateSessionOptions): SessionRecord;
 	updateSession(sessionId: SessionId, opts: UpdateSessionOptions): SessionRecord;
 	updateBackendRef(sessionId: SessionId, backend: SessionBackendRef): SessionRecord;
+	/** Update the ASP harness session ID after first successful turn */
+	updateHarnessSessionId(sessionId: SessionId, harnessSessionId: string): SessionRecord;
 	touchSession(sessionId: SessionId): void;
 	archiveSession(sessionId: SessionId): SessionRecord | undefined;
 	deleteSession(sessionId: SessionId): boolean;

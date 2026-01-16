@@ -47,6 +47,8 @@ export interface CreateSessionOptions {
 	workItemId?: WorkItemId;
 	/** Role this session is bound to */
 	roleName?: WorkItemRoleName;
+	/** ASP harness session continuity key (typically set after first turn) */
+	harnessSessionId?: string;
 }
 
 /** Options for updating a session */
@@ -61,6 +63,8 @@ export interface UpdateSessionOptions {
 	workItemId?: WorkItemId | null;
 	/** Role this session is bound to */
 	roleName?: WorkItemRoleName | null;
+	/** ASP harness session continuity key */
+	harnessSessionId?: string | null;
 }
 
 export interface SessionRepositoryCallbacks {
@@ -88,6 +92,7 @@ interface SessionRow {
 	gateway_meta_json: string | null;
 	work_item_id: string | null;
 	role_name: string | null;
+	harness_session_id: string | null;
 }
 
 // =============================================================================
@@ -124,6 +129,9 @@ function sessionRowToRecord(row: SessionRow): SessionRecord {
 	}
 	if (row.role_name) {
 		record.roleName = row.role_name;
+	}
+	if (row.harness_session_id) {
+		record.harnessSessionId = row.harness_session_id;
 	}
 
 	return record;
@@ -206,6 +214,7 @@ export class SessionRepositoryDb {
 			...(opts.gatewayMeta ? { gatewayMeta: opts.gatewayMeta } : {}),
 			...(opts.workItemId ? { workItemId: opts.workItemId } : {}),
 			...(opts.roleName ? { roleName: opts.roleName } : {}),
+			...(opts.harnessSessionId ? { harnessSessionId: opts.harnessSessionId } : {}),
 		};
 
 		// Insert into DB
@@ -215,8 +224,8 @@ export class SessionRepositoryDb {
 			INSERT INTO sessions (
 				session_id, project_id, status, created_at, last_activity_at,
 				name, description, backend_kind, backend_json, source_json, gateway_meta_json,
-				work_item_id, role_name
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				work_item_id, role_name, harness_session_id
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`,
 			)
 			.run(
@@ -233,6 +242,7 @@ export class SessionRepositoryDb {
 				session.gatewayMeta ? JSON.stringify(session.gatewayMeta) : null,
 				session.workItemId ?? null,
 				session.roleName ?? null,
+				session.harnessSessionId ?? null,
 			);
 
 		this.sessions.set(sessionId, session);
@@ -263,6 +273,12 @@ export class SessionRepositoryDb {
 			roleName = opts.roleName ?? undefined;
 		}
 
+		// Handle harnessSessionId: undefined = no change, null = clear, value = set
+		let harnessSessionId = existing.harnessSessionId;
+		if (opts.harnessSessionId !== undefined) {
+			harnessSessionId = opts.harnessSessionId ?? undefined;
+		}
+
 		const updated: SessionRecord = {
 			...existing,
 			lastActivityAt: opts.lastActivityAt ?? Date.now(),
@@ -275,11 +291,13 @@ export class SessionRepositoryDb {
 				: {}),
 			...(workItemId !== undefined ? { workItemId } : {}),
 			...(roleName !== undefined ? { roleName } : {}),
+			...(harnessSessionId !== undefined ? { harnessSessionId } : {}),
 		};
 
 		// Remove undefined fields (when clearing)
 		if (workItemId === undefined) updated.workItemId = undefined;
 		if (roleName === undefined) updated.roleName = undefined;
+		if (harnessSessionId === undefined) updated.harnessSessionId = undefined;
 
 		// Update in DB
 		this.db
@@ -293,7 +311,8 @@ export class SessionRepositoryDb {
 				source_json = ?,
 				gateway_meta_json = ?,
 				work_item_id = ?,
-				role_name = ?
+				role_name = ?,
+				harness_session_id = ?
 			WHERE session_id = ?
 		`,
 			)
@@ -306,6 +325,7 @@ export class SessionRepositoryDb {
 				updated.gatewayMeta ? JSON.stringify(updated.gatewayMeta) : null,
 				updated.workItemId ?? null,
 				updated.roleName ?? null,
+				updated.harnessSessionId ?? null,
 				sessionId,
 			);
 
@@ -377,6 +397,28 @@ export class SessionRepositoryDb {
 			}
 		}
 		return undefined;
+	}
+
+	/**
+	 * Find session by ASP harness session ID.
+	 * Used for routing turns to the correct CP session when resuming
+	 * from an ASP harness session.
+	 */
+	findByHarnessSessionId(harnessSessionId: string): SessionRecord | undefined {
+		for (const session of this.sessions.values()) {
+			if (session.harnessSessionId === harnessSessionId) {
+				return session;
+			}
+		}
+		return undefined;
+	}
+
+	/**
+	 * Update the harness session ID for a session.
+	 * Called after the first successful ASP turn to persist the continuity key.
+	 */
+	updateHarnessSessionId(sessionId: SessionId, harnessSessionId: string): SessionRecord {
+		return this.updateSession(sessionId, { harnessSessionId });
 	}
 
 	/**

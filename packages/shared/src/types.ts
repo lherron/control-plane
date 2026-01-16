@@ -553,6 +553,12 @@ export interface SessionBackendRef {
 	sessionPath?: string;
 	/** Backend-specific configuration for this session */
 	config?: Record<string, unknown>;
+	/**
+	 * ASP harness session continuity key. Opaque string returned by ASP after
+	 * the first successful turn. Used to resume the same harness session on
+	 * subsequent turns. Per spec: harness is fixed for the lifetime of this ID.
+	 */
+	harnessSessionId?: string;
 }
 
 export type SessionSource =
@@ -601,6 +607,12 @@ export interface SessionRecord {
 	workItemId?: WorkItemId;
 	/** Role this session is bound to (e.g., 'implementer', 'reviewer') */
 	roleName?: WorkItemRoleName;
+	/**
+	 * ASP harness session continuity key. Opaque string returned by ASP after
+	 * the first successful turn. Used to resume the same harness session on
+	 * subsequent turns. The harness is fixed for the lifetime of this ID.
+	 */
+	harnessSessionId?: string;
 }
 
 /** Sessions index schema for persistence */
