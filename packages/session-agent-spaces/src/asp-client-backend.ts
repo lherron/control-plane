@@ -36,8 +36,9 @@ import { createAgentSpacesClient } from 'agent-spaces';
 /**
  * Maps ASP's AgentEvent to Rex's RexSessionEvent.
  * ASP event types differ from Rex event types and need adaptation.
+ * Exported for testing.
  */
-function mapAspEventToRexEvent(
+export function mapAspEventToRexEvent(
 	event: AspAgentEvent,
 	projectId: ProjectId,
 	runId: string | undefined,
@@ -181,8 +182,9 @@ function mapAspEventToRexEvent(
 /**
  * Builds a SpaceSpec from project configuration.
  * Per spec: If aspTarget is set, use target format; otherwise use spaces array.
+ * Exported for testing.
  */
-function buildSpaceSpec(project: ProjectConfig): SpaceSpec | null {
+export function buildSpaceSpec(project: ProjectConfig): SpaceSpec | null {
 	if (project.aspTarget?.targetName) {
 		// Target-based spec: targetDir is derived from project.rootDir
 		return {

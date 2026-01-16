@@ -368,13 +368,25 @@ Files with `spaces-config` or `spaces-execution` imports to clean (17 files tota
 
 ---
 
-## Phase 10: Tests and Cleanup (NOT STARTED)
+## Phase 10: Tests and Cleanup (IN PROGRESS)
 
 ### 10.1 New Tests
 
-- [ ] **P2: Add `AgentEvent` bridge tests**
-  - Test event type mapping for ASP client events
-  - Test `harnessSessionId` propagation
+- [x] **P2: Add `AgentEvent` bridge tests** - `packages/control-plane/src/tests/asp-client-backend.test.ts`
+  - 25 tests for `mapAspEventToRexEvent()` covering all event types:
+    - state events (running, error, complete)
+    - message events (user, assistant)
+    - message_delta events
+    - tool_call and tool_result events
+    - log events (debug, info, warn, error)
+    - complete events (success, failure, unknown_error)
+  - 6 tests for `buildSpaceSpec()`:
+    - aspTarget configuration
+    - agentSpaces configuration
+    - precedence (aspTarget over agentSpaces)
+    - null cases (no config, empty arrays)
+  - Exported `mapAspEventToRexEvent` and `buildSpaceSpec` from `asp-client-backend.ts` for testing
+  - Re-exported `AspAgentEvent` and `SpaceSpec` types from `session-agent-spaces/index.ts`
 
 - [ ] **P2: Add `harnessSessionId` persistence tests**
   - Test save on first turn
@@ -386,6 +398,8 @@ Files with `spaces-config` or `spaces-execution` imports to clean (17 files tota
 
 ### 10.2 Remove Old Tests
 
+- [~] **P3: Skip/remove legacy tests pending deletion**
+  - [x] Skipped `tests/integration/agent-spaces-pi-sdk.test.js` - tests `AgentSpacesService` which is marked for deletion in Phase 3
 - [ ] **P3: Remove `agent-spaces-preparer` tests**
 - [ ] **P3: Remove legacy Pi adapter tests if replaced**
 
@@ -545,5 +559,15 @@ Implemented automatic recovery from stale harness sessions:
   - Wired up callback in `packages/control-plane/src/index.ts`
 
 **Remaining Next Steps**:
-1. Add integration tests for the new backend
+1. ~~Add integration tests for the new backend~~ (DONE - added unit tests)
 2. Once stable, make AspClientBackend the default
+
+### AspClientBackend Unit Tests (Added 2026-01-16)
+
+Added comprehensive unit tests for AspClientBackend helper functions:
+
+- **File**: `packages/control-plane/src/tests/asp-client-backend.test.ts`
+- **Exports**: Made `mapAspEventToRexEvent` and `buildSpaceSpec` public for testing
+- **Type Re-exports**: Added `AspAgentEvent` and `SpaceSpec` type exports from `session-agent-spaces/index.ts`
+- **Tests**: 25 tests for event mapping, 6 tests for SpaceSpec building
+- **Skipped Legacy Test**: `tests/integration/agent-spaces-pi-sdk.test.js` - tests legacy `AgentSpacesService` which is marked for deletion
