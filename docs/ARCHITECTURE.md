@@ -235,16 +235,21 @@ Rex vNext is a multi-tier architecture that enables AI-powered coding assistants
 │           │                      │                      │                   │
 │           └──────────────────────┼──────────────────────┘                   │
 │                                  │                                          │
-│                                  ▼                                          │
-│           ┌──────────────────────────────────────────────────┐              │
-│           │              SESSION REPOSITORY                   │              │
-│           │                                                   │              │
-│           │  - Session creation/lookup                       │              │
-│           │  - State persistence (JSON files)                │              │
-│           │  - Backend factory pattern                       │              │
-│           │                                                   │              │
-│           └───────────────────────┬───────────────────────────┘              │
-│                                   │                                         │
+│           ┌──────────────────────┼──────────────────────┐                    │
+│           │                      │                      │                    │
+│           ▼                      ▼                      ▼                    │
+│  ┌──────────────────┐   ┌──────────────────┐   ┌──────────────────┐         │
+│  │   WORKITEM       │   │   SESSION        │   │     LOCK         │         │
+│  │   COORDINATOR    │   │   REPOSITORY     │   │    MANAGER       │         │
+│  │                  │   │                  │   │                  │         │
+│  │  - Multi-run     │   │  - Session mgmt  │   │  - Acquire/renew │         │
+│  │  - Role enforce  │   │  - State persist │   │  - Release/TTL   │         │
+│  │  - Blackboard    │   │  - Backend factory│   │  - Conflicts     │         │
+│  │  - Event stream  │   │                  │   │                  │         │
+│  └────────┬─────────┘   └────────┬─────────┘   └────────┬─────────┘         │
+│           │                      │                      │                   │
+│           └──────────────────────┼──────────────────────┘                   │
+│                                  │                                          │
 │           ┌───────────────────────┼───────────────────────────┐              │
 │           │                       │                           │              │
 │           ▼                       ▼                           ▼              │
@@ -802,6 +807,180 @@ interface SessionRecord {
 
 ---
 
+## WorkItem Coordination Model
+
+WorkItem is a **coordination hub** that enables multi-agent collaboration on WRKQ tasks. It bridges the WRKQ task management system with the control plane's run lifecycle.
+
+### Conceptual Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                        WORKITEM COORDINATION MODEL                           │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+                              ┌─────────────────┐
+                              │   WRKQ Task     │
+                              │   (Node-at-rest)│
+                              │                 │
+                              │  Canonical      │
+                              │  workflow state │
+                              └────────┬────────┘
+                                       │ cp_work_item_id
+                                       ▼
+                         ┌─────────────────────────────┐
+                         │        WORK ITEM            │
+                         │   (Coordination Hub)        │
+                         │                             │
+                         │  ┌─────────────────────┐   │
+                         │  │     Blackboard      │   │
+                         │  │  (Shared context)   │   │
+                         │  └─────────────────────┘   │
+                         │                             │
+                         │  ┌─────────────────────┐   │
+                         │  │   Role Bindings     │   │
+                         │  │  (Allowed roles)    │   │
+                         │  └─────────────────────┘   │
+                         │                             │
+                         │  ┌─────────────────────┐   │
+                         │  │      Locks          │   │
+                         │  │  (Concurrency)      │   │
+                         │  └─────────────────────┘   │
+                         └─────────────┬───────────────┘
+                                       │
+              ┌────────────────────────┼────────────────────────┐
+              │                        │                        │
+              ▼                        ▼                        ▼
+      ┌──────────────┐        ┌──────────────┐        ┌──────────────┐
+      │    Run 1     │        │    Run 2     │        │    Run N     │
+      │  (Triager)   │        │(Implementer) │        │  (Reviewer)  │
+      │              │        │              │        │              │
+      │  kind:triage │        │ kind:impl    │        │ kind:review  │
+      └──────────────┘        └──────────────┘        └──────────────┘
+```
+
+### Why WorkItem?
+
+The WRKQ system uses scalar fields (`cp_run_id`, `cp_session_id`, `run_status`) to track which run is working on a task. This model breaks with parallel execution:
+
+- **Single run**: Scalar `cp_run_id` = OK
+- **Multiple parallel runs**: Scalar `cp_run_id` cannot represent reality
+
+WorkItem solves this by:
+1. Being a **stable pointer** (`cp_work_item_id`) on the WRKQ task that doesn't change
+2. Supporting **multiple runs** per WorkItem with role-based coordination
+3. Providing **locks** for concurrency control over shared resources
+4. Offering a **blackboard** for runs to share context
+
+### Legacy Field Status
+
+The following WRKQ task fields are **deprecated as canonical sources**:
+
+| Field | Status | Notes |
+|-------|--------|-------|
+| `cp_run_id` | Legacy | Last-run pointer for UI compatibility only |
+| `cp_session_id` | Legacy | Last-session pointer for UI compatibility only |
+| `run_status` | Legacy | Derived from run state, not authoritative |
+| `cp_work_item_id` | **Current** | Stable pointer to WorkItem coordination hub |
+
+### Role System
+
+WorkItem uses a role-based coordination model:
+
+```typescript
+type RoleName = 'coordinator' | 'triager' | 'implementer' | 'reviewer' | 'tester';
+type RunKind = 'triage' | 'implement' | 'review' | 'test' | 'fix' | 'coordinator';
+
+interface RoleDefinition {
+  roleName: RoleName;
+  allowedKinds: RunKind[];           // What run kinds this role can perform
+  requiredLocks: LockResource[];      // Locks needed for this role
+  concurrencyLimit: number;           // Max concurrent runs for this role
+}
+```
+
+**Role → Kind mapping** (MVP hard-coded):
+
+| Role | Allowed Kinds | Required Locks |
+|------|---------------|----------------|
+| coordinator | coordinator | wrkq_task_write |
+| triager | triage | wrkq_task_write |
+| implementer | implement, fix | repo_write, wrkq_task_write |
+| reviewer | review | repo_read |
+| tester | test | repo_read, integration |
+
+### Lock Management
+
+Locks prevent conflicting access to shared resources:
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                            LOCK RESOURCES                                    │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+    Resource          Mode      Purpose
+    ─────────────────────────────────────────────────────────────────────
+    wrkq_task_write   Exclusive  Modify WRKQ task state/meta
+    repo_write        Exclusive  Write to repository (git changes)
+    repo_read         Shared     Read repository (multiple readers OK)
+    integration       Exclusive  Run integration tests (one at a time)
+```
+
+**Lock compatibility matrix:**
+
+| | Shared | Exclusive |
+|---|---|---|
+| **Shared** | ✓ Compatible | ✗ Conflict |
+| **Exclusive** | ✗ Conflict | ✗ Conflict |
+
+### Extended Run Model
+
+Runs attached to WorkItems include additional fields:
+
+```typescript
+interface WorkItemRun extends Run {
+  workItemId: string;           // FK to WorkItem
+  kind: RunKind;                // What type of work
+  roleName: RoleName;           // Which role is performing
+  parentRunId?: string;         // For hierarchical runs (coordinator → worker)
+  workspaceId?: string;         // Which workspace/worktree
+  lastHeartbeatAt?: number;     // For stalled run detection
+}
+```
+
+### WorkItem Event Stream
+
+WorkItems emit events for coordination:
+
+```typescript
+type WorkItemEvent =
+  | { type: 'run_started'; runId: string; kind: RunKind }
+  | { type: 'run_completed'; runId: string; result: 'success' | 'failure' }
+  | { type: 'lock_acquired'; lockId: string; resource: string }
+  | { type: 'lock_released'; lockId: string }
+  | { type: 'blackboard_updated'; patch: object }
+  | { type: 'note'; payload: object };
+```
+
+Events are streamed via SSE at `GET /admin/work-items/:id/events?stream=true`.
+
+### API Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| POST | `/admin/work-items/by-wrkq` | Create/get WorkItem for WRKQ task |
+| GET | `/admin/work-items` | List WorkItems |
+| GET | `/admin/work-items/:id` | Get WorkItem with derived status |
+| PATCH | `/admin/work-items/:id` | Update blackboard/archive |
+| POST | `/admin/work-items/:id/runs` | Start a run with role validation |
+| GET | `/admin/work-items/:id/runs` | List runs for WorkItem |
+| POST | `/admin/work-items/:id/locks` | Acquire lock |
+| POST | `/admin/work-items/:id/locks/:lockId/renew` | Renew lock TTL |
+| POST | `/admin/work-items/:id/locks/:lockId/release` | Release lock |
+| GET | `/admin/work-items/:id/events` | List/stream events |
+| POST | `/admin/work-items/:id/events` | Append event |
+
+---
+
 ## Key Architectural Patterns
 
 ### 1. Event-Driven Architecture
@@ -977,7 +1156,7 @@ export interface RenderFrame {
   metadata?: Record<string, unknown>;
 }
 
-// Run tracking
+// Run tracking (extended for WorkItem support)
 export interface Run {
   id: string;
   sessionId: string;
@@ -986,6 +1165,13 @@ export interface Run {
   createdAt: number;
   startedAt?: number;
   completedAt?: number;
+  // WorkItem extensions (optional - present when run is part of WorkItem)
+  workItemId?: string;          // FK to WorkItem coordination hub
+  kind?: RunKind;               // Type of work (triage, implement, review, etc.)
+  roleName?: RoleName;          // Role performing the work
+  parentRunId?: string;         // For hierarchical runs (coordinator → worker)
+  workspaceId?: string;         // Which workspace/worktree for code changes
+  lastHeartbeatAt?: number;     // For stalled run detection
 }
 
 // Session record

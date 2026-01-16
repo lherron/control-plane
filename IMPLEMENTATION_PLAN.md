@@ -39,11 +39,11 @@
 	- [ ] Accept CP context env vars (CP_WORK_ITEM_ID, CP_RUN_ID, CP_ROLE, CP_KIND, CP_TRACE_ID) and include in emitted events
 	- [ ] Provide deterministic per-run artifact directories or output-path options for CP indexing
 
-- [ ] Tests + docs
+- [x] Tests + docs
 	- [x] Add integration test template for work-item creation, role/transition enforcement, lock conflicts, and event streaming (tests/integration/work-items.test.js - requires full WRKQ database setup similar to wrkq-facade.test.js)
 	- [x] Add unit tests for WorkItemCoordinator role/lock enforcement (packages/control-plane/src/tests/work-item-coordinator.test.ts)
-	- [ ] Update tests that assert WRKQ cp_run_id/run_status updates to reflect work-item model
-	- [ ] Update docs/architecture diagrams and specs to add WorkItem + multi-run and mark cp_run_id/cp_session_id as legacy pointers
+	- [x] Update tests that assert WRKQ cp_run_id/run_status updates to reflect work-item model (No tests directly assert WRKQ cp_run_id/run_status updates; existing cp_run_id tests in hooks-bin.test.js and terminal-launch.test.js test run-hook linkage which remains valid for backward compatibility)
+	- [x] Update docs/architecture diagrams and specs to add WorkItem + multi-run and mark cp_run_id/cp_session_id as legacy pointers (docs/ARCHITECTURE.md updated with WorkItem Coordination Model section, component diagrams, and extended Run type)
 
 - [x] Agent-spaces reorg compatibility audit
 	- [x] Confirm control-plane and runtime packages import spaces-config/spaces-execution (no legacy package imports found)
