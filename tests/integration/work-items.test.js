@@ -2,10 +2,9 @@
  * Integration tests for work-item creation, role/transition enforcement,
  * lock conflicts, and event streaming.
  *
- * NOTE: These tests require a WRKQ database setup to run successfully.
- * The work-item API is tightly coupled to WRKQ task management.
- * For full integration testing, see wrkq-facade.test.js for the pattern
- * of setting up a WRKQ database with wrkqadm commands.
+ * These tests initialize a real WRKQ database using wrkqadm commands
+ * (see wrkq-facade.test.js for the original pattern). The work-item API
+ * is tightly coupled to WRKQ task management for caching task state.
  *
  * The unit tests in packages/control-plane/src/tests/work-item-coordinator.test.ts
  * and work-items-repository.test.ts provide coverage for the core work-item
@@ -52,6 +51,24 @@ async function waitForHealth(url, timeoutMs) {
 	}
 }
 
+async function runWrkqAdm(args, cwd, env) {
+	const child = spawn('wrkqadm', args, {
+		env: { ...(env ?? {}), WRKQ_PROJECT_ROOT: '' },
+		cwd,
+		stdio: ['ignore', 'pipe', 'pipe'],
+	});
+	let stdout = '';
+	let stderr = '';
+	child.stdout.on('data', (d) => {
+		stdout += d.toString('utf-8');
+	});
+	child.stderr.on('data', (d) => {
+		stderr += d.toString('utf-8');
+	});
+	const [code] = await once(child, 'exit');
+	return { code, stdout, stderr };
+}
+
 // =============================================================================
 // Module-level state
 // =============================================================================
@@ -74,8 +91,16 @@ before(async () => {
 	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-work-items-itest-'));
 	projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-work-items-proj-'));
 
-	// Create a mock WRKQ database path (doesn't need to exist for work-item creation)
-	wrkqDbPath = path.join(stateDir, 'mock-wrkq.db');
+	// Initialize a real WRKQ database for work-item creation
+	wrkqDbPath = path.join(stateDir, 'work-items-wrkq.db');
+	const init = await runWrkqAdm(['init', '--db', wrkqDbPath], stateDir, process.env);
+	assert.equal(init.code, 0, `wrkqadm init failed: ${init.stderr}`);
+	const addActor = await runWrkqAdm(
+		['actors', 'add', 'itest-agent', '--role', 'agent', '--db', wrkqDbPath],
+		stateDir,
+		process.env,
+	);
+	assert.equal(addActor.code, 0, `wrkqadm actors add failed: ${addActor.stderr}`);
 
 	cpProc = spawn(process.execPath, ['packages/control-plane/dist/index.js'], {
 		stdio: ['ignore', 'ignore', 'pipe'],
@@ -85,7 +110,10 @@ before(async () => {
 			CP_PORT: String(port),
 			CP_HOST: '127.0.0.1',
 			CP_STATE_DIR: stateDir,
+			CP_WRKQ_DB_PATH: wrkqDbPath,
 			CP_SESSION_BACKEND: 'mock',
+			WRKQ_BIN: 'wrkq',
+			WRKQADM_BIN: 'wrkqadm',
 		},
 	});
 
@@ -762,7 +790,7 @@ describe('Work Item Updates', () => {
 	});
 
 	test('archives work item', async () => {
-		const archivedAt = new Date().toISOString();
+		const archivedAt = Date.now();
 		const res = await fetch(`${baseUrl}/admin/work-items/${updateTestWorkItemId}`, {
 			method: 'PATCH',
 			headers: {
