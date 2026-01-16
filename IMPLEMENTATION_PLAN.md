@@ -1,7 +1,20 @@
 # Implementation Plan
 
-- [ ] WRKQ integration updates (control-plane + wrkq)
-	- [ ] (wrkq repo) Add optional cp_work_item_id column + CLI/display support (--cp-work-item-id flag) and v_task_paths updates
+## Completed (control-plane)
+
+- [x] WorkItem coordination model
+	- [x] Database schema: work_items, work_item_roles, work_item_locks, work_item_events tables (migration 016)
+	- [x] Extended runs table with work_item_id, kind, role_name, parent_run_id (migration 017)
+	- [x] WorkItemCoordinator service
+	- [x] LockManager for resource coordination
+	- [x] Admin API routes for work-items CRUD, runs, roles, locks, events
+	- [x] Integration with triage flows (cp_work_item_id set on WRKQ tasks)
+	- [x] 20 integration tests passing
+
+## External Dependencies (other repos)
+
+- [ ] WRKQ integration updates (wrkq repo: ~/projects/wrkq)
+	- [ ] Add optional cp_work_item_id column + CLI/display support (--cp-work-item-id flag) and v_task_paths updates
 
 - [ ] Agent-spaces runtime contract for multi-agent runs (../../agents/spaces)
 	- [ ] Emit structured JSONL run events (job_started/session_started/message/tool_call/tool_result/heartbeat/job_completed) in spaces-execution harness adapters
