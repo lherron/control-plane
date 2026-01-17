@@ -26,7 +26,6 @@ export type LogComponent =
 	| 'gateway-discord'
 	| 'hooks-bin'
 	| 'hooks-runtime'
-	| 'session-agent-sdk'
 	| 'session-agent-spaces'
 	| 'sidecar'
 	| 'cli';

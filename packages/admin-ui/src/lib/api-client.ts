@@ -495,7 +495,7 @@ export async function getSessionEvents(
 	return result.events || [];
 }
 
-// Prompt preview (session-pi)
+// Prompt preview (pi harness)
 export async function previewSessionPrompt(
 	sessionId: string,
 	options: { userPrompt?: string } = {},

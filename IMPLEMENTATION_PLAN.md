@@ -122,14 +122,10 @@ This plan implements the clean separation between Control-Plane (CP) and Agent-S
 
 - [x] **P1: Remove `spaces-config` import** - `packages/control-plane/src/agent-spaces-integration.ts:18-27`
 - [x] **P1: Remove `spaces-execution` import** - `packages/control-plane/src/agent-spaces-integration.ts:28`
-- [~] **P2: Audit and remove from other CP files** - Check all files in grep results
+- [x] **P2: Audit and remove from other CP files** - Check all files in grep results
   - Removed legacy agent-sdk/pi implementations and adapters from `packages/session-agent-spaces/src/...`
   - Removed sidecar master session SDK (`packages/sidecar/src/master/master-session-sdk.ts`)
-  - Remaining imports in deprecated packages (not in build): `packages/session-agent-sdk/src/*`, `packages/session-pi/src/*`
-
-Remaining `spaces-config` / `spaces-execution` imports to clean:
-- `packages/session-agent-sdk/src/*`
-- `packages/session-pi/src/*`
+  - **Update (2026-01-17):** Deleted deprecated `session-agent-sdk` and `session-pi` packages.
 
 ---
 
@@ -221,22 +217,9 @@ Remaining `spaces-config` / `spaces-execution` imports to clean:
     - `complete` (success) -> `run_completed`
     - `complete` (failure) -> `run_failed`
 
-- [~] **P1: Existing Pi event adapter** (legacy-only)
+- [x] **P1: Existing Pi event adapter** (legacy-only)
   - Removed from `packages/session-agent-spaces/src/pi/event-adapter.ts` (deleted)
-  - Remaining in deprecated `packages/session-pi/src/event-adapter.ts`
-  - Event types mapped for Pi's schema:
-    - `agent_start` -> `agent_start`
-    - `agent_end` -> `agent_end`
-    - `turn_start` -> `turn_start`
-    - `turn_end` -> `turn_end`
-    - `message_start` -> `message_start`
-    - `message_update` -> `message_update`
-    - `message_end` -> `message_end`
-    - `tool_execution_start` -> `tool_execution_start`
-    - `tool_execution_update` -> `tool_execution_update`
-    - `tool_execution_end` -> `tool_execution_end`
-    - `auto_compaction_*` -> `notice`
-    - `auto_retry_*` -> `notice`
+  - **Update (2026-01-17):** Deprecated `session-pi` package removed.
 
 ### 5.2 Update Run Completion
 
@@ -398,10 +381,10 @@ Remaining `spaces-config` / `spaces-execution` imports to clean:
 
 - [x] **P2: Remove `spaces-config` from CP package.json**
 - [~] **P2: Remove `spaces-execution` from CP package.json**
-  - Removed root dependency; override retained for deprecated packages using local `spaces-execution`
-- [~] **P3: Remove unused session backend implementations**
+  - Removed root dependency; override retained for local Agent Spaces packages
+- [x] **P3: Remove unused session backend implementations**
   - Deleted legacy agent-sdk/pi backends from `packages/session-agent-spaces/src`
-  - Deprecated packages still exist (`packages/session-agent-sdk`, `packages/session-pi`)
+  - **Update (2026-01-17):** Removed deprecated `session-agent-sdk` and `session-pi` packages
 - [ ] **P4: Clean up unused imports and dead code**
 
 ---
@@ -409,7 +392,6 @@ Remaining `spaces-config` / `spaces-execution` imports to clean:
 ## Outstanding TODOs (from codebase)
 
 - [ ] `run-manager.ts:251` - "integrate with session backend health check"
-- [ ] `agent-session.ts:84` (2 packages) - Support `rex_state_dir` mode
 
 ---
 

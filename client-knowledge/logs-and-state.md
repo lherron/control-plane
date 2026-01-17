@@ -10,7 +10,7 @@ This is the authoritative list of log outputs, log dirs, and state dirs used by
 - **File logs** only if `CP_LOG_DIR` is set.
   - Files are JSONL with daily rotation: `CP_LOG_DIR/<component>/YYYY-MM-DD.jsonl`.
   - Components include: `control-plane`, `gateway-core`, `gateway-discord`, `hooks-bin`,
-    `hooks-runtime`, `session-agent-sdk`, `sidecar`, `cli`.
+    `hooks-runtime`, `session-agent-spaces`, `sidecar`, `cli`.
   - If you want the default path, set `CP_LOG_DIR=~/.control-plane/logs` explicitly.
 
 ### Log-related env vars

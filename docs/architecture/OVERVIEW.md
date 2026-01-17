@@ -20,7 +20,7 @@ graph TD
   %% Sessions / Runs
   RunMgr["Run Manager (control-plane)"]
   SessionRepo["Session Repo (control-plane)"]
-  SessionBackends["Session Backends\n(session-pi, session-agent-sdk, playback)"]
+  SessionBackends["Session Backends\n(session-agent-spaces, playback, mock)"]
 
   %% Hooks / Tools / Skills
   HooksRuntime["Hooks Runtime (packages/hooks-runtime)"]

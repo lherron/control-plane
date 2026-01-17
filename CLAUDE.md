@@ -126,8 +126,7 @@ packages/
 ├── gateway-discord/     # @lherron/gateway-discord - Discord gateway with dual-bot (Master/Blaster) support
 ├── hooks-runtime/       # @lherron/hooks-runtime - Hook stdin parsing + HTTP client helpers
 ├── hooks-bin/           # @lherron/hooks-bin - rex-hook binary (Claude Code hooks entrypoint)
-├── session-agent-sdk/   # @lherron/session-agent-sdk - agent-sdk backend
-├── session-pi/          # @lherron/session-pi - pi backend
+├── session-agent-spaces/ # @lherron/session-agent-spaces - ASP session backend adapter
 ├── sidecar/             # @lherron/sidecar - Master/Blaster triage + responder (HybridTriageService, BasicSidecarResponder)
 └── cli/                 # @lherron/cli - rex CLI (spaces/bindings/status/ledger)
 ```

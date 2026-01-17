@@ -372,8 +372,7 @@ control-plane/
 │   ├── hooks/               # @lherron/hooks - Hook definitions
 │   ├── hooks-runtime/       # @lherron/hooks-runtime - Hook utilities
 │   ├── hooks-bin/           # @lherron/hooks-bin - rex-hook binary
-│   ├── session-agent-sdk/   # @lherron/session-agent-sdk - Agent SDK backend
-│   ├── session-pi/          # @lherron/session-pi - Pi backend
+│   ├── session-agent-spaces/ # @lherron/session-agent-spaces - ASP session backend adapter
 │   ├── sidecar/             # @lherron/sidecar - Master/Blaster triage
 │   ├── cli/                 # @lherron/cli - CLI tools
 │   ├── admin-ui/            # @rex/admin-ui - Admin web interface
@@ -410,7 +409,7 @@ control-plane/
                     │               │               │
                     ▼               ▼               ▼
              ┌─────────────┐ ┌─────────────┐ ┌─────────────┐
-             │session-agent│ │ session-pi  │ │    cli      │
+             │session-agent│ │ session-asp │ │    cli      │
              │    -sdk     │ │             │ │             │
              └─────────────┘ └─────────────┘ └─────────────┘
 ```
@@ -426,8 +425,7 @@ control-plane/
 | `gateway-terminal` | Terminal integration | Ghostty/terminal interface |
 | `hooks-runtime` | Hook utilities | HTTP client, stdin parsing |
 | `hooks-bin` | Claude Code hook | `rex-hook` binary entry |
-| `session-agent-sdk` | Agent SDK wrapper | `AgentSDKBackend`, `AgentSDKSessionBackend` |
-| `session-pi` | Pi in-process wrapper | `PiSessionBackend` |
+| `session-agent-spaces` | ASP session adapter | `AspClientBackend` |
 | `sidecar` | Message triage | `HybridTriageService`, `BasicSidecarResponder` |
 | `cli` | Administrative CLI | Space/binding management |
 | `admin-ui` | Admin web interface | React UI for control plane |

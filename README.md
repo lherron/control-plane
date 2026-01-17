@@ -5,7 +5,7 @@ Rex Control Plane is the runtime infrastructure for AI coding agents with multi-
 - **Gateway Adapters** (Discord, Terminal) translate inbound UI events into a normalized model and render UI-agnostic frames.
 - **Control Plane** (server) owns spaces/bindings, run queue/state, hook ingestion, permission workflow, rendering, and session lifecycle.
 - **Hooks Runtime + `rex-hook`** invoked by external Claude Code hooks (stdin JSON → CP HTTP). PermissionRequest blocks until a decision.
-- **Session backends** (agent-sdk, pi, playback, mock) behind `SessionBackend` interface.
+- **Session backends** (ASP, playback, mock) behind `SessionBackend` interface.
 - **Sidecar** (OOB worker) for restart/status/expand/summarize.
 - **Admin UI** React-based web console for monitoring and managing Rex.
 - **Spaces UI + API** local authoring workbench for Agent Spaces.
@@ -24,8 +24,7 @@ Rex Control Plane is the runtime infrastructure for AI coding agents with multi-
 | `packages/gateway-terminal` | `@lherron/gateway-terminal` | Terminal/CLI gateway (Ink-based) |
 | `packages/hooks-runtime` | `@lherron/hooks-runtime` | Hook utility library |
 | `packages/hooks-bin` | `@lherron/hooks-bin` | `rex-hook` binary |
-| `packages/session-agent-sdk` | `@lherron/session-agent-sdk` | Agent SDK backend |
-| `packages/session-pi` | `@lherron/session-pi` | Pi agent backend |
+| `packages/session-agent-spaces` | `@lherron/session-agent-spaces` | ASP session backend adapter |
 | `packages/sidecar` | `@lherron/sidecar` | OOB worker orchestration |
 | `packages/cli` | `@lherron/cli` | Rex CLI |
 | `packages/admin-ui` | — | React admin web console |
@@ -56,7 +55,8 @@ Rex Control Plane is the runtime infrastructure for AI coding agents with multi-
          │         ┌──────────────────────────────────────┐
          │         │        Session Backends              │
          │         │  ┌─────────────┐  ┌─────────────┐   │
-         │         │  │  Agent SDK  │  │     Pi      │   │
+         │         │  │     ASP     │  │ Playback/  │   │
+         │         │  │             │  │   Mock     │   │
          │         │  └─────────────┘  └─────────────┘   │
          │         └──────────────────────────────────────┘
          │                           │
@@ -171,7 +171,7 @@ cp control-plane.db control-plane.db-wal control-plane.db-shm /backup/
 - **Media:** file attachment serving
 - **Debug:** ledger, recordings, run history
 
-**Dependencies:** `protocol`, `shared`, `session-agent-sdk`, `session-pi`, `sidecar`, `express`, `ws`
+**Dependencies:** `protocol`, `shared`, `session-agent-spaces`, `sidecar`, `express`, `ws`
 
 ---
 
@@ -244,42 +244,6 @@ Binary entrypoint for Claude Code hooks (`rex-hook`). Parses hook stdin and rout
 **Config:** `CP_HOOK_EVENT_TIMEOUT_MS`, `CP_HOOK_PERMISSION_TIMEOUT_MS`, `CP_HOOK_DEBUG`
 
 **Dependencies:** `hooks-runtime`, `shared`
-
----
-
-#### @lherron/session-agent-sdk — Agent SDK Backend
-
-SessionBackend implementation for Claude Agent SDK runtime.
-
-**Key Modules:**
-
-| Module | Purpose |
-|--------|---------|
-| `agent-sdk-backend.ts` | Backend factory, maps space → AgentSession, lazy creation |
-| `agent-session.ts` | Wraps Claude Agent SDK, message queueing, hook integration |
-| `hooks-bridge.ts` | Hook event listener, permission handling, auto-allow checking |
-| `prompt-queue.ts` | FIFO message buffering with attachment support |
-
-**Dependencies:** `@anthropic-ai/claude-agent-sdk`, `@lherron/shared`
-
----
-
-#### @lherron/session-pi — Pi Agent Backend
-
-SessionBackend implementation for pi-coding-agent runtime.
-
-**Key Modules:**
-
-| Module | Purpose |
-|--------|---------|
-| `pi-backend.ts` | Backend factory, model/provider/thinking config, injection provider |
-| `pi-session.ts` | Wraps pi-coding-agent, message streaming, tool wrapping |
-| `event-adapter.ts` | Maps pi `AgentSessionEvent` → Rex `RexSessionEvent` |
-| `hooks/cp-permission-hook.ts` | Custom hook for CP permission requests |
-| `skills/materializer.ts` | Loads space skills from injected code |
-| `transpiler/` | TypeScript compilation cache for space code |
-
-**Dependencies:** `pi-agent-core`, `pi-ai`, `pi-coding-agent`, `@lherron/shared`
 
 ---
 
