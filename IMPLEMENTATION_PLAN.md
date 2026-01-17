@@ -267,11 +267,12 @@ Remaining `spaces-config` / `spaces-execution` imports to clean:
   - Run queue EXISTS in `RunManager` with per-session serialization
   - CP must not dispatch parallel `runTurn` calls for same `harnessSessionId`
 
-- [~] **P2: Remove any bypass paths**
+- [x] **P2: Remove any bypass paths**
   - Hook runs, terminal flows, etc. must respect serialization
   - Audit all run entry points
   - **Finding (2026-01-17):** Terminal-launched runs activated via `cp_run_id` could overwrite an existing active run.
   - **Fix (2026-01-17):** Preempt active run on terminal activation and mark it failed to enforce serialization.
+  - **Audit (2026-01-17):** Reviewed run entry points (enqueue, hook runs, terminal activation). No other parallel paths found.
 
 ### 6.2 Handle harness_session_not_found (COMPLETE)
 
