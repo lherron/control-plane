@@ -40,6 +40,7 @@ interface WorkItemRow {
 	task_updated_at_ms_cache: number | null;
 	policy_json: string;
 	blackboard_json: string | null;
+	roster_json: string | null;
 	coordinator_run_id: string | null;
 	created_at: number;
 	updated_at: number;
@@ -76,6 +77,9 @@ function rowToWorkItem(row: WorkItemRow): WorkItem {
 		policy: JSON.parse(row.policy_json) as Record<string, unknown>,
 		blackboard: row.blackboard_json
 			? (JSON.parse(row.blackboard_json) as Record<string, unknown>)
+			: undefined,
+		roster: row.roster_json
+			? (JSON.parse(row.roster_json) as WorkItem['roster'])
 			: undefined,
 		coordinatorRunId: row.coordinator_run_id ? (row.coordinator_run_id as RunId) : undefined,
 		createdAt: row.created_at,
@@ -167,9 +171,9 @@ export class WorkItemRepositoryDb implements IWorkItemRepository {
 			INSERT INTO work_items (
 				work_item_id, project_id, source_kind, source_ref_json,
 				task_state_cache, task_etag_cache, task_updated_at_ms_cache,
-				policy_json, blackboard_json, coordinator_run_id,
+				policy_json, blackboard_json, roster_json, coordinator_run_id,
 				created_at, updated_at, last_activity_at, archived_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`,
 			)
 			.run(
@@ -182,6 +186,7 @@ export class WorkItemRepositoryDb implements IWorkItemRepository {
 				options.taskUpdatedAtMsCache ?? null,
 				JSON.stringify(options.policy),
 				options.blackboard ? JSON.stringify(options.blackboard) : null,
+				options.roster ? JSON.stringify(options.roster) : null,
 				options.coordinatorRunId ?? null,
 				now,
 				now,
@@ -213,6 +218,10 @@ export class WorkItemRepositoryDb implements IWorkItemRepository {
 		if (patch.blackboard !== undefined) {
 			updates.push('blackboard_json = ?');
 			params.push(patch.blackboard ? JSON.stringify(patch.blackboard) : null);
+		}
+		if (patch.roster !== undefined) {
+			updates.push('roster_json = ?');
+			params.push(patch.roster ? JSON.stringify(patch.roster) : null);
 		}
 		if (patch.taskStateCache !== undefined) {
 			updates.push('task_state_cache = ?');

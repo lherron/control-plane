@@ -184,12 +184,16 @@ export function mapAspEventToRexEvent(
  * Per spec: If aspTarget is set, use target format; otherwise use spaces array.
  * Exported for testing.
  */
-export function buildSpaceSpec(project: ProjectConfig): SpaceSpec | null {
-	if (project.aspTarget?.targetName) {
+export function buildSpaceSpec(
+	project: ProjectConfig,
+	overrideTargetName?: string,
+): SpaceSpec | null {
+	const targetName = overrideTargetName ?? project.aspTarget?.targetName;
+	if (targetName) {
 		// Target-based spec: targetDir is derived from project.rootDir
 		return {
 			target: {
-				targetName: project.aspTarget.targetName,
+				targetName,
 				targetDir: project.rootDir,
 			},
 		};
@@ -342,7 +346,11 @@ export class AspClientBackend implements SessionBackend {
 	async ensureStarted(project: ProjectConfig, session?: SessionRecord): Promise<void> {
 		// ASP client doesn't require explicit startup - sessions are created implicitly
 		// on first runTurn. We just validate the spec can be resolved.
-		const spec = buildSpaceSpec(project);
+		const sessionTargetName =
+			typeof session?.backend?.config?.aspTargetName === 'string'
+				? session.backend.config.aspTargetName
+				: undefined;
+		const spec = buildSpaceSpec(project, sessionTargetName);
 		if (!spec) {
 			// No space config - nothing to validate
 			return;
@@ -402,6 +410,7 @@ export class AspClientBackend implements SessionBackend {
 			role?: WorkItemRoleName;
 			model?: string;
 			traceId?: string;
+			aspTargetName?: string;
 		},
 	): Promise<void> {
 		const project = this.deps.getProject(projectId);
@@ -413,7 +422,11 @@ export class AspClientBackend implements SessionBackend {
 			opts?.sessionId && this.deps.getSession ? this.deps.getSession(opts.sessionId) : undefined;
 
 		// Build SpaceSpec from project config
-		const spec = buildSpaceSpec(project);
+		const sessionTargetName =
+			typeof session?.backend?.config?.aspTargetName === 'string'
+				? session.backend.config.aspTargetName
+				: undefined;
+		const spec = buildSpaceSpec(project, opts?.aspTargetName ?? sessionTargetName);
 		if (!spec) {
 			throw new Error(`Project ${projectId} has no space configuration (aspTarget or agentSpaces)`);
 		}

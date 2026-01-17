@@ -1,4 +1,13 @@
-import type { Run, WorkItemEvent, WorkItemLock } from '@lherron/shared';
+import { randomUUID } from 'node:crypto';
+import type {
+	Run,
+	SessionRecord,
+	WorkItem,
+	WorkItemEvent,
+	WorkItemLock,
+	WorkItemRosterMember,
+	WorkItemRosterV1,
+} from '@lherron/shared';
 import {
 	AcquireLockSchema,
 	AppendWorkItemEventSchema,
@@ -28,6 +37,10 @@ import { type AdminRouterDeps, handleValidationError, log, resolveRunSession } f
  *   POST   /work-items/:workItemId/sessions - Create session bound to work item/role
  *   GET    /work-items/:workItemId/sessions/by-role/:roleName - Get sessions for role
  *   POST   /work-items/:workItemId/sessions/:sessionId/bind - Bind session to work item/role
+ *   GET    /work-items/:workItemId/roster - Get roster and roster view
+ *   POST   /work-items/:workItemId/roster/ensure-coordinator - Ensure coordinator roster member
+ *   POST   /work-items/:workItemId/roster/members - Create roster member
+ *   POST   /work-items/:workItemId/roster/members/:memberId/turn - Run a turn for a member
  *   GET    /work-items/:workItemId/roles - List role bindings
  *   POST   /work-items/:workItemId/locks - Acquire lock
  *   GET    /work-items/:workItemId/locks - List locks
@@ -492,6 +505,354 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 		});
 	});
 
+	// ==========================================================================
+	// Roster
+	// ==========================================================================
+
+	/**
+	 * GET /work-items/:workItemId/roster
+	 * Get roster plus derived member view.
+	 */
+	router.get('/work-items/:workItemId/roster', (req, res) => {
+		if (!deps.workItems) {
+			return res.status(503).json({ error: 'Work items not available' });
+		}
+
+		const { workItemId } = req.params;
+		const workItem = deps.workItems.getWorkItem(workItemId);
+		if (!workItem) {
+			return res.status(404).json({ error: 'Work item not found' });
+		}
+
+		const roster = workItem.roster;
+		const view = roster ? buildRosterView(deps, workItem, roster) : { members: [] };
+
+		return res.json({ roster, view });
+	});
+
+	/**
+	 * POST /work-items/:workItemId/roster/ensure-coordinator
+	 * Ensure a coordinator roster member exists and has an active session.
+	 */
+	router.post('/work-items/:workItemId/roster/ensure-coordinator', (req, res) => {
+		if (!deps.workItems || !deps.workItemEvents) {
+			return res.status(503).json({ error: 'Work items not available' });
+		}
+
+		const { workItemId } = req.params;
+		const workItem = deps.workItems.getWorkItem(workItemId);
+		if (!workItem) {
+			return res.status(404).json({ error: 'Work item not found' });
+		}
+
+		const schema = z.object({
+			roleName: z.string().optional(),
+			persona: z.string().optional(),
+			agentTarget: z.string().optional(),
+			model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+			backendKind: z.enum(['asp', 'mock', 'playback']).optional(),
+		});
+		const parseResult = schema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+
+		const {
+			roleName: requestedRoleName,
+			persona: requestedPersona,
+			agentTarget: requestedTarget,
+			model,
+			backendKind,
+		} = parseResult.data;
+		const roleName = requestedRoleName ?? 'coordinator';
+		const persona = requestedPersona ?? 'hannibal';
+		const agentTarget = requestedTarget ?? persona ?? roleName;
+
+		const now = Date.now();
+		let roster = workItem.roster ?? createRoster(now);
+		const events: Array<{ type: string; payload: Record<string, unknown> }> = [];
+		let updated = false;
+
+		if (!workItem.roster) {
+			events.push({
+				type: 'roster_initialized',
+				payload: { rosterRev: roster.rev },
+			});
+			updated = true;
+		}
+
+		let coordinatorMember = roster.members.find(
+			(member) => member.memberId === roster.coordinatorMemberId,
+		);
+
+		if (!coordinatorMember || coordinatorMember.state === 'retired') {
+			const memberId = randomUUID();
+			coordinatorMember = {
+				memberId,
+				roleName,
+				persona,
+				agentTarget,
+				...(model ? { model } : {}),
+				...(backendKind ? { backendKind } : {}),
+				session: { activeSessionId: null },
+				state: 'active',
+				createdAt: now,
+				createdBy: { kind: 'system', name: 'trigger' },
+			};
+			roster = {
+				...roster,
+				coordinatorMemberId: memberId,
+				members: [...roster.members, coordinatorMember],
+			};
+			events.push({
+				type: 'roster_member_added',
+				payload: { rosterRev: roster.rev, memberId, roleName },
+			});
+			events.push({
+				type: 'roster_coordinator_changed',
+				payload: { rosterRev: roster.rev, memberId },
+			});
+			updated = true;
+		}
+
+		const sessionRecord = ensureRosterMemberSession({
+			deps,
+			workItem,
+			member: coordinatorMember,
+			model: coordinatorMember.model ?? model,
+			backendKind: coordinatorMember.backendKind ?? backendKind,
+			agentTarget: coordinatorMember.agentTarget,
+			policy: 'resume-or-new',
+		});
+		if (!sessionRecord.session) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+
+		if (sessionRecord.changed) {
+			coordinatorMember = sessionRecord.member;
+			roster = applyRosterMember(roster, coordinatorMember);
+			events.push({
+				type: 'roster_member_session_bound',
+				payload: {
+					rosterRev: roster.rev,
+					memberId: coordinatorMember.memberId,
+					sessionId: coordinatorMember.session.activeSessionId,
+				},
+			});
+			updated = true;
+		}
+
+		if (updated) {
+			roster = bumpRoster(roster, now);
+			const updatedWorkItem = deps.workItems.updateWorkItem(workItemId, { roster });
+			for (const event of events) {
+				deps.workItemEvents.appendEvent({
+					workItemId,
+					type: event.type,
+					payload: { ...event.payload, rosterRev: roster.rev },
+				});
+			}
+			return res.status(200).json({
+				roster,
+				member: coordinatorMember,
+				sessionId: coordinatorMember.session.activeSessionId,
+				workItem: updatedWorkItem,
+			});
+		}
+
+		return res.status(200).json({
+			roster,
+			member: coordinatorMember,
+			sessionId: coordinatorMember?.session.activeSessionId ?? null,
+		});
+	});
+
+	/**
+	 * POST /work-items/:workItemId/roster/members
+	 * Create a roster member (no session binding).
+	 */
+	router.post('/work-items/:workItemId/roster/members', (req, res) => {
+		if (!deps.workItems || !deps.workItemEvents) {
+			return res.status(503).json({ error: 'Work items not available' });
+		}
+
+		const { workItemId } = req.params;
+		const workItem = deps.workItems.getWorkItem(workItemId);
+		if (!workItem) {
+			return res.status(404).json({ error: 'Work item not found' });
+		}
+
+		const schema = z.object({
+			roleName: z.string(),
+			persona: z.string(),
+			agentTarget: z.string().optional(),
+			model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+			backendKind: z.enum(['asp', 'mock', 'playback']).optional(),
+		});
+		const parseResult = schema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+
+		const { roleName, persona, agentTarget, model, backendKind } = parseResult.data;
+		const now = Date.now();
+		let roster = workItem.roster ?? createRoster(now);
+
+		const member: WorkItemRosterMember = {
+			memberId: randomUUID(),
+			roleName,
+			persona,
+			agentTarget: agentTarget ?? roleName,
+			...(model ? { model } : {}),
+			...(backendKind ? { backendKind } : {}),
+			session: { activeSessionId: null },
+			state: 'active',
+			createdAt: now,
+			createdBy: { kind: 'system', name: 'trigger' },
+		};
+
+		roster = bumpRoster({ ...roster, members: [...roster.members, member] }, now);
+
+		const updatedWorkItem = deps.workItems.updateWorkItem(workItemId, { roster });
+		deps.workItemEvents.appendEvent({
+			workItemId,
+			type: 'roster_member_added',
+			payload: { rosterRev: roster.rev, memberId: member.memberId, roleName },
+		});
+
+		return res.status(201).json({ roster, member, workItem: updatedWorkItem });
+	});
+
+	/**
+	 * POST /work-items/:workItemId/roster/members/:memberId/turn
+	 * Run a turn for a roster member.
+	 */
+	router.post('/work-items/:workItemId/roster/members/:memberId/turn', async (req, res) => {
+		if (!deps.workItems || !deps.workItemCoordinator || !deps.workItemEvents) {
+			return res.status(503).json({ error: 'Work items not available' });
+		}
+
+		const { workItemId, memberId } = req.params;
+		const workItem = deps.workItems.getWorkItem(workItemId);
+		if (!workItem || !workItem.roster) {
+			return res.status(404).json({ error: 'Work item or roster not found' });
+		}
+
+		const member = workItem.roster.members.find((item) => item.memberId === memberId);
+		if (!member) {
+			return res.status(404).json({ error: 'Roster member not found' });
+		}
+		if (member.state !== 'active') {
+			return res.status(400).json({ error: 'Roster member is not active' });
+		}
+
+		const schema = z.object({
+			kind: z.string(),
+			prompt: z.string(),
+			parentRunId: z.string().optional(),
+			workspaceId: z.string().optional(),
+			session: z
+				.object({
+					policy: z.enum(['new', 'resume-or-new']).optional(),
+				})
+				.optional(),
+		});
+		const parseResult = schema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+
+		const { kind, prompt, parentRunId, workspaceId, session: sessionReq } = parseResult.data;
+		const sessionPolicy = sessionReq?.policy ?? 'resume-or-new';
+
+		let roster = workItem.roster;
+		let sessionRecord: SessionRecord | undefined;
+		const ensured = ensureRosterMemberSession({
+			deps,
+			workItem,
+			member,
+			model: member.model,
+			backendKind: member.backendKind,
+			agentTarget: member.agentTarget,
+			policy: sessionPolicy,
+		});
+		if (!ensured.session) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+		sessionRecord = ensured.session;
+		if (ensured.changed) {
+			roster = bumpRoster(applyRosterMember(roster, ensured.member), Date.now());
+			deps.workItems.updateWorkItem(workItemId, { roster });
+			deps.workItemEvents.appendEvent({
+				workItemId,
+				type: 'roster_member_session_bound',
+				payload: {
+					rosterRev: roster.rev,
+					memberId: member.memberId,
+					sessionId: ensured.member.session.activeSessionId,
+				},
+			});
+		}
+
+		try {
+			const { run, role } = deps.workItemCoordinator.startRun({
+				workItemId,
+				roleName: member.roleName,
+				kind,
+				agentId: member.memberId,
+				parentRunId,
+				workspaceId,
+				createRun: () => {
+					const effectiveWorkspaceId = workspaceId ?? workItemId;
+					const normalizedInput = {
+						gatewayId: 'internal',
+						conversation: { kind: 'terminal' as const },
+						projectId: workItem.projectId,
+						ui: { gatewayId: 'internal', kind: 'stream' as const, id: 'work-item' },
+						content: prompt,
+						metadata: {
+							sessionId: sessionRecord?.sessionId,
+							workItemId,
+							roleName: member.roleName,
+							kind,
+							workspaceId: effectiveWorkspaceId,
+							agentId: member.memberId,
+							...(parentRunId ? { parentRunId } : {}),
+							mode: 'detached',
+							origin: 'work-item',
+						},
+						receivedAt: Date.now(),
+					};
+					return deps.runs.enqueue(normalizedInput);
+				},
+			});
+
+			return res.status(201).json({
+				runId: run.runId,
+				sessionId: sessionRecord?.sessionId,
+				status: run.status,
+				workItemId,
+				roleName: run.roleName,
+				kind: run.kind,
+				workspaceId: run.workspaceId,
+				role: {
+					roleName: role.roleName,
+					allowedRunKinds: role.allowedRunKinds,
+					lockRequirements: role.lockRequirements,
+				},
+			});
+		} catch (error) {
+			log.error('admin.work-items.roster.turn.error', {
+				message: 'Failed to start roster member run',
+				data: { workItemId, memberId, kind },
+				err: { message: error instanceof Error ? error.message : String(error) },
+			});
+			return res.status(400).json({
+				error: error instanceof Error ? error.message : 'Failed to start run',
+			});
+		}
+	});
+
 	/**
 	 * POST /work-items/:workItemId/sessions
 	 * Create a new session bound to a work item and role.
@@ -886,9 +1247,6 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 				payload,
 			});
 
-			// Emit to event hub if available
-			deps.workItemEventHub?.emit(event);
-
 			return res.status(201).json(event);
 		} catch (error) {
 			log.error('admin.work-items.events.append.error', {
@@ -1041,4 +1399,157 @@ function getWorkItemRuns(deps: AdminRouterDeps, workItemId: string): Run[] {
 	}
 
 	return runs;
+}
+
+function createRoster(now: number): WorkItemRosterV1 {
+	return {
+		v: 1,
+		rev: 0,
+		coordinatorMemberId: null,
+		members: [],
+		createdAt: now,
+		updatedAt: now,
+	};
+}
+
+function bumpRoster(roster: WorkItemRosterV1, now: number): WorkItemRosterV1 {
+	return {
+		...roster,
+		rev: roster.rev + 1,
+		updatedAt: now,
+	};
+}
+
+function applyRosterMember(
+	roster: WorkItemRosterV1,
+	member: WorkItemRosterMember,
+): WorkItemRosterV1 {
+	const members = roster.members.map((existing) =>
+		existing.memberId === member.memberId ? member : existing,
+	);
+	return { ...roster, members };
+}
+
+function ensureRosterMemberSession(options: {
+	deps: AdminRouterDeps;
+	workItem: WorkItem;
+	member: WorkItemRosterMember;
+	model?: WorkItemRosterMember['model'];
+	backendKind?: WorkItemRosterMember['backendKind'];
+	agentTarget: string;
+	policy: 'new' | 'resume-or-new';
+}): { session: SessionRecord | undefined; member: WorkItemRosterMember; changed: boolean } {
+	const { deps, workItem, member, model, backendKind, agentTarget, policy } = options;
+	const project = deps.registry.getProject(workItem.projectId);
+	if (!project) {
+		return { session: undefined, member, changed: false };
+	}
+
+	const existingSessionId = member.session.activeSessionId ?? undefined;
+	const existingSession =
+		existingSessionId && policy !== 'new' ? deps.sessionRepo.getSession(existingSessionId) : undefined;
+	if (existingSession && existingSession.status === 'active') {
+		return { session: existingSession, member, changed: false };
+	}
+
+	const effectiveBackendKind = backendKind ?? project.sessionBackend?.kind ?? 'asp';
+	const session = deps.sessionRepo.createSession({
+		projectId: workItem.projectId,
+		backendKind: effectiveBackendKind,
+		name: `${member.persona} (${member.roleName})`,
+		workItemId: workItem.workItemId,
+		roleName: member.roleName,
+		backend: {
+			config: {
+				aspTargetName: agentTarget,
+				...(model ? { model } : {}),
+			},
+		},
+	});
+
+	const prior = member.session.activeSessionId
+		? [...(member.session.priorSessionIds ?? []), member.session.activeSessionId]
+		: member.session.priorSessionIds ?? [];
+
+	const updatedMember: WorkItemRosterMember = {
+		...member,
+		session: {
+			activeSessionId: session.sessionId,
+			...(prior.length > 0 ? { priorSessionIds: prior } : {}),
+		},
+		updatedAt: Date.now(),
+		updatedBy: { kind: 'system', name: 'trigger' },
+	};
+
+	return { session, member: updatedMember, changed: true };
+}
+
+function buildRosterView(
+	deps: AdminRouterDeps,
+	workItem: WorkItem,
+	roster: WorkItemRosterV1,
+): {
+	members: Array<{
+		memberId: string;
+		roleName: string;
+		persona: string;
+		agentTarget: string;
+		state: WorkItemRosterMember['state'];
+		session: {
+			activeSessionId: string | null;
+			sessionStatus: string;
+			lastActivityAt?: number;
+		};
+		run: {
+			activeRunId?: string;
+			activeRunStatus?: string;
+			lastCompletedRunId?: string;
+			lastOutcome?: string;
+			awaitingPermission: boolean;
+		};
+	}>;
+} {
+	const runs = getWorkItemRuns(deps, workItem.workItemId);
+	const activeStatuses = new Set([
+		'queued',
+		'injecting',
+		'running',
+		'awaiting_permission',
+		'launched',
+	]);
+
+	const members = roster.members.map((member) => {
+		const sessionRecord = member.session.activeSessionId
+			? deps.sessionRepo.getSession(member.session.activeSessionId)
+			: undefined;
+		const memberRuns = runs.filter((run) => run.agentId === member.memberId);
+		const activeRun = memberRuns
+			.filter((run) => activeStatuses.has(run.status))
+			.sort((a, b) => b.createdAt - a.createdAt)[0];
+		const lastCompleted = memberRuns
+			.filter((run) => ['completed', 'failed', 'cancelled'].includes(run.status))
+			.sort((a, b) => (b.completedAt ?? b.createdAt) - (a.completedAt ?? a.createdAt))[0];
+
+		return {
+			memberId: member.memberId,
+			roleName: member.roleName,
+			persona: member.persona,
+			agentTarget: member.agentTarget,
+			state: member.state,
+			session: {
+				activeSessionId: member.session.activeSessionId,
+				sessionStatus: sessionRecord?.status ?? 'missing',
+				lastActivityAt: sessionRecord?.lastActivityAt,
+			},
+			run: {
+				activeRunId: activeRun?.runId,
+				activeRunStatus: activeRun?.status,
+				lastCompletedRunId: lastCompleted?.runId,
+				lastOutcome: lastCompleted?.status,
+				awaitingPermission: activeRun?.status === 'awaiting_permission',
+			},
+		};
+	});
+
+	return { members };
 }

@@ -739,11 +739,48 @@ export interface WorkItem {
 	taskUpdatedAtMsCache?: number;
 	policy: WorkItemPolicy;
 	blackboard?: WorkItemBlackboard;
+	roster?: WorkItemRosterV1;
 	coordinatorRunId?: RunId;
 	createdAt: number;
 	updatedAt: number;
 	lastActivityAt?: number;
 	archivedAt?: number;
+}
+
+export type ActorRef =
+	| { kind: 'system'; name: string }
+	| { kind: 'agent'; memberId: string }
+	| { kind: 'human'; actorSlug?: string; userId?: string };
+
+export type RosterMemberState = 'active' | 'paused' | 'retired';
+
+export interface WorkItemRosterMemberSession {
+	activeSessionId: SessionId | null;
+	priorSessionIds?: SessionId[];
+}
+
+export interface WorkItemRosterMember {
+	memberId: string;
+	roleName: WorkItemRoleName;
+	persona: string;
+	agentTarget: string;
+	model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5';
+	backendKind?: SessionBackendKind;
+	session: WorkItemRosterMemberSession;
+	state: RosterMemberState;
+	createdAt: number;
+	createdBy: ActorRef;
+	updatedAt?: number;
+	updatedBy?: ActorRef;
+}
+
+export interface WorkItemRosterV1 {
+	v: 1;
+	rev: number;
+	coordinatorMemberId: string | null;
+	members: WorkItemRosterMember[];
+	createdAt: number;
+	updatedAt: number;
 }
 
 export interface WorkItemRoleBinding {
@@ -910,6 +947,8 @@ export interface SessionBackend {
 			model?: string;
 			/** Backend override resolved at send time */
 			backendKind?: SessionBackendKind;
+			/** ASP target override for this turn */
+			aspTargetName?: string;
 			/** Trace ID for distributed tracing */
 			traceId?: string;
 		},

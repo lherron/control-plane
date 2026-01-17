@@ -267,6 +267,7 @@ export interface CreateWorkItemOptions {
 	sourceRef: WorkItemSourceRef;
 	policy: Record<string, unknown>;
 	blackboard?: Record<string, unknown>;
+	roster?: WorkItem['roster'];
 	taskStateCache?: TaskState | null;
 	taskEtagCache?: number | null;
 	taskUpdatedAtMsCache?: number | null;
@@ -279,6 +280,7 @@ export interface CreateWorkItemOptions {
 export interface UpdateWorkItemOptions {
 	policy?: Record<string, unknown>;
 	blackboard?: Record<string, unknown> | null;
+	roster?: WorkItem['roster'] | null;
 	taskStateCache?: TaskState | null;
 	taskEtagCache?: number | null;
 	taskUpdatedAtMsCache?: number | null;

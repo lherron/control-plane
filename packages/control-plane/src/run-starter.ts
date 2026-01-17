@@ -63,6 +63,10 @@ export class RunStarter {
 
 		// Get session record for session-aware backend initialization
 		const sessionRecord = sessionId ? this.deps.getSession(sessionId) : undefined;
+		const sessionTargetName =
+			typeof sessionRecord?.backend?.config?.aspTargetName === 'string'
+				? sessionRecord.backend.config.aspTargetName
+				: undefined;
 
 		try {
 			await this.deps.session.ensureStarted(project, sessionRecord);
@@ -111,6 +115,7 @@ export class RunStarter {
 			role: run.roleName,
 			model: agentConfig.model,
 			backendKind: backendKindOverride,
+			aspTargetName: sessionTargetName ?? agentConfig.aspTarget?.targetName,
 		});
 
 		log.info('run.start.sent', {

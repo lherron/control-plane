@@ -213,6 +213,52 @@ export const WorkItemSchema = z.object({
 	taskUpdatedAtMsCache: z.number().optional(),
 	policy: z.record(z.unknown()),
 	blackboard: z.record(z.unknown()).optional(),
+	roster: z
+		.object({
+			v: z.literal(1),
+			rev: z.number(),
+			coordinatorMemberId: z.string().nullable(),
+			members: z.array(
+				z.object({
+					memberId: z.string(),
+					roleName: z.string(),
+					persona: z.string(),
+					agentTarget: z.string(),
+					model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+					backendKind: z.enum(['asp', 'mock', 'playback']).optional(),
+					session: z.object({
+						activeSessionId: z.string().nullable(),
+						priorSessionIds: z.array(z.string()).optional(),
+					}),
+					state: z.enum(['active', 'paused', 'retired']),
+					createdAt: z.number(),
+					createdBy: z.union([
+						z.object({ kind: z.literal('system'), name: z.string() }),
+						z.object({ kind: z.literal('agent'), memberId: z.string() }),
+						z.object({
+							kind: z.literal('human'),
+							actorSlug: z.string().optional(),
+							userId: z.string().optional(),
+						}),
+					]),
+					updatedAt: z.number().optional(),
+					updatedBy: z
+						.union([
+							z.object({ kind: z.literal('system'), name: z.string() }),
+							z.object({ kind: z.literal('agent'), memberId: z.string() }),
+							z.object({
+								kind: z.literal('human'),
+								actorSlug: z.string().optional(),
+								userId: z.string().optional(),
+							}),
+						])
+						.optional(),
+				}),
+			),
+			createdAt: z.number(),
+			updatedAt: z.number(),
+		})
+		.optional(),
 	coordinatorRunId: z.string().optional(),
 	createdAt: z.number(),
 	updatedAt: z.number(),

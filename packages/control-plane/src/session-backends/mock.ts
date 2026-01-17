@@ -45,6 +45,7 @@ export class MockSessionBackend implements SessionBackend {
 			role?: WorkItemRoleName;
 			model?: string;
 			backendKind?: SessionBackendKind;
+			aspTargetName?: string;
 			traceId?: string;
 		},
 	): Promise<void> {
