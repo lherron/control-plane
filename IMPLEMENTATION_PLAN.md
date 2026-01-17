@@ -200,8 +200,7 @@ Remaining `spaces-config` / `spaces-execution` imports to clean:
   - `AspClientBackend` is the only exported session backend now
 
 - [ ] **P3: Evaluate keeping playback/mock backends** - `packages/session-agent-spaces/src/...`
-  - These don't go through ASP
-  - May keep in CP for testing/demo purposes
+  - **Decision (2026-01-17):** Keep playback/mock backends to support session replay and testing.
 
 ---
 
