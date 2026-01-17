@@ -304,6 +304,7 @@ async function main(): Promise<void> {
 	);
 
 	// Work item repositories (SQLite-only)
+	const workItemEventHub = new WorkItemEventHub();
 	const workItemsRepo: IWorkItemRepository = new WorkItemRepositoryDb(sqliteState.db);
 	const workItemRolesRepo: IWorkItemRoleBindingsRepository = new WorkItemRoleBindingsRepositoryDb(
 		sqliteState.db,
@@ -311,9 +312,9 @@ async function main(): Promise<void> {
 	const workItemLocksRepo: IWorkItemLocksRepository = new WorkItemLocksRepositoryDb(sqliteState.db);
 	const workItemEventsRepo: IWorkItemEventsRepository = new WorkItemEventsRepositoryDb(
 		sqliteState.db,
+		{ onAppend: (event) => workItemEventHub.emit(event) },
 	);
 	const workItemLockManager = new WorkItemLockManager({ locks: workItemLocksRepo });
-	const workItemEventHub = new WorkItemEventHub();
 
 	// Lazy runs reference for WorkItemCoordinator concurrency checks
 	let workItemRunsRef: RunManager | null = null;
@@ -476,6 +477,7 @@ async function main(): Promise<void> {
 		stateDir: cfg.stateDir,
 		runtimePatches,
 		sessionRepo,
+		workItemEvents: workItemEventsRepo,
 		getGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		getProject: (projectId) => registry.getProject(projectId),
 		getSession: (sessionId) => sessionRepo.getSession(sessionId),

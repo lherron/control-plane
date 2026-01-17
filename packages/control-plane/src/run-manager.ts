@@ -25,6 +25,7 @@ import type {
 	IRunHistoryRepository,
 	IRunOutputsRepository,
 	ISessionRepository,
+	IWorkItemEventsRepository,
 } from './repository-interfaces.js';
 import { RunCompleter } from './run-completer.js';
 import { RunStarter } from './run-starter.js';
@@ -117,6 +118,7 @@ export class RunManager {
 			stateDir: string;
 			runtimePatches: RuntimePatchStore;
 			sessionRepo: ISessionRepository;
+			workItemEvents?: IWorkItemEventsRepository;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
 			getSession: (sessionId: SessionId) => SessionRecord | undefined;
@@ -426,6 +428,14 @@ export class RunManager {
 			this.store.clearActive(key);
 			this.store.addCompleted(key, run, MAX_COMPLETED_RUNS_PER_SESSION);
 			this.store.persistRun(run);
+			this.appendWorkItemRunEvent(run, 'run_failed', {
+				runId: run.runId,
+				memberId: run.agentId,
+				roleName: run.roleName,
+				kind: run.kind,
+				failedAt: run.completedAt,
+				error: run.error,
+			});
 			this.maybeStartNext(projectId, resolvedSessionId);
 			this.notifyRunCompleted(projectId);
 			log.info('run.session-event.failed', {
@@ -1185,7 +1195,35 @@ export class RunManager {
 		this.store.clearActive(key);
 		this.store.addCompleted(key, run, MAX_COMPLETED_RUNS_PER_SESSION);
 		this.store.persistRun(run);
+		this.appendWorkItemRunEvent(run, 'run_completed', {
+			runId: run.runId,
+			memberId: run.agentId,
+			roleName: run.roleName,
+			kind: run.kind,
+			completedAt: run.completedAt,
+			finalOutputPreview: run.finalOutput
+				? truncateText(run.finalOutput, 512).value
+				: undefined,
+		});
 		this.maybeStartNext(projectId, sessionId);
 		this.notifyRunCompleted(projectId);
+	}
+
+	private appendWorkItemRunEvent(run: Run, type: string, payload: Record<string, unknown>): void {
+		if (!run.workItemId || !this.deps.workItemEvents) return;
+		try {
+			this.deps.workItemEvents.appendEvent({
+				workItemId: run.workItemId,
+				runId: run.runId,
+				type,
+				payload,
+			});
+		} catch (error) {
+			log.warn('run.work-item-event.append.failed', {
+				message: 'Failed to append work item run event',
+				trace: { runId: run.runId, workItemId: run.workItemId },
+				err: { message: error instanceof Error ? error.message : String(error) },
+			});
+		}
 	}
 }
