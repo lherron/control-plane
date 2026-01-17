@@ -381,6 +381,59 @@ export class RunManager {
 			run.finalOutput = response.value;
 			run.finalOutputTruncated = response.truncated;
 			this.store.persistRun(run);
+			return;
+		}
+
+		// Handle run_completed events from session backends (e.g., ASP)
+		if (event.type === 'run_completed') {
+			// Use finalOutput from event if available
+			if (event.finalOutput && !run.finalOutput) {
+				const response = truncateText(event.finalOutput, MAX_RESPONSE_BYTES);
+				run.finalOutput = response.value;
+				run.finalOutputTruncated = response.truncated;
+			}
+			// Build hook-like object for completeRun compatibility
+			const hook = {
+				type: 'session_completed',
+				completedAt: event.completedAt,
+				sdkSessionId: event.sdkSessionId,
+			};
+			this.completeRun(projectId, run, hook).catch((e) => {
+				log.warn('run.session-event.complete-failed', {
+					message: 'Failed to complete run from session event',
+					trace: { projectId, runId },
+					err: { message: e instanceof Error ? e.message : String(e) },
+				});
+			});
+			return;
+		}
+
+		// Handle run_failed events from session backends (e.g., ASP)
+		if (event.type === 'run_failed') {
+			// Guard against double-failure
+			if (run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled') {
+				log.warn('run.session-event.already-terminal', {
+					message: `Ignoring run_failed for run already in ${run.status}`,
+					trace: { projectId, runId },
+				});
+				return;
+			}
+			const resolvedSessionId = getSessionIdFromRun(run);
+			const key = sessionKey(projectId, resolvedSessionId);
+			run.error = event.error;
+			run.completedAt = event.failedAt;
+			this.setStatus(projectId, runId, 'failed');
+			this.store.clearActive(key);
+			this.store.addCompleted(key, run, MAX_COMPLETED_RUNS_PER_SESSION);
+			this.store.persistRun(run);
+			this.maybeStartNext(projectId, resolvedSessionId);
+			this.notifyRunCompleted(projectId);
+			log.info('run.session-event.failed', {
+				message: 'Run failed from session event',
+				trace: { projectId, runId },
+				data: { errorCode: event.error.code, errorMessage: event.error.message },
+			});
+			return;
 		}
 	}
 

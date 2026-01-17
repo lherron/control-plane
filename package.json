@@ -8,6 +8,7 @@
 		"node": ">=22.0.0"
 	},
 	"scripts": {
+		"preinstall": "cd ../agent-spaces && bun run build",
 		"build": "tsc --build",
 		"dev": "concurrently -n tsc,cp -c blue,green \"tsc --build --watch\" \"bun run --filter @lherron/control-plane start\"",
 		"lint": "biome check . && node scripts/check-file-size.mjs",

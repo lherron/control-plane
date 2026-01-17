@@ -15,7 +15,7 @@ export const mockProjects: ProjectConfig[] = [
 		projectId: 'rex-core',
 		rootDir: '/spaces/rex-core',
 		createdAt: '2024-12-20T10:00:00Z',
-		sessionBackend: { kind: 'asp', harness: 'agent-sdk', model: 'api/sonnet-4' },
+		sessionBackend: { kind: 'asp', harness: 'agent-sdk', model: 'api/sonnet-4-5' },
 		permissionPolicy: { alwaysAllowTools: [] },
 	},
 	{
@@ -29,7 +29,7 @@ export const mockProjects: ProjectConfig[] = [
 		projectId: 'frontend-app',
 		rootDir: '/spaces/frontend',
 		createdAt: '2024-12-18T09:15:00Z',
-		sessionBackend: { kind: 'asp', harness: 'pi-sdk', model: 'api/sonnet-4' },
+		sessionBackend: { kind: 'asp', harness: 'pi-sdk', model: 'api/sonnet-4-5' },
 		permissionPolicy: { alwaysAllowTools: [] },
 	},
 	{

@@ -94,7 +94,7 @@ space
 	.option('--harness <harness>', "Harness for --backend asp (e.g., 'agent-sdk', 'pi-sdk')")
 	.option(
 		'--model <model>',
-		"Model identifier (free-form, e.g., 'api/opus-4-5', 'claude/sonnet-4')",
+		"Model identifier (free-form, e.g., 'api/opus-4-5', 'claude/sonnet-4-5')",
 	)
 	.option('--recording <recordingId>', 'Recording id for playback backend')
 	.option(

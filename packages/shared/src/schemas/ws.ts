@@ -64,7 +64,7 @@ export const SessionBackendConfigSchema = z.discriminatedUnion('kind', [
 		kind: z.literal('asp'),
 		/** Harness to use (e.g., 'agent-sdk', 'pi-sdk'). Required for ASP. */
 		harness: z.string(),
-		/** Model identifier (free-form string, e.g., 'api/opus-4-5', 'claude/sonnet-4'). */
+		/** Model identifier (free-form string, e.g., 'api/opus-4-5', 'claude/sonnet-4-5'). */
 		model: z.string().optional(),
 	}),
 	z.object({ kind: z.literal('mock') }),

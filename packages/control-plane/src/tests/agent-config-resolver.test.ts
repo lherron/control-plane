@@ -85,12 +85,12 @@ describe('resolveAgentConfig', () => {
 
 	test('pi project model is used when role does not override', () => {
 		const project = createProject({
-			sessionBackend: { kind: 'asp', harness: 'pi-sdk', model: 'claude-sonnet-4' },
+			sessionBackend: { kind: 'asp', harness: 'pi-sdk', model: 'claude-sonnet-4-5' },
 		});
 
 		const result = resolveAgentConfig(project);
 
-		assert.equal(result.model, 'claude-sonnet-4');
+		assert.equal(result.model, 'claude-sonnet-4-5');
 	});
 
 	test('backendKind prefers role override', () => {
