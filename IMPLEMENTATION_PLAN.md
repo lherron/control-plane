@@ -370,9 +370,9 @@ This plan implements the clean separation between Control-Plane (CP) and Agent-S
 
 ### 10.2 Remove Old Tests
 
-- [~] **P3: Skip/remove legacy tests pending deletion**
-  - [x] Skipped `tests/integration/agent-spaces-pi-sdk.test.js` - tests `AgentSpacesService` which is marked for deletion in Phase 3
-- [ ] **P3: Remove `agent-spaces-preparer` tests**
+- [x] **P3: Skip/remove legacy tests pending deletion**
+  - Removed `tests/integration/agent-spaces-pi-sdk.test.js` (legacy AgentSpacesService coverage).
+- [x] **P3: Remove `agent-spaces-preparer` tests**
 - [x] **P3: Remove legacy Pi adapter tests if replaced**
   - Removed `packages/control-plane/src/tests/pi-event-adapter.test.ts`
   - Removed `packages/control-plane/src/tests/agent-spaces-backend.test.ts`
