@@ -259,7 +259,7 @@ export async function resolveRunSession(
 	let sessionRecord: SessionRecord | undefined;
 
 	if (sessionPolicy === 'new') {
-		const backendKind = (sessionReq?.backendKind ?? 'agent-sdk-session') as SessionBackendKind;
+		const backendKind = (sessionReq?.backendKind ?? 'asp') as SessionBackendKind;
 		if (!deps.sessionBackends.isKindSupported(backendKind)) {
 			return { ok: false, status: 400, error: `Unsupported backendKind: ${backendKind}` };
 		}

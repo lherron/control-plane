@@ -330,6 +330,8 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 				workspaceId,
 				// requiredLocks uses role defaults from coordinator
 				createRun: () => {
+					// workspaceId defaults to workItemId if not provided (matches coordinator logic)
+					const effectiveWorkspaceId = workspaceId ?? workItemId;
 					const normalizedInput = {
 						gatewayId: 'internal',
 						conversation: { kind: 'terminal' as const },
@@ -342,6 +344,9 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 							workItemId,
 							roleName,
 							kind,
+							workspaceId: effectiveWorkspaceId,
+							...(agentId ? { agentId } : {}),
+							...(parentRunId ? { parentRunId } : {}),
 							mode: 'detached',
 							origin: metadata?.origin ?? 'work-item',
 						},

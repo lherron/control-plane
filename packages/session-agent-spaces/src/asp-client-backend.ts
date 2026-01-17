@@ -206,6 +206,29 @@ export function buildSpaceSpec(project: ProjectConfig): SpaceSpec | null {
 	return null;
 }
 
+/**
+ * Maps short model names to their full harness-compatible equivalents.
+ * The harness expects "claude/opus" but legacy configs may use "opus".
+ */
+const MODEL_NAME_ALIASES: Record<string, string> = {
+	opus: 'claude/opus',
+	sonnet: 'claude/sonnet',
+	haiku: 'claude/haiku',
+	'opus-4-5': 'claude/claude-opus-4-5',
+	'claude-opus-4-5': 'claude/claude-opus-4-5',
+};
+
+/**
+ * Normalize a model name to its harness-compatible form.
+ * If the name is already in full format (contains '/'), it's returned unchanged.
+ * Short names are mapped via MODEL_NAME_ALIASES.
+ */
+function normalizeModelName(model: string | undefined): string | undefined {
+	if (!model) return model;
+	if (model.includes('/')) return model; // Already in full format
+	return MODEL_NAME_ALIASES[model] ?? model;
+}
+
 /** Event emitter function type */
 export type EmitRexEvent = (projectId: ProjectId, event: RexSessionEvent, runId?: string) => void;
 
@@ -398,8 +421,8 @@ export class AspClientBackend implements SessionBackend {
 		// Resolve harness from project config
 		const harness = this.resolveHarness(project);
 
-		// Resolve model from options or project config
-		const model = opts?.model ?? this.resolveModel(project);
+		// Resolve model from options or project config, normalizing short names
+		const model = normalizeModelName(opts?.model) ?? this.resolveModel(project);
 
 		// Validate harness+model combination before calling runTurn
 		const validationError = await this.validateHarnessModel(harness, model);
@@ -583,12 +606,13 @@ export class AspClientBackend implements SessionBackend {
 
 	/**
 	 * Resolve the model to use from project config.
+	 * Normalizes short model names to their harness-compatible equivalents.
 	 */
 	private resolveModel(project: ProjectConfig): string | undefined {
 		const config = project.sessionBackend;
 		if (config?.kind === 'asp' && config.model) {
-			return config.model;
+			return normalizeModelName(config.model);
 		}
-		return this.deps.config.defaultModel;
+		return normalizeModelName(this.deps.config.defaultModel);
 	}
 }

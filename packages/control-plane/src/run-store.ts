@@ -121,6 +121,15 @@ export class RunStore {
 			status: run.status,
 			createdAt: run.createdAt,
 			completedAt: run.completedAt,
+			// Work-item fields
+			...(run.workItemId ? { workItemId: run.workItemId } : {}),
+			...(run.kind ? { kind: run.kind } : {}),
+			...(run.roleName ? { roleName: run.roleName } : {}),
+			...(run.agentId ? { agentId: run.agentId } : {}),
+			...(run.parentRunId ? { parentRunId: run.parentRunId } : {}),
+			...(run.workspaceId ? { workspaceId: run.workspaceId } : {}),
+			...(run.requiredLocks ? { requiredLocks: run.requiredLocks } : {}),
+			...(run.lastHeartbeatAt ? { lastHeartbeatAt: run.lastHeartbeatAt } : {}),
 			input: {
 				content: inputResult.value,
 				truncated: inputResult.truncated,

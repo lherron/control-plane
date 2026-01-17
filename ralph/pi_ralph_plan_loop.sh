@@ -3,6 +3,7 @@
 # Usage: ./pi_ralph_plan_loop.sh [max_iterations]
 
 set -euo pipefail
+cd "$(dirname "$0")/.."
 MAX=${1:-0}
 ITER=0
 BRANCH=$(git branch --show-current)
@@ -14,7 +15,7 @@ echo "Branch: $BRANCH"
 while true; do
     [ $MAX -gt 0 ] && [ $ITER -ge $MAX ] && { echo "Done: $MAX iterations"; break; }
     echo $(asp run ralph-plan --harness pi --yolo --print-command --no-interactive --model gpt-5.2)
-    eval "$(asp run ralph-plan --harness pi --yolo --print-command --model gpt-5.2) \"Hey bud, help me out.  Execute the instructions in CODEX_RALPH_PLAN_PROMPT.md\""
+    eval "$(asp run ralph-plan --harness pi --yolo --print-command --model gpt-5.2) \"Hey bud, help me out.  Execute the instructions in ralph/CODEX_RALPH_PLAN_PROMPT.md\""
     git push origin "$BRANCH" 2>/dev/null || git push -u origin "$BRANCH"
     ITER=$((ITER + 1))
     echo -e "\n══════ PLAN ITERATION $ITER ══════\n"

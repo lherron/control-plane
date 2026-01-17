@@ -530,6 +530,13 @@ export class RunManager {
 		const now = Date.now();
 		// Extract sessionId from metadata (set by session resolution in CP)
 		const resolvedSessionId = input.metadata?.sessionId;
+		// Extract work-item fields from metadata (set by work-item run creation)
+		const workItemId = input.metadata?.workItemId as string | undefined;
+		const kind = input.metadata?.kind as string | undefined;
+		const roleName = input.metadata?.roleName as string | undefined;
+		const agentId = input.metadata?.agentId as string | undefined;
+		const parentRunId = input.metadata?.parentRunId as string | undefined;
+		const workspaceId = input.metadata?.workspaceId as string | undefined;
 
 		const run: Run = {
 			runId,
@@ -539,6 +546,13 @@ export class RunManager {
 			input,
 			ui: input.ui,
 			status: 'queued',
+			// Work-item fields (optional, set when run is created via work-item API)
+			...(workItemId ? { workItemId } : {}),
+			...(kind ? { kind } : {}),
+			...(roleName ? { roleName } : {}),
+			...(agentId ? { agentId } : {}),
+			...(parentRunId ? { parentRunId } : {}),
+			...(workspaceId ? { workspaceId } : {}),
 		};
 
 		this.store.setRun(run);
