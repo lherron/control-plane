@@ -19,7 +19,6 @@ import type {
 import { createLogger } from '@lherron/shared';
 import { resolveAttachmentRefs } from './attachments.js';
 import { HookEventHandler } from './hook-event-handler.js';
-import type { InjectionRegistry } from './injection-registry.js';
 import type { Ledger } from './ledger.js';
 import { PromptComposer } from './prompt-composer.js';
 import type {
@@ -117,7 +116,6 @@ export class RunManager {
 			runOutputs: IRunOutputsRepository;
 			stateDir: string;
 			runtimePatches: RuntimePatchStore;
-			injections: InjectionRegistry;
 			sessionRepo: ISessionRepository;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
@@ -128,7 +126,6 @@ export class RunManager {
 		this.store = new RunStore({ runHistory: deps.runHistory });
 		this.promptComposer = new PromptComposer({
 			runtimePatches: deps.runtimePatches,
-			injections: deps.injections,
 		});
 		this.runStarter = new RunStarter({
 			session: deps.session,

@@ -49,7 +49,6 @@ import { EventHub } from './event-hub.js';
 import { GatewayServer } from './gateway-server.js';
 import { HookEventBus } from './hook-event-bus.js';
 import { createHooksRouter } from './hooks-router.js';
-import { InjectionRegistry } from './injection-registry.js';
 import { InputRouter } from './input-router.js';
 import { Ledger } from './ledger.js';
 import { MasterRouter } from './master-router.js';
@@ -186,7 +185,6 @@ async function main(): Promise<void> {
 	const projectCodeStore = new ProjectCodeStore(registry, catalogs);
 	const projectMaterializer = new ProjectCodeMaterializer(registry, projectCodeStore, catalogs);
 	const runtimePatches = new RuntimePatchStore();
-	const injectionRegistry = new InjectionRegistry();
 	const integrityChecker = new CatalogIntegrityChecker(registry, catalogs);
 	await integrityChecker.logWarnings();
 	const wrkqCli = new WrkqCli({
@@ -477,7 +475,6 @@ async function main(): Promise<void> {
 		runOutputs,
 		stateDir: cfg.stateDir,
 		runtimePatches,
-		injections: injectionRegistry,
 		sessionRepo,
 		getGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		getProject: (projectId) => registry.getProject(projectId),
@@ -765,7 +762,6 @@ async function main(): Promise<void> {
 			getConnectedGateways: () => gatewayServer.getConnectedGateways(),
 			sessionBackends: sessionBackend,
 			runtimePatches,
-			injectionRegistry,
 			projectMaterializer,
 			integrityChecker,
 			wrkqIndex: undefined,

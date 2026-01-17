@@ -1,13 +1,7 @@
 import type { Router } from 'express';
 import { applyPromptPatches } from '../prompt-patches.js';
 import { handleSessionEventsStream } from '../session-events-sse.js';
-import {
-	type AdminRouterDeps,
-	HookInjectionSchema,
-	SkillInjectionSchema,
-	ToolInjectionSchema,
-	handleValidationError,
-} from './shared.js';
+import type { AdminRouterDeps } from './shared.js';
 
 export function registerAdminSessionRoutes(router: Router, deps: AdminRouterDeps): void {
 	router.get('/sessions', (req, res) => {
@@ -68,44 +62,9 @@ export function registerAdminSessionRoutes(router: Router, deps: AdminRouterDeps
 				];
 			}
 
-			const injections = deps.injectionRegistry.list(session.sessionId);
-			preview.injections = {
-				skills: injections
-					.filter((entry) => entry.kind === 'skill')
-					.map((entry) => ({
-						injectionId: entry.injectionId,
-						name: entry.name,
-						description: entry.description,
-						contentHash: entry.contentHash,
-						filePath: '',
-						scope: entry.scope,
-						expiresAt: entry.expiresAt,
-						actor: entry.actor,
-					})),
-				hooks: injections
-					.filter((entry) => entry.kind === 'hook')
-					.map((entry) => ({
-						injectionId: entry.injectionId,
-						name: entry.name,
-						events: entry.events,
-						contentHash: entry.contentHash,
-						scope: entry.scope,
-						expiresAt: entry.expiresAt,
-						actor: entry.actor,
-					})),
-				tools: injections
-					.filter((entry) => entry.kind === 'tool')
-					.map((entry) => ({
-						injectionId: entry.injectionId,
-						name: entry.name,
-						description: entry.description,
-						schema: entry.schema,
-						contentHash: entry.contentHash,
-						scope: entry.scope,
-						expiresAt: entry.expiresAt,
-						actor: entry.actor,
-					})),
-			};
+			if (!preview.injections) {
+				preview.injections = { skills: [], hooks: [], tools: [] };
+			}
 
 			return res.json(preview);
 		} catch (error) {
@@ -173,109 +132,6 @@ export function registerAdminSessionRoutes(router: Router, deps: AdminRouterDeps
 		const session = deps.sessionRepo.getSession(req.params.sessionId);
 		if (!session) return res.status(404).json({ error: 'session not found' });
 		const ok = deps.runtimePatches.deletePatch(session.sessionId, req.params.patchId);
-		return res.status(ok ? 204 : 404).end();
-	});
-
-	router.post('/sessions/:sessionId/inject/skill', (req, res) => {
-		const session = deps.sessionRepo.getSession(req.params.sessionId);
-		if (!session) return res.status(404).json({ error: 'session not found' });
-		const parseResult = SkillInjectionSchema.safeParse(req.body);
-		if (!parseResult.success) {
-			return handleValidationError(res, parseResult.error);
-		}
-		try {
-			const data = parseResult.data;
-			const result = deps.injectionRegistry.create(session.sessionId, {
-				kind: 'skill',
-				name: data.name,
-				description: data.description,
-				markdown: data.markdown,
-				scope: data.scope,
-				reason: data.reason,
-				actor: data.actor,
-				ttl: data.ttl,
-			});
-			return res.json(result);
-		} catch (error) {
-			return res.status(400).json({
-				error: error instanceof Error ? error.message : 'Failed to create skill injection',
-			});
-		}
-	});
-
-	router.post('/sessions/:sessionId/inject/hook', (req, res) => {
-		const session = deps.sessionRepo.getSession(req.params.sessionId);
-		if (!session) return res.status(404).json({ error: 'session not found' });
-		const parseResult = HookInjectionSchema.safeParse(req.body);
-		if (!parseResult.success) {
-			return handleValidationError(res, parseResult.error);
-		}
-		try {
-			const data = parseResult.data;
-			const result = deps.injectionRegistry.create(session.sessionId, {
-				kind: 'hook',
-				name: data.name,
-				events: data.events,
-				typescript: data.typescript,
-				scope: data.scope,
-				reason: data.reason,
-				actor: data.actor,
-				ttl: data.ttl,
-			});
-			return res.json(result);
-		} catch (error) {
-			return res.status(400).json({
-				error: error instanceof Error ? error.message : 'Failed to create hook injection',
-			});
-		}
-	});
-
-	router.post('/sessions/:sessionId/inject/tool', (req, res) => {
-		const session = deps.sessionRepo.getSession(req.params.sessionId);
-		if (!session) return res.status(404).json({ error: 'session not found' });
-		const parseResult = ToolInjectionSchema.safeParse(req.body);
-		if (!parseResult.success) {
-			return handleValidationError(res, parseResult.error);
-		}
-		try {
-			const data = parseResult.data;
-			const result = deps.injectionRegistry.create(session.sessionId, {
-				kind: 'tool',
-				name: data.name,
-				description: data.description,
-				schema: data.schema,
-				typescript: data.typescript,
-				scope: data.scope,
-				reason: data.reason,
-				actor: data.actor,
-				ttl: data.ttl,
-			});
-			return res.json(result);
-		} catch (error) {
-			return res.status(400).json({
-				error: error instanceof Error ? error.message : 'Failed to create tool injection',
-			});
-		}
-	});
-
-	router.get('/sessions/:sessionId/injections', (req, res) => {
-		const session = deps.sessionRepo.getSession(req.params.sessionId);
-		if (!session) return res.status(404).json({ error: 'session not found' });
-		return res.json(deps.injectionRegistry.list(session.sessionId));
-	});
-
-	router.get('/sessions/:sessionId/injections/:injectionId', (req, res) => {
-		const session = deps.sessionRepo.getSession(req.params.sessionId);
-		if (!session) return res.status(404).json({ error: 'session not found' });
-		const injection = deps.injectionRegistry.get(session.sessionId, req.params.injectionId);
-		if (!injection) return res.status(404).json({ error: 'injection not found' });
-		return res.json(injection);
-	});
-
-	router.delete('/sessions/:sessionId/injections/:injectionId', (req, res) => {
-		const session = deps.sessionRepo.getSession(req.params.sessionId);
-		if (!session) return res.status(404).json({ error: 'session not found' });
-		const ok = deps.injectionRegistry.remove(session.sessionId, req.params.injectionId);
 		return res.status(ok ? 204 : 404).end();
 	});
 

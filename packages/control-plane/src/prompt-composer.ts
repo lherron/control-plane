@@ -1,25 +1,16 @@
-import type { CodeInjection, ProjectId, RunId, SessionId } from '@lherron/shared';
-import { createLogger } from '@lherron/shared';
-import type { InjectionRegistry } from './injection-registry.js';
+import type { ProjectId, RunId, SessionId } from '@lherron/shared';
 import { applyPromptPatches } from './prompt-patches.js';
 import type { RuntimePatchStore } from './runtime-patch-store.js';
-
-const log = createLogger({ component: 'control-plane' });
 
 export interface PromptComposeResult {
 	prompt: string;
 	patchedPrompt: string;
-	runInjections: CodeInjection[];
-	skillInjections: CodeInjection[];
-	hookInjections: CodeInjection[];
-	toolInjections: CodeInjection[];
 }
 
 export class PromptComposer {
 	constructor(
 		private readonly deps: {
 			runtimePatches: RuntimePatchStore;
-			injections: InjectionRegistry;
 		},
 	) {}
 
@@ -29,7 +20,7 @@ export class PromptComposer {
 		sessionId?: SessionId;
 		basePrompt: string;
 	}): PromptComposeResult {
-		const { projectId, runId, sessionId, basePrompt } = options;
+		const { sessionId, basePrompt } = options;
 
 		const sessionPatches = sessionId ? this.deps.runtimePatches.getSessionPatches(sessionId) : [];
 		const runPatches = sessionId ? this.deps.runtimePatches.consumeRunPatches(sessionId) : [];
@@ -41,34 +32,11 @@ export class PromptComposer {
 				? applyPromptPatches(basePrompt, userPromptPatches).after
 				: basePrompt;
 
-		const runInjections = sessionId ? this.deps.injections.consumeRunInjections(sessionId) : [];
-		const skillInjections = runInjections.filter((entry) => entry.kind === 'skill');
-		const hookInjections = runInjections.filter((entry) => entry.kind === 'hook');
-		const toolInjections = runInjections.filter((entry) => entry.kind === 'tool');
-
-		log.info('run.injections', {
-			message: 'Resolved runtime injections for run',
-			trace: { projectId, runId, sessionId },
-			data: {
-				skills: skillInjections.map((entry) => entry.name),
-				hooks: hookInjections.map((entry) => entry.name),
-				tools: toolInjections.map((entry) => entry.name),
-			},
-		});
-
-		const allSkillMarkdown = skillInjections.map((entry) => entry.markdown);
-		const prompt =
-			allSkillMarkdown.length > 0
-				? `${patchedPrompt}\n\n${allSkillMarkdown.join('\n\n')}`
-				: patchedPrompt;
+		const prompt = patchedPrompt;
 
 		return {
 			prompt,
 			patchedPrompt,
-			runInjections,
-			skillInjections,
-			hookInjections,
-			toolInjections,
 		};
 	}
 }

@@ -113,12 +113,10 @@ This plan implements the clean separation between Control-Plane (CP) and Agent-S
 - [x] **P2: Remove agent space skill injection from `PromptComposer`** - `packages/control-plane/src/prompt-composer.ts:32-36,56-57,63-69`
   - Remove `agentSpaceSkills?: AgentSpaceSkill[]` parameter
   - Remove skill markdown concatenation to prompt
-  - Keep runtime injection support (for CP-side runtime injections if still needed)
+  - **Update (2026-01-17):** Removed runtime injection support entirely with InjectionRegistry deletion
 
-- [ ] **P3: Evaluate `InjectionRegistry` fate** - `packages/control-plane/src/injection-registry.ts` (180 lines)
-  - ASP owns skill/hook/tool injection now
-  - Keep only if CP needs runtime prompt patches for non-ASP paths (mock/playback)
-  - Consider removing if no longer needed
+- [x] **P3: Evaluate `InjectionRegistry` fate** - `packages/control-plane/src/injection-registry.ts` (180 lines)
+  - **Decision (2026-01-17):** Deleted InjectionRegistry and injection endpoints; CP no longer supports runtime skill/hook/tool injection.
 
 ### 3.5 Remove spaces-config/spaces-execution Imports
 

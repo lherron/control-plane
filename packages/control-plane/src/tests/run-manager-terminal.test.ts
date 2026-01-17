@@ -12,7 +12,6 @@ import type {
 	SessionBackend,
 	SessionStatus,
 } from '@lherron/shared';
-import { InjectionRegistry } from '../injection-registry.js';
 import { Ledger } from '../ledger.js';
 import type { IRunOutputsRepository, ISessionRepository } from '../repository-interfaces.js';
 import { RunManager } from '../run-manager.js';
@@ -92,7 +91,6 @@ describe('RunManager terminal activation', () => {
 			runOutputs: createRunOutputs(),
 			stateDir: '/tmp/control-plane',
 			runtimePatches: new RuntimePatchStore(),
-			injections: new InjectionRegistry(),
 			sessionRepo: {} as ISessionRepository,
 			getGatewayConnected: () => true,
 			getProject: (projectId) => (projectId === project.projectId ? project : undefined),

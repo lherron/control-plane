@@ -7,7 +7,6 @@ import type { CatalogIntegrityChecker } from '../catalog-integrity.js';
 import type { WrkqIndexServiceDb } from '../db/repositories/wrkq-index-service.js';
 import type { EventHub } from '../event-hub.js';
 import type { GatewayConnection, GatewayServer } from '../gateway-server.js';
-import type { InjectionRegistry } from '../injection-registry.js';
 import type { Ledger } from '../ledger.js';
 import type { ProjectCodeMaterializer } from '../project-code-materializer.js';
 import type { ProjectCodeStore } from '../project-code-store.js';
@@ -47,7 +46,6 @@ export interface AdminRouterDeps {
 	projectCodeStore: ProjectCodeStore;
 	sessionBackends: SessionBackendRouter;
 	runtimePatches: RuntimePatchStore;
-	injectionRegistry: InjectionRegistry;
 	projectMaterializer: ProjectCodeMaterializer;
 	integrityChecker: CatalogIntegrityChecker;
 	wrkqIndex?: WrkqIndexServiceDb;
@@ -236,37 +234,6 @@ export const PostRunSchema = z.object({
 	maxTurns: z.number().int().positive().optional(),
 	metadata: z.record(z.string()).optional(),
 	attachments: z.array(RunAttachmentSchema).optional(),
-});
-
-export const SkillInjectionSchema = z.object({
-	name: z.string(),
-	description: z.string(),
-	markdown: z.string(),
-	scope: z.enum(['session', 'run']),
-	reason: z.string(),
-	actor: z.string(),
-	ttl: z.number().optional(),
-});
-
-export const HookInjectionSchema = z.object({
-	name: z.string(),
-	events: z.array(z.string()),
-	typescript: z.string(),
-	scope: z.enum(['session', 'run']),
-	reason: z.string(),
-	actor: z.string(),
-	ttl: z.number().optional(),
-});
-
-export const ToolInjectionSchema = z.object({
-	name: z.string(),
-	description: z.string(),
-	schema: z.record(z.unknown()),
-	typescript: z.string(),
-	scope: z.enum(['session', 'run']),
-	reason: z.string(),
-	actor: z.string(),
-	ttl: z.number().optional(),
 });
 
 export function handleValidationError(res: Response, error: ZodError): Response {
