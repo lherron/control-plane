@@ -5,6 +5,7 @@ import type {
 	SessionBackendKind,
 	SessionId,
 } from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
 import type { Ledger } from './ledger.js';
 import type { PermissionManager } from './permission-manager.js';
 import type { IProjectRepository } from './repository-interfaces.js';
@@ -12,6 +13,8 @@ import type { ISessionRepository } from './repository-interfaces.js';
 import type { RunManager } from './run-manager.js';
 import type { SessionLogManager } from './session-log-manager.js';
 import type { SessionObserver } from './session-observer.js';
+
+const log = createLogger({ component: 'control-plane' });
 
 /**
  * Unified hook event bus for external HTTP hooks and in-process backends.
@@ -32,6 +35,15 @@ export class HookEventBus {
 			sessionLogManager?: SessionLogManager;
 		},
 	) {}
+
+	isHookAllowed(projectId: ProjectId, hook: Record<string, unknown>): boolean {
+		const space = this.deps.registry.getProject(projectId);
+		const isPlayback = space?.sessionBackend?.kind === 'playback';
+		if (isPlayback) return true;
+		const cpRunId = typeof hook.cp_run_id === 'string' ? hook.cp_run_id : undefined;
+		const cpTerminalId = typeof hook.cp_terminal_id === 'string' ? hook.cp_terminal_id : undefined;
+		return Boolean(cpRunId || cpTerminalId);
+	}
 
 	/**
 	 * Resolve projectId from hook payload using various identifiers.
@@ -129,6 +141,16 @@ export class HookEventBus {
 	 * @param sessionId - Optional CP sessionId for session-scoped routing
 	 */
 	emitHook(projectId: ProjectId, hook: Record<string, unknown>, sessionId?: SessionId): void {
+		if (!this.isHookAllowed(projectId, hook)) {
+			const hookName = typeof hook.hook_event_name === 'string' ? hook.hook_event_name : 'unknown';
+			log.warn('hook.event.disallowed', {
+				message: 'Hook ignored (non-terminal/non-playback)',
+				trace: { projectId, sessionId },
+				data: { hookName },
+			});
+			return;
+		}
+
 		const hookName = typeof hook.hook_event_name === 'string' ? hook.hook_event_name : 'unknown';
 		const toolUseId = typeof hook.tool_use_id === 'string' ? hook.tool_use_id : undefined;
 		const hookSessionId = typeof hook.session_id === 'string' ? hook.session_id : undefined;
@@ -197,6 +219,16 @@ export class HookEventBus {
 		hook: Record<string, unknown>,
 		sessionId?: SessionId,
 	): Promise<HookPermissionResponse> {
+		if (!this.isHookAllowed(projectId, hook)) {
+			const hookName = typeof hook.hook_event_name === 'string' ? hook.hook_event_name : 'unknown';
+			log.warn('hook.permission.disallowed', {
+				message: 'Permission passthrough (non-terminal/non-playback)',
+				trace: { projectId, sessionId },
+				data: { hookName },
+			});
+			return { decision: 'allow' };
+		}
+
 		const hookName = typeof hook.hook_event_name === 'string' ? hook.hook_event_name : 'unknown';
 		const toolUseId = typeof hook.tool_use_id === 'string' ? hook.tool_use_id : undefined;
 		const hookSessionId = typeof hook.session_id === 'string' ? hook.session_id : undefined;

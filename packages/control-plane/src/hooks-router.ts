@@ -42,6 +42,13 @@ export function createHooksRouter(deps: {
 		const projectId = deps.hookEventBus.resolveProjectId(payload);
 
 		if (!projectId) return res.status(204).end();
+		if (!deps.hookEventBus.isHookAllowed(projectId, payload)) {
+			log.warn('hook.event.disallowed', {
+				message: 'Hook ignored (non-terminal/non-playback)',
+				trace: { projectId },
+			});
+			return res.status(204).end();
+		}
 
 		deps.recordings.recordHookIngress(projectId, '/hooks/event', body.meta, hook);
 
@@ -89,6 +96,14 @@ export function createHooksRouter(deps: {
 		if (!projectId) {
 			log.warn('hook.permission.passthrough', {
 				message: 'Unknown space, allowing pass-through',
+				data: { toolName },
+			});
+			const allow: HookPermissionResponse = { decision: 'allow' };
+			return res.status(200).json(allow);
+		}
+		if (!deps.hookEventBus.isHookAllowed(projectId, payload)) {
+			log.warn('hook.permission.passthrough', {
+				message: 'Hooks disabled for non-terminal/non-playback',
 				data: { toolName },
 			});
 			const allow: HookPermissionResponse = { decision: 'allow' };

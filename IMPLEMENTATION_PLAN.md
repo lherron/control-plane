@@ -249,11 +249,11 @@ Remaining `spaces-config` / `spaces-execution` imports to clean:
 
 ### 5.3 Evaluate Hook Event Infrastructure
 
-- [ ] **P3: Assess `HookEventBus` / `HookEventHandler` necessity**
+- [x] **P3: Assess `HookEventBus` / `HookEventHandler` necessity**
   - `packages/control-plane/src/hook-event-handler.ts` (231 lines)
-  - Currently processes hooks for tool events
   - ASP now emits tool events directly via `AgentEvent`
-  - Keep for playback/mock paths if still needed; remove from ASP path
+  - **Decision (2026-01-17):** Hooks are restricted to terminal (`cp_run_id`/`cp_terminal_id`) and playback runs.
+  - Hook ingress now drops non-terminal/non-playback hooks.
 
 ---
 
