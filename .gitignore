@@ -61,3 +61,6 @@ packages/admin-ui/playwright-report/
 
 # ASP cache
 .asp-cache.json
+
+# Ralph loop scripts
+*ralph*.sh

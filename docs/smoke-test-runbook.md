@@ -87,7 +87,7 @@ curl -s "$BASE/admin/sessions/$SESSION_ID" -H "$TOKEN" | jq .
 {
   "sessionId": "...",
   "projectId": "rex",
-  "backendKind": "agent-sdk-session",
+  "backendKind": "asp",
   "name": "Smoke Test Session",
   "source": { "kind": "batch" },
   "createdAt": ...
@@ -177,9 +177,9 @@ curl -s "$BASE/admin/sessions/$SESSION_ID/events" -H "$TOKEN" | jq '.events | le
 
 ---
 
-## Test 11: Resume While Running (Negative Test)
+## Test 11: Queue While Running
 
-Start a long-running prompt:
+Start a long-running prompt (use bash sleep to ensure it takes time):
 
 ```bash
 curl -s -X POST "$BASE/admin/runs" \
@@ -187,7 +187,7 @@ curl -s -X POST "$BASE/admin/runs" \
   -H 'Content-Type: application/json' \
   -d "{
     \"projectId\": \"$PROJECT\",
-    \"prompt\": \"Count slowly from 1 to 20, one number per line.\",
+    \"prompt\": \"Use Bash to run: for i in \$(seq 1 5); do echo \$i; sleep 1; done\",
     \"session\": {
       \"policy\": \"resume\",
       \"sessionId\": \"$SESSION_ID\"
@@ -195,7 +195,7 @@ curl -s -X POST "$BASE/admin/runs" \
   }" | jq .
 ```
 
-Immediately try to resume again:
+Immediately submit another run:
 
 ```bash
 curl -s -X POST "$BASE/admin/runs" \
@@ -211,25 +211,33 @@ curl -s -X POST "$BASE/admin/runs" \
   }" | jq .
 ```
 
-**Expected:**
+**Expected:** Second run is accepted with `status: "queued"`. It will execute after the first run completes.
+
 ```json
-{ "error": "session cannot be resumed until last run is completed" }
+{ "runId": "...", "sessionId": "...", "status": "queued" }
+```
+
+Verify both complete:
+
+```bash
+# Wait for both runs
+curl -s "$BASE/admin/sessions/$SESSION_ID/runs" -H "$TOKEN" | jq '.runs[] | {runId, status}'
 ```
 
 ---
 
-## Test 12: Resume After Cancel (Negative Test)
+## Test 12: Cancel and Resume
 
-Start a run and cancel it:
+Start a run, cancel it, then resume:
 
 ```bash
-# Start run
+# Start a long-running run
 RESULT=$(curl -s -X POST "$BASE/admin/runs" \
   -H "$TOKEN" \
   -H 'Content-Type: application/json' \
   -d "{
     \"projectId\": \"$PROJECT\",
-    \"prompt\": \"Write a very long essay about clouds.\",
+    \"prompt\": \"Use Bash to run: for i in \$(seq 1 30); do echo \$i; sleep 1; done\",
     \"session\": { \"policy\": \"new\", \"name\": \"Cancel Test\" }
   }")
 echo "$RESULT" | jq .
@@ -237,11 +245,17 @@ echo "$RESULT" | jq .
 CANCEL_RUN_ID=$(echo "$RESULT" | jq -r .runId)
 CANCEL_SESSION_ID=$(echo "$RESULT" | jq -r .sessionId)
 
+# Wait for it to start running (not just injecting)
+sleep 5
+curl -s "$BASE/admin/runs/$CANCEL_RUN_ID" -H "$TOKEN" | jq '.status'
+
 # Cancel it
 curl -s -X POST "$BASE/admin/runs/$CANCEL_RUN_ID/cancel" -H "$TOKEN" | jq .
 ```
 
-Try to resume the cancelled session:
+**Expected:** Cancel succeeds when run is in `running` state.
+
+Resume the cancelled session:
 
 ```bash
 curl -s -X POST "$BASE/admin/runs" \
@@ -257,10 +271,7 @@ curl -s -X POST "$BASE/admin/runs" \
   }" | jq .
 ```
 
-**Expected:**
-```json
-{ "error": "session cannot be resumed until last run is completed" }
-```
+**Expected:** New run starts successfully (session can be resumed after cancel).
 
 ---
 
@@ -273,8 +284,8 @@ curl -s -X POST "$BASE/admin/runs" \
 | Run completion | Wait endpoint returns completed status with output |
 | Session resume | Context maintained across runs |
 | Run history | Runs accumulate correctly per session |
-| Resume blocking | Cannot resume while run in progress |
-| Cancel handling | Cannot resume after cancelled run |
+| Run queuing | Additional runs queue and execute in order |
+| Cancel + resume | Session can be resumed after a cancelled run |
 
 ---
 
