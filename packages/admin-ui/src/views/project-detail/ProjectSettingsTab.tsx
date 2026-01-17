@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/contexts/ToastContext';
-import { useApiMutation } from '@/hooks';
-import { updateProject } from '@/lib/api-client';
+import { useApiMutation, useApiQuery } from '@/hooks';
+import { getHarnessCapabilities, updateProject } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import type { ProjectDetail, SessionBackendKind } from '@/types/api';
 import { Loader2, Save, Settings, X } from 'lucide-react';
@@ -19,13 +19,9 @@ export function ProjectSettingsTab({ project, onUpdated, autoEdit }: ProjectSett
 	const [hasInitialized, setHasInitialized] = useState(false);
 	const [editForm, setEditForm] = useState({
 		rootDir: '',
-		backendKind: 'pi' as SessionBackendKind,
+		backendKind: 'asp' as SessionBackendKind,
+		harness: '',
 		model: '',
-		provider: '',
-		systemPrompt: '',
-		codeSource: 'injected' as 'injected' | 'materialized',
-		materializedDir: '',
-		materializedCwd: 'project' as 'project' | 'materialized',
 		playbackRecordingId: '',
 		playbackSpeed: '',
 		playbackMaxDelayMs: '',
@@ -43,24 +39,9 @@ export function ProjectSettingsTab({ project, onUpdated, autoEdit }: ProjectSett
 				: 'custom';
 		setEditForm({
 			rootDir: project.rootDir,
-			backendKind: project.sessionBackend?.kind || 'pi',
-			model:
-				project.sessionBackend?.kind === 'pi' || project.sessionBackend?.kind === 'agent-sdk'
-					? project.sessionBackend.model || ''
-					: '',
-			provider: project.sessionBackend?.kind === 'pi' ? project.sessionBackend.provider || '' : '',
-			systemPrompt:
-				project.sessionBackend?.kind === 'pi' ? project.sessionBackend.systemPrompt || '' : '',
-			codeSource:
-				project.sessionBackend?.kind === 'pi'
-					? project.sessionBackend.codeSource || 'injected'
-					: 'injected',
-			materializedDir:
-				project.sessionBackend?.kind === 'pi' ? project.sessionBackend.materializedDir || '' : '',
-			materializedCwd:
-				project.sessionBackend?.kind === 'pi'
-					? project.sessionBackend.materializedCwd || 'project'
-					: 'project',
+			backendKind: project.sessionBackend?.kind || 'asp',
+			harness: project.sessionBackend?.kind === 'asp' ? project.sessionBackend.harness : '',
+			model: project.sessionBackend?.kind === 'asp' ? project.sessionBackend.model || '' : '',
 			playbackRecordingId:
 				project.sessionBackend?.kind === 'playback' ? project.sessionBackend.recordingId : '',
 			playbackSpeed:
@@ -80,6 +61,12 @@ export function ProjectSettingsTab({ project, onUpdated, autoEdit }: ProjectSett
 		setIsEditing(true);
 	}, [project]);
 
+	const { data: capabilities } = useApiQuery(
+		['harness-capabilities'],
+		() => getHarnessCapabilities(),
+		{ enabled: isEditing },
+	);
+
 	useEffect(() => {
 		if (autoEdit && !hasInitialized) {
 			startEditing();
@@ -87,14 +74,42 @@ export function ProjectSettingsTab({ project, onUpdated, autoEdit }: ProjectSett
 		}
 	}, [autoEdit, hasInitialized, startEditing]);
 
+	useEffect(() => {
+		if (!isEditing || editForm.backendKind !== 'asp') return;
+		if (editForm.harness) return;
+		const defaultHarness = capabilities?.harnesses?.[0]?.id;
+		if (defaultHarness) {
+			setEditForm((prev) => ({ ...prev, harness: defaultHarness }));
+		}
+	}, [capabilities, editForm.backendKind, editForm.harness, isEditing]);
+
 	const { mutate: doUpdateProject, isPending: isUpdating } = useApiMutation(
 		(updates: Parameters<typeof updateProject>[1]) => updateProject(project.projectId, updates),
 	);
 
 	const handleSave = async () => {
 		try {
+			if (editForm.backendKind === 'asp' && !editForm.harness) {
+				toast.error('Harness is required for ASP sessions');
+				return;
+			}
 			if (editForm.backendKind === 'playback' && !editForm.playbackRecordingId) {
 				toast.error('Recording ID is required for playback sessions');
+				return;
+			}
+
+			const harnessSpec = capabilities?.harnesses?.find((entry) => entry.id === editForm.harness);
+			if (editForm.backendKind === 'asp' && capabilities && !harnessSpec) {
+				toast.error('Selected harness is not supported by this ASP instance');
+				return;
+			}
+			if (
+				editForm.backendKind === 'asp' &&
+				editForm.model &&
+				harnessSpec &&
+				!harnessSpec.models.includes(editForm.model)
+			) {
+				toast.error('Selected model is not supported by the chosen harness');
 				return;
 			}
 
@@ -110,37 +125,23 @@ export function ProjectSettingsTab({ project, onUpdated, autoEdit }: ProjectSett
 						: { alwaysAllowTools: parsedTools };
 
 			const sessionBackend =
-				editForm.backendKind === 'pi'
+				editForm.backendKind === 'asp'
 					? {
-							kind: 'pi' as const,
+							kind: 'asp' as const,
+							harness: editForm.harness,
 							model: editForm.model || undefined,
-							provider: editForm.provider || undefined,
-							systemPrompt: editForm.systemPrompt || undefined,
-							codeSource: editForm.codeSource,
-							materializedDir: editForm.materializedDir || undefined,
-							materializedCwd: editForm.materializedCwd,
 						}
-					: editForm.backendKind === 'agent-sdk'
+					: editForm.backendKind === 'playback'
 						? {
-								kind: 'agent-sdk' as const,
-								model: editForm.model || undefined,
+								kind: 'playback' as const,
+								recordingId: editForm.playbackRecordingId,
+								speed: editForm.playbackSpeed ? Number(editForm.playbackSpeed) : undefined,
+								maxDelayMs: editForm.playbackMaxDelayMs
+									? Number(editForm.playbackMaxDelayMs)
+									: undefined,
+								loop: editForm.playbackLoop,
 							}
-						: editForm.backendKind === 'agent-sdk-session'
-							? {
-									kind: 'agent-sdk-session' as const,
-									model: editForm.model || undefined,
-								}
-							: editForm.backendKind === 'playback'
-								? {
-										kind: 'playback' as const,
-										recordingId: editForm.playbackRecordingId,
-										speed: editForm.playbackSpeed ? Number(editForm.playbackSpeed) : undefined,
-										maxDelayMs: editForm.playbackMaxDelayMs
-											? Number(editForm.playbackMaxDelayMs)
-											: undefined,
-										loop: editForm.playbackLoop,
-									}
-								: { kind: 'mock' as const };
+						: { kind: 'mock' as const };
 
 			await doUpdateProject({
 				rootDir: editForm.rootDir,
@@ -178,122 +179,73 @@ export function ProjectSettingsTab({ project, onUpdated, autoEdit }: ProjectSett
 					className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
 					disabled={!isEditing}
 				>
-					<option value="pi">pi</option>
-					<option value="agent-sdk">agent-sdk</option>
-					<option value="agent-sdk-session">agent-sdk-session</option>
+					<option value="asp">asp</option>
 					<option value="mock">mock</option>
 					<option value="playback">playback</option>
 				</select>
 			</div>
 
-			{editForm.backendKind === 'pi' && (
-				<>
+			{editForm.backendKind === 'asp' && (
+				<div className="space-y-4">
 					<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+						<div>
+							<label className="block text-sm font-medium mb-2">Harness</label>
+							<input
+								type="text"
+								list="asp-harness-options"
+								value={editForm.harness}
+								onChange={(e) => setEditForm({ ...editForm, harness: e.target.value })}
+								placeholder="agent-sdk"
+								className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+								disabled={!isEditing}
+							/>
+							{capabilities?.harnesses?.length ? (
+								<datalist id="asp-harness-options">
+									{capabilities.harnesses.map((entry) => (
+										<option key={entry.id} value={entry.id} />
+									))}
+								</datalist>
+							) : null}
+							{capabilities &&
+								editForm.harness &&
+								!capabilities.harnesses.some((entry) => entry.id === editForm.harness) && (
+									<p className="text-xs text-status-error mt-1">
+										Harness not available on this ASP instance.
+									</p>
+								)}
+						</div>
 						<div>
 							<label className="block text-sm font-medium mb-2">Model</label>
 							<input
 								type="text"
+								list="asp-model-options"
 								value={editForm.model}
 								onChange={(e) => setEditForm({ ...editForm, model: e.target.value })}
-								placeholder="claude-sonnet-4-20250514"
+								placeholder="api/opus-4-5"
 								className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
 								disabled={!isEditing}
 							/>
-						</div>
-						<div>
-							<label className="block text-sm font-medium mb-2">Provider</label>
-							<input
-								type="text"
-								value={editForm.provider}
-								onChange={(e) => setEditForm({ ...editForm, provider: e.target.value })}
-								placeholder="anthropic"
-								className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
-								disabled={!isEditing}
-							/>
-						</div>
-					</div>
-
-					<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-						<div>
-							<label className="block text-sm font-medium mb-2">Code Source</label>
-							<select
-								value={editForm.codeSource}
-								onChange={(e) =>
-									setEditForm({
-										...editForm,
-										codeSource: e.target.value as 'injected' | 'materialized',
-									})
-								}
-								className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-								disabled={!isEditing}
-							>
-								<option value="injected">injected</option>
-								<option value="materialized">materialized</option>
-							</select>
-						</div>
-						<div>
-							<label className="block text-sm font-medium mb-2">Materialized CWD</label>
-							<select
-								value={editForm.materializedCwd}
-								onChange={(e) =>
-									setEditForm({
-										...editForm,
-										materializedCwd: e.target.value as 'project' | 'materialized',
-									})
-								}
-								className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-								disabled={!isEditing}
-							>
-								<option value="project">project</option>
-								<option value="materialized">materialized</option>
-							</select>
+							{capabilities?.harnesses ? (
+								<datalist id="asp-model-options">
+									{capabilities.harnesses
+										.find((entry) => entry.id === editForm.harness)
+										?.models.map((model) => <option key={model} value={model} />) ?? null}
+								</datalist>
+							) : null}
+							{capabilities &&
+								editForm.model &&
+								capabilities.harnesses
+									.find((entry) => entry.id === editForm.harness)
+									?.models.includes(editForm.model) === false && (
+									<p className="text-xs text-status-error mt-1">
+										Model not supported for this harness.
+									</p>
+								)}
 						</div>
 					</div>
-
-					<div>
-						<label className="block text-sm font-medium mb-2">Materialized Directory</label>
-						<input
-							type="text"
-							value={editForm.materializedDir}
-							onChange={(e) => setEditForm({ ...editForm, materializedDir: e.target.value })}
-							placeholder="/path/to/materialized"
-							className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
-							disabled={!isEditing}
-						/>
-						<p className="text-xs text-muted-foreground mt-1">
-							Leave empty to use the default materialized path in the state dir.
-						</p>
-					</div>
-
-					<div>
-						<label className="block text-sm font-medium mb-2">System Prompt</label>
-						<textarea
-							value={editForm.systemPrompt}
-							onChange={(e) => setEditForm({ ...editForm, systemPrompt: e.target.value })}
-							placeholder="Optional system prompt for sessions..."
-							rows={4}
-							className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring resize-none"
-							disabled={!isEditing}
-						/>
-					</div>
-				</>
-			)}
-
-			{(editForm.backendKind === 'agent-sdk' || editForm.backendKind === 'agent-sdk-session') && (
-				<div>
-					<label className="block text-sm font-medium mb-2">Model</label>
-					<select
-						value={editForm.model}
-						onChange={(e) => setEditForm({ ...editForm, model: e.target.value })}
-						className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring"
-						disabled={!isEditing}
-					>
-						<option value="">inherit</option>
-						<option value="haiku">haiku</option>
-						<option value="sonnet">sonnet</option>
-						<option value="opus">opus</option>
-						<option value="opus-4-5">opus-4-5</option>
-					</select>
+					<p className="text-xs text-muted-foreground">
+						Harness picks the ASP runtime; model must be supported by the selected harness.
+					</p>
 				</div>
 			)}
 

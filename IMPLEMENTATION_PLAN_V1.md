@@ -1,0 +1,44 @@
+# Implementation Plan
+- [ ] Dependency: agent-spaces repo delivers the new public client and harness interface (see `../agent-spaces/IMPLEMENTATION_PLAN.md`)
+  - [ ] Publish `createAgentSpacesClient` with `runTurn`/`resolve`/`describe`/`getHarnessCapabilities`.
+  - [ ] Emit `AgentEvent` stream with `seq`/`ts` and `harnessSessionId`; auto-approve permissions.
+  - [ ] Support `SpaceSpec` targetName+targetDir, `aspHome`, `env`, attachments; map error codes.
+- [ ] Align control-plane data model + config to the new ASP boundary
+  - [ ] Replace `SessionBackendKind/SessionBackendConfig` with harness+model config (model as string).
+  - [ ] Change `aspTarget` to store targetName only; derive targetDir from project root.
+  - [ ] Simplify agent-spaces config to `aspHome` only; remove registry/lock/refresh flags.
+  - [ ] Update shared/admin/ws schemas, CLI, and admin UI types for new harness fields.
+  - [ ] Decide where `harnessSessionId` lives in `SessionRecord` and update persistence/migrations.
+- [ ] Remove CP-side agent-spaces materialization and skill/hook/tool injection
+  - [ ] Delete `AgentSpacesService`/`AgentSpacesPreparer` usage and any `spaces-config`/`spaces-execution` imports.
+  - [ ] Remove prompt injection of agent space skills in `PromptComposer`/`RunStarter`.
+  - [ ] Decide what to do with `InjectionRegistry`/project code materialization and remove from run path.
+- [ ] Rebuild `@lherron/session-agent-spaces` as the ASP adapter
+  - [ ] Use `createAgentSpacesClient()` and call `runTurn` with `externalSessionId`/`externalRunId`.
+  - [ ] Build `SpaceSpec` from `agentSpaces` or `aspTarget` (targetName + targetDir).
+  - [ ] Persist/restore `harnessSessionId` on SessionRecord and include it on subsequent `runTurn` calls.
+  - [ ] Cache `getHarnessCapabilities`, validate harness+model, surface `model_not_supported`.
+  - [ ] Retire agent-sdk/pi routing inside the adapter; keep playback/mock in CP if needed.
+- [ ] Replace hook/permission plumbing with AgentEvent bridge
+  - [ ] Add `AgentEvent -> RexSessionEvent` adapter (message, message_delta, tool_call, tool_result, log, state, complete).
+  - [ ] Update `RunManager`/`RunCompleter` to complete runs from `complete` events and store final output.
+  - [ ] Remove `HookEventBus`/`HookEventHandler` dependencies from ASP runs; keep for playback/mock if needed.
+- [ ] Enforce session serialization and continuity
+  - [ ] Ensure every run has a CP session (externalSessionId) before dispatching `runTurn`.
+  - [ ] Verify run queue blocks parallel turns per session and remove bypass paths (hook runs/terminal flows).
+  - [ ] Handle `harness_session_not_found` by clearing stored `harnessSessionId` or surfacing error per policy.
+- [ ] Attachments and env passthrough
+  - [ ] Define attachment storage pipeline (download gateway URLs to local files under stateDir/media).
+  - [ ] Update `AttachmentRef` and run persistence to record absolute paths passed to ASP.
+  - [ ] Pass env through unchanged and remove CP-specific env parsing.
+- [ ] Permissions disabled (ASP boundary)
+  - [ ] Remove CP permission hooks from session-agent-spaces and skip permission states for ASP runs.
+  - [ ] Update UI/event handling to avoid awaiting permission for ASP turns.
+- [ ] Admin/API/UI for harness controls and inventory
+  - [ ] Add admin endpoints to proxy `getHarnessCapabilities`, `resolve`, and `describe` (debug inventory).
+  - [ ] Update admin UI/CLI forms to select harness id + model string and show `harnessSessionId`.
+  - [ ] Update run/session views to drop `sdkSessionId` assumptions or map to harness session.
+- [ ] Tests and cleanup
+  - [ ] Replace agent-spaces-preparer/pi adapter tests with AgentEvent bridge tests.
+  - [ ] Add tests for `harnessSessionId` persistence, `model_not_supported`, `harness_session_not_found`.
+  - [ ] Remove unused deps/backends (`spaces-config`, `spaces-execution`, old session backends) and fix builds/lint.

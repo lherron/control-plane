@@ -15,28 +15,28 @@ export const mockProjects: ProjectConfig[] = [
 		projectId: 'rex-core',
 		rootDir: '/spaces/rex-core',
 		createdAt: '2024-12-20T10:00:00Z',
-		sessionBackend: { kind: 'pi', model: 'claude-3-5-sonnet' },
+		sessionBackend: { kind: 'asp', harness: 'agent-sdk', model: 'api/sonnet-4' },
 		permissionPolicy: { alwaysAllowTools: [] },
 	},
 	{
 		projectId: 'analytics-service',
 		rootDir: '/spaces/analytics',
 		createdAt: '2024-12-19T15:30:00Z',
-		sessionBackend: { kind: 'agent-sdk' },
+		sessionBackend: { kind: 'asp', harness: 'agent-sdk', model: 'api/haiku-4' },
 		permissionPolicy: { alwaysAllowTools: ['*'] },
 	},
 	{
 		projectId: 'frontend-app',
 		rootDir: '/spaces/frontend',
 		createdAt: '2024-12-18T09:15:00Z',
-		sessionBackend: { kind: 'pi', model: 'claude-3-5-haiku' },
+		sessionBackend: { kind: 'asp', harness: 'pi-sdk', model: 'api/sonnet-4' },
 		permissionPolicy: { alwaysAllowTools: [] },
 	},
 	{
 		projectId: 'data-pipeline',
 		rootDir: '/spaces/data-pipeline',
 		createdAt: '2024-12-17T14:00:00Z',
-		sessionBackend: { kind: 'pi' },
+		sessionBackend: { kind: 'asp', harness: 'agent-sdk' },
 		permissionPolicy: { alwaysAllowTools: [] },
 	},
 ];
@@ -50,7 +50,8 @@ export const mockSessions: SessionRecord[] = [
 		createdAt: '2024-12-22T08:00:00Z',
 		lastActivityAt: '2024-12-22T11:45:00Z',
 		name: 'Feature Development',
-		backendKind: 'pi',
+		backendKind: 'asp',
+		harnessSessionId: 'hs-001',
 		gatewayMeta: {
 			gatewayId: 'discord-main',
 			gatewayKind: 'discord',
@@ -65,7 +66,8 @@ export const mockSessions: SessionRecord[] = [
 		createdAt: '2024-12-22T09:30:00Z',
 		lastActivityAt: '2024-12-22T11:30:00Z',
 		name: 'Bug Investigation',
-		backendKind: 'agent-sdk',
+		backendKind: 'asp',
+		harnessSessionId: 'hs-002',
 		gatewayMeta: {
 			gatewayId: 'terminal-dev',
 			gatewayKind: 'terminal',
@@ -78,7 +80,7 @@ export const mockSessions: SessionRecord[] = [
 		createdAt: '2024-12-21T16:00:00Z',
 		lastActivityAt: '2024-12-21T18:30:00Z',
 		name: 'Component Refactor',
-		backendKind: 'pi',
+		backendKind: 'asp',
 	},
 	{
 		sessionId: 'sess-004',
@@ -88,7 +90,7 @@ export const mockSessions: SessionRecord[] = [
 		lastActivityAt: '2024-12-21T10:45:00Z',
 		name: 'Failed Migration',
 		description: 'Session crashed during database migration',
-		backendKind: 'pi',
+		backendKind: 'asp',
 	},
 	{
 		sessionId: 'sess-005',
@@ -97,7 +99,7 @@ export const mockSessions: SessionRecord[] = [
 		createdAt: '2024-12-20T08:00:00Z',
 		lastActivityAt: '2024-12-20T12:00:00Z',
 		name: 'ETL Script Review',
-		backendKind: 'pi',
+		backendKind: 'asp',
 	},
 ];
 

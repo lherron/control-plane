@@ -11,23 +11,19 @@ export interface ProjectConfig {
 	 * merged at runtime with later spaces taking precedence for conflicts.
 	 */
 	agentSpaces?: string[];
+	aspTarget?: {
+		targetName: string;
+	};
 	code?: ProjectCodeRegistry;
 }
 
-export type SessionBackendKind = 'pi' | 'agent-sdk' | 'agent-sdk-session' | 'mock' | 'playback';
+export type SessionBackendKind = 'asp' | 'mock' | 'playback';
 
 export type SessionBackendConfig =
 	| {
-			kind: 'agent-sdk';
-			model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' | 'inherit';
-			allowedTools?: string[];
-			cwdMode?: 'space_root' | 'rex_state_dir';
-	  }
-	| {
-			kind: 'agent-sdk-session';
-			model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5' | 'inherit';
-			allowedTools?: string[];
-			cwdMode?: 'space_root' | 'rex_state_dir';
+			kind: 'asp';
+			harness: string;
+			model?: string;
 	  }
 	| {
 			kind: 'mock';
@@ -38,18 +34,6 @@ export type SessionBackendConfig =
 			speed?: number;
 			maxDelayMs?: number;
 			loop?: boolean;
-	  }
-	| {
-			kind: 'pi';
-			model?: string;
-			provider?: string;
-			thinkingLevel?: 'none' | 'low' | 'medium' | 'high';
-			additionalTools?: string[];
-			persistSessions?: boolean;
-			systemPrompt?: string;
-			codeSource?: 'injected' | 'materialized';
-			materializedDir?: string;
-			materializedCwd?: 'project' | 'materialized';
 	  };
 
 export interface PermissionPolicy {
@@ -95,13 +79,23 @@ export interface SessionRecord {
 	backend?: SessionBackendRef;
 	gatewayMeta?: GatewayMeta;
 	runCount?: number;
+	harnessSessionId?: string;
 }
 
 export type SessionStatus = 'active' | 'idle' | 'archived' | 'error';
 
 export interface SessionBackendRef {
-	backendKind: SessionBackendKind;
-	backend?: SessionBackendConfig;
+	sessionId?: string;
+	sessionPath?: string;
+	config?: Record<string, unknown>;
+	harnessSessionId?: string;
+}
+
+export interface HarnessCapabilities {
+	harnesses: Array<{
+		id: string;
+		models: string[];
+	}>;
 }
 
 export interface GatewayMeta {

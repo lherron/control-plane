@@ -457,6 +457,8 @@ export interface GatewaySessionInput {
 		filename?: string;
 		contentType?: string;
 	}>;
+	/** Optional environment variables to pass through to the session backend. */
+	env?: Record<string, string>;
 	/** UI handle for routing responses */
 	ui?: UiHandle;
 	/** Metadata for routing/tracing */

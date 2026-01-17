@@ -1,24 +1,21 @@
 #!/usr/bin/env node
-import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentSpacesBackend, AspClientBackend } from '@lherron/session-agent-spaces';
+import { AspClientBackend } from '@lherron/session-agent-spaces';
 import type {
 	GatewayAction,
 	GatewaySessionAction,
 	GatewaySessionInput,
 	GatewaySessionSubscribe,
 	NormalizedInput,
-	ProjectId,
 	SessionBackendKind,
 } from '@lherron/shared';
 import { type Logger, createLogger } from '@lherron/shared';
 import { BasicSidecarResponder } from '@lherron/sidecar';
 import express from 'express';
-import { AgentSpacesService } from './agent-spaces-integration.js';
 
 const log = createLogger({ component: 'control-plane' });
 import { createAdminRouter } from './admin-router.js';
@@ -256,11 +253,6 @@ async function main(): Promise<void> {
 	});
 	const wrkqWriteQueue = new WrkqWriteQueue();
 
-	// Agent Spaces service for composable expertise modules
-	const agentSpaces = new AgentSpacesService(cfg.agentSpaces);
-	agentSpaces.start();
-	process.on('beforeExit', () => agentSpaces.stop());
-
 	// Ghostty terminal API client
 	const ghosttyClient = new GhosttyClient(cfg.ghosttyApiHost, cfg.ghosttyApiPort);
 
@@ -393,111 +385,11 @@ async function main(): Promise<void> {
 	const backendFactories = new Map<SessionBackendKind, SessionBackendFactory>();
 	backendFactories.set('mock', () => new MockSessionBackend());
 
-	const agentSdkHookEventBus = {
-		emitHook: (projectId: ProjectId, hook: Record<string, unknown>) => {
-			recordings.recordHookIngress(
-				projectId,
-				'sdk',
-				{
-					hookRunId: `sdk-${randomUUID()}`,
-					pid: process.pid,
-					ts: Date.now(),
-					host: os.hostname(),
-				},
-				hook,
-			);
-			getHookEventBus().emitHook(projectId, hook);
-		},
-		requestPermission: async (projectId: ProjectId, hook: Record<string, unknown>) => {
-			const capturedAt = Date.now();
-			const meta = {
-				hookRunId: `sdk-${randomUUID()}`,
-				pid: process.pid,
-				ts: capturedAt,
-				host: os.hostname(),
-			};
-			const decision = await getHookEventBus().requestPermission(projectId, hook);
-			recordings.recordPermissionResponse(projectId, 'sdk', meta, hook, decision, {
-				capturedAt,
-			});
-			return decision;
-		},
-		isToolAutoAllowed: (projectId: ProjectId, toolName: string) =>
-			getHookEventBus().isToolAutoAllowed(projectId, toolName),
-	};
-
-	const piHookEventBus = {
-		emitHook: (projectId: ProjectId, hook: Record<string, unknown>) => {
-			recordings.recordHookIngress(
-				projectId,
-				'pi',
-				{
-					hookRunId: `pi-${randomUUID()}`,
-					pid: process.pid,
-					ts: Date.now(),
-					host: os.hostname(),
-				},
-				hook,
-			);
-			getHookEventBus().emitHook(projectId, hook);
-		},
-		requestPermission: async (projectId: ProjectId, hook: Record<string, unknown>) => {
-			const capturedAt = Date.now();
-			const meta = {
-				hookRunId: `pi-${randomUUID()}`,
-				pid: process.pid,
-				ts: capturedAt,
-				host: os.hostname(),
-			};
-			const decision = await getHookEventBus().requestPermission(projectId, hook);
-			recordings.recordPermissionResponse(projectId, 'pi', meta, hook, decision, {
-				capturedAt,
-			});
-			return decision;
-		},
-		isToolAutoAllowed: (projectId: ProjectId, toolName: string) =>
-			getHookEventBus().isToolAutoAllowed(projectId, toolName),
-	};
-
 	const agentSdkDefaults = {
 		defaultModel:
 			(process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') ?? 'opus',
 		defaultAllowedTools: process.env.CP_AGENT_SDK_ALLOWED_TOOLS?.split(','),
 	};
-
-	const piDefaults = {
-		defaultModel: process.env.CP_PI_MODEL,
-		defaultProvider: process.env.CP_PI_PROVIDER,
-		defaultThinkingLevel:
-			(process.env.CP_PI_THINKING_LEVEL as 'none' | 'low' | 'medium' | 'high') ?? 'none',
-		stateDir: cfg.stateDir,
-		injectionProvider: injectionRegistry,
-		agentSpaces,
-	};
-
-	// Factory for the legacy AgentSpacesBackend (routes internally to agent-sdk/pi-sdk)
-	const createLegacyAgentSpacesBackend = () =>
-		new AgentSpacesBackend({
-			getProject: (projectId) => registry.getProject(projectId),
-			agentSdkHookEventBus,
-			piHookEventBus,
-			emitRexEvent: (projectId, event, runId) => getEventHub().emit(projectId, event, runId),
-			agentSdkOptions: agentSdkDefaults,
-			agentSdkSessionOptions: agentSdkDefaults,
-			piOptions: piDefaults,
-			onSdkSessionId: (sessionId, sdkSessionId) => {
-				const session = sessionRepo.getSession(sessionId);
-				if (!session) return;
-				const existing = session.backend?.sessionId;
-				if (existing === sdkSessionId) return;
-				sessionRepo.updateBackendRef(sessionId, {
-					...(session.backend ?? {}),
-					sessionId: sdkSessionId,
-				});
-			},
-			getSession: (sessionId) => sessionRepo.getSession(sessionId),
-			defaultHarness,
-		});
 
 	// Factory for the new AspClientBackend (uses public createAgentSpacesClient API)
 	const createAspClientBackend = () =>
@@ -516,16 +408,11 @@ async function main(): Promise<void> {
 		});
 
 	// Register the ASP backend factory - handles all real agent backends
-	// Use AspClientBackend when CP_USE_ASP_CLIENT=1, otherwise use legacy AgentSpacesBackend
-	if (cfg.useAspClient) {
-		log.info('cp.backend.asp-client', {
-			message: 'Using new AspClientBackend for ASP sessions',
-			data: { aspHome: cfg.agentSpaces.aspHome, defaultHarness },
-		});
-		backendFactories.set('asp', createAspClientBackend);
-	} else {
-		backendFactories.set('asp', createLegacyAgentSpacesBackend);
-	}
+	log.info('cp.backend.asp-client', {
+		message: 'Using AspClientBackend for ASP sessions',
+		data: { aspHome: cfg.agentSpaces.aspHome, defaultHarness },
+	});
+	backendFactories.set('asp', createAspClientBackend);
 	backendFactories.set(
 		'playback',
 		() =>
@@ -591,7 +478,6 @@ async function main(): Promise<void> {
 		stateDir: cfg.stateDir,
 		runtimePatches,
 		injections: injectionRegistry,
-		agentSpaces: agentSpaces ?? undefined,
 		sessionRepo,
 		getGatewayConnected: (gatewayId) => gatewayServer.isConnected(gatewayId),
 		getProject: (projectId) => registry.getProject(projectId),
@@ -806,6 +692,7 @@ async function main(): Promise<void> {
 			ui: input.ui ?? { gatewayId, kind: 'stream', id: 'main' },
 			content: input.content,
 			attachments: input.attachments,
+			env: input.env,
 			metadata: {
 				...input.metadata,
 				// Pass sessionId in metadata for downstream processing

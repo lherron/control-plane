@@ -18,7 +18,6 @@ import type {
 	ProjectCode,
 	ProjectDematerializeResponse,
 	ProjectMaterializedManifest,
-	SessionBackendConfig,
 } from '@/types/api';
 import {
 	AlertTriangle,
@@ -34,7 +33,7 @@ import {
 	UploadCloud,
 	Wrench,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CodeEditorModal, type CodeEditorState } from './code/CodeEditorModal';
 import { CodeSection } from './code/CodeSection';
 import { SkillResourcesModal } from './code/SkillResourcesModal';
@@ -44,10 +43,9 @@ const POLLING_INTERVAL = 30000;
 
 interface ProjectCodeTabProps {
 	projectId: string;
-	sessionBackend?: SessionBackendConfig;
 }
 
-export function ProjectCodeTab({ projectId, sessionBackend }: ProjectCodeTabProps) {
+export function ProjectCodeTab({ projectId }: ProjectCodeTabProps) {
 	const toast = useToast();
 	const [searchQuery, setSearchQuery] = useState('');
 	const [filterKind, setFilterKind] = useState<'all' | ProjectCode['kind']>('all');
@@ -66,20 +64,12 @@ export function ProjectCodeTab({ projectId, sessionBackend }: ProjectCodeTabProp
 		refetchInterval: POLLING_INTERVAL,
 	});
 
-	const initialMaterializedDir =
-		sessionBackend && sessionBackend.kind === 'pi' ? sessionBackend.materializedDir || '' : '';
-	const [materializeDirOverride, setMaterializeDirOverride] = useState(initialMaterializedDir);
+	const [materializeDirOverride, setMaterializeDirOverride] = useState('');
 	const [deleteMissing, setDeleteMissing] = useState(true);
 	const [lastManifest, setLastManifest] = useState<ProjectMaterializedManifest | null>(null);
 	const [lastDematerialize, setLastDematerialize] = useState<ProjectDematerializeResponse | null>(
 		null,
 	);
-
-	useEffect(() => {
-		if (sessionBackend && sessionBackend.kind === 'pi') {
-			setMaterializeDirOverride(sessionBackend.materializedDir || '');
-		}
-	}, [sessionBackend]);
 
 	const { mutate: doCreateCode, isPending: isCreating } = useApiMutation(
 		(payload: Parameters<typeof createProjectCode>[1]) => createProjectCode(projectId, payload),

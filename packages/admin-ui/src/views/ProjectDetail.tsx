@@ -270,9 +270,7 @@ export function ProjectDetail() {
 				/>
 			)}
 
-			{activeTab === 'code' && (
-				<ProjectCodeTab projectId={space.projectId} sessionBackend={space.sessionBackend} />
-			)}
+			{activeTab === 'code' && <ProjectCodeTab projectId={space.projectId} />}
 
 			{activeTab === 'settings' && (
 				<ProjectSettingsTab project={space} onUpdated={() => refetch()} autoEdit />

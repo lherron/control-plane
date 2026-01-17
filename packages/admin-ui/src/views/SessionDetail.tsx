@@ -10,6 +10,7 @@ import {
 	Activity,
 	ArrowLeft,
 	Clock,
+	Hash,
 	Radio,
 	RefreshCw,
 	Terminal,
@@ -158,6 +159,13 @@ export function SessionDetail() {
 						<span className="text-xs uppercase tracking-wider">Backend</span>
 					</div>
 					<span className="font-mono text-sm">{session.backendKind}</span>
+					<div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+						<Hash className="w-3 h-3" />
+						<span className="uppercase tracking-wider">Harness Session</span>
+					</div>
+					<span className="mt-1 block font-mono text-xs text-muted-foreground break-all">
+						{session.harnessSessionId || 'not assigned'}
+					</span>
 				</div>
 
 				<div className="rounded-lg border border-border bg-card p-4">

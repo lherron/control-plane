@@ -281,6 +281,20 @@ export class AspClientBackend implements SessionBackend {
 		return this.capabilitiesPromise;
 	}
 
+	async resolveSpec(spec: SpaceSpec): Promise<Awaited<ReturnType<AgentSpacesClient['resolve']>>> {
+		return this.client.resolve({
+			aspHome: this.deps.config.aspHome,
+			spec,
+		});
+	}
+
+	async describeSpec(spec: SpaceSpec): Promise<Awaited<ReturnType<AgentSpacesClient['describe']>>> {
+		return this.client.describe({
+			aspHome: this.deps.config.aspHome,
+			spec,
+		});
+	}
+
 	/**
 	 * Validate that the harness and model combination is supported.
 	 * Returns an error message if invalid, null if valid.
@@ -357,6 +371,7 @@ export class AspClientBackend implements SessionBackend {
 		text: string,
 		opts?: {
 			attachments?: AttachmentRef[];
+			env?: Record<string, string>;
 			runId?: string;
 			sessionId?: SessionId;
 			workItemId?: WorkItemId;
@@ -448,6 +463,7 @@ export class AspClientBackend implements SessionBackend {
 			model,
 			harnessSessionId: sessionId,
 			cwd: project.rootDir,
+			env: opts?.env,
 			prompt: text,
 			attachments: attachmentPaths,
 			callbacks: { onEvent },

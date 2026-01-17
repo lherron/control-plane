@@ -37,6 +37,7 @@ export class MockSessionBackend implements SessionBackend {
 		text: string,
 		opts?: {
 			attachments?: AttachmentRef[];
+			env?: Record<string, string>;
 			runId?: string;
 			sessionId?: string;
 			workItemId?: WorkItemId;

@@ -30,19 +30,7 @@ export interface ControlPlaneConfig {
 	agentSpaces: {
 		/** Spaces home directory. Reads CP_SPACES_HOME or ASP_HOME. Default: ~/.asp */
 		aspHome: string;
-		/** Registry git repo path override (defaults to <aspHome>/repo). */
-		registryPath?: string;
-		/** Directory for storing per-project spaces lock files. */
-		lockDir: string;
-		/** How long to keep materialized spaces (ms). Default: 1 hour */
-		materializeTtlMs: number;
-		/** Whether to fetch registry updates when resolving (default: true). */
-		fetchRegistry: boolean;
-		/** Force re-materialization even if cached (default: false). */
-		refresh: boolean;
 	};
-	/** Use the new AspClientBackend instead of AgentSpacesBackend for 'asp' sessions (default: false). */
-	useAspClient: boolean;
 }
 
 export function loadConfig(): ControlPlaneConfig {
@@ -73,22 +61,9 @@ export function loadConfig(): ControlPlaneConfig {
 	if (!process.env.CP_SPACES_HOME && process.env.ASP_HOME) {
 		warnLegacyEnv('ASP_HOME', 'CP_SPACES_HOME');
 	}
-	const agentSpacesRegistryPath =
-		process.env.CP_SPACES_REGISTRY_PATH || process.env.ASP_REGISTRY_PATH;
-	if (!process.env.CP_SPACES_REGISTRY_PATH && process.env.ASP_REGISTRY_PATH) {
-		warnLegacyEnv('ASP_REGISTRY_PATH', 'CP_SPACES_REGISTRY_PATH');
-	}
 	const agentSpaces = {
 		aspHome,
-		registryPath: agentSpacesRegistryPath || undefined,
-		lockDir: process.env.CP_SPACES_LOCK_DIR || join(stateDir, 'spaces'),
-		materializeTtlMs: Number(process.env.CP_SPACES_MATERIALIZE_TTL_MS) || 3600000, // 1 hour
-		fetchRegistry: process.env.CP_SPACES_FETCH_REGISTRY !== '0',
-		refresh: process.env.CP_SPACES_REFRESH === '1',
 	};
-
-	// Use new AspClientBackend instead of AgentSpacesBackend for ASP sessions
-	const useAspClient = process.env.CP_USE_ASP_CLIENT === '1';
 
 	return {
 		host,
@@ -107,6 +82,5 @@ export function loadConfig(): ControlPlaneConfig {
 		ghosttyApiPort,
 		ghosttyApiHost,
 		agentSpaces,
-		useAspClient,
 	};
 }

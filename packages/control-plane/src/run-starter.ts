@@ -3,12 +3,12 @@ import type {
 	ProjectConfig,
 	ProjectId,
 	Run,
+	RunId,
 	SessionBackend,
 	SessionId,
 	SessionRecord,
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type { AgentSpacesPreparer } from './agent-spaces-preparer.js';
 import type { Ledger } from './ledger.js';
 import type { PromptComposer } from './prompt-composer.js';
 import { resolveAgentConfig } from './work-items/agent-config-resolver.js';
@@ -31,11 +31,15 @@ export class RunStarter {
 		private readonly deps: {
 			session: SessionBackend;
 			ledger: Ledger;
-			agentSpacesPreparer: AgentSpacesPreparer;
 			promptComposer: PromptComposer;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
 			getSession: (sessionId: SessionId) => SessionRecord | undefined;
+			resolveAttachments?: (input: {
+				attachments?: Run['input']['attachments'];
+				projectId: ProjectId;
+				runId: RunId;
+			}) => Promise<Run['input']['attachments'] | undefined>;
 		},
 	) {}
 
@@ -58,16 +62,7 @@ export class RunStarter {
 		const backendKindOverride = role?.agentConfig?.backendKind;
 
 		// Get session record for session-aware backend initialization
-		let sessionRecord = sessionId ? this.deps.getSession(sessionId) : undefined;
-
-		const { skills: agentSpaceSkills, sessionRecord: preparedSessionRecord } =
-			await this.deps.agentSpacesPreparer.prepare({
-				project,
-				run,
-				sessionId,
-				sessionRecord,
-			});
-		sessionRecord = preparedSessionRecord ?? sessionRecord;
+		const sessionRecord = sessionId ? this.deps.getSession(sessionId) : undefined;
 
 		try {
 			await this.deps.session.ensureStarted(project, sessionRecord);
@@ -95,11 +90,19 @@ export class RunStarter {
 			runId: run.runId,
 			sessionId,
 			basePrompt: run.input.content,
-			agentSpaceSkills,
 		});
 
+		const resolvedAttachments = this.deps.resolveAttachments
+			? await this.deps.resolveAttachments({
+					attachments: run.input.attachments,
+					projectId: run.projectId,
+					runId: run.runId,
+				})
+			: run.input.attachments;
+
 		await this.deps.session.sendUserPrompt(run.projectId, injectedPrompt, {
-			attachments: run.input.attachments,
+			attachments: resolvedAttachments,
+			env: run.input.env,
 			runId: run.runId,
 			sessionId,
 			// Pass work item context for CP-aware agents

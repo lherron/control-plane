@@ -17,8 +17,7 @@ import type {
 	SessionRecord,
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type { AgentSpacesService } from './agent-spaces-integration.js';
-import { AgentSpacesPreparer } from './agent-spaces-preparer.js';
+import { resolveAttachmentRefs } from './attachments.js';
 import { HookEventHandler } from './hook-event-handler.js';
 import type { InjectionRegistry } from './injection-registry.js';
 import type { Ledger } from './ledger.js';
@@ -105,7 +104,6 @@ export class RunManager {
 	private readonly turnIds = new Map<RunId, string>();
 	private readonly assistantDrafts = new Map<RunId, string>();
 	private onRunCompletedCallback?: (projectId: ProjectId) => Promise<void>;
-	private readonly agentSpacesPreparer: AgentSpacesPreparer;
 	private readonly promptComposer: PromptComposer;
 	private readonly runStarter: RunStarter;
 	private readonly hookEventHandler: HookEventHandler;
@@ -120,7 +118,6 @@ export class RunManager {
 			stateDir: string;
 			runtimePatches: RuntimePatchStore;
 			injections: InjectionRegistry;
-			agentSpaces?: AgentSpacesService;
 			sessionRepo: ISessionRepository;
 			getGatewayConnected: (gatewayId: GatewayId) => boolean;
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
@@ -129,11 +126,6 @@ export class RunManager {
 		},
 	) {
 		this.store = new RunStore({ runHistory: deps.runHistory });
-		this.agentSpacesPreparer = new AgentSpacesPreparer({
-			agentSpaces: deps.agentSpaces,
-			injections: deps.injections,
-			sessionRepo: deps.sessionRepo,
-		});
 		this.promptComposer = new PromptComposer({
 			runtimePatches: deps.runtimePatches,
 			injections: deps.injections,
@@ -141,11 +133,16 @@ export class RunManager {
 		this.runStarter = new RunStarter({
 			session: deps.session,
 			ledger: deps.ledger,
-			agentSpacesPreparer: this.agentSpacesPreparer,
 			promptComposer: this.promptComposer,
 			getGatewayConnected: deps.getGatewayConnected,
 			getProject: deps.getProject,
 			getSession: deps.getSession,
+			resolveAttachments: ({ attachments, projectId, runId }) =>
+				resolveAttachmentRefs(attachments, {
+					stateDir: deps.stateDir,
+					projectId,
+					runId,
+				}),
 		});
 		this.runCompleter = new RunCompleter({
 			session: deps.session,
@@ -764,6 +761,51 @@ export class RunManager {
 					}
 					// Add to active run map
 					const key = sessionKey(projectId, run.sessionId);
+					const activeRun = this.store.getActive(key);
+					if (activeRun && activeRun.runId !== run.runId) {
+						const activeSessionId = getSessionIdFromRun(activeRun);
+						const isTerminal =
+							activeRun.status === 'completed' ||
+							activeRun.status === 'failed' ||
+							activeRun.status === 'cancelled';
+						if (isTerminal) {
+							log.warn('run.terminal-activated.stale-active', {
+								message: 'Clearing stale active run before terminal activation',
+								trace: { projectId, runId: activeRun.runId, sessionId: activeSessionId },
+								data: { activeStatus: activeRun.status, cpRunId },
+							});
+							this.store.clearActive(key);
+						} else {
+							const error = {
+								code: 'parallel_run_detected',
+								message:
+									'Parallel run detected while activating terminal run; preempting active run',
+							};
+							activeRun.error = error;
+							this.setStatus(projectId, activeRun.runId, 'failed');
+							this.deps.emitEvent(
+								projectId,
+								{
+									type: 'run_failed',
+									runId: activeRun.runId,
+									projectId,
+									failedAt: now,
+									error,
+								},
+								activeRun.runId,
+								activeSessionId,
+							);
+							this.store.clearActive(key);
+							this.store.addCompleted(key, activeRun, MAX_COMPLETED_RUNS_PER_SESSION);
+							this.store.persistRun(activeRun);
+							this.notifyRunCompleted(projectId);
+							log.warn('run.terminal-activated.preempted-active', {
+								message: 'Preempted active run to enforce session serialization',
+								trace: { projectId, runId: activeRun.runId, sessionId: activeSessionId },
+								data: { replacedBy: run.runId, cpRunId },
+							});
+						}
+					}
 					this.store.setActive(key, run);
 					// Transition to running
 					this.setStatus(projectId, run.runId, 'running');

@@ -57,6 +57,7 @@ export class SessionBackendRouter implements SessionBackend {
 		text: string,
 		opts?: {
 			attachments?: AttachmentRef[];
+			env?: Record<string, string>;
 			runId?: RunId;
 			sessionId?: SessionId;
 			workItemId?: WorkItemId;

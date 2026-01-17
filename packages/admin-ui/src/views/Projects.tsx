@@ -3,10 +3,11 @@ import { Button } from '@/components/ui/button';
 import { ProjectCardSkeleton } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useToast } from '@/contexts';
-import { useApiData, useApiMutation } from '@/hooks';
+import { useApiData, useApiMutation, useApiQuery } from '@/hooks';
 import {
 	createProject,
 	deleteProject,
+	getHarnessCapabilities,
 	getProjectIntegrity,
 	listBindings,
 	listProjects,
@@ -434,22 +435,42 @@ interface CreateProjectModalProps {
 function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 	const [rootDir, setRootDir] = useState('');
 	const [projectId, setProjectId] = useState('');
-	const [backend, setBackend] = useState<SessionBackendKind>('pi');
+	const [backend, setBackend] = useState<SessionBackendKind>('asp');
+	const [harness, setHarness] = useState('');
+	const [model, setModel] = useState('');
 	const [policyMode, setPolicyMode] = useState<'allow-all' | 'ask' | 'custom'>('allow-all');
 	const [allowTools, setAllowTools] = useState('');
 	const [playbackRecordingId, setPlaybackRecordingId] = useState('');
 	const toast = useToast();
 
 	const { mutate, isLoading, error } = useApiMutation(createProject);
+	const { data: capabilities } = useApiQuery(
+		['harness-capabilities'],
+		() => getHarnessCapabilities(),
+		{ enabled: backend === 'asp' },
+	);
 
 	const derivedProjectId = rootDir.split('/').filter(Boolean).pop() || '';
 	const effectiveProjectId = projectId || derivedProjectId;
+
+	useEffect(() => {
+		if (backend !== 'asp') return;
+		if (harness) return;
+		const defaultHarness = capabilities?.harnesses?.[0]?.id;
+		if (defaultHarness) {
+			setHarness(defaultHarness);
+		}
+	}, [backend, capabilities, harness]);
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
 		if (!rootDir || !effectiveProjectId) return;
 
 		try {
+			if (backend === 'asp' && !harness) {
+				toast.error('Harness is required for ASP sessions');
+				return;
+			}
 			if (backend === 'playback' && !playbackRecordingId) {
 				toast.error('Recording ID is required for playback sessions');
 				return;
@@ -465,14 +486,22 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 						? { alwaysAllowTools: [] }
 						: { alwaysAllowTools: parsedTools };
 
+			const harnessSpec = capabilities?.harnesses?.find((entry) => entry.id === harness);
+			if (backend === 'asp' && capabilities && !harnessSpec) {
+				toast.error('Selected harness is not supported by this ASP instance');
+				return;
+			}
+			if (backend === 'asp' && model && harnessSpec && !harnessSpec.models.includes(model)) {
+				toast.error('Selected model is not supported by the chosen harness');
+				return;
+			}
+
 			const sessionBackend =
-				backend === 'pi'
-					? { kind: 'pi' as const }
-					: backend === 'agent-sdk'
-						? { kind: 'agent-sdk' as const }
-						: backend === 'mock'
-							? { kind: 'mock' as const }
-							: { kind: 'playback' as const, recordingId: playbackRecordingId };
+				backend === 'asp'
+					? { kind: 'asp' as const, harness, model: model || undefined }
+					: backend === 'mock'
+						? { kind: 'mock' as const }
+						: { kind: 'playback' as const, recordingId: playbackRecordingId };
 
 			await mutate({
 				projectId: effectiveProjectId,
@@ -531,11 +560,10 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 							<label className="block text-sm font-medium mb-2">Session Backend</label>
 							<div className="grid grid-cols-1 md:grid-cols-2 gap-3">
 								{[
-									{ value: 'pi', label: 'pi', description: 'Prompt interface sessions' },
 									{
-										value: 'agent-sdk',
-										label: 'agent-sdk',
-										description: 'Agents SDK sessions',
+										value: 'asp',
+										label: 'asp',
+										description: 'Agent Spaces (harness + model)',
 									},
 									{ value: 'mock', label: 'mock', description: 'Synthetic sessions' },
 									{
@@ -569,6 +597,68 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 								))}
 							</div>
 						</div>
+
+						{backend === 'asp' && (
+							<div className="space-y-4">
+								<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+									<div>
+										<label className="block text-sm font-medium mb-2">Harness</label>
+										<input
+											type="text"
+											list="asp-harness-create"
+											value={harness}
+											onChange={(e) => setHarness(e.target.value)}
+											placeholder="agent-sdk"
+											className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+										/>
+										{capabilities?.harnesses?.length ? (
+											<datalist id="asp-harness-create">
+												{capabilities.harnesses.map((entry) => (
+													<option key={entry.id} value={entry.id} />
+												))}
+											</datalist>
+										) : null}
+										{capabilities &&
+											harness &&
+											!capabilities.harnesses.some((entry) => entry.id === harness) && (
+												<p className="text-xs text-status-error mt-1">
+													Harness not available on this ASP instance.
+												</p>
+											)}
+									</div>
+									<div>
+										<label className="block text-sm font-medium mb-2">Model</label>
+										<input
+											type="text"
+											list="asp-model-create"
+											value={model}
+											onChange={(e) => setModel(e.target.value)}
+											placeholder="api/opus-4-5"
+											className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+										/>
+										{capabilities?.harnesses ? (
+											<datalist id="asp-model-create">
+												{capabilities.harnesses
+													.find((entry) => entry.id === harness)
+													?.models.map((entry) => <option key={entry} value={entry} />) ?? null}
+											</datalist>
+										) : null}
+										{capabilities &&
+											model &&
+											capabilities.harnesses
+												.find((entry) => entry.id === harness)
+												?.models.includes(model) === false && (
+												<p className="text-xs text-status-error mt-1">
+													Model not supported for this harness.
+												</p>
+											)}
+									</div>
+								</div>
+								<p className="text-xs text-muted-foreground">
+									Harness picks the ASP runtime; model must be supported by the selected harness.
+								</p>
+							</div>
+						)}
 
 						{backend === 'playback' && (
 							<div>

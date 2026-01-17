@@ -414,6 +414,7 @@ export const GatewaySessionInputSchema = z
 				}),
 			)
 			.optional(),
+		env: z.record(z.string()).optional(),
 		ui: z
 			.discriminatedUnion('kind', [
 				z.object({

@@ -16,8 +16,6 @@
 	},
 	"dependencies": {
 		"@lherron/shared": "*",
-		"agent-spaces": "*",
-		"esbuild": "^0.25.12",
-		"spaces-execution": "*"
+		"agent-spaces": "*"
 	}
 }

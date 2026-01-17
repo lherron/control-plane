@@ -9,11 +9,13 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
 	type AspAgentEvent,
+	AspClientBackend,
 	type SpaceSpec,
 	buildSpaceSpec,
 	mapAspEventToRexEvent,
 } from '@lherron/session-agent-spaces';
-import type { ProjectConfig, RexSessionEvent, RunId } from '@lherron/shared';
+import type { ProjectConfig, RexSessionEvent, RunId, SessionRecord } from '@lherron/shared';
+import type { AgentSpacesClient, RunTurnRequest } from 'agent-spaces';
 
 /** Helper to create base event fields required by all AgentEvent types */
 function baseEvent(): {
@@ -29,6 +31,13 @@ function baseEvent(): {
 		externalRunId: 'ext-run-1',
 	};
 }
+
+const baseProject: ProjectConfig = {
+	projectId: 'test-project',
+	rootDir: '/home/user/myproject',
+	createdAt: Date.now(),
+	code: { skills: [], hooks: [], tools: [] },
+};
 
 describe('mapAspEventToRexEvent', () => {
 	const projectId = 'test-project';
@@ -357,13 +366,6 @@ describe('mapAspEventToRexEvent', () => {
 });
 
 describe('buildSpaceSpec', () => {
-	const baseProject: ProjectConfig = {
-		projectId: 'test-project',
-		rootDir: '/home/user/myproject',
-		createdAt: Date.now(),
-		code: { skills: [], hooks: [], tools: [] },
-	};
-
 	test('returns target spec when aspTarget is configured', () => {
 		const project: ProjectConfig = {
 			...baseProject,
@@ -437,5 +439,253 @@ describe('buildSpaceSpec', () => {
 
 		// Empty string is falsy, so falls through to agentSpaces check
 		assert.equal(spec, null);
+	});
+});
+
+describe('AspClientBackend', () => {
+	const projectWithTarget: ProjectConfig = {
+		...baseProject,
+		aspTarget: { targetName: 'dev' },
+	};
+	const baseSession: SessionRecord = {
+		sessionId: 'session-1',
+		projectId: baseProject.projectId,
+		status: 'active',
+		createdAt: Date.now(),
+		lastActivityAt: Date.now(),
+		backendKind: 'asp',
+	};
+
+	const makeClient = (overrides: Partial<AgentSpacesClient> = {}): AgentSpacesClient => ({
+		runTurn: async () => ({
+			harness: 'agent-sdk',
+			result: { success: true },
+		}),
+		resolve: async () => ({ ok: true }),
+		describe: async () => ({ hooks: [], skills: [], tools: [] }),
+		getHarnessCapabilities: async () => ({
+			harnesses: [{ id: 'agent-sdk', models: ['model-ok'] }],
+		}),
+		...overrides,
+	});
+
+	const buildEventBase = (request: RunTurnRequest) => ({
+		ts: new Date().toISOString(),
+		seq: 1,
+		externalSessionId: request.externalSessionId,
+		externalRunId: request.externalRunId,
+	});
+
+	const createBackend = ({
+		project = projectWithTarget,
+		session = baseSession,
+		client,
+		events,
+		updateHarnessSessionId,
+		clearHarnessSessionId,
+	}: {
+		project?: ProjectConfig;
+		session?: SessionRecord;
+		client: AgentSpacesClient;
+		events: RexSessionEvent[];
+		updateHarnessSessionId?: (sessionId: string, harnessSessionId: string) => void;
+		clearHarnessSessionId?: (sessionId: string) => void;
+	}) => {
+		const backend = new AspClientBackend({
+			getProject: () => project,
+			getSession: () => session,
+			emitRexEvent: (_projectId, event) => {
+				events.push(event);
+			},
+			updateHarnessSessionId,
+			clearHarnessSessionId,
+			config: {
+				aspHome: '/tmp/asp-home',
+				defaultHarness: 'agent-sdk',
+				defaultModel: 'model-ok',
+			},
+		});
+
+		Object.assign(backend as unknown as { client: AgentSpacesClient }, { client });
+
+		return backend;
+	};
+
+	test('persists harnessSessionId from event once', async () => {
+		const events: RexSessionEvent[] = [];
+		const updates: string[] = [];
+		const client = makeClient({
+			runTurn: async (request) => {
+				await request.callbacks.onEvent({
+					...buildEventBase(request),
+					type: 'state',
+					state: 'running',
+					harnessSessionId: 'hs-1',
+				});
+				return {
+					harness: 'agent-sdk',
+					harnessSessionId: 'hs-1',
+					result: { success: true },
+				};
+			},
+		});
+
+		const backend = createBackend({
+			client,
+			events,
+			updateHarnessSessionId: (_sessionId, harnessSessionId) => {
+				updates.push(harnessSessionId);
+			},
+		});
+
+		await backend.sendUserPrompt(baseProject.projectId, 'hello', {
+			runId: 'run-1',
+			sessionId: baseSession.sessionId,
+		});
+
+		assert.deepEqual(updates, ['hs-1']);
+	});
+
+	test('persists harnessSessionId from response when event has none', async () => {
+		const events: RexSessionEvent[] = [];
+		const updates: string[] = [];
+		const client = makeClient({
+			runTurn: async (request) => {
+				await request.callbacks.onEvent({
+					...buildEventBase(request),
+					type: 'state',
+					state: 'running',
+				});
+				return {
+					harness: 'agent-sdk',
+					harnessSessionId: 'hs-2',
+					result: { success: true },
+				};
+			},
+		});
+
+		const backend = createBackend({
+			client,
+			events,
+			updateHarnessSessionId: (_sessionId, harnessSessionId) => {
+				updates.push(harnessSessionId);
+			},
+		});
+
+		await backend.sendUserPrompt(baseProject.projectId, 'hello', {
+			runId: 'run-2',
+			sessionId: baseSession.sessionId,
+		});
+
+		assert.deepEqual(updates, ['hs-2']);
+	});
+
+	test('uses existing harnessSessionId when resuming', async () => {
+		const events: RexSessionEvent[] = [];
+		const session: SessionRecord = {
+			...baseSession,
+			harnessSessionId: 'hs-existing',
+		};
+		let requestedSessionId: string | undefined;
+		const client = makeClient({
+			runTurn: async (request) => {
+				requestedSessionId = request.harnessSessionId;
+				return {
+					harness: 'agent-sdk',
+					harnessSessionId: 'hs-existing',
+					result: { success: true },
+				};
+			},
+		});
+
+		const backend = createBackend({ client, events, session });
+
+		await backend.sendUserPrompt(baseProject.projectId, 'hello', {
+			runId: 'run-3',
+			sessionId: session.sessionId,
+		});
+
+		assert.equal(requestedSessionId, 'hs-existing');
+	});
+
+	test('retries on harness_session_not_found and clears session', async () => {
+		const events: RexSessionEvent[] = [];
+		const session: SessionRecord = {
+			...baseSession,
+			harnessSessionId: 'hs-old',
+		};
+		const cleared: string[] = [];
+		const requests: Array<string | undefined> = [];
+		let callCount = 0;
+		const client = makeClient({
+			runTurn: async (request) => {
+				requests.push(request.harnessSessionId);
+				callCount += 1;
+				if (callCount === 1) {
+					throw { code: 'harness_session_not_found' };
+				}
+				return {
+					harness: 'agent-sdk',
+					harnessSessionId: 'hs-new',
+					result: { success: true },
+				};
+			},
+		});
+
+		const backend = createBackend({
+			client,
+			events,
+			session,
+			clearHarnessSessionId: (sessionId) => {
+				cleared.push(sessionId);
+			},
+		});
+
+		await backend.sendUserPrompt(baseProject.projectId, 'hello', {
+			runId: 'run-4',
+			sessionId: session.sessionId,
+		});
+
+		assert.equal(callCount, 2);
+		assert.deepEqual(cleared, [session.sessionId]);
+		assert.deepEqual(requests, ['hs-old', undefined]);
+		assert.ok(
+			events.some(
+				(event) =>
+					event.type === 'notice' &&
+					event.level === 'warn' &&
+					event.message === 'Harness session not found, creating new session',
+			),
+		);
+	});
+
+	test('emits run_failed for model_not_supported and throws', async () => {
+		const events: RexSessionEvent[] = [];
+		const project: ProjectConfig = {
+			...projectWithTarget,
+			sessionBackend: { kind: 'asp', harness: 'agent-sdk', model: 'model-bad' },
+		};
+		const client = makeClient({
+			getHarnessCapabilities: async () => ({
+				harnesses: [{ id: 'agent-sdk', models: ['model-ok'] }],
+			}),
+		});
+
+		const backend = createBackend({ client, events, project });
+
+		await assert.rejects(
+			() =>
+				backend.sendUserPrompt(baseProject.projectId, 'hello', {
+					runId: 'run-5',
+					sessionId: baseSession.sessionId,
+				}),
+			/Model 'model-bad' is not supported/,
+		);
+
+		assert.ok(
+			events.some(
+				(event) => event.type === 'run_failed' && event.error?.code === 'model_not_supported',
+			),
+		);
 	});
 });

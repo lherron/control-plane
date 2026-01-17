@@ -1,6 +1,6 @@
-// New Agent SDK-based MasterSession (Rex's throne)
-export { MasterSessionSDK as MasterSession } from './master-session-sdk.js';
-export type { MasterSessionConfig, MasterSessionState } from './master-session-sdk.js';
+// MasterSession for Rex's triage flow.
+export { MasterSession } from './master-session.js';
+export type { MasterSessionConfig, MasterSessionState } from './master-session.js';
 
 // Legacy exports kept for compatibility
 export { MASTER_SYSTEM_PROMPT } from './system-prompt.js';

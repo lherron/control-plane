@@ -67,6 +67,7 @@ export interface NormalizedInput {
 	ui: UiHandle;
 	content: string;
 	attachments?: AttachmentRef[];
+	env?: Record<string, string>;
 	metadata?: Record<string, string>;
 	receivedAt: number;
 	inputKind?: 'message' | 'command';
@@ -896,6 +897,7 @@ export interface SessionBackend {
 		text: string,
 		opts?: {
 			attachments?: AttachmentRef[];
+			env?: Record<string, string>;
 			runId?: RunId;
 			sessionId?: SessionId;
 			/** Work item context for multi-agent coordination */

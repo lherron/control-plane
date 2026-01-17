@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { registerAdminAspRoutes } from './admin-router/asp.js';
 import { registerAdminBindingRoutes } from './admin-router/bindings.js';
 import { registerAdminGatewayRoutes } from './admin-router/gateways.js';
 import { registerAdminMaterializerRoutes } from './admin-router/materializer.js';
@@ -25,6 +26,7 @@ export function createAdminRouter(deps: AdminRouterDeps): Router {
 	registerAdminProjectCodeRoutes(router, deps);
 	registerAdminMaterializerRoutes(router, deps);
 	registerAdminBindingRoutes(router, deps);
+	registerAdminAspRoutes(router, deps);
 	registerAdminSessionRoutes(router, deps);
 	registerAdminGatewayRoutes(router, deps);
 	registerAdminRunRoutes(router, deps);

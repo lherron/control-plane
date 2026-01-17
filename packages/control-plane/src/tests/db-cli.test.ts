@@ -32,12 +32,7 @@ function createTestConfig(dir: string): ControlPlaneConfig {
 		ghosttyApiHost: '127.0.0.1',
 		agentSpaces: {
 			aspHome: path.join(os.homedir(), '.asp'),
-			lockDir: path.join(dir, 'spaces'),
-			materializeTtlMs: 3600000,
-			fetchRegistry: true,
-			refresh: false,
 		},
-		useAspClient: false,
 	};
 }
 

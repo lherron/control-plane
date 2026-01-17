@@ -4,6 +4,7 @@ import type {
 	CodeInjection,
 	DashboardMetrics,
 	Gateway,
+	HarnessCapabilities,
 	InjectionResult,
 	ProjectCode,
 	ProjectCodeRegistry,
@@ -32,6 +33,7 @@ import {
 	CatalogIntegrityResultSchema,
 	CodeInjectionSchema,
 	GatewayListResponseSchema,
+	HarnessCapabilitiesSchema,
 	InjectionResultSchema,
 	ProjectCodeRegistrySchema,
 	ProjectCodeResultSchema,
@@ -183,6 +185,14 @@ export async function getProject(projectId: string): Promise<ProjectConfig> {
 		`/admin/projects/${encodeURIComponent(projectId)}`,
 		{},
 		ProjectConfigSchema,
+	);
+}
+
+export async function getHarnessCapabilities(): Promise<HarnessCapabilities> {
+	return fetchWithAuth<HarnessCapabilities>(
+		'/admin/harness-capabilities',
+		{},
+		HarnessCapabilitiesSchema,
 	);
 }
 

@@ -66,6 +66,8 @@ export interface MasterSessionConfig {
 	cwd: string;
 	stateDir?: string;
 	master?: MasterConfig;
+	/** Optional override for the Master system prompt. */
+	systemPrompt?: string;
 
 	// Tool callbacks
 	/** Callback to get Blaster's current status */
@@ -174,13 +176,15 @@ export class MasterSession {
 
 			// Note: Context compaction is handled automatically by pi-session
 			// via SettingsManager defaults (enabled=true, reserveTokens=16384, keepRecentTokens=20000)
+			const systemPrompt =
+				this.config.systemPrompt ?? this.config.master?.systemPrompt ?? MASTER_SYSTEM_PROMPT;
 			const { session } = await createAgentSession({
 				cwd: this.config.cwd,
 				model,
 				thinkingLevel: 'off', // Haiku doesn't need thinking
 				authStorage,
 				modelRegistry,
-				systemPrompt: MASTER_SYSTEM_PROMPT,
+				systemPrompt,
 				// No built-in tools - Master uses custom tools only
 				tools: [],
 				// Custom tools: make_decision + optionally status/context tools

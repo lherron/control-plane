@@ -4,16 +4,9 @@ export const TimestampSchema = z.union([z.string(), z.number()]);
 
 export const SessionBackendConfigSchema = z.discriminatedUnion('kind', [
 	z.object({
-		kind: z.literal('agent-sdk'),
-		model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5', 'inherit']).optional(),
-		allowedTools: z.array(z.string()).optional(),
-		cwdMode: z.enum(['space_root', 'rex_state_dir']).optional(),
-	}),
-	z.object({
-		kind: z.literal('agent-sdk-session'),
-		model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5', 'inherit']).optional(),
-		allowedTools: z.array(z.string()).optional(),
-		cwdMode: z.enum(['space_root', 'rex_state_dir']).optional(),
+		kind: z.literal('asp'),
+		harness: z.string(),
+		model: z.string().optional(),
 	}),
 	z.object({ kind: z.literal('mock') }),
 	z.object({
@@ -23,19 +16,18 @@ export const SessionBackendConfigSchema = z.discriminatedUnion('kind', [
 		maxDelayMs: z.number().optional(),
 		loop: z.boolean().optional(),
 	}),
-	z.object({
-		kind: z.literal('pi'),
-		model: z.string().optional(),
-		provider: z.string().optional(),
-		thinkingLevel: z.enum(['none', 'low', 'medium', 'high']).optional(),
-		additionalTools: z.array(z.string()).optional(),
-		persistSessions: z.boolean().optional(),
-		systemPrompt: z.string().optional(),
-		codeSource: z.enum(['injected', 'materialized']).optional(),
-		materializedDir: z.string().optional(),
-		materializedCwd: z.enum(['project', 'materialized']).optional(),
-	}),
 ]);
+
+export const HarnessCapabilitiesSchema = z
+	.object({
+		harnesses: z.array(
+			z.object({
+				id: z.string(),
+				models: z.array(z.string()),
+			}),
+		),
+	})
+	.passthrough();
 
 export const PermissionPolicySchema = z
 	.object({
@@ -104,6 +96,7 @@ export const SessionRecordSchema = z
 		backend: z.unknown().optional(),
 		gatewayMeta: z.unknown().optional(),
 		runCount: z.number().optional(),
+		harnessSessionId: z.string().optional(),
 	})
 	.passthrough();
 
