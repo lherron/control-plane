@@ -698,6 +698,8 @@ export interface ISessionOutputsRepository {
 		limit?: number;
 	}): SessionOutputMeta[];
 	getOutputByPath(sessionId: SessionId, relativePath: string): SessionOutputRecord | null;
+	/** Get session output by session ID and kind (e.g., 'session_log') */
+	getOutputByKind(sessionId: SessionId, kind: string): SessionOutputRecord | null;
 
 	// Mutations
 	createOutput(options: CreateSessionOutputOptions): SessionOutputRecord;

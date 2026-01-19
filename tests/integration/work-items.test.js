@@ -299,7 +299,8 @@ describe('Work Item Retrieval', () => {
 		});
 		assert.equal(res.status, 200);
 		const data = await res.json();
-		assert.equal(data.workItemId, testWorkItemId);
+		assert.ok(data.workItem, 'workItem should exist');
+		assert.equal(data.workItem.workItemId, testWorkItemId);
 		assert.ok(Array.isArray(data.roles), 'roles should be an array');
 		assert.ok(data.status, 'status should exist');
 	});

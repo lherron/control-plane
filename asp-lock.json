@@ -1,12 +1,30 @@
 {
 	"lockfileVersion": 1,
 	"resolverVersion": 1,
-	"generatedAt": "2026-01-16T17:47:52.135Z",
+	"generatedAt": "2026-01-18T07:48:30.825Z",
 	"registry": {
 		"type": "git",
 		"url": "/Users/lherron/praesidium/var/spaces-repo/repo"
 	},
 	"spaces": {
+		"defaults@c6fa9d09fd62": {
+			"id": "defaults",
+			"commit": "c6fa9d09fd627eccb3132a5d271fed8176c08de5",
+			"path": "spaces/defaults",
+			"integrity": "sha256:5783a9caceed13a49575e4dfd26b570160c0b5d137fb82fb6d067d30a062e293",
+			"plugin": {
+				"name": "defaults",
+				"version": "1.0.0"
+			},
+			"deps": {
+				"spaces": []
+			},
+			"resolvedFrom": {
+				"selector": "stable",
+				"tag": "space/defaults/v1.0.0",
+				"semver": "1.0.0"
+			}
+		},
 		"ralph-plan-loop@dev": {
 			"id": "ralph-plan-loop",
 			"commit": "dev",
@@ -38,9 +56,100 @@
 			"resolvedFrom": {
 				"selector": "dev"
 			}
+		},
+		"ralph-build-loop@dev": {
+			"id": "ralph-build-loop",
+			"commit": "dev",
+			"path": "spaces/ralph-build-loop",
+			"integrity": "sha256:dev",
+			"plugin": {
+				"name": "ralph-build-loop",
+				"version": "0.1.0"
+			},
+			"deps": {
+				"spaces": []
+			},
+			"resolvedFrom": {
+				"selector": "dev"
+			}
+		},
+		"hannibal@dev": {
+			"id": "hannibal",
+			"commit": "dev",
+			"path": "spaces/hannibal",
+			"integrity": "sha256:dev",
+			"plugin": {
+				"name": "hannibal",
+				"version": "0.1.0"
+			},
+			"deps": {
+				"spaces": []
+			},
+			"resolvedFrom": {
+				"selector": "dev"
+			}
+		},
+		"default-implementer@dev": {
+			"id": "default-implementer",
+			"commit": "dev",
+			"path": "spaces/default-implementer",
+			"integrity": "sha256:dev",
+			"plugin": {
+				"name": "default-implementer",
+				"version": "0.1.0"
+			},
+			"deps": {
+				"spaces": []
+			},
+			"resolvedFrom": {
+				"selector": "dev"
+			}
+		},
+		"default-reviewer@dev": {
+			"id": "default-reviewer",
+			"commit": "dev",
+			"path": "spaces/default-reviewer",
+			"integrity": "sha256:dev",
+			"plugin": {
+				"name": "default-reviewer",
+				"version": "0.1.0"
+			},
+			"deps": {
+				"spaces": []
+			},
+			"resolvedFrom": {
+				"selector": "dev"
+			}
+		},
+		"default-tester@dev": {
+			"id": "default-tester",
+			"commit": "dev",
+			"path": "spaces/default-tester",
+			"integrity": "sha256:dev",
+			"plugin": {
+				"name": "default-tester",
+				"version": "0.1.0"
+			},
+			"deps": {
+				"spaces": []
+			},
+			"resolvedFrom": {
+				"selector": "dev"
+			}
 		}
 	},
 	"targets": {
+		"dev": {
+			"compose": ["space:defaults@stable"],
+			"roots": ["defaults@c6fa9d09fd62"],
+			"loadOrder": ["defaults@c6fa9d09fd62"],
+			"envHash": "sha256:1f7ead3974ca494161913fcf6379524415494680a31a3558a98a00531507ea0a",
+			"harnesses": {
+				"claude": {
+					"envHash": "sha256:e4efe637aa18dc803348cacdfbb3421e210862e5d6323044ff0ac2c85c24a14a"
+				}
+			}
+		},
 		"ralph-plan": {
 			"compose": ["space:ralph-plan-loop@dev", "space:praesidium-defaults@dev"],
 			"roots": ["ralph-plan-loop@dev", "praesidium-defaults@dev"],
@@ -49,6 +158,83 @@
 			"harnesses": {
 				"claude": {
 					"envHash": "sha256:7f421785625c7ab00093b07e074c5aa38925da5e62637715136d66649c1e27fb"
+				}
+			}
+		},
+		"ralph-build": {
+			"compose": ["space:ralph-build-loop@dev"],
+			"roots": ["ralph-build-loop@dev"],
+			"loadOrder": ["ralph-build-loop@dev"],
+			"envHash": "sha256:c3a78a896069bd1b162ccab4260c37722a3bb0dec0d38528addf53f313cca0e4",
+			"harnesses": {
+				"claude": {
+					"envHash": "sha256:53b1085b243256ec1a8e0a45450b588fbfe1117b3372cfc099d36c07da4cb36c"
+				}
+			}
+		},
+		"hannibal": {
+			"compose": ["space:hannibal@dev", "space:defaults@stable"],
+			"roots": ["hannibal@dev", "defaults@c6fa9d09fd62"],
+			"loadOrder": ["hannibal@dev", "defaults@c6fa9d09fd62"],
+			"envHash": "sha256:47baab557685717156e039a3254352195399993ba1220a7f552ac9c335aad9ea",
+			"harnesses": {
+				"claude": {
+					"envHash": "sha256:78d2440d73b9b3c91ca19099d541b4809484aed58e8dfc637de6a97c619babbe"
+				}
+			}
+		},
+		"coordinator": {
+			"compose": ["space:defaults@stable"],
+			"roots": ["defaults@c6fa9d09fd62"],
+			"loadOrder": ["defaults@c6fa9d09fd62"],
+			"envHash": "sha256:1f7ead3974ca494161913fcf6379524415494680a31a3558a98a00531507ea0a",
+			"harnesses": {
+				"claude": {
+					"envHash": "sha256:e4efe637aa18dc803348cacdfbb3421e210862e5d6323044ff0ac2c85c24a14a"
+				}
+			}
+		},
+		"triager": {
+			"compose": ["space:defaults@stable"],
+			"roots": ["defaults@c6fa9d09fd62"],
+			"loadOrder": ["defaults@c6fa9d09fd62"],
+			"envHash": "sha256:1f7ead3974ca494161913fcf6379524415494680a31a3558a98a00531507ea0a",
+			"harnesses": {
+				"claude": {
+					"envHash": "sha256:e4efe637aa18dc803348cacdfbb3421e210862e5d6323044ff0ac2c85c24a14a"
+				}
+			}
+		},
+		"implementer": {
+			"compose": ["space:default-implementer@dev", "space:defaults@stable"],
+			"roots": ["default-implementer@dev", "defaults@c6fa9d09fd62"],
+			"loadOrder": ["default-implementer@dev", "defaults@c6fa9d09fd62"],
+			"envHash": "sha256:3c13626e4f94d32f8f4ef87f85305d1bc270abaff7e947aae6787bf08eeaeca2",
+			"harnesses": {
+				"claude": {
+					"envHash": "sha256:69d42e62d1776b0ae0b8be96ab2ed1fd0eb222762a77c1536462aeeaa93ba692"
+				}
+			}
+		},
+		"reviewer": {
+			"compose": ["space:default-reviewer@dev", "space:defaults@stable"],
+			"roots": ["default-reviewer@dev", "defaults@c6fa9d09fd62"],
+			"loadOrder": ["default-reviewer@dev", "defaults@c6fa9d09fd62"],
+			"envHash": "sha256:de210133071e844cd1f5e0bda72a98869ee8c9f816e12683a60b7e774e829761",
+			"harnesses": {
+				"claude": {
+					"envHash": "sha256:284b312dbcc6e5e424fbdd3fa719690a06ad354886ced118c586ceeea32bfed6"
+				}
+			}
+		},
+		"tester": {
+			"compose": ["space:default-tester@dev", "space:defaults@stable"],
+			"roots": ["default-tester@dev", "defaults@c6fa9d09fd62"],
+			"loadOrder": ["default-tester@dev", "defaults@c6fa9d09fd62"],
+			"envHash": "sha256:75c534c3302712059f3db449e4ccb28896800b243370282861ba7e3049ade2d6",
+			"harnesses": {
+				"claude": {
+					"envHash": "sha256:529f3db9fbd2e8a1919e495edc0b142b69c40f9b73701472d4d6fe7b31ed0de1"
 				}
 			}
 		}

@@ -12,6 +12,10 @@ compose = ["space:ralph-plan-loop@dev", "space:praesidium-defaults@dev"]
 description = "Ralph build loop"
 compose = ["space:ralph-build-loop@dev"]
 
+[targets.hannibal]
+description = "Coordinator persona (hannibal)"
+compose = ["space:hannibal@dev", "space:defaults@stable"]
+
 [targets.coordinator]
 description = "Coordination role"
 compose = ["space:defaults@stable"]
@@ -22,12 +26,12 @@ compose = ["space:defaults@stable"]
 
 [targets.implementer]
 description = "Implementation role"
-compose = ["space:defaults@stable"]
+compose = ["space:default-implementer@dev", "space:defaults@stable"]
 
 [targets.reviewer]
 description = "Review role"
-compose = ["space:defaults@stable"]
+compose = ["space:default-reviewer@dev", "space:defaults@stable"]
 
 [targets.tester]
 description = "Testing role"
-compose = ["space:defaults@stable"]
+compose = ["space:default-tester@dev", "space:defaults@stable"]

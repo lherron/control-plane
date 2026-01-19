@@ -89,6 +89,8 @@ export interface MessageStartEvent {
 	type: 'message_start';
 	messageId?: string;
 	message: Message;
+	/** Raw payload from harness for downstream clients */
+	payload?: unknown;
 }
 
 /** Emitted for streaming message updates (assistant text deltas) */
@@ -99,6 +101,8 @@ export interface MessageUpdateEvent {
 	textDelta?: string;
 	/** Updated content blocks (for non-streaming backends) */
 	contentBlocks?: ContentBlock[];
+	/** Raw payload from harness for downstream clients */
+	payload?: unknown;
 }
 
 /** Emitted when a message is complete */
@@ -106,6 +110,8 @@ export interface MessageEndEvent {
 	type: 'message_end';
 	messageId?: string;
 	message?: Message;
+	/** Raw payload from harness for downstream clients */
+	payload?: unknown;
 }
 
 /** Emitted when a tool execution begins */
@@ -115,6 +121,8 @@ export interface ToolExecutionStartEvent {
 	toolName: string;
 	/** Tool input/arguments */
 	input: Record<string, unknown>;
+	/** Raw payload from harness for downstream clients */
+	payload?: unknown;
 }
 
 /** Emitted for tool execution progress updates */
@@ -125,6 +133,8 @@ export interface ToolExecutionUpdateEvent {
 	message?: string;
 	/** Partial output if available */
 	partialOutput?: string;
+	/** Raw payload from harness for downstream clients */
+	payload?: unknown;
 }
 
 /** Emitted when a tool execution completes */
@@ -136,6 +146,8 @@ export interface ToolExecutionEndEvent {
 	isError?: boolean;
 	/** Duration in milliseconds */
 	durationMs?: number;
+	/** Raw payload from harness for downstream clients */
+	payload?: unknown;
 }
 
 /** Core pi-compatible agent events */

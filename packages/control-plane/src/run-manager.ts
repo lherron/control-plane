@@ -1055,7 +1055,13 @@ export class RunManager {
 		const sessionId = getSessionIdFromRun(run);
 		const key = sessionKey(run.projectId, sessionId);
 		this.store.setActive(key, run);
-		this.setStatus(run.projectId, run.runId, 'injecting');
+
+		// Set status to 'running' and emit events BEFORE the blocking start() call.
+		// This ensures the run shows as 'running' during execution, not 'injecting'.
+		// The start() call may block for the entire turn duration (e.g., ASP backend).
+		const now = Date.now();
+		this.setStatus(run.projectId, run.runId, 'running');
+		this.emitRunStartEvents(run, sessionId, now);
 
 		const result = await this.runStarter.start(run, sessionId);
 		if (!result.ok) {
@@ -1079,10 +1085,8 @@ export class RunManager {
 			this.notifyRunCompleted(run.projectId);
 			return;
 		}
-
-		const now = Date.now();
-		this.setStatus(run.projectId, run.runId, 'running');
-		this.emitRunStartEvents(run, sessionId, now);
+		// Note: For blocking backends (ASP), run completion is handled by onSessionEvent
+		// when run_completed events are received. No additional action needed here.
 	}
 
 	private emitRunStartEvents(run: Run, sessionId: SessionId | undefined, now: number): void {
@@ -1201,9 +1205,7 @@ export class RunManager {
 			roleName: run.roleName,
 			kind: run.kind,
 			completedAt: run.completedAt,
-			finalOutputPreview: run.finalOutput
-				? truncateText(run.finalOutput, 512).value
-				: undefined,
+			finalOutputPreview: run.finalOutput ? truncateText(run.finalOutput, 512).value : undefined,
 		});
 		this.maybeStartNext(projectId, sessionId);
 		this.notifyRunCompleted(projectId);
@@ -1221,7 +1223,8 @@ export class RunManager {
 		} catch (error) {
 			log.warn('run.work-item-event.append.failed', {
 				message: 'Failed to append work item run event',
-				trace: { runId: run.runId, workItemId: run.workItemId },
+				trace: { runId: run.runId },
+				data: { workItemId: run.workItemId },
 				err: { message: error instanceof Error ? error.message : String(error) },
 			});
 		}

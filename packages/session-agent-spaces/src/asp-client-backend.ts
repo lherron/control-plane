@@ -77,6 +77,7 @@ export function mapAspEventToRexEvent(
 						role: 'user',
 						content: event.content,
 					},
+					payload: event.payload,
 				});
 				events.push({
 					type: 'message_end',
@@ -84,6 +85,7 @@ export function mapAspEventToRexEvent(
 						role: 'user',
 						content: event.content,
 					},
+					payload: event.payload,
 				});
 			} else {
 				// Assistant messages - emit full message
@@ -93,6 +95,7 @@ export function mapAspEventToRexEvent(
 						role: 'assistant',
 						content: event.content,
 					},
+					payload: event.payload,
 				});
 				events.push({
 					type: 'message_end',
@@ -100,6 +103,7 @@ export function mapAspEventToRexEvent(
 						role: 'assistant',
 						content: event.content,
 					},
+					payload: event.payload,
 				});
 			}
 			break;
@@ -109,6 +113,7 @@ export function mapAspEventToRexEvent(
 			events.push({
 				type: 'message_update',
 				textDelta: event.delta,
+				payload: event.payload,
 			});
 			break;
 
@@ -119,6 +124,7 @@ export function mapAspEventToRexEvent(
 				toolUseId: event.toolUseId,
 				toolName: event.toolName,
 				input: (event.input as Record<string, unknown>) ?? {},
+				payload: event.payload,
 			});
 			break;
 
@@ -137,6 +143,7 @@ export function mapAspEventToRexEvent(
 					],
 				},
 				isError: event.isError,
+				payload: event.payload,
 			});
 			break;
 
@@ -234,7 +241,12 @@ function normalizeModelName(model: string | undefined): string | undefined {
 }
 
 /** Event emitter function type */
-export type EmitRexEvent = (projectId: ProjectId, event: RexSessionEvent, runId?: string) => void;
+export type EmitRexEvent = (
+	projectId: ProjectId,
+	event: RexSessionEvent,
+	runId?: string,
+	sessionId?: SessionId,
+) => void;
 
 /** Function to update harnessSessionId on a session record */
 export type UpdateHarnessSessionId = (sessionId: SessionId, harnessSessionId: string) => void;
@@ -454,6 +466,7 @@ export class AspClientBackend implements SessionBackend {
 					},
 				},
 				opts?.runId,
+				opts?.sessionId,
 			);
 			throw new Error(validationError);
 		}
@@ -476,7 +489,7 @@ export class AspClientBackend implements SessionBackend {
 			// Map ASP events to Rex events and emit
 			const rexEvents = mapAspEventToRexEvent(event, projectId, opts?.runId);
 			for (const rexEvent of rexEvents) {
-				this.deps.emitRexEvent(projectId, rexEvent, opts?.runId);
+				this.deps.emitRexEvent(projectId, rexEvent, opts?.runId, opts?.sessionId);
 			}
 
 			// Capture harnessSessionId from events for persistence
@@ -505,17 +518,8 @@ export class AspClientBackend implements SessionBackend {
 			callbacks: { onEvent },
 		});
 
-		// Emit run_started event
-		this.deps.emitRexEvent(
-			projectId,
-			{
-				type: 'run_started',
-				runId: opts?.runId as RunId,
-				projectId,
-				startedAt: Date.now(),
-			},
-			opts?.runId,
-		);
+		// Note: run_started event is emitted by RunManager before calling start().
+		// This method blocks until the turn completes, so we don't emit here.
 
 		// Execute turn through ASP client with error handling
 		const response = await this.executeWithRetry(
@@ -568,6 +572,7 @@ export class AspClientBackend implements SessionBackend {
 						runId,
 					},
 					runId,
+					sessionId,
 				);
 
 				// Retry without harnessSessionId (creates new session)

@@ -211,6 +211,18 @@ export class SessionOutputsRepositoryDb implements ISessionOutputsRepository {
 	}
 
 	/**
+	 * Get a session output by session ID and kind.
+	 */
+	getOutputByKind(sessionId: SessionId, kind: string): SessionOutputRecord | null {
+		const row = this.db
+			.prepare('SELECT * FROM session_outputs WHERE session_id = ? AND kind = ? LIMIT 1')
+			.get(sessionId, kind) as SessionOutputRow | undefined;
+
+		if (!row) return null;
+		return rowToRecord(row, this.stateDir, this.piSessionsDir);
+	}
+
+	/**
 	 * Create a new session output.
 	 */
 	createOutput(options: CreateSessionOutputOptions): SessionOutputRecord {

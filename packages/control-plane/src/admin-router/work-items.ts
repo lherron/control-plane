@@ -159,7 +159,7 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 		});
 
 		return res.json({
-			...workItem,
+			workItem,
 			roles,
 			status,
 		});
@@ -1447,7 +1447,9 @@ function ensureRosterMemberSession(options: {
 
 	const existingSessionId = member.session.activeSessionId ?? undefined;
 	const existingSession =
-		existingSessionId && policy !== 'new' ? deps.sessionRepo.getSession(existingSessionId) : undefined;
+		existingSessionId && policy !== 'new'
+			? deps.sessionRepo.getSession(existingSessionId)
+			: undefined;
 	if (existingSession && existingSession.status === 'active') {
 		return { session: existingSession, member, changed: false };
 	}
@@ -1469,7 +1471,7 @@ function ensureRosterMemberSession(options: {
 
 	const prior = member.session.activeSessionId
 		? [...(member.session.priorSessionIds ?? []), member.session.activeSessionId]
-		: member.session.priorSessionIds ?? [];
+		: (member.session.priorSessionIds ?? []);
 
 	const updatedMember: WorkItemRosterMember = {
 		...member,

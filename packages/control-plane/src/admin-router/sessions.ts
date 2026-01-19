@@ -1,7 +1,36 @@
+import { existsSync, readFileSync } from 'node:fs';
+import type { SessionId } from '@lherron/shared';
 import type { Router } from 'express';
 import { applyPromptPatches } from '../prompt-patches.js';
+import type { ISessionOutputsRepository } from '../repository-interfaces.js';
 import { handleSessionEventsStream } from '../session-events-sse.js';
 import type { AdminRouterDeps } from './shared.js';
+
+/**
+ * Read session events from disk using session_outputs lookup.
+ * Falls back to empty array if not found.
+ */
+function readSessionEventsFromOutput(
+	sessionOutputsRepo: ISessionOutputsRepository | undefined,
+	sessionId: SessionId,
+): unknown[] {
+	if (!sessionOutputsRepo) return [];
+
+	const output = sessionOutputsRepo.getOutputByKind(sessionId, 'session_log');
+	if (!output?.resolvedPath) return [];
+
+	if (!existsSync(output.resolvedPath)) return [];
+
+	try {
+		const content = readFileSync(output.resolvedPath, 'utf-8');
+		return content
+			.split('\n')
+			.filter(Boolean)
+			.map((line) => JSON.parse(line));
+	} catch {
+		return [];
+	}
+}
 
 export function registerAdminSessionRoutes(router: Router, deps: AdminRouterDeps): void {
 	router.get('/sessions', (req, res) => {
@@ -194,12 +223,22 @@ export function registerAdminSessionRoutes(router: Router, deps: AdminRouterDeps
 		const session = deps.sessionRepo.getSession(req.params.sessionId);
 		if (!session) return res.status(404).json({ error: 'session not found' });
 
+		// Try in-memory ledger first
 		const allEvents = deps.ledger.tail(500);
 		const sessionEvents = allEvents.filter(
 			(e) =>
 				e.projectId === session.projectId &&
 				(e as { sessionId?: string }).sessionId === req.params.sessionId,
 		);
+
+		// Fall back to session_outputs lookup if memory cache is empty
+		if (sessionEvents.length === 0) {
+			const diskEvents = readSessionEventsFromOutput(
+				deps.sessionOutputsRepo,
+				req.params.sessionId as SessionId,
+			);
+			return res.json({ events: diskEvents });
+		}
 
 		return res.json({ events: sessionEvents });
 	});
@@ -209,6 +248,7 @@ export function registerAdminSessionRoutes(router: Router, deps: AdminRouterDeps
 			authToken: deps.authToken,
 			eventHub: deps.eventHub,
 			sessionRepo: deps.sessionRepo,
+			sessionOutputsRepo: deps.sessionOutputsRepo,
 		});
 	});
 }

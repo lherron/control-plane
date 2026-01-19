@@ -395,7 +395,16 @@ async function main(): Promise<void> {
 		new AspClientBackend({
 			getProject: (projectId) => registry.getProject(projectId),
 			getSession: (sessionId) => sessionRepo.getSession(sessionId),
-			emitRexEvent: (projectId, event, runId) => getEventHub().emit(projectId, event, runId),
+			emitRexEvent: (projectId, event, runId, sessionId) => {
+				getEventHub().emit(projectId, event, runId, sessionId);
+				// Log events to session log (tool execution, messages, permissions)
+				if (sessionId && sessionLogManagerRef) {
+					const loggableTypes = ['tool_execution_', 'message_', 'permission_', 'notice'];
+					if (loggableTypes.some((prefix) => event.type.startsWith(prefix))) {
+						sessionLogManagerRef.appendEvent(sessionId, event.type, runId, event);
+					}
+				}
+			},
 			updateHarnessSessionId: (sessionId, harnessSessionId) =>
 				sessionRepo.updateHarnessSessionId(sessionId, harnessSessionId),
 			clearHarnessSessionId: (sessionId) => sessionRepo.clearHarnessSessionId(sessionId),
@@ -483,11 +492,12 @@ async function main(): Promise<void> {
 		getSession: (sessionId) => sessionRepo.getSession(sessionId),
 		emitEvent: (projectId, event, runId, sessionId) => {
 			eventHub.emit(projectId, event, runId, sessionId);
-			// Log run lifecycle events to session log
-			if (sessionId && sessionLogManagerRef && event.type.startsWith('run_')) {
-				sessionLogManagerRef.appendEvent(sessionId, event.type, runId, {
-					status: 'status' in event ? event.status : undefined,
-				});
+			// Log events to session log (run lifecycle, tool execution, messages)
+			if (sessionId && sessionLogManagerRef) {
+				const loggableTypes = ['run_', 'tool_execution_', 'message_', 'permission_'];
+				if (loggableTypes.some((prefix) => event.type.startsWith(prefix))) {
+					sessionLogManagerRef.appendEvent(sessionId, event.type, runId, event);
+				}
 			}
 		},
 	});

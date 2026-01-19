@@ -78,9 +78,7 @@ function rowToWorkItem(row: WorkItemRow): WorkItem {
 		blackboard: row.blackboard_json
 			? (JSON.parse(row.blackboard_json) as Record<string, unknown>)
 			: undefined,
-		roster: row.roster_json
-			? (JSON.parse(row.roster_json) as WorkItem['roster'])
-			: undefined,
+		roster: row.roster_json ? (JSON.parse(row.roster_json) as WorkItem['roster']) : undefined,
 		coordinatorRunId: row.coordinator_run_id ? (row.coordinator_run_id as RunId) : undefined,
 		createdAt: row.created_at,
 		updatedAt: row.updated_at,

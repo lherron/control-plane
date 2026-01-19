@@ -23,6 +23,8 @@ const log = createLogger({ component: 'control-plane' });
 
 export class SessionLogManager {
 	private readonly writers = new Map<SessionId, SessionLogWriter>();
+	/** Track which sessions have been registered in session_outputs */
+	private readonly registeredOutputs = new Set<SessionId>();
 
 	constructor(
 		private readonly stateDir: string,
@@ -32,6 +34,7 @@ export class SessionLogManager {
 	/**
 	 * Get or create a writer for a session.
 	 * Lazily initializes writers to avoid overhead for sessions that never log.
+	 * Also ensures the session_log output is registered in session_outputs.
 	 */
 	getOrCreateWriter(session: SessionRecord): SessionLogWriter {
 		let writer = this.writers.get(session.sessionId);
@@ -39,7 +42,48 @@ export class SessionLogManager {
 			writer = new SessionLogWriter(session.sessionId, session.projectId, this.stateDir);
 			this.writers.set(session.sessionId, writer);
 		}
+
+		// Register output in session_outputs on first access (if not already registered)
+		this.ensureOutputRegistered(session.sessionId);
+
 		return writer;
+	}
+
+	/**
+	 * Ensure session_log output is registered in session_outputs table.
+	 * Safe to call multiple times - only registers once per session.
+	 */
+	private ensureOutputRegistered(sessionId: SessionId): void {
+		if (!this.sessionOutputsRepo) return;
+		if (this.registeredOutputs.has(sessionId)) return;
+
+		// Check if already registered in DB
+		const existing = this.sessionOutputsRepo.getOutputByKind(sessionId, 'session_log');
+		if (existing) {
+			this.registeredOutputs.add(sessionId);
+			return;
+		}
+
+		// Register the session_log output
+		try {
+			this.sessionOutputsRepo.createOutput({
+				sessionId,
+				kind: 'session_log',
+				storageRootKind: 'cp_state_dir',
+				relativePath: `sessions/${sessionId}/events.jsonl`,
+			});
+			this.registeredOutputs.add(sessionId);
+
+			log.info('session_log.output_registered', {
+				message: 'Session log output registered',
+				data: { sessionId },
+			});
+		} catch (err) {
+			log.warn('session_log.output_register_failed', {
+				message: 'Failed to register session log output',
+				data: { sessionId, error: String(err) },
+			});
+		}
 	}
 
 	/**
@@ -80,7 +124,7 @@ export class SessionLogManager {
 	}
 
 	/**
-	 * Finalize a session's log and optionally register it in session_outputs.
+	 * Finalize a session's log and update session_outputs with final size.
 	 * Called when a session is archived.
 	 */
 	finalizeSession(session: SessionRecord): SessionLogMetaV1 | undefined {
@@ -99,19 +143,21 @@ export class SessionLogManager {
 		const meta = writer.finalize(session.createdAt);
 		this.writers.delete(session.sessionId);
 
-		// Register outputs in session_outputs table if available
+		// Update session_log output with final size, and register meta.json
 		if (this.sessionOutputsRepo) {
 			try {
-				// Register events.jsonl
-				this.sessionOutputsRepo.createOutput({
-					sessionId: session.sessionId,
-					kind: 'session_log',
-					storageRootKind: 'cp_state_dir',
-					relativePath: `sessions/${session.sessionId}/events.jsonl`,
-					sizeBytes: writer.getEventsFileSize(),
-				});
+				// Update session_log with final size (already registered via ensureOutputRegistered)
+				const existingLog = this.sessionOutputsRepo.getOutputByKind(
+					session.sessionId,
+					'session_log',
+				);
+				if (existingLog) {
+					this.sessionOutputsRepo.updateOutput(existingLog.outputId, {
+						sizeBytes: writer.getEventsFileSize(),
+					});
+				}
 
-				// Register meta.json
+				// Register meta.json (only created on finalize)
 				this.sessionOutputsRepo.createOutput({
 					sessionId: session.sessionId,
 					kind: 'session_meta',
@@ -119,13 +165,13 @@ export class SessionLogManager {
 					relativePath: `sessions/${session.sessionId}/meta.json`,
 				});
 
-				log.info('session_log.registered', {
-					message: 'Session log outputs registered',
+				log.info('session_log.finalized_outputs', {
+					message: 'Session log outputs finalized',
 					data: { sessionId: session.sessionId },
 				});
 			} catch (err) {
-				log.error('session_log.register_failed', {
-					message: 'Failed to register session log outputs',
+				log.error('session_log.finalize_outputs_failed', {
+					message: 'Failed to finalize session log outputs',
 					data: { sessionId: session.sessionId, error: String(err) },
 				});
 			}
@@ -167,12 +213,11 @@ export class SessionLogManager {
 	/**
 	 * Recover writers for active sessions on startup.
 	 * Scans the sessions directory for existing event logs and creates writers.
+	 * Also ensures session_outputs are registered for recovered sessions.
 	 */
 	recoverActiveSessionLogs(activeSessions: SessionRecord[]): void {
 		const sessionsDir = join(this.stateDir, 'sessions');
 		if (!existsSync(sessionsDir)) return;
-
-		const activeSessionIds = new Set(activeSessions.map((s) => s.sessionId));
 
 		for (const session of activeSessions) {
 			const eventsPath = join(sessionsDir, session.sessionId, 'events.jsonl');
@@ -182,6 +227,9 @@ export class SessionLogManager {
 				const writer = new SessionLogWriter(session.sessionId, session.projectId, this.stateDir);
 				writer.recoverFromFile();
 				this.writers.set(session.sessionId, writer);
+
+				// Ensure output is registered in session_outputs
+				this.ensureOutputRegistered(session.sessionId);
 
 				log.info('session_log.writer_recovered', {
 					message: 'Recovered session log writer',

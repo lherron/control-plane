@@ -299,20 +299,27 @@ export class EventHub {
 			event,
 		};
 
-		// Count subscribers for this stream
+		// Count subscribers for this stream (including external/SSE)
 		let subscriberCount = 0;
 		for (const subs of this.subscriptions.values()) {
 			subscriberCount += subs.filter(
 				(s) => s.projectId === projectId && s.streamId === streamId,
 			).length;
 		}
+		let externalSubscriberCount = 0;
+		for (const sub of this.externalSubscriptions.values()) {
+			if (sub.projectId === projectId && sub.streamId === streamId) {
+				externalSubscriberCount++;
+			}
+		}
 
-		// Only log for main stream to reduce noise
-		if (streamId === 'main') {
+		// Log for all streams to debug session-specific event delivery
+		const isSessionStream = streamId !== 'main';
+		if (streamId === 'main' || isSessionStream) {
 			log.info('event-hub.emit', {
-				message: `Event: ${event.type} (${subscriberCount} subscribers)`,
-				trace: { projectId, runId },
-				data: { eventType: event.type, seq, subscriberCount },
+				message: `Event: ${event.type} (${subscriberCount} gateway + ${externalSubscriberCount} external)`,
+				trace: { projectId, runId, sessionId: isSessionStream ? streamId : undefined },
+				data: { eventType: event.type, seq, subscriberCount, externalSubscriberCount, streamId },
 			});
 		}
 
@@ -370,6 +377,14 @@ export class EventHub {
 
 			try {
 				sub.sink(payload);
+				// Log successful delivery for session streams
+				if (streamId !== 'main') {
+					log.info('event-hub.emit.external.delivered', {
+						message: `Delivered ${event.type} to external subscriber`,
+						trace: { gatewayId: sub.id, projectId, runId, sessionId: streamId },
+						data: { eventType: event.type, seq },
+					});
+				}
 			} catch (error) {
 				log.warn('event-hub.emit.external.failed', {
 					message: 'External sink failed to handle event',
