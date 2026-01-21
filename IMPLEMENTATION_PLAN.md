@@ -1,555 +1,274 @@
-# Implementation Plan: ASP-CP Refactor
+# Implementation Plan
 
-This plan implements the clean separation between Control-Plane (CP) and Agent-Spaces (ASP) per `specs/asp-cp-refactor.md`.
+## Overview
 
-## Status Legend
-- [x] Complete
-- [~] Partially complete
-- [ ] Not started
-- Priority: P1 (blocking), P2 (core), P3 (supporting), P4 (cleanup)
+This document tracks implementation priorities for the Praesidium Control Plane. The control plane manages AI agent sessions, work items, project rosters, and related infrastructure.
 
----
+**Current Focus Areas:**
+1. Session health check integration - Operational reliability
+2. Test stability and coverage improvements - Code quality
 
-## Phase 1: ASP Dependency (CLAIMED COMPLETE - VERIFY WITH AGENT-SPACES TEAM)
-
-**Status:** Claimed complete by agent-spaces repo. Verify implementation before proceeding with Phase 4.
-
-- [x] **P1: ASP delivers public client interface** - `agent-spaces` repo
-  - [x] Publish `createAgentSpacesClient()` at `packages/agent-spaces/src/client.ts`
-  - [x] Implement `runTurn()` with `AgentEvent` stream, `harnessSessionId` return
-  - [x] Implement `resolve()` for SpaceSpec validation
-  - [x] Implement `describe()` for names-only inventory (hooks/skills/tools)
-  - [x] Implement `getHarnessCapabilities()` returning harness IDs and models
-  - [x] Support `SpaceSpec` with `targetName + targetDir` or `spaces[]`
-  - [x] Accept `aspHome`, `env`, `cwd`, `attachments` on `runTurn`
-  - [x] Emit `AgentEvent` with `seq`, `ts`, `harnessSessionId`
-  - [x] Auto-approve permissions (no interactive callback)
-  - [x] Map error codes: `resolve_failed`, `harness_session_not_found`, `model_not_supported`
-
-**Verification needed:** CP team should verify that `createAgentSpacesClient` is exported and functional before starting Phase 4.
+**Last Updated:** 2026-01-20
 
 ---
 
-## Phase 2: CP Data Model Alignment (IN PROGRESS)
+## Completed Items
 
-### 2.1 Replace SessionBackendKind with Harness+Model (COMPLETE)
+### Core Features
+- [x] **Preference Store Persistence** - Migrated to SQLite-backed storage (migration 014)
+  - Location: `packages/control-plane/src/db/repositories/preference-store.ts`
 
-- [x] **P1: Update `SessionBackendKind` type** - `packages/shared/src/types.ts`
-  - Changed from `'agent-sdk' | 'agent-sdk-session' | 'mock' | 'playback' | 'pi'` to `'asp' | 'mock' | 'playback'`
-  - Added helper types: `AspHarnessId`, `LegacySessionBackendKind`, and `mapLegacyBackendToAsp` function
-  - Updated ~30 files that referenced the old types
+- [x] **Project Rosters MVP** - Implemented roster state management
+  - Migration: `packages/control-plane/src/db/migrations/024-project-rosters.ts`
+  - Repository: `packages/control-plane/src/db/repositories/project-roster-repository.ts`
+  - Router: `packages/control-plane/src/admin-router/project-rosters.ts`
 
-- [x] **P1: Update `SessionBackendConfig` discriminated union** - `packages/shared/src/types.ts`
-  - Simplified from 5 discriminated variants to 3:
-    - `{ kind: 'asp'; harness: string; model?: string }`
-    - `{ kind: 'mock' }`
-    - `{ kind: 'playback'; ... }`
-  - Removed harness-specific model enums
-  - Removed `systemPrompt` field (ASP handles it internally)
+- [x] **Session Log Persistence** - Added disk replay for SSE streams
+  - Location: `packages/control-plane/src/session-log-writer.ts`
 
-- [x] **P1: Database migration for backend_kind** - Created migration `020-backend-kind-asp.ts`
-  - Updated backend_kind constraint to allow 'asp' | 'mock' | 'playback'
-  - Migrates legacy values ('agent-sdk', 'agent-sdk-session', 'pi') to 'asp'
+- [x] **ASP CP Refactor** - Clean separation between Control Plane and ASP
+  - Spec deleted: `specs/asp-cp-refactor.md` (implemented)
 
-- [x] **P2: Updated integration tests** - `packages/control-plane/src/tests/integration/materialized-dev-loop.test.ts`
-  - Updated to use new config format with `{ kind: 'asp', harness: 'agent-sdk' }`
+### Admin Console
+- [x] **Phase 0-2** - Core admin UI functionality complete
+  - Location: `packages/admin-ui/`
 
-- [x] **P2: Add `harnessSessionId` to `SessionRecord`** - `packages/shared/src/types.ts`
-  - Added `harnessSessionId?: string` field (ASP's opaque session continuity key)
-
-- [x] **P2: Add `harnessSessionId` to `SessionBackendRef`** - `packages/shared/src/types.ts`
-  - Added `harnessSessionId?: string` field
-
-- [x] **P1: Add `harnessSessionId` column to database** - Created migration `019-harness-session-id.ts`
-  - Added `harness_session_id TEXT` column to sessions table
-
-### 2.2 Simplify aspTarget Config (COMPLETE)
-
-- [x] **P2: Change `aspTarget` structure in `ProjectConfig`** - `packages/shared/src/types.ts:489-494`
-  - Changed from `{ projectPath: string; target: string }` to `{ targetName: string }`
-  - `targetDir` is now derived from `project.rootDir` at usage sites
-  - Created migration `021-asp-target-simplify.ts` to convert existing database records
-  - Updated schemas in `admin-router/shared.ts` and `admin-ui/api-schemas.ts`
-  - Updated `agent-config-resolver.ts` and `agent-spaces-integration.ts`
-  - Updated all related tests
-
-- [x] **P3: Update `RoleAgentConfig.aspTarget`** - `packages/shared/src/types.ts:748-755`
-  - Current: `aspTarget?: string` (already simplified - just targetName)
-  - Status: Already correct per spec
-
-### 2.3 Simplify Agent Spaces Config
-
-- [x] **P3: Remove cache/refresh flags from `AgentSpacesConfig`** - `packages/control-plane/src/config.ts`
-  - Removed `materializeTtlMs`, `fetchRegistry`, `refresh`, and registry/lock settings
-  - Kept `aspHome` only (per spec, caching is ASP-internal)
+- [x] **Specs CRUD API (T-00678)** - CRUD operations for spec documents
+  - Schema: `packages/shared/src/schemas/specs.ts`
+  - Migration: `packages/control-plane/src/db/migrations/025-specs.ts`
+  - Repository: `packages/control-plane/src/db/repositories/specs-repository.ts`
+  - Router: `packages/control-plane/src/admin-router/specs.ts`
+  - Tests: `packages/control-plane/src/tests/specs-repository.test.ts`
+  - Integration: `tests/integration/specs-api.test.js`
+  - API Docs: `docs/API-ROUTES.md` (Specs section)
 
 ---
 
-## Phase 3: Remove CP-Side Materialization (IN PROGRESS)
+## Priority 1: Session Health Check Integration
 
-### 3.1 Delete AgentSpacesService
+**Status:** TODO
+**Location:** `packages/control-plane/src/run-manager.ts:247`
+**Effort:** Small (~50 lines)
 
-- [x] **P1: Delete `AgentSpacesService` class** - `packages/control-plane/src/agent-spaces-integration.ts` (481 lines)
-  - This class does CP-side materialization via `spaces-config`/`spaces-execution`
-  - All materialization must move to ASP's `runTurn` / `resolve` / `describe`
+### Current Issue
 
-### 3.2 Delete AgentSpacesPreparer
-
-- [x] **P1: Delete `AgentSpacesPreparer` class** - `packages/control-plane/src/agent-spaces-preparer.ts` (246 lines)
-  - This prepares skills/plugins before runs; ASP now handles this internally
-  - Remove from `RunStarter` dependency
-
-- [x] **P1: Delete `AgentSpacesPreparer` tests** - `packages/control-plane/src/tests/agent-spaces-preparer.test.ts`
-
-### 3.3 Update RunStarter
-
-- [x] **P1: Remove `AgentSpacesPreparer` from `RunStarter`** - `packages/control-plane/src/run-starter.ts:11,34,63-70`
-  - Delete `agentSpacesPreparer` dependency
-  - Delete `agentSpaceSkills` parameter to `promptComposer.compose()`
-  - The new ASP client handles skill injection internally
-
-### 3.4 Update PromptComposer
-
-- [x] **P2: Remove agent space skill injection from `PromptComposer`** - `packages/control-plane/src/prompt-composer.ts:32-36,56-57,63-69`
-  - Remove `agentSpaceSkills?: AgentSpaceSkill[]` parameter
-  - Remove skill markdown concatenation to prompt
-  - **Update (2026-01-17):** Removed runtime injection support entirely with InjectionRegistry deletion
-
-- [x] **P3: Evaluate `InjectionRegistry` fate** - `packages/control-plane/src/injection-registry.ts` (180 lines)
-  - **Decision (2026-01-17):** Deleted InjectionRegistry and injection endpoints; CP no longer supports runtime skill/hook/tool injection.
-
-### 3.5 Remove spaces-config/spaces-execution Imports
-
-- [x] **P1: Remove `spaces-config` import** - `packages/control-plane/src/agent-spaces-integration.ts:18-27`
-- [x] **P1: Remove `spaces-execution` import** - `packages/control-plane/src/agent-spaces-integration.ts:28`
-- [x] **P2: Audit and remove from other CP files** - Check all files in grep results
-  - Removed legacy agent-sdk/pi implementations and adapters from `packages/session-agent-spaces/src/...`
-  - Removed sidecar master session SDK (`packages/sidecar/src/master/master-session-sdk.ts`)
-  - **Update (2026-01-17):** Deleted deprecated `session-agent-sdk` and `session-pi` packages.
-
----
-
-## Phase 4: Rebuild session-agent-spaces as ASP Adapter (IN PROGRESS)
-
-### 4.1 Create New ASP Client Wrapper
-
-- [x] **P1: Add `createAgentSpacesClient` usage** - `packages/session-agent-spaces/src/asp-client-backend.ts`
-  - Added `agent-spaces` dependency to root `package.json` and `packages/session-agent-spaces/package.json`
-  - Import `createAgentSpacesClient` from `agent-spaces` package
-  - Created `AspClientBackend` class that wraps the ASP client
-
-- [x] **P1: Wire up AspClientBackend to control-plane startup** - `packages/control-plane/src/index.ts`
-  - Removed `CP_USE_ASP_CLIENT` feature flag; AspClientBackend is now default for `asp` sessions
-  - Simplified control-plane config to keep only `aspHome`
-  - Created `createAspClientBackend()` factory with all dependencies wired
-  - Logs which backend is being used at startup
-
-- [x] **P1: Implement ASP-backed session backend** - New file `asp-client-backend.ts`
-  - Created `AspClientBackend` class implementing `SessionBackend` interface
-  - Uses `client.runTurn()` with all required parameters:
-    - `externalSessionId` = CP's `sessionId` (or projectId as fallback)
-    - `externalRunId` = CP's `runId`
-    - `spec` = built from project's `aspTarget` or `agentSpaces`
-    - `harness` = from session/project config (default: 'agent-sdk')
-    - `model` = from session/project config
-    - `harnessSessionId` = from `SessionRecord.harnessSessionId` (if resuming)
-    - `cwd` = `project.rootDir`
-    - `aspHome` = from config
-    - `attachments` = converted from AttachmentRef to absolute paths
-    - `callbacks.onEvent` = forwards to CP event system via `emitRexEvent`
-
-### 4.2 Build SpaceSpec from Config
-
-- [x] **P2: Implement SpaceSpec builder** - `packages/session-agent-spaces/src/asp-client-backend.ts:162-182`
-  - Implemented `buildSpaceSpec()` function
-  - If `project.aspTarget`: `{ target: { targetName, targetDir: project.rootDir } }`
-  - Else if `project.agentSpaces`: `{ spaces: [...] }`
-  - Else: returns `null` (no space configuration)
-
-### 4.3 Persist harnessSessionId
-
-- [x] **P1: Store `harnessSessionId` after first successful turn**
-  - Implemented in `sendUserPrompt()` via `updateHarnessSessionId` callback
-  - Captures `harnessSessionId` from ASP events and runTurn response
-  - Caller provides `updateHarnessSessionId` dependency for persistence
-
-- [x] **P1: Include `harnessSessionId` on subsequent turns**
-  - Reads `harnessSessionId` from `SessionRecord` before calling `runTurn`
-  - Passes as `harnessSessionId` parameter to resume same harness session
-
-### 4.4 Cache and Validate Harness Capabilities (COMPLETE)
-
-- [x] **P2: Call `getHarnessCapabilities()` at startup**
-  - Added `getCapabilities()` method to `AspClientBackend` that lazily fetches and caches capabilities
-  - Thread-safe caching prevents concurrent initialization issues
-  - Added `validateHarnessModel()` method to check harness+model combinations before `runTurn`
-
-- [x] **P2: Handle `model_not_supported` error**
-  - Validates harness+model before calling `runTurn`
-  - Emits `run_failed` event with `model_not_supported` error code
-  - Error message includes available harnesses and models for the selected harness
-
-### 4.5 Retire Old Backend Routing
-
-- [x] **P2: Remove internal harness routing in `AgentSpacesBackend`** - `packages/session-agent-spaces/src/agent-spaces-backend.ts`
-  - Deleted legacy agent-sdk/pi backends and `AgentSpacesBackend` from `packages/session-agent-spaces/src`
-  - `AspClientBackend` is the only exported session backend now
-
-- [ ] **P3: Evaluate keeping playback/mock backends** - `packages/session-agent-spaces/src/...`
-  - **Decision (2026-01-17):** Keep playback/mock backends to support session replay and testing.
-
----
-
-## Phase 5: Event Bridge (AgentEvent to RexSessionEvent) (IN PROGRESS)
-
-### 5.1 Create Event Adapter
-
-- [x] **P1: Implement `AgentEvent -> RexSessionEvent` adapter for ASP client**
-  - **NEW:** `mapAspEventToRexEvent()` in `packages/session-agent-spaces/src/asp-client-backend.ts:34-145`
-  - Maps ASP client's AgentEvent types to Rex's RexSessionEvent types:
-    - `state` (running) -> `notice` (info)
-    - `state` (error) -> `notice` (error)
-    - `message` (user/assistant) -> `message_start` + `message_end`
-    - `message_delta` -> `message_update` (textDelta)
-    - `tool_call` -> `tool_execution_start`
-    - `tool_result` -> `tool_execution_end`
-    - `log` -> `notice`
-    - `complete` (success) -> `run_completed`
-    - `complete` (failure) -> `run_failed`
-
-- [x] **P1: Existing Pi event adapter** (legacy-only)
-  - Removed from `packages/session-agent-spaces/src/pi/event-adapter.ts` (deleted)
-  - **Update (2026-01-17):** Deprecated `session-pi` package removed.
-
-### 5.2 Update Run Completion
-
-- [x] **P1: Complete runs from `complete` event** - `packages/session-agent-spaces/src/asp-client-backend.ts`
-  - ASP client's `complete` event is now mapped to `run_completed` or `run_failed` in `mapAspEventToRexEvent()`
-  - On `result.success: true`: emits `run_completed` with `finalOutput`
-  - On `result.success: false`: emits `run_failed` with error code and message
-  - Events are forwarded to EventHub via `emitRexEvent`
-
-### 5.3 Evaluate Hook Event Infrastructure
-
-- [x] **P3: Assess `HookEventBus` / `HookEventHandler` necessity**
-  - `packages/control-plane/src/hook-event-handler.ts` (231 lines)
-  - ASP now emits tool events directly via `AgentEvent`
-  - **Decision (2026-01-17):** Hooks are restricted to terminal (`cp_run_id`/`cp_terminal_id`) and playback runs.
-  - Hook ingress now drops non-terminal/non-playback hooks.
-
----
-
-## Phase 6: Session Serialization and Continuity (PARTIALLY COMPLETE)
-
-### 6.1 Enforce Turn Serialization
-
-- [x] **P2: Verify run queue blocks parallel turns per session**
-  - Run queue EXISTS in `RunManager` with per-session serialization
-  - CP must not dispatch parallel `runTurn` calls for same `harnessSessionId`
-
-- [x] **P2: Remove any bypass paths**
-  - Hook runs, terminal flows, etc. must respect serialization
-  - Audit all run entry points
-  - **Finding (2026-01-17):** Terminal-launched runs activated via `cp_run_id` could overwrite an existing active run.
-  - **Fix (2026-01-17):** Preempt active run on terminal activation and mark it failed to enforce serialization.
-  - **Audit (2026-01-17):** Reviewed run entry points (enqueue, hook runs, terminal activation). No other parallel paths found.
-
-### 6.2 Handle harness_session_not_found (COMPLETE)
-
-- [x] **P2: Implement error handling for stale sessions**
-  - Implemented in `AspClientBackend.executeWithRetry()`
-  - On `harness_session_not_found` error:
-    - Clears `harnessSessionId` via `clearHarnessSessionId()` callback
-    - Emits `notice` event with warning message
-    - Retries `runTurn` without `harnessSessionId` to create new session
-  - Added `clearHarnessSessionId()` method to `ISessionRepository` interface
-  - Implemented `clearHarnessSessionId()` in `SessionRepositoryDb`
-  - Wired up callback in control-plane `index.ts`
-
----
-
-## Phase 7: Attachments and Env Passthrough (NOT STARTED)
-
-### 7.1 Attachment Pipeline
-
-- [x] **P3: Implement attachment download/storage**
-  - Added `resolveAttachmentRefs()` to download gateway URLs into `stateDir/media/attachments/<runId>`
-  - RunStarter now resolves attachments before calling the session backend
-  - ASP path receives absolute file paths via existing AttachmentRef->path conversion
-
-- [x] **P3: Update `AttachmentRef` handling**
-  - Resolve `url` attachments into local files and pass absolute paths to ASP
-
-### 7.2 Env Passthrough
-
-- [x] **P3: Pass env unchanged to ASP**
-  - Added `env` passthrough from `GatewaySessionInput` → `NormalizedInput` → `RunStarter` → session backend
-  - `AspClientBackend` forwards `env` to `runTurn` without interpretation
-
----
-
-## Phase 8: Admin UI and API Updates (IN PROGRESS)
-
-### 8.1 Harness Capabilities Endpoint
-
-- [x] **P2: Add `/admin/harness-capabilities` endpoint**
-  - Implemented in `packages/control-plane/src/admin-router/asp.ts`
-  - Proxies `getHarnessCapabilities()` from ASP client
-  - Returns available harnesses and models
-
-### 8.2 Resolve and Describe Endpoints
-
-- [x] **P3: Add `/admin/asp/resolve` endpoint**
-  - Implemented in `packages/control-plane/src/admin-router/asp.ts`
-  - Proxies `resolve()` for SpaceSpec validation
-
-- [x] **P3: Add `/admin/asp/describe` endpoint**
-  - Implemented in `packages/control-plane/src/admin-router/asp.ts`
-  - Proxies `describe()` for inventory inspection
-
-### 8.3 Update Session Views
-
-- [x] **P2: Display `harnessSessionId` in session detail** - Admin UI
-  - Added to `packages/admin-ui/src/views/SessionDetail.tsx`
-  - Shows harness session ID alongside backend info
-
-- [x] **P3: Update harness/model selection UI** - Admin UI, Project Settings
-  - Updated `packages/admin-ui/src/views/project-detail/ProjectSettingsTab.tsx` and `packages/admin-ui/src/views/Projects.tsx`
-  - Backend selector now uses `asp`/`mock`/`playback`; harness + model inputs for ASP
-  - Validates against `/admin/harness-capabilities` and surfaces unsupported values
-
-### 8.4 Update CLI
-
-- [x] **P3: Update `--backend` flag** - CLI package
-  - Accepts `mock`/`playback` or a harness ID string (e.g., `agent-sdk`, `pi-sdk`)
-  - Keeps `--backend asp --harness <id>` path for explicit ASP usage
-  - Retains legacy backend values (`agent-sdk`, `agent-sdk-session`, `pi`) mapping to ASP
-
-- [x] **P3: Update `--model` flag** - CLI package
-  - Clarified as free-form model identifier (e.g., `api/opus-4-5`)
-
----
-
-## Phase 9: Permissions (Disabled) (IN PROGRESS)
-
-- [x] **P3: Remove CP permission hooks from ASP path** - `packages/session-agent-spaces/src/pi/hooks/cp-permission-hook.ts`
-  - Removed legacy Pi permission hook along with Pi backend deletion
-
-- [ ] **P3: Update UI to not await permission for ASP runs**
-  - Skip permission states in run state machine for ASP-routed turns
-
----
-
-## Phase 10: Tests and Cleanup (IN PROGRESS)
-
-### 10.1 New Tests
-
-- [x] **P2: Add `AgentEvent` bridge tests** - `packages/control-plane/src/tests/asp-client-backend.test.ts`
-  - 25 tests for `mapAspEventToRexEvent()` covering all event types:
-    - state events (running, error, complete)
-    - message events (user, assistant)
-    - message_delta events
-    - tool_call and tool_result events
-    - log events (debug, info, warn, error)
-    - complete events (success, failure, unknown_error)
-  - 6 tests for `buildSpaceSpec()`:
-    - aspTarget configuration
-    - agentSpaces configuration
-    - precedence (aspTarget over agentSpaces)
-    - null cases (no config, empty arrays)
-  - Exported `mapAspEventToRexEvent` and `buildSpaceSpec` from `asp-client-backend.ts` for testing
-  - Re-exported `AspAgentEvent` and `SpaceSpec` types from `session-agent-spaces/index.ts`
-
-- [x] **P2: Add `harnessSessionId` persistence tests**
-  - Test save on first turn
-  - Test restore on subsequent turns
-
-- [x] **P2: Add `model_not_supported` error tests**
-
-- [x] **P2: Add `harness_session_not_found` error tests**
-
-### 10.2 Remove Old Tests
-
-- [x] **P3: Skip/remove legacy tests pending deletion**
-  - Removed `tests/integration/agent-spaces-pi-sdk.test.js` (legacy AgentSpacesService coverage).
-- [x] **P3: Remove `agent-spaces-preparer` tests**
-- [x] **P3: Remove legacy Pi adapter tests if replaced**
-  - Removed `packages/control-plane/src/tests/pi-event-adapter.test.ts`
-  - Removed `packages/control-plane/src/tests/agent-spaces-backend.test.ts`
-
-### 10.3 Dependency Cleanup
-
-- [x] **P2: Remove `spaces-config` from CP package.json**
-- [~] **P2: Remove `spaces-execution` from CP package.json**
-  - Removed root dependency; override retained for local Agent Spaces packages
-- [x] **P3: Remove unused session backend implementations**
-  - Deleted legacy agent-sdk/pi backends from `packages/session-agent-spaces/src`
-  - **Update (2026-01-17):** Removed deprecated `session-agent-sdk` and `session-pi` packages
-- [ ] **P4: Clean up unused imports and dead code**
-
----
-
-## Outstanding TODOs (from codebase)
-
-- [ ] `run-manager.ts:251` - "integrate with session backend health check"
-
----
-
-## Implementation Order (Recommended)
-
-**Week 1-2: Foundation (Phases 1-2)**
-1. Verify ASP client is functional (Phase 1)
-2. Add `harnessSessionId` to types and database (Phase 2.1)
-3. Create database migration for `harness_session_id` column
-
-**Week 3-4: Core Integration (Phase 4)**
-1. Import and instantiate `createAgentSpacesClient`
-2. Implement SpaceSpec builder
-3. Implement `harnessSessionId` persistence
-4. Wire up `runTurn` to existing run infrastructure
-
-**Week 5: Event Bridge (Phase 5)**
-1. Review and update event adapter for ASP client schema
-2. Ensure `complete` event handling is robust
-
-**Week 6: Cleanup (Phase 3)**
-1. Delete `AgentSpacesService` and `AgentSpacesPreparer`
-2. Remove `spaces-config`/`spaces-execution` imports
-3. Update `RunStarter` and `PromptComposer`
-
-**Week 7+: Polish (Phases 6-10)**
-1. Error handling (`harness_session_not_found`, `model_not_supported`)
-2. Admin endpoints and UI updates
-3. CLI updates
-4. Tests and final cleanup
-
----
-
-## Key Dependencies
-
-```
-Phase 1 (ASP) ─────────────────────────┐
-                                       │
-Phase 2 (Data Model) ──────────────────┼──► Phase 4 (ASP Adapter)
-                                       │
-Phase 5 (Events) ──────────────────────┘
-                                       │
-                                       ▼
-                              Phase 3 (Remove Old Code)
-                                       │
-                                       ▼
-                              Phases 6-10 (Polish)
+The session backend health check is hardcoded to `true`:
+```typescript
+healthy: true, // TODO: integrate with session backend health check
 ```
 
-Phase 4 depends on both Phase 1 (ASP client exists) and Phase 2 (data model supports `harnessSessionId`).
-Phase 3 (cleanup) happens after Phase 4 is working.
+This prevents the system from detecting unhealthy session backends, potentially routing work to unavailable backends.
+
+### Implementation Steps
+
+- [ ] **Step 1: Identify health check endpoint**
+  - Determine the session backend health check API
+  - Document expected response format
+  - Check if backend-specific (mock vs. real)
+
+- [ ] **Step 2: Implement health check call**
+  - File: `packages/control-plane/src/run-manager.ts`
+  - Add HTTP client call to session backend `/health` endpoint
+  - Handle timeouts appropriately (recommend 5s timeout)
+
+- [ ] **Step 3: Add error handling**
+  - Handle network failures gracefully (default to unhealthy on error)
+  - Add retry logic if appropriate
+  - Log health check failures at warn level
+
+- [ ] **Step 4: Add tests**
+  - File: `packages/control-plane/src/tests/run-manager-health.test.ts` (NEW)
+  - Mock health check endpoint
+  - Test healthy/unhealthy scenarios
+  - Test timeout handling
+  - Test network failure handling
 
 ---
 
-## Bugs Fixed During Implementation
+## Priority 3: Test Stability Improvements
 
-- **pi-session.ts sendPrompt API update** - Fixed TypeError in `packages/session-agent-spaces/src/pi/pi-session.ts:481` where `sendPrompt()` was being called with a string as second argument, but the spaces-execution API now expects a `PromptOptions` object. Changed `await this.runtime.sendPrompt(text, this.currentRunId)` to `await this.runtime.sendPrompt(text, { runId: this.currentRunId })`.
-- **sessions.role_name column missing** - Added migration `022-session-role-name` to backfill `role_name` and indexes for sessions in environments where migration 018 only added `work_item_id`.
+**Status:** TODO
+**Effort:** Medium
+
+### 3.1 Flaky Test Fix
+
+**Location:** `tests/integration/session-events-replay-on-connect.test.js`
+
+#### Current Issue
+
+Test has potential timing issues with delay-based synchronization:
+```javascript
+// Wait for run to complete (mock backend completes quickly)
+await delay(2000);
+```
+
+The early return pattern in test `watch mode with replayOnConnect: last_run_completed` could cause flakiness if the mock backend timing varies.
+
+#### Implementation Steps
+
+- [ ] **Step 1: Analyze timing issue**
+  - Review test to understand race condition points
+  - Document the exact failure scenario
+
+- [ ] **Step 2: Implement event-based synchronization**
+  - Replace `await delay(2000)` with event-based waiting
+  - Wait for specific events (e.g., `run_completed`) instead of fixed delays
+  - Add timeout fallback to prevent hanging tests
+
+- [ ] **Step 3: Verify fix**
+  - Run test multiple times locally (10+ runs)
+  - Consider adding to CI with multiple runs
+
+### 3.2 Shutdown Timeout Standardization
+
+**Location:** 22+ integration test files
+**Pattern:** `Promise.race([once(cpProc, 'exit'), delay(2_000)])`
+
+#### Current Issue
+
+Hard-coded 2-second shutdown timeouts across integration tests. If the control plane takes longer to shut down gracefully, tests may force-kill it, potentially masking shutdown bugs.
+
+#### Implementation Steps
+
+- [ ] **Step 1: Create shared test utility**
+  - File: `tests/helpers/shutdown.js` (NEW or modify existing)
+  - Create `gracefulShutdown(proc, timeoutMs = 5000)` helper
+  - Add proper logging for shutdown failures
+
+- [ ] **Step 2: Update integration tests**
+  - Files: All files in `tests/integration/*.test.js` using the pattern
+  - Replace inline shutdown logic with shared helper
+  - Consider making timeout configurable via env var
+
+### 3.3 Error Handling Test Coverage
+
+**Location:** Test suite-wide
+**Current State:** Only 1 `assert.rejects` test found (`tests/integration/space-code-store.test.js:97`)
+
+#### Implementation Steps
+
+- [ ] **Step 1: Identify critical error paths**
+  - Review repository interfaces for methods that can throw
+  - Review admin routes for error responses (400, 404, 409, 500)
+  - Prioritize paths with business logic implications
+
+- [ ] **Step 2: Add error handling tests to key modules**
+  - Repository tests: test constraint violations, not-found scenarios
+  - Integration tests: test API error responses
+  - Focus on specs API (as part of Priority 1), work-items, project-rosters
 
 ---
 
-## Implementation Notes
+## Future / Backlog Items
 
-### AspClientBackend (Added 2026-01-16)
+### Audit Logging System
 
-Created new `AspClientBackend` class in `packages/session-agent-spaces/src/asp-client-backend.ts`:
+**Status:** PLACEHOLDER UI EXISTS
+**Priority:** Low
+**Effort:** Large
 
-- **Purpose**: Provides a SessionBackend implementation that uses the public `createAgentSpacesClient()` API from the agent-spaces package
-- **Key features**:
-  - Wraps the ASP client's `runTurn()` method with Rex's `SessionBackend` interface
-  - Builds `SpaceSpec` from project's `aspTarget` or `agentSpaces` configuration
-  - Maps ASP's `AgentEvent` types to Rex's `RexSessionEvent` types
-  - Handles `harnessSessionId` persistence for session continuity
-  - Supports attachment handling (converts `AttachmentRef` to absolute paths)
-- **Dependencies**:
-  - `getProject`: Get project configuration
-  - `getSession`: Get session record (for harnessSessionId)
-  - `emitRexEvent`: Emit Rex session events to EventHub
-  - `updateHarnessSessionId`: Persist harnessSessionId after first turn
-  - `config`: ASP home directory and default harness/model settings
+- Admin UI component exists but feature is not implemented
+- Requires backend infrastructure for log collection
+- Design considerations:
+  - What actions need auditing? (create/update/delete operations)
+  - Retention policy
+  - Query interface for admin UI
 
-### AspClientBackend Wiring (Added 2026-01-16)
+### Test Coverage Expansion
 
-Wired up `AspClientBackend` to control-plane startup in `packages/control-plane/src/index.ts`:
+**Status:** TECHNICAL DEBT
+**Priority:** Low
+**Effort:** Large
 
-- **Default**: AspClientBackend now handles all `asp` sessions by default (feature flag removed)
-- **Config**: Control-plane config keeps only `agentSpaces.aspHome` for ASP client setup
-- **Factory**: Created `createAspClientBackend()` factory function with proper dependencies:
-  - `getProject`: From registry
-  - `getSession`: From sessionRepo
-  - `emitRexEvent`: From EventHub
-  - `updateHarnessSessionId`: From sessionRepo.updateHarnessSessionId()
-  - `config.aspHome`: From cfg.agentSpaces.aspHome
-  - `config.defaultHarness`: From environment (CP_SESSION_HARNESS or legacy mapping)
-  - `config.defaultModel`: From agentSdkDefaults.defaultModel
+Current coverage gaps identified (source files without corresponding tests):
 
-**Usage**: AspClientBackend is always used for `asp` sessions; legacy AgentSpacesBackend is no longer wired in.
+**Control Plane Core:**
+- `packages/control-plane/src/input-router.ts`
+- `packages/control-plane/src/permission-manager.ts`
+- `packages/control-plane/src/ledger.ts`
+- `packages/control-plane/src/gateway-server.ts`
+- `packages/control-plane/src/hook-event-handler.ts`
 
-**Next steps**:
-1. Add integration tests for the new backend
-2. ~~Validate harness capabilities at startup~~ (DONE)
+**Repositories:**
+- `packages/control-plane/src/db/repositories/recordings-repository.ts`
+- `packages/control-plane/src/db/repositories/skill-catalog-store.ts`
+- `packages/control-plane/src/db/repositories/tool-catalog-store.ts`
+- `packages/control-plane/src/db/repositories/hook-catalog-store.ts`
 
-### Harness Capabilities Validation (Added 2026-01-16)
+**Services:**
+- `packages/control-plane/src/services/wrkq-write-queue.ts`
+- `packages/control-plane/src/services/wrkq-cli.ts`
+- `packages/control-plane/src/services/ghostty-client.ts`
 
-Enhanced `AspClientBackend` with harness+model validation:
+**Backfill/Migration:**
+- `packages/control-plane/src/backfill/` (multiple files)
 
-- **Capabilities Caching**:
-  - Added `getCapabilities()` method that lazily fetches capabilities from `client.getHarnessCapabilities()`
-  - Thread-safe: concurrent calls wait for same initialization promise
-  - Capabilities cached for lifetime of backend instance
+### Deprecated Code Cleanup
 
-- **Validation**:
-  - Added `validateHarnessModel(harness, model)` method
-  - Validates harness exists in capabilities
-  - Validates model is supported by harness (if model specified)
-  - Returns error message with available options if invalid
+**Status:** TECHNICAL DEBT
+**Priority:** Low
+**Effort:** Small-Medium
 
-- **model_not_supported Error Handling**:
-  - Validation runs before `runTurn` in `sendUserPrompt()`
-  - On validation failure, emits `run_failed` event with `model_not_supported` code
-  - Throws Error with detailed message for caller
+Items to clean up when convenient:
 
-### harness_session_not_found Recovery (Added 2026-01-16)
+- [ ] **spaceId to projectId migration**
+  - Multiple files still reference legacy `spaceId` naming
+  - Should be renamed to `projectId` for consistency
+  - Visible in: `tests/integration/session-events-replay-on-connect.test.js` (createSpace function)
 
-Implemented automatic recovery from stale harness sessions:
+- [ ] **Legacy backend kinds**
+  - Remove deprecated backend kind references
+  - Update any remaining code paths
 
-- **Error Detection**:
-  - Added `isHarnessSessionNotFoundError()` to detect the error from various formats
-  - Checks error code, nested error, and message content
+- [ ] **Deprecated repository method aliases**
+  - Remove old method names
+  - Ensure all callers use new naming
 
-- **Recovery Flow**:
-  - Added `executeWithRetry()` method wrapping `runTurn`
-  - On `harness_session_not_found`:
-    1. Calls `clearHarnessSessionId()` to clear stale session ID
-    2. Emits `notice` event warning user of session recovery
-    3. Retries `runTurn` without `harnessSessionId` (creates new session)
+---
 
-- **Infrastructure**:
-  - Added `clearHarnessSessionId` callback to `AspClientBackendDeps`
-  - Added `clearHarnessSessionId()` method to `ISessionRepository` interface
-  - Implemented in `SessionRepositoryDb` using `updateSession({ harnessSessionId: null })`
-  - Wired up callback in `packages/control-plane/src/index.ts`
+## Notes
 
-**Remaining Next Steps**:
-1. ~~Add integration tests for the new backend~~ (DONE - added unit tests)
-2. Once stable, make AspClientBackend the default
+### Pattern References
 
-### AspClientBackend Unit Tests (Added 2026-01-16)
+When implementing new features, refer to these existing implementations:
 
-Added comprehensive unit tests for AspClientBackend helper functions:
+1. **project-rosters** - Simple entity with admin router (RECOMMENDED)
+   - Migration: `packages/control-plane/src/db/migrations/024-project-rosters.ts`
+   - Repository: `packages/control-plane/src/db/repositories/project-roster-repository.ts`
+   - Router: `packages/control-plane/src/admin-router/project-rosters.ts`
+   - Tests: `packages/control-plane/src/tests/project-rosters-repository.test.ts`
+   - Integration: `tests/integration/project-roster.test.js`
 
-- **File**: `packages/control-plane/src/tests/asp-client-backend.test.ts`
-- **Exports**: Made `mapAspEventToRexEvent` and `buildSpaceSpec` public for testing
-- **Type Re-exports**: Added `AspAgentEvent` and `SpaceSpec` type exports from `session-agent-spaces/index.ts`
-- **Tests**: 25 tests for event mapping, 6 tests for SpaceSpec building
-- **Skipped Legacy Test**: `tests/integration/agent-spaces-pi-sdk.test.js` - tests legacy `AgentSpacesService` which is marked for deletion
+2. **work-items** - Complex multi-table pattern
+   - Good example for nested entities (work-item-events, work-item-roles)
+   - Location: `packages/control-plane/src/db/migrations/016-work-items.ts`
+   - Repositories: `packages/control-plane/src/db/repositories/work-item-*.ts`
 
-## Current Issues
+3. **recordings** - File + DB hybrid storage
+   - Good example for binary data handling
+   - Location: `packages/control-plane/src/recordings/`
 
-- **Tests failing in sandbox**: `better-sqlite3` ABI mismatch (`ERR_DLOPEN_FAILED`). `just install-force` failed due to blocked network access; rerun `bun install --force` outside sandbox to rebuild native modules, then re-run tests.
-- **Admin UI unit tests failing**: `bun run --filter @rex/admin-ui test:unit` failed to load `vitest.config.ts` with `esbuild` service stopped. May require reinstalling node_modules or rerunning outside the sandbox.
+### File Location Reference
+
+| Type | Location |
+|------|----------|
+| Zod Schemas | `packages/shared/src/schemas/` |
+| Migrations | `packages/control-plane/src/db/migrations/` |
+| Repositories | `packages/control-plane/src/db/repositories/` |
+| Admin Routes | `packages/control-plane/src/admin-router/` |
+| Repository Interfaces | `packages/control-plane/src/repository-interfaces.ts` |
+| Integration Tests | `tests/integration/` |
+| Unit Tests | `packages/control-plane/src/tests/` |
+| API Documentation | `docs/API-ROUTES.md` |
+
+### Spec Documents
+
+Active spec documents requiring implementation:
+- `/specs/T-00678-specs-api-plan.md` - Specs CRUD API (Priority 1)
+
+### Dependencies
+
+No new npm dependencies are expected for planned work. Existing dependencies:
+- `zod` - Schema validation
+- `better-sqlite3` - Database access
+- `express` - HTTP routing

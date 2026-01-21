@@ -37,6 +37,7 @@ import type {
 	WorkItemLockResource,
 	WorkItemRoleBinding,
 	WorkItemRoleName,
+	WorkItemRosterV1,
 	WorkItemSourceKind,
 	WorkItemSourceRef,
 } from '@lherron/shared';
@@ -254,6 +255,25 @@ export interface IRunHistoryRepository {
 
 	// Mutations
 	saveRunDetail(detail: RunDetail): void;
+}
+
+// =============================================================================
+// Project Roster Repository Types
+// =============================================================================
+
+export interface ProjectRosterUpdateResult<T> {
+	roster: WorkItemRosterV1;
+	created: boolean;
+	value: T;
+}
+
+export interface IProjectRosterRepository {
+	getRoster(projectId: ProjectId): WorkItemRosterV1 | null;
+	withRoster<T>(
+		projectId: ProjectId,
+		options: { createIfMissing?: boolean; now?: number },
+		updater: (roster: WorkItemRosterV1, created: boolean) => { roster: WorkItemRosterV1; value: T },
+	): ProjectRosterUpdateResult<T> | null;
 }
 
 // =============================================================================
@@ -713,4 +733,83 @@ export interface ISessionOutputsRepository {
 	): SessionOutputRecord;
 	deleteOutput(outputId: string): boolean;
 	deleteOutputsForSession(sessionId: SessionId): number;
+}
+
+// =============================================================================
+// ISpecsRepository Interface
+// =============================================================================
+
+import type { SpecDocument, SpecManifest, SpecSection } from '@lherron/shared';
+
+/**
+ * Options for creating a new spec.
+ */
+export interface CreateSpecOptions {
+	projectId: ProjectId;
+	title: string;
+	slug?: string;
+	version?: string;
+	overview?: string;
+	sections?: SpecSection[];
+	sessionId?: string;
+	createdBy?: string;
+}
+
+/**
+ * Options for updating an existing spec.
+ */
+export interface UpdateSpecOptions {
+	title?: string;
+	version?: string;
+	overview?: string;
+	sections?: SpecSection[];
+	updatedBy?: string;
+}
+
+/**
+ * Error thrown when spec revision doesn't match expected value.
+ */
+export class SpecRevisionConflictError extends Error {
+	constructor(
+		public readonly currentRev: number,
+		public readonly providedRev: number,
+	) {
+		super(`Spec revision conflict: expected ${providedRev}, found ${currentRev}`);
+		this.name = 'SpecRevisionConflictError';
+	}
+}
+
+/**
+ * Error thrown when a spec with the same slug already exists.
+ */
+export class SpecSlugConflictError extends Error {
+	constructor(
+		public readonly projectId: ProjectId,
+		public readonly slug: string,
+	) {
+		super(`Spec with slug '${slug}' already exists in project '${projectId}'`);
+		this.name = 'SpecSlugConflictError';
+	}
+}
+
+/**
+ * Interface for spec document storage.
+ *
+ * Specs are structured documents containing sections with items.
+ * Supports optimistic concurrency control via revision numbers.
+ */
+export interface ISpecsRepository {
+	// Query
+	getSpec(projectId: ProjectId, slug: string): SpecDocument | null;
+	listSpecs(projectId: ProjectId): SpecManifest[];
+
+	// Mutations
+	createSpec(options: CreateSpecOptions): SpecDocument;
+	updateSpec(
+		projectId: ProjectId,
+		slug: string,
+		expectedRev: number,
+		patch: UpdateSpecOptions,
+	): SpecDocument;
+	deleteSpec(projectId: ProjectId, slug: string): boolean;
 }

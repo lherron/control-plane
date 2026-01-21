@@ -28,12 +28,14 @@ import {
 	MediaRepositoryDb,
 	PreferenceStoreDb,
 	ProjectRepositoryDb,
+	ProjectRosterRepositoryDb,
 	RecordingsRepositoryDb,
 	RunHistoryRepositoryDb,
 	RunOutputsRepositoryDb,
 	SessionOutputsRepositoryDb,
 	SessionRepositoryDb,
 	SkillCatalogStoreDb,
+	SpecsRepositoryDb,
 	SqliteState,
 	ToolCatalogStoreDb,
 	WorkItemEventsRepositoryDb,
@@ -62,10 +64,12 @@ import type {
 	IMediaRepository,
 	IPreferenceStore,
 	IProjectRepository,
+	IProjectRosterRepository,
 	IRunHistoryRepository,
 	IRunOutputsRepository,
 	ISessionOutputsRepository,
 	ISessionRepository,
+	ISpecsRepository,
 	IWorkItemEventsRepository,
 	IWorkItemLocksRepository,
 	IWorkItemRepository,
@@ -261,6 +265,11 @@ async function main(): Promise<void> {
 		message: 'Using SQLite-backed session repository',
 		data: { sessionCount: sessionRepo.listSessions().length },
 	});
+
+	const projectRosterRepo: IProjectRosterRepository = new ProjectRosterRepositoryDb(sqliteState.db);
+
+	// Specs repository (SQLite-only)
+	const specsRepo: ISpecsRepository = new SpecsRepositoryDb(sqliteState.db);
 
 	// SessionObserver for tracking session-to-project mappings
 	const sessions = new SessionObserver();
@@ -777,6 +786,8 @@ async function main(): Promise<void> {
 			projectMaterializer,
 			integrityChecker,
 			wrkqIndex: undefined,
+			projectRosters: projectRosterRepo,
+			specsRepo,
 			// Work-item dependencies
 			workItems: workItemsRepo,
 			workItemRoles: workItemRolesRepo,

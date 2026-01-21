@@ -14,9 +14,11 @@ import type { IRecordingsRepository } from '../recordings/types.js';
 import type {
 	IMediaRepository,
 	IProjectRepository,
+	IProjectRosterRepository,
 	IRunHistoryRepository,
 	ISessionOutputsRepository,
 	ISessionRepository,
+	ISpecsRepository,
 	IWorkItemEventsRepository,
 	IWorkItemLocksRepository,
 	IWorkItemRepository,
@@ -49,6 +51,8 @@ export interface AdminRouterDeps {
 	projectMaterializer: ProjectCodeMaterializer;
 	integrityChecker: CatalogIntegrityChecker;
 	wrkqIndex?: WrkqIndexServiceDb;
+	projectRosters?: IProjectRosterRepository;
+	specsRepo?: ISpecsRepository;
 	// Work-item dependencies (optional to avoid breaking existing code)
 	workItems?: IWorkItemRepository;
 	workItemRoles?: IWorkItemRoleBindingsRepository;

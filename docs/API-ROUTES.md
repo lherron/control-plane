@@ -73,6 +73,56 @@ Requires `x-cp-token` header for authentication.
 | PATCH | `/spaces/:spaceId` | Update space |
 | DELETE | `/spaces/:spaceId` | Delete space |
 
+### Project Roster + Ask
+
+Why: project roster roles keep per-role session continuity and power the "ask project" run path.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/projects/:projectId/roster` | Get project roster with derived view |
+| PUT | `/projects/:projectId/roster/roles/:roleName` | Create or update a roster role member |
+| DELETE | `/projects/:projectId/roster/roles/:roleName/session` | Clear a role's active session |
+| POST | `/projects/:projectId/roster/roles/:roleName/turn` | Run a turn for a roster role |
+| POST | `/projects/:projectId/ask` | Ask a project role (defaults to `oracle`) |
+
+### Specs
+
+Why: Spec documents are structured documents for planning and capturing requirements with optimistic concurrency control.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/projects/:projectId/specs` | List specs (manifest only) |
+| POST | `/projects/:projectId/specs` | Create new spec |
+| GET | `/projects/:projectId/specs/:specSlug` | Get full spec by slug (includes ETag header) |
+| PUT | `/projects/:projectId/specs/:specSlug` | Update spec (requires If-Match header) |
+| DELETE | `/projects/:projectId/specs/:specSlug` | Delete spec |
+
+**Optimistic Concurrency Control:**
+- GET single spec returns `ETag` header with current revision (e.g., `"0"`)
+- PUT requires `If-Match` header matching current revision
+- PUT returns `409 Conflict` with `currentRev` and `providedRev` if stale
+
+**Request Examples:**
+
+```bash
+# Create spec
+curl -X POST "$BASE_URL/admin/projects/$PROJECT_ID/specs" \
+  -H "x-cp-token: $TOKEN" \
+  -H "content-type: application/json" \
+  -d '{"title": "My Feature Spec", "overview": "Feature description"}'
+
+# Get spec
+curl "$BASE_URL/admin/projects/$PROJECT_ID/specs/my-feature-spec" \
+  -H "x-cp-token: $TOKEN"
+
+# Update spec (requires ETag from GET response)
+curl -X PUT "$BASE_URL/admin/projects/$PROJECT_ID/specs/my-feature-spec" \
+  -H "x-cp-token: $TOKEN" \
+  -H "content-type: application/json" \
+  -H "If-Match: \"0\"" \
+  -d '{"title": "Updated Title", "overview": "Updated description"}'
+```
+
 ### Project Code
 
 | Method | Path | Purpose |

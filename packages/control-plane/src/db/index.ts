@@ -33,6 +33,7 @@ export { RecordingsRepositoryDb } from './repositories/index.js';
 
 export { WrkqActorDirectoryDb, type WrkqActorRecord } from './repositories/index.js';
 export { WrkqIndexServiceDb } from './repositories/index.js';
+export { ProjectRosterRepositoryDb } from './repositories/index.js';
 export { WorkItemRepositoryDb } from './repositories/index.js';
 export { WorkItemRoleBindingsRepositoryDb } from './repositories/index.js';
 export { WorkItemLocksRepositoryDb } from './repositories/index.js';
@@ -48,6 +49,9 @@ export { ToolCatalogStoreDb } from './repositories/index.js';
 export { PreferenceStoreDb } from './repositories/index.js';
 export { MediaRepositoryDb } from './repositories/index.js';
 export { SessionOutputsRepositoryDb, resolveStorageRoot } from './repositories/index.js';
+
+// Specs
+export { SpecsRepositoryDb } from './repositories/index.js';
 
 // CLI commands
 export {
