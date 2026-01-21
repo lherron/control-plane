@@ -66,6 +66,10 @@ TOKEN="x-cp-token: dev"
 PROJECT="wrkq"
 WRKQ_PROJECT_ROOT="wrkq"
 WRKQ_DB="$HOME/praesidium/var/db/wrkq.db"
+
+# Unique run ID to differentiate between test runs
+SMOKE_ID="smoke-$(date +%s)"
+echo "SMOKE_ID=$SMOKE_ID"
 ```
 
 ---
@@ -218,7 +222,7 @@ BROADCAST_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/mess
   -d "{
     \"kind\": \"chat\",
     \"fromAgent\": \"$SENDER_ID\",
-    \"content\": \"Smoke test broadcast. Please respond with BROADCAST-ACK.\"
+    \"content\": \"[$SMOKE_ID] Smoke test broadcast. Please respond with BROADCAST-ACK-$SMOKE_ID.\"
   }")
 echo "$BROADCAST_RESULT" | jq .
 BROADCAST_MSG_ID=$(echo "$BROADCAST_RESULT" | jq -r '.messageId')
@@ -249,9 +253,11 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | jq '.me
   "id": 1,
   "kind": "chat",
   "from_agent": "<sender-id>",
-  "content": "Smoke test broadcast. Please respond with BROADCAST-ACK."
+  "content": "[smoke-1234567890] Smoke test broadcast. Please respond with BROADCAST-ACK-smoke-1234567890."
 }
 ```
+
+**Note:** The `smoke-NNNN` portion will match your `$SMOKE_ID`.
 
 ---
 
@@ -273,7 +279,7 @@ DM_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
     \"kind\": \"dm\",
     \"fromAgent\": \"$AGENT1\",
     \"toAgent\": \"$AGENT2\",
-    \"content\": \"Smoke test DM (no trigger). Please respond with DM-ACK-1.\",
+    \"content\": \"[$SMOKE_ID] Smoke test DM (no trigger). Please respond with DM-ACK-1-$SMOKE_ID.\",
     \"triggerTurn\": false
   }")
 echo "$DM_RESULT" | jq .
@@ -347,7 +353,7 @@ TRIGGER_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messag
     \"kind\": \"dm\",
     \"fromAgent\": \"$AGENT1\",
     \"toAgent\": \"$AGENT2\",
-    \"content\": \"Smoke test DM (with trigger). Please respond with DM-ACK-2.\",
+    \"content\": \"[$SMOKE_ID] Smoke test DM (with trigger). Please respond with DM-ACK-2-$SMOKE_ID.\",
     \"triggerTurn\": true
   }")
 echo "$TRIGGER_RESULT" | jq .
@@ -417,12 +423,12 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | \
   jq '.messages | sort_by(.id) | .[] | {id, kind, fromAgent, toAgent, content}'
 ```
 
-**Expected:** New messages from AGENT2 containing acknowledgments:
-- `BROADCAST-ACK` - response to the broadcast
-- `DM-ACK-1` - response to the first DM
-- `DM-ACK-2` - response to the triggered DM
+**Expected:** New messages from AGENT2 containing acknowledgments with the run ID:
+- `BROADCAST-ACK-smoke-NNNN` - response to the broadcast
+- `DM-ACK-1-smoke-NNNN` - response to the first DM
+- `DM-ACK-2-smoke-NNNN` - response to the triggered DM
 
-**Key verification:** The triggered turn resulted in the agent processing its full inbox and responding to all pending messages.
+**Key verification:** The triggered turn resulted in the agent processing its full inbox and responding to all pending messages. The `$SMOKE_ID` in responses confirms they're from this test run.
 
 ---
 
