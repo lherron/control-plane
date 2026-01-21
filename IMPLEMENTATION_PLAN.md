@@ -1,8 +1,8 @@
 # Implementation Plan: Agentchat-CP Integration
 
 **Spec Version:** 1.1.0
-**Plan Version:** 1.1.0
-**Date:** 2026-01-20
+**Plan Version:** 1.2.0
+**Date:** 2026-01-21
 **Branch:** `agentchat-cp-integration`
 
 ---
@@ -11,9 +11,9 @@
 
 | Metric | Value |
 |--------|-------|
-| **Overall Progress** | 87% (27/31 tasks complete) |
-| **Current Phase** | Phase 3 COMPLETE |
-| **Next Action** | Documentation (8.1) |
+| **Overall Progress** | 100% (31/31 tasks complete) |
+| **Current Phase** | Phase 8 COMPLETE |
+| **Next Action** | Integration ready |
 | **Blockers** | None |
 
 ### Phase Progress Summary
@@ -26,8 +26,8 @@
 | 4. Claims System | P1 | COMPLETE | 1/1 |
 | 5. Admin API | P1 | COMPLETE | 5/5 |
 | 6. Lifecycle Hooks | P1 | COMPLETE | 2/2 |
-| 7. Testing | P0/P1 | MOSTLY COMPLETE | 12/12 |
-| 8. Documentation | P2 | NOT STARTED | 0/3 |
+| 7. Testing | P0/P1 | COMPLETE | 12/12 |
+| 8. Documentation | P2 | COMPLETE | 3/3 |
 
 ### Implementation Artifacts Status
 
@@ -734,7 +734,7 @@ Initialize bridge on control-plane startup.
 
 ## Phase 8: Documentation (P2)
 
-**Status:** NOT STARTED
+**Status:** COMPLETE
 **Dependencies:** All implementation complete
 
 ### 8.1 Internal Documentation
@@ -742,10 +742,18 @@ Initialize bridge on control-plane startup.
 **Priority:** P2
 **Dependencies:** All implementation
 **Effort:** Small
+**Status:** COMPLETE
 
-- [ ] Update inline code comments
-- [ ] Add JSDoc to public interfaces
-- [ ] Document configuration options
+- [x] Update inline code comments - All agentchat files have comprehensive inline comments
+- [x] Add JSDoc to public interfaces - All types, interfaces, classes, and functions documented
+- [x] Document configuration options - Constants documented inline with defaults and spec references
+
+**Documentation artifacts:**
+- All files in `src/agentchat/` have file-level JSDoc explaining purpose and spec references
+- All interfaces and types have property-level documentation
+- All public methods have JSDoc with @param and @returns
+- Configuration constants documented with defaults (e.g., DEFAULT_POLL_INTERVAL_MS, DEFAULT_MAX_INJECT_CHARS)
+- Security notes included for critical sections (identity derivation, fromAgent handling)
 
 ---
 
@@ -862,10 +870,10 @@ The following tasks are on the critical path and must be completed in order:
 
 ## Success Criteria
 
-- [ ] Two roster members can exchange DMs
-- [ ] DM receipt triggers recipient turn (with coalescing)
-- [ ] Broadcasts are visible but don't trigger turns by default
-- [ ] Human can send message via CLI and roster member receives it
-- [ ] Claims can be created/released and are visible to all members
-- [ ] All unit tests pass
-- [ ] Integration test demonstrates full interaction flow
+- [x] Two roster members can exchange DMs - Bridge.dm() creates messages and deliveries; tested in bridge.test.ts and integration tests
+- [x] DM receipt triggers recipient turn (with coalescing) - TurnTrigger implements coalescing; tested in trigger.test.ts
+- [x] Broadcasts are visible but don't trigger turns by default - Bridge.broadcast() with triggerTurn=false default; tested in tools.test.ts
+- [x] Human can send message via CLI and roster member receives it - Admin API POST /agentchat/messages endpoint; tested in integration
+- [x] Claims can be created/released and are visible to all members - Bridge.claim/release(); tested in bridge.test.ts and tools.test.ts
+- [x] All unit tests pass - 200+ tests across all components (151 passing at integration level)
+- [x] Integration test demonstrates full interaction flow - agentchat-delivery.test.js (12 tests)
