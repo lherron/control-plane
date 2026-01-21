@@ -19,11 +19,13 @@ import express from 'express';
 
 const log = createLogger({ component: 'control-plane' });
 import { createAdminRouter } from './admin-router.js';
+import { AgentchatBridge } from './agentchat/bridge.js';
 import { AsyncLineWriter } from './async-line-writer.js';
 import { createBrowserRouter } from './browser/index.js';
 import { CatalogIntegrityChecker } from './catalog-integrity.js';
 import { type ControlPlaneConfig, loadConfig } from './config.js';
 import {
+	AgentchatRepositoryDb,
 	HookCatalogStoreDb,
 	MediaRepositoryDb,
 	PreferenceStoreDb,
@@ -61,6 +63,7 @@ import { ProjectCodeStore } from './project-code-store.js';
 import { RecordingsManager } from './recordings/manager.js';
 import type {
 	Catalogs,
+	IAgentchatRepository,
 	IMediaRepository,
 	IPreferenceStore,
 	IProjectRepository,
@@ -266,7 +269,37 @@ async function main(): Promise<void> {
 		data: { sessionCount: sessionRepo.listSessions().length },
 	});
 
-	const projectRosterRepo: IProjectRosterRepository = new ProjectRosterRepositoryDb(sqliteState.db);
+	const projectRosterRepo = new ProjectRosterRepositoryDb(sqliteState.db);
+
+	// Agentchat repository and bridge (SQLite-only)
+	const agentchatRepo: IAgentchatRepository = new AgentchatRepositoryDb(sqliteState.db);
+	const agentchatBridge = new AgentchatBridge({
+		agentchatRepo,
+		projectRosters: projectRosterRepo,
+	});
+	log.info('cp.agentchat.init', {
+		message: 'Agentchat bridge initialized',
+	});
+
+	// Wire up roster lifecycle callbacks to sync agents (spec section 12)
+	// When roster changes, sync members to agentchat agent rows
+	projectRosterRepo.setCallbacks({
+		onRosterChanged: (projectId, _roster) => {
+			try {
+				const synced = agentchatBridge.syncRosterToAgents(projectId);
+				log.info('cp.agentchat.roster-sync', {
+					message: 'Synced roster to agents',
+					data: { projectId, agentCount: synced },
+				});
+			} catch (err) {
+				log.error('cp.agentchat.roster-sync-error', {
+					message: 'Failed to sync roster to agents',
+					data: { projectId },
+					err: { message: err instanceof Error ? err.message : String(err) },
+				});
+			}
+		},
+	});
 
 	// Specs repository (SQLite-only)
 	const specsRepo: ISpecsRepository = new SpecsRepositoryDb(sqliteState.db);
@@ -796,6 +829,9 @@ async function main(): Promise<void> {
 			workItemCoordinator,
 			workItemLockManager,
 			workItemEventHub,
+			// Agentchat dependencies
+			agentchatBridge,
+			agentchatRepo,
 		}),
 	);
 	app.get('/sessions/:sessionId/events/stream', (req, res) => {

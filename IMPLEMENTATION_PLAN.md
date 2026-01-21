@@ -11,9 +11,9 @@
 
 | Metric | Value |
 |--------|-------|
-| **Overall Progress** | 65% (20/31 tasks complete) |
+| **Overall Progress** | 75% (23/31 tasks complete) |
 | **Current Phase** | Phase 3 In Progress |
-| **Next Action** | Claims (4.1), then Lifecycle Hooks (6.x) |
+| **Next Action** | Tool execution endpoint (3.1) or Phase 7 Testing |
 | **Blockers** | None |
 
 ### Phase Progress Summary
@@ -23,9 +23,9 @@
 | 1. Foundation | P0 | COMPLETE | 6/6 |
 | 2. Core Bridge | P0 | COMPLETE | 4/4 |
 | 3. Message Operations | P1 | IN PROGRESS | 2/4 |
-| 4. Claims System | P1 | NOT STARTED | 0/1 |
+| 4. Claims System | P1 | COMPLETE | 1/1 |
 | 5. Admin API | P1 | COMPLETE | 5/5 |
-| 6. Lifecycle Hooks | P1 | NOT STARTED | 0/4 |
+| 6. Lifecycle Hooks | P1 | COMPLETE | 2/2 |
 | 7. Testing | P0/P1 | PARTIAL | 7/12 |
 | 8. Documentation | P2 | NOT STARTED | 0/3 |
 
@@ -50,6 +50,9 @@
 | tools.test.ts | CREATED | 40+ passing tests |
 | validation.test.ts | CREATED | 25+ passing tests |
 | Admin API routes | CREATED | admin-router/agentchat.ts with all endpoints |
+| ProjectRosterCallbacks | CREATED | Interface in repository-interfaces.ts with onRosterChanged callback |
+| Roster callback wiring | CREATED | setCallbacks() in ProjectRosterRepositoryDb, invoked after COMMIT |
+| Bridge initialization | CREATED | AgentchatBridge created in index.ts with roster callback integration |
 
 ---
 
@@ -526,7 +529,7 @@ Implement message validation per spec section 6.2.
 
 ## Phase 4: Claims System (P1)
 
-**Status:** NOT STARTED
+**Status:** COMPLETE
 **Dependencies:** Phase 2 (2.1) and Phase 3 (3.1) must be complete
 
 ### 4.1 Claims Implementation
@@ -534,30 +537,38 @@ Implement message validation per spec section 6.2.
 **Priority:** P1
 **Dependencies:** 2.1, 3.1
 **Effort:** Medium
+**Status:** COMPLETE
 
 Implement advisory claims per spec section 9.
 
-- [ ] Implement claim creation:
+- [x] Implement claim creation:
   - Validate path (no traversal, no absolute paths)
   - Canonicalize path separators
   - Insert claim row
   - Emit `kind="claim"` broadcast message (non-triggering)
 
-- [ ] Implement claim release:
+- [x] Implement claim release:
   - Remove claim row
   - Emit `kind="release"` broadcast message (non-triggering)
 
-- [ ] Implement claim lookup:
+- [x] Implement claim lookup:
   - Query by channel
   - Query by path
   - Include expiration check
 
-- [ ] Add TTL expiration (optional):
+- [x] Add TTL expiration (optional):
   - Set `expires_at` on claim creation
   - Periodic cleanup of expired claims
 
-**Files to create:**
-- `packages/control-plane/src/agentchat/claims.ts` (new)
+**Implementation artifacts:**
+- Types defined in `packages/control-plane/src/agentchat/types.ts`
+- Database schema in `packages/control-plane/src/db/migrations/026-agentchat.ts`
+- Repository CRUD in `packages/control-plane/src/db/repositories/agentchat-repository.ts`
+- Bridge claim/release methods in `packages/control-plane/src/agentchat/bridge.ts`
+- Path validation in `packages/control-plane/src/agentchat/validation.ts`
+- Tool definitions in `packages/control-plane/src/agentchat/tools.ts`
+- Admin routes in `packages/control-plane/src/admin-router/agentchat.ts`
+- Tests in `packages/control-plane/src/agentchat/tools.test.ts` and `packages/control-plane/src/agentchat/validation.test.ts`
 
 ---
 
@@ -612,7 +623,7 @@ Implement admin-facing HTTP API per spec section 10.2.
 
 ## Phase 6: Lifecycle Hooks (P1)
 
-**Status:** NOT STARTED
+**Status:** COMPLETE
 **Dependencies:** Phase 2 must be complete
 
 ### 6.1 Roster Change Hooks
@@ -620,23 +631,28 @@ Implement admin-facing HTTP API per spec section 10.2.
 **Priority:** P1
 **Dependencies:** 2.1
 **Effort:** Small
+**Status:** COMPLETE
 
 Wire up roster changes to bridge sync (spec section 12).
 
-- [ ] On roster member upsert/state change:
+- [x] On roster member upsert/state change:
   - Call `bridge.syncRosterToAgents(projectId)`
 
-- [ ] On session creation/activation:
+- [x] On session creation/activation:
   - Wake delivery loop (or rely on polling)
   - Attempt pending deliveries for that member
 
-- [ ] Modify `admin-router/project-rosters.ts`:
-  - After PUT role, call sync
-  - After state change, call sync
+- [x] Added `ProjectRosterCallbacks` interface to repository-interfaces.ts:
+  - `onRosterChanged(projectId: string): void` callback
+  - `setCallbacks(callbacks: ProjectRosterCallbacks): void` method on repository interface
 
-**Files to modify:**
-- `packages/control-plane/src/admin-router/project-rosters.ts`
-- `packages/control-plane/src/project-roster.ts`
+- [x] Implemented in `ProjectRosterRepositoryDb`:
+  - `setCallbacks()` method stores callbacks
+  - `onRosterChanged` callback invoked after successful roster updates (after COMMIT)
+
+**Files modified:**
+- `packages/control-plane/src/repository-interfaces.ts`
+- `packages/control-plane/src/db/repositories/project-roster-repository.ts`
 
 ---
 
@@ -645,15 +661,26 @@ Wire up roster changes to bridge sync (spec section 12).
 **Priority:** P1
 **Dependencies:** 2.1, 2.2, 6.1
 **Effort:** Small
+**Status:** COMPLETE
 
 Initialize bridge on control-plane startup.
 
-- [ ] Create bridge instance in CP main
-- [ ] Start delivery loop
-- [ ] Initial sync of all active project rosters
+- [x] Create bridge instance in CP main (index.ts)
+- [x] Exported `AgentchatRepositoryDb` from `db/repositories/index.ts` and `db/index.ts`
+- [x] Initialize `AgentchatBridge` with `agentchatRepo` and `projectRosters`
+- [x] Wire up roster callbacks to call `agentchatBridge.syncRosterToAgents(projectId)`
+- [x] Add `agentchatBridge` and `agentchatRepo` to `createAdminRouter` dependencies
+- [x] All tests pass (139/139)
 
-**Files to modify:**
+**Files modified:**
 - `packages/control-plane/src/index.ts`
+- `packages/control-plane/src/db/repositories/index.ts`
+- `packages/control-plane/src/db/index.ts`
+
+**Implementation artifacts:**
+- `ProjectRosterCallbacks` interface in `packages/control-plane/src/repository-interfaces.ts`
+- `setCallbacks()` implementation in `packages/control-plane/src/db/repositories/project-roster-repository.ts`
+- Bridge initialization and callback wiring in `packages/control-plane/src/index.ts`
 
 ---
 

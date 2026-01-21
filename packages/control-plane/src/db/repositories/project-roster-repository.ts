@@ -2,6 +2,7 @@
  * ProjectRosterRepositoryDb: SQLite-backed project roster storage.
  *
  * Stores project-scoped roster JSON with transactional updates.
+ * Supports lifecycle callbacks for roster changes (used by AgentchatBridge).
  */
 
 import type { ProjectId, WorkItemRosterV1 } from '@lherron/shared';
@@ -9,6 +10,7 @@ import type Database from 'better-sqlite3';
 import { createProjectRoster } from '../../project-roster.js';
 import type {
 	IProjectRosterRepository,
+	ProjectRosterCallbacks,
 	ProjectRosterUpdateResult,
 } from '../../repository-interfaces.js';
 
@@ -26,7 +28,17 @@ function rowToRoster(row: ProjectRosterRow): WorkItemRosterV1 {
 }
 
 export class ProjectRosterRepositoryDb implements IProjectRosterRepository {
+	private callbacks: ProjectRosterCallbacks = {};
+
 	constructor(private readonly db: SqliteDatabase) {}
+
+	/**
+	 * Set callbacks for roster lifecycle events.
+	 * Called after roster changes to enable AgentchatBridge sync.
+	 */
+	setCallbacks(callbacks: ProjectRosterCallbacks): void {
+		this.callbacks = callbacks;
+	}
 
 	getRoster(projectId: ProjectId): WorkItemRosterV1 | null {
 		const row = this.db
@@ -71,6 +83,10 @@ export class ProjectRosterRepositoryDb implements IProjectRosterRepository {
 					.run(projectId, JSON.stringify(roster), createdAt, updatedAt);
 
 				this.db.exec('COMMIT');
+
+				// Invoke callback after successful commit (lifecycle hook for AgentchatBridge)
+				this.callbacks.onRosterChanged?.(projectId, roster);
+
 				return { roster, created: true, value };
 			}
 
@@ -83,6 +99,10 @@ export class ProjectRosterRepositoryDb implements IProjectRosterRepository {
 				.run(JSON.stringify(roster), updatedAt, projectId);
 
 			this.db.exec('COMMIT');
+
+			// Invoke callback after successful commit (lifecycle hook for AgentchatBridge)
+			this.callbacks.onRosterChanged?.(projectId, roster);
+
 			return { roster, created: false, value };
 		} catch (err) {
 			this.db.exec('ROLLBACK');

@@ -255,6 +255,12 @@ export interface ProjectRosterUpdateResult<T> {
 	value: T;
 }
 
+/** Callbacks for project roster lifecycle events */
+export interface ProjectRosterCallbacks {
+	/** Called when a roster is updated (after transaction commits) */
+	onRosterChanged?: (projectId: ProjectId, roster: WorkItemRosterV1) => void;
+}
+
 export interface IProjectRosterRepository {
 	getRoster(projectId: ProjectId): WorkItemRosterV1 | null;
 	withRoster<T>(
@@ -262,6 +268,8 @@ export interface IProjectRosterRepository {
 		options: { createIfMissing?: boolean; now?: number },
 		updater: (roster: WorkItemRosterV1, created: boolean) => { roster: WorkItemRosterV1; value: T },
 	): ProjectRosterUpdateResult<T> | null;
+	/** Set callbacks for roster lifecycle events */
+	setCallbacks?(callbacks: ProjectRosterCallbacks): void;
 }
 
 // =============================================================================
