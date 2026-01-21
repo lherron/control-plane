@@ -11,9 +11,9 @@
 
 | Metric | Value |
 |--------|-------|
-| **Overall Progress** | 19% (6/31 tasks complete) |
-| **Current Phase** | Phase 1 Complete, Ready for Phase 2 |
-| **Next Action** | Create AgentchatBridge core class (2.1) |
+| **Overall Progress** | 23% (7/31 tasks complete) |
+| **Current Phase** | Phase 2 In Progress |
+| **Next Action** | Create DeliveryLoop class (2.2) |
 | **Blockers** | None |
 
 ### Phase Progress Summary
@@ -21,7 +21,7 @@
 | Phase | Priority | Status | Tasks |
 |-------|----------|--------|-------|
 | 1. Foundation | P0 | COMPLETE | 6/6 |
-| 2. Core Bridge | P0 | NOT STARTED | 0/10 |
+| 2. Core Bridge | P0 | IN PROGRESS | 1/10 |
 | 3. Message Operations | P1 | NOT STARTED | 0/4 |
 | 4. Claims System | P1 | NOT STARTED | 0/1 |
 | 5. Admin API | P1 | NOT STARTED | 0/5 |
@@ -36,7 +36,8 @@
 | Migration 026-agentchat.ts | CREATED | agentchat_agents, agentchat_messages, agentchat_deliveries, agentchat_claims, agentchat_session_inbox tables |
 | src/agentchat/ directory | CREATED | types.ts, channel.ts, channel.test.ts, index.ts |
 | AgentchatRepository | CREATED | Full CRUD for agents, messages, deliveries, claims, inbox |
-| AgentchatBridge | NOT CREATED | Next implementation target |
+| AgentchatBridge | CREATED | Core class with sync, broadcast, DM, claim, release methods |
+| agentchat-bridge.test.ts | CREATED | 30 passing tests |
 | Admin API routes | NOT CREATED | Depends on bridge |
 
 ---
@@ -246,7 +247,7 @@ Implement channel name canonicalization per spec section 4.2.
 
 ## Phase 2: Core Bridge (P0)
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Dependencies:** Phase 1 must be complete
 
 The AgentchatBridge is the central integration component.
@@ -256,10 +257,11 @@ The AgentchatBridge is the central integration component.
 **Priority:** P0
 **Dependencies:** 1.1, 1.2, 1.3
 **Effort:** Large
+**Status:** COMPLETE
 
 Create the bridge that connects roster members to agentchat.
 
-- [ ] Create `AgentchatBridge` class:
+- [x] Create `AgentchatBridge` class:
   ```typescript
   class AgentchatBridge {
     constructor(deps: {
@@ -285,7 +287,7 @@ Create the bridge that connects roster members to agentchat.
   }
   ```
 
-- [ ] Implement roster-to-agent sync logic (spec section 5.1):
+- [x] Implement roster-to-agent sync logic (spec section 5.1):
   - `AgentRow.id = memberId`
   - `AgentRow.channel = canonicalProjectChannel(projectId)`
   - `AgentRow.transport = "control-plane-session"`
@@ -293,7 +295,7 @@ Create the bridge that connects roster members to agentchat.
   - `AgentRow.active = 1` iff `member.state === 'active'`
   - Metadata: `{ projectId, roleName, persona, sessionId }`
 
-- [ ] Implement sender identity derivation (spec section 5.2):
+- [x] Implement sender identity derivation (spec section 5.2):
   - `fromMemberId` MUST be derived from `MemberContext`, never from request body
   - MemberContext carries authenticated member identity
 

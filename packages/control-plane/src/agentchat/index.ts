@@ -26,6 +26,15 @@ export type {
 	ListMessagesOptions,
 	ListDirectMessagesOptions,
 	ListDeliveriesOptions,
+	// Bridge types
+	MemberContext,
+	BroadcastOpts,
+	DmOpts,
+	ClaimOpts,
+	ReleaseOpts,
+	SendResult,
+	ClaimResult,
+	ReleaseResult,
 } from './types.js';
 
 // Channel utilities
@@ -35,3 +44,7 @@ export {
 	buildAgentTarget,
 	parseAgentTarget,
 } from './channel.js';
+
+// Bridge
+export { AgentchatBridge } from './bridge.js';
+export type { AgentchatBridgeDeps } from './bridge.js';

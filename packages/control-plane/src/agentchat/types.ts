@@ -256,3 +256,105 @@ export interface ListDeliveriesOptions {
 	/** Only return deliveries for active agents */
 	activeOnly?: boolean;
 }
+
+// =============================================================================
+// Bridge Types
+// =============================================================================
+
+/**
+ * Authenticated member context for agentchat operations.
+ *
+ * Carries the identity of the roster member performing the operation.
+ * CRITICAL: Must be derived from authenticated run context, never from
+ * untrusted input (e.g., request body fields).
+ *
+ * See specs/agentchat-cp-integration.md section 5.2.
+ */
+export interface MemberContext {
+	/** Roster member ID (UUID) - the authoritative sender identity */
+	memberId: string;
+	/** Project ID this member belongs to */
+	projectId: string;
+	/** Role name within the project (e.g., "oracle", "coordinator") */
+	roleName?: string;
+	/** Active session ID for this member */
+	sessionId?: string;
+	/** Member's persona/display name */
+	persona?: string;
+}
+
+/**
+ * Options for broadcast messages.
+ */
+export interface BroadcastOpts {
+	/** Message kind (default: 'chat') */
+	kind?: 'chat' | 'status';
+	/** Whether to trigger recipient turns (default: false for broadcasts) */
+	triggerTurn?: boolean;
+	/** Optional metadata */
+	meta?: Record<string, unknown>;
+}
+
+/**
+ * Options for direct messages.
+ */
+export interface DmOpts {
+	/** Whether to trigger recipient turn (default: true for DMs) */
+	triggerTurn?: boolean;
+	/** Optional metadata */
+	meta?: Record<string, unknown>;
+}
+
+/**
+ * Options for creating a claim.
+ */
+export interface ClaimOpts {
+	/** TTL in seconds (optional) */
+	ttl?: number;
+	/** Optional note describing the claim purpose */
+	note?: string;
+	/** Force claim even if already claimed by another agent */
+	force?: boolean;
+}
+
+/**
+ * Options for releasing a claim.
+ */
+export interface ReleaseOpts {
+	/** Force release even if claimed by another agent */
+	force?: boolean;
+}
+
+/**
+ * Result of a broadcast or DM operation.
+ */
+export interface SendResult {
+	/** The created message */
+	message: MessageRow;
+	/** Number of delivery records created */
+	deliveryCount: number;
+}
+
+/**
+ * Result of a claim operation.
+ */
+export interface ClaimResult {
+	/** Whether the claim was successful */
+	success: boolean;
+	/** The claim row (if successful) */
+	claim?: ClaimRow;
+	/** Error message (if unsuccessful) */
+	error?: string;
+	/** The existing claim holder (if blocked by another claim) */
+	existingHolder?: string;
+}
+
+/**
+ * Result of a release operation.
+ */
+export interface ReleaseResult {
+	/** Whether the release was successful */
+	success: boolean;
+	/** Error message (if unsuccessful) */
+	error?: string;
+}
