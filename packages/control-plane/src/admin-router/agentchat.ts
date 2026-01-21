@@ -1,0 +1,451 @@
+/**
+ * Admin routes for agentchat operations.
+ *
+ * Provides HTTP endpoints for:
+ * - Sending broadcast/DM messages (admin-originated)
+ * - Listing messages, agents, claims
+ * - Manual sync and retry triggers
+ *
+ * Per spec section 10.2, admin endpoints:
+ * - Require admin authentication
+ * - Can specify fromAgent with audit trail
+ * - Are separate from internal roster tool surface
+ *
+ * See specs/agentchat-cp-integration.md section 10.2.
+ */
+
+import type { Router } from 'express';
+import { z } from 'zod';
+import type { AgentchatBridge } from '../agentchat/bridge.js';
+import { canonicalProjectChannel } from '../agentchat/channel.js';
+import type { MemberContext, MessageKind } from '../agentchat/types.js';
+import { validateClaimPath, validateMessageContent, validateTtl } from '../agentchat/validation.js';
+import type { IAgentchatRepository } from '../repository-interfaces.js';
+import { type AdminRouterDeps, handleValidationError, log } from './shared.js';
+
+// =============================================================================
+// Request Schemas
+// =============================================================================
+
+/**
+ * Schema for POST /agentchat/messages
+ */
+const SendMessageSchema = z.object({
+	content: z.string().min(1, 'content is required'),
+	kind: z.enum(['chat', 'dm', 'status']).optional().default('chat'),
+	toAgent: z.string().optional(), // Required for DM, optional for broadcast
+	fromAgent: z.string().optional(), // Admin can specify sender (audited)
+	triggerTurn: z.boolean().optional(),
+	meta: z.record(z.unknown()).optional(),
+});
+
+/**
+ * Schema for POST /agentchat/claims
+ */
+const CreateClaimSchema = z.object({
+	path: z.string().min(1, 'path is required'),
+	scope: z.enum(['file', 'directory']),
+	agentId: z.string().min(1, 'agentId is required'), // Who owns the claim
+	ttl: z.number().int().positive().optional(),
+	note: z.string().optional(),
+	force: z.boolean().optional(),
+});
+
+/**
+ * Schema for DELETE /agentchat/claims
+ */
+const DeleteClaimSchema = z.object({
+	path: z.string().min(1, 'path is required'),
+	agentId: z.string().optional(), // For ownership verification
+	force: z.boolean().optional(),
+});
+
+/**
+ * Schema for POST /agentchat/sync
+ */
+const SyncSchema = z.object({
+	retryPending: z.boolean().optional(),
+});
+
+// =============================================================================
+// Route Registration
+// =============================================================================
+
+/**
+ * Register admin routes for agentchat.
+ *
+ * Routes:
+ *   POST   /projects/:projectId/agentchat/messages      - Send broadcast or DM
+ *   GET    /projects/:projectId/agentchat/messages      - List messages
+ *   GET    /projects/:projectId/agentchat/agents        - List agents
+ *   GET    /projects/:projectId/agentchat/claims        - List claims
+ *   POST   /projects/:projectId/agentchat/claims        - Create claim
+ *   DELETE /projects/:projectId/agentchat/claims/:path  - Release claim
+ *   POST   /projects/:projectId/agentchat/sync          - Manual sync/retry
+ */
+export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDeps): void {
+	// =========================================================================
+	// POST /projects/:projectId/agentchat/messages
+	// Send a broadcast or direct message
+	// =========================================================================
+	router.post('/projects/:projectId/agentchat/messages', (req, res) => {
+		const { agentchatBridge, agentchatRepo } = deps;
+		if (!agentchatBridge || !agentchatRepo) {
+			return res.status(503).json({ error: 'Agentchat not available' });
+		}
+
+		const { projectId } = req.params;
+		const project = deps.registry.getProject(projectId);
+		if (!project) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+
+		const parseResult = SendMessageSchema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+
+		const { content, kind, toAgent, fromAgent, triggerTurn, meta } = parseResult.data;
+
+		// Validate content
+		const contentError = validateMessageContent(content);
+		if (contentError) {
+			return res.status(400).json({ error: contentError });
+		}
+
+		// Determine sender - admin can specify, otherwise use system
+		const senderId = fromAgent ?? 'admin';
+
+		// Log admin action for audit trail
+		log.info('admin.agentchat.message.send', {
+			message: `Admin sending ${kind} message`,
+			trace: { projectId },
+			data: {
+				kind,
+				fromAgent: senderId,
+				toAgent,
+				contentLength: content.length,
+				adminSpecifiedSender: Boolean(fromAgent),
+			},
+		});
+
+		// Build member context for the sender
+		const ctx: MemberContext = {
+			projectId,
+			memberId: senderId,
+		};
+
+		try {
+			if (kind === 'dm') {
+				// Direct message requires toAgent
+				if (!toAgent) {
+					return res.status(400).json({ error: 'toAgent is required for DM' });
+				}
+
+				const result = agentchatBridge.dm(ctx, toAgent, content, {
+					triggerTurn: triggerTurn ?? true,
+					meta,
+				});
+
+				return res.status(201).json({
+					messageId: result.message.id,
+					kind: 'dm',
+					fromAgent: senderId,
+					toAgent,
+					deliveryCount: result.deliveryCount,
+				});
+			}
+			// Broadcast message
+			const result = agentchatBridge.broadcast(ctx, content, {
+				kind: kind as 'chat' | 'status',
+				triggerTurn: triggerTurn ?? false,
+				meta,
+			});
+
+			return res.status(201).json({
+				messageId: result.message.id,
+				kind,
+				fromAgent: senderId,
+				deliveryCount: result.deliveryCount,
+			});
+		} catch (error) {
+			log.error('admin.agentchat.message.send.error', {
+				message: 'Failed to send agentchat message',
+				trace: { projectId },
+				err: { message: error instanceof Error ? error.message : String(error) },
+			});
+			return res.status(400).json({
+				error: error instanceof Error ? error.message : 'Failed to send message',
+			});
+		}
+	});
+
+	// =========================================================================
+	// GET /projects/:projectId/agentchat/messages
+	// List messages for a project channel
+	// =========================================================================
+	router.get('/projects/:projectId/agentchat/messages', (req, res) => {
+		const { agentchatRepo } = deps;
+		if (!agentchatRepo) {
+			return res.status(503).json({ error: 'Agentchat not available' });
+		}
+
+		const { projectId } = req.params;
+		const project = deps.registry.getProject(projectId);
+		if (!project) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+
+		const { limit, after, kind } = req.query as {
+			limit?: string;
+			after?: string;
+			kind?: string;
+		};
+
+		const channel = canonicalProjectChannel(projectId);
+		const messages = agentchatRepo.getMessages(channel, {
+			limit: limit ? Number.parseInt(limit, 10) : undefined,
+			after: after ? Number.parseInt(after, 10) : undefined,
+		});
+
+		// Filter by kind if specified
+		const filteredMessages = kind ? messages.filter((msg) => msg.kind === kind) : messages;
+
+		return res.json({
+			messages: filteredMessages,
+			channel,
+			count: filteredMessages.length,
+		});
+	});
+
+	// =========================================================================
+	// GET /projects/:projectId/agentchat/agents
+	// List agents for a project channel
+	// =========================================================================
+	router.get('/projects/:projectId/agentchat/agents', (req, res) => {
+		const { agentchatRepo } = deps;
+		if (!agentchatRepo) {
+			return res.status(503).json({ error: 'Agentchat not available' });
+		}
+
+		const { projectId } = req.params;
+		const project = deps.registry.getProject(projectId);
+		if (!project) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+
+		const channel = canonicalProjectChannel(projectId);
+		const agents = agentchatRepo.getAgentsByChannel(channel);
+
+		return res.json({
+			agents,
+			channel,
+			count: agents.length,
+			activeCount: agents.filter((a) => a.active).length,
+		});
+	});
+
+	// =========================================================================
+	// GET /projects/:projectId/agentchat/claims
+	// List active claims for a project
+	// =========================================================================
+	router.get('/projects/:projectId/agentchat/claims', (req, res) => {
+		const { agentchatRepo } = deps;
+		if (!agentchatRepo) {
+			return res.status(503).json({ error: 'Agentchat not available' });
+		}
+
+		const { projectId } = req.params;
+		const project = deps.registry.getProject(projectId);
+		if (!project) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+
+		const channel = canonicalProjectChannel(projectId);
+		const claims = agentchatRepo.getClaims(channel);
+
+		// Filter expired claims
+		const now = Date.now();
+		const activeClaims = claims.filter((claim) => !claim.expiresAt || claim.expiresAt > now);
+
+		return res.json({
+			claims: activeClaims,
+			channel,
+			count: activeClaims.length,
+		});
+	});
+
+	// =========================================================================
+	// POST /projects/:projectId/agentchat/claims
+	// Create a new claim
+	// =========================================================================
+	router.post('/projects/:projectId/agentchat/claims', (req, res) => {
+		const { agentchatBridge } = deps;
+		if (!agentchatBridge) {
+			return res.status(503).json({ error: 'Agentchat not available' });
+		}
+
+		const { projectId } = req.params;
+		const project = deps.registry.getProject(projectId);
+		if (!project) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+
+		const parseResult = CreateClaimSchema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+
+		const { path, scope, agentId, ttl, note, force } = parseResult.data;
+
+		// Validate path
+		const pathError = validateClaimPath(path);
+		if (pathError) {
+			return res.status(400).json({ error: pathError });
+		}
+
+		// Validate TTL if provided
+		if (ttl !== undefined) {
+			const ttlError = validateTtl(ttl);
+			if (ttlError) {
+				return res.status(400).json({ error: ttlError });
+			}
+		}
+
+		// Log admin action
+		log.info('admin.agentchat.claim.create', {
+			message: 'Admin creating claim',
+			trace: { projectId },
+			data: { path, scope, agentId, ttl, force },
+		});
+
+		const ctx: MemberContext = {
+			projectId,
+			memberId: agentId,
+		};
+
+		const result = agentchatBridge.claim(ctx, path, scope, {
+			ttl,
+			note,
+			force,
+		});
+
+		if (!result.success) {
+			return res.status(409).json({
+				error: result.error,
+				existingHolder: result.existingHolder,
+			});
+		}
+
+		return res.status(201).json({
+			claim: result.claim,
+			created: true,
+		});
+	});
+
+	// =========================================================================
+	// DELETE /projects/:projectId/agentchat/claims
+	// Release a claim (path in query parameter)
+	// =========================================================================
+	router.delete('/projects/:projectId/agentchat/claims', (req, res) => {
+		const { agentchatBridge, agentchatRepo } = deps;
+		if (!agentchatBridge || !agentchatRepo) {
+			return res.status(503).json({ error: 'Agentchat not available' });
+		}
+
+		const { projectId } = req.params;
+		const project = deps.registry.getProject(projectId);
+		if (!project) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+
+		const { path, agentId, force } = req.query as {
+			path?: string;
+			agentId?: string;
+			force?: string;
+		};
+
+		if (!path) {
+			return res.status(400).json({ error: 'path query parameter is required' });
+		}
+
+		const channel = canonicalProjectChannel(projectId);
+		const existingClaim = agentchatRepo.getClaim(channel, path);
+		if (!existingClaim) {
+			return res.status(404).json({ error: 'Claim not found' });
+		}
+
+		// Log admin action
+		log.info('admin.agentchat.claim.release', {
+			message: 'Admin releasing claim',
+			trace: { projectId },
+			data: { path, agentId, force: force === 'true' },
+		});
+
+		// Use the claim owner's context, or force release
+		const ctx: MemberContext = {
+			projectId,
+			memberId: agentId ?? existingClaim.agentId,
+		};
+
+		const result = agentchatBridge.release(ctx, path, {
+			force: force === 'true',
+		});
+
+		if (!result.success) {
+			return res.status(400).json({ error: result.error });
+		}
+
+		return res.status(200).json({
+			released: true,
+			path,
+		});
+	});
+
+	// =========================================================================
+	// POST /projects/:projectId/agentchat/sync
+	// Manual sync and retry trigger
+	// =========================================================================
+	router.post('/projects/:projectId/agentchat/sync', (req, res) => {
+		const { agentchatBridge } = deps;
+		if (!agentchatBridge) {
+			return res.status(503).json({ error: 'Agentchat not available' });
+		}
+
+		const { projectId } = req.params;
+		const project = deps.registry.getProject(projectId);
+		if (!project) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+
+		const parseResult = SyncSchema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+
+		log.info('admin.agentchat.sync', {
+			message: 'Admin triggering agentchat sync',
+			trace: { projectId },
+			data: { retryPending: parseResult.data.retryPending },
+		});
+
+		try {
+			// Sync roster to agents
+			const syncedCount = agentchatBridge.syncRosterToAgents(projectId);
+
+			return res.json({
+				synced: syncedCount,
+				projectId,
+			});
+		} catch (error) {
+			log.error('admin.agentchat.sync.error', {
+				message: 'Failed to sync agentchat',
+				trace: { projectId },
+				err: { message: error instanceof Error ? error.message : String(error) },
+			});
+			return res.status(500).json({
+				error: error instanceof Error ? error.message : 'Sync failed',
+			});
+		}
+	});
+}

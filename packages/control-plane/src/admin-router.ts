@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { registerAdminAgentchatRoutes } from './admin-router/agentchat.js';
 import { registerAdminAspRoutes } from './admin-router/asp.js';
 import { registerAdminBindingRoutes } from './admin-router/bindings.js';
 import { registerAdminGatewayRoutes } from './admin-router/gateways.js';
@@ -39,6 +40,7 @@ export function createAdminRouter(deps: AdminRouterDeps): Router {
 	registerAdminSessionOutputRoutes(router, deps);
 	registerAdminMediaRoutes(router, deps);
 	registerAdminWorkItemRoutes(router, deps);
+	registerAdminAgentchatRoutes(router, deps);
 
 	return router;
 }

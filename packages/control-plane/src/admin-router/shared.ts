@@ -3,6 +3,7 @@ import type { SessionBackendKind, SessionRecord } from '@lherron/shared';
 import type { Response } from 'express';
 import type { ZodError } from 'zod';
 import { z } from 'zod';
+import type { AgentchatBridge } from '../agentchat/bridge.js';
 import type { CatalogIntegrityChecker } from '../catalog-integrity.js';
 import type { WrkqIndexServiceDb } from '../db/repositories/wrkq-index-service.js';
 import type { EventHub } from '../event-hub.js';
@@ -24,6 +25,7 @@ import type {
 	IWorkItemRepository,
 	IWorkItemRoleBindingsRepository,
 } from '../repository-interfaces.js';
+import type { IAgentchatRepository } from '../repository-interfaces.js';
 import type { RunManager } from '../run-manager.js';
 import type { RuntimePatchStore } from '../runtime-patch-store.js';
 import type { SessionBackendRouter } from '../session-backend-router.js';
@@ -61,6 +63,9 @@ export interface AdminRouterDeps {
 	workItemCoordinator?: WorkItemCoordinator;
 	workItemLockManager?: WorkItemLockManager;
 	workItemEventHub?: WorkItemEventHub;
+	// Agentchat dependencies (optional to avoid breaking existing code)
+	agentchatBridge?: AgentchatBridge;
+	agentchatRepo?: IAgentchatRepository;
 }
 
 export const log = createLogger({ component: 'control-plane' });

@@ -11,9 +11,9 @@
 
 | Metric | Value |
 |--------|-------|
-| **Overall Progress** | 48% (15/31 tasks complete) |
+| **Overall Progress** | 65% (20/31 tasks complete) |
 | **Current Phase** | Phase 3 In Progress |
-| **Next Action** | Tool execution endpoint (3.1 remaining), then Claims (4.1) |
+| **Next Action** | Claims (4.1), then Lifecycle Hooks (6.x) |
 | **Blockers** | None |
 
 ### Phase Progress Summary
@@ -24,7 +24,7 @@
 | 2. Core Bridge | P0 | COMPLETE | 4/4 |
 | 3. Message Operations | P1 | IN PROGRESS | 2/4 |
 | 4. Claims System | P1 | NOT STARTED | 0/1 |
-| 5. Admin API | P1 | NOT STARTED | 0/5 |
+| 5. Admin API | P1 | COMPLETE | 5/5 |
 | 6. Lifecycle Hooks | P1 | NOT STARTED | 0/4 |
 | 7. Testing | P0/P1 | PARTIAL | 7/12 |
 | 8. Documentation | P2 | NOT STARTED | 0/3 |
@@ -49,7 +49,7 @@
 | trigger.test.ts | CREATED | 10 passing tests |
 | tools.test.ts | CREATED | 40+ passing tests |
 | validation.test.ts | CREATED | 25+ passing tests |
-| Admin API routes | NOT CREATED | Depends on Phase 3 completion |
+| Admin API routes | CREATED | admin-router/agentchat.ts with all endpoints |
 
 ---
 
@@ -563,7 +563,7 @@ Implement advisory claims per spec section 9.
 
 ## Phase 5: Admin API (P1)
 
-**Status:** NOT STARTED
+**Status:** COMPLETE
 **Dependencies:** Phases 2, 3, 4 must be complete
 
 ### 5.1 Admin Agentchat Endpoints
@@ -571,33 +571,42 @@ Implement advisory claims per spec section 9.
 **Priority:** P1
 **Dependencies:** 2.1, 3.1, 4.1
 **Effort:** Medium
+**Status:** COMPLETE
 
 Implement admin-facing HTTP API per spec section 10.2.
 
-- [ ] `POST /admin/projects/:projectId/agentchat/messages`
+- [x] `POST /admin/projects/:projectId/agentchat/messages`
   - Send broadcast or DM
   - Admin auth required
   - Body: `{ content, kind?, toAgent?, triggerTurn?, meta? }`
   - Admin can specify `fromAgent` (audited)
 
-- [ ] `GET /admin/projects/:projectId/agentchat/messages`
+- [x] `GET /admin/projects/:projectId/agentchat/messages`
   - List messages for channel
   - Query params: `limit`, `after`, `kind`
 
-- [ ] `GET /admin/projects/:projectId/agentchat/agents`
+- [x] `GET /admin/projects/:projectId/agentchat/agents`
   - List agents for channel
   - Include active/inactive status
 
-- [ ] `GET /admin/projects/:projectId/agentchat/claims`
+- [x] `GET /admin/projects/:projectId/agentchat/claims`
   - List active claims for channel
 
-- [ ] `POST /admin/projects/:projectId/agentchat/sync`
+- [x] `POST /admin/projects/:projectId/agentchat/claims`
+  - Create a new claim
+  - Body: `{ agentId, path, scope, note?, ttlSeconds? }`
+
+- [x] `DELETE /admin/projects/:projectId/agentchat/claims`
+  - Release an existing claim
+  - Body: `{ path }`
+
+- [x] `POST /admin/projects/:projectId/agentchat/sync`
   - Manual trigger of roster-to-agent sync
   - Manual trigger of delivery retry
 
-**Files to create:**
-- `packages/control-plane/src/admin-router/agentchat.ts` (new)
-- `packages/control-plane/src/admin-router.ts` (modify - register routes)
+**Files created:**
+- `packages/control-plane/src/admin-router/agentchat.ts`
+- `packages/control-plane/src/admin-router.ts` (modified - registered routes, added agentchatBridge and agentchatRepo to AdminRouterDeps)
 
 ---
 
