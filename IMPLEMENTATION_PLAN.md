@@ -88,23 +88,30 @@ The Stop hook requires `cp_run_id` for reliable direct run reference. Without it
 ### 3.2 Shutdown Timeout Standardization
 
 **Location:** 22+ integration test files
-**Pattern:** `Promise.race([once(cpProc, 'exit'), delay(2_000)])`
+**Status:** COMPLETED (2026-01-20)
 
-#### Current Issue
+#### Problem Solved
 
-Hard-coded 2-second shutdown timeouts across integration tests. If the control plane takes longer to shut down gracefully, tests may force-kill it, potentially masking shutdown bugs.
+Hard-coded 2-second shutdown timeouts across integration tests could mask shutdown bugs if the control plane takes longer to shut down gracefully.
 
-#### Implementation Steps
+#### Solution Implemented
 
-- [ ] **Step 1: Create shared test utility**
-  - File: `tests/helpers/shutdown.js` (NEW or modify existing)
-  - Create `gracefulShutdown(proc, timeoutMs = 5000)` helper
-  - Add proper logging for shutdown failures
+1. Created `tests/helpers/shutdown.js` with `gracefulShutdown(proc, timeoutMs = 5000)` helper
+2. Updated all 22 integration test files to use the shared helper
+3. Default timeout increased from 2s to 5s for more graceful shutdown
+4. Timeout configurable via `CP_SHUTDOWN_TIMEOUT_MS` environment variable
 
-- [ ] **Step 2: Update integration tests**
-  - Files: All files in `tests/integration/*.test.js` using the pattern
-  - Replace inline shutdown logic with shared helper
-  - Consider making timeout configurable via env var
+#### Files Updated
+
+All files in `tests/integration/*.test.js` using the shutdown pattern:
+- specs-api.test.js, session-events-subscribe.test.js, session-events-replay-on-connect.test.js
+- gateway-terminal.test.js, hooks-bin.test.js, session-events-sse.test.js
+- wrkq-facade.test.js, terminal-launch.test.js, tasks-sync.test.js
+- project-roster.test.js, gateway-core.test.js, session-observer.test.js
+- run-wait.test.js, session-events-permission.test.js, session-events-resync.test.js
+- asp-target.test.js, text-viewer.test.js, hooks-event-ledger.test.js
+- work-items.test.js, batch-runs.test.js, session-events-fanout.test.js
+- cli.test.js
 
 ### 3.3 Error Handling Test Coverage
 

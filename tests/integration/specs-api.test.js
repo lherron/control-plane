@@ -16,6 +16,7 @@ import { after, before, describe, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { reserveTestPort } from '../helpers/net.js';
+import { gracefulShutdown } from '../helpers/shutdown.js';
 
 async function waitForHealth(url, timeoutMs) {
 	const start = Date.now();
@@ -73,11 +74,7 @@ before(async () => {
 });
 
 after(async () => {
-	if (cpProc && !cpProc.killed) {
-		cpProc.kill('SIGTERM');
-		await Promise.race([once(cpProc, 'exit'), delay(2_000)]);
-		if (!cpProc.killed) cpProc.kill('SIGKILL');
-	}
+	await gracefulShutdown(cpProc);
 	if (stateDir) await fs.rm(stateDir, { recursive: true, force: true });
 	if (projectRoot) await fs.rm(projectRoot, { recursive: true, force: true });
 });
