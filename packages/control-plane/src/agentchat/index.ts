@@ -78,3 +78,54 @@ export type {
 	InboxContextResult,
 	FormattedInboxMessage,
 } from './inbox-context.js';
+
+// Tools
+export {
+	createAgentchatToolHandlers,
+	dispatchAgentchatTool,
+	isAgentchatTool,
+	getAgentchatToolNames,
+	AGENTCHAT_TOOL_DEFINITIONS,
+	BROADCAST_TOOL_SCHEMA,
+	DM_TOOL_SCHEMA,
+	CLAIM_TOOL_SCHEMA,
+	RELEASE_TOOL_SCHEMA,
+} from './tools.js';
+export type {
+	// Tool input types
+	BroadcastToolInput,
+	DmToolInput,
+	ClaimToolInput,
+	ReleaseToolInput,
+	// Tool result types
+	BroadcastToolResult,
+	DmToolResult,
+	ClaimToolResult,
+	ReleaseToolResult,
+	ToolErrorResult,
+	AgentchatToolDispatchResult,
+	// Handler types
+	AgentchatToolDefinition,
+	AgentchatToolHandlerDeps,
+	AgentchatToolHandlers,
+	AgentchatToolHandler,
+	ToolExecutionContext,
+} from './tools.js';
+
+// Validation
+export {
+	validateMessageContent,
+	validateClaimPath,
+	validateMemberId,
+	validateClaimScope,
+	validateTtl,
+	canonicalizePath,
+	getByteLength,
+	isAbsolutePath,
+	hasPathTraversal,
+	MAX_MESSAGE_CONTENT_BYTES,
+	MAX_MESSAGE_CONTENT_CHARS,
+	VALID_CLAIM_SCOPES,
+	MAX_TTL_SECONDS,
+	MIN_TTL_SECONDS,
+} from './validation.js';

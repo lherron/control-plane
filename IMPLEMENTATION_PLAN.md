@@ -11,9 +11,9 @@
 
 | Metric | Value |
 |--------|-------|
-| **Overall Progress** | 42% (13/31 tasks complete) |
-| **Current Phase** | Phase 2 Complete, Phase 3 Ready |
-| **Next Action** | Internal Roster Tool Surface (3.1) |
+| **Overall Progress** | 48% (15/31 tasks complete) |
+| **Current Phase** | Phase 3 In Progress |
+| **Next Action** | Tool execution endpoint (3.1 remaining), then Claims (4.1) |
 | **Blockers** | None |
 
 ### Phase Progress Summary
@@ -22,11 +22,11 @@
 |-------|----------|--------|-------|
 | 1. Foundation | P0 | COMPLETE | 6/6 |
 | 2. Core Bridge | P0 | COMPLETE | 4/4 |
-| 3. Message Operations | P1 | NOT STARTED | 0/4 |
+| 3. Message Operations | P1 | IN PROGRESS | 2/4 |
 | 4. Claims System | P1 | NOT STARTED | 0/1 |
 | 5. Admin API | P1 | NOT STARTED | 0/5 |
 | 6. Lifecycle Hooks | P1 | NOT STARTED | 0/4 |
-| 7. Testing | P0/P1 | PARTIAL | 5/12 |
+| 7. Testing | P0/P1 | PARTIAL | 7/12 |
 | 8. Documentation | P2 | NOT STARTED | 0/3 |
 
 ### Implementation Artifacts Status
@@ -34,18 +34,22 @@
 | Artifact | Status | Notes |
 |----------|--------|-------|
 | Migration 026-agentchat.ts | CREATED | agentchat_agents, agentchat_messages, agentchat_deliveries, agentchat_claims, agentchat_session_inbox tables |
-| src/agentchat/ directory | CREATED | types.ts, channel.ts, channel.test.ts, index.ts, bridge.ts, delivery-loop.ts, inject.ts, trigger.ts, inbox-context.ts |
+| src/agentchat/ directory | CREATED | types.ts, channel.ts, channel.test.ts, index.ts, bridge.ts, delivery-loop.ts, inject.ts, trigger.ts, inbox-context.ts, tools.ts, validation.ts |
 | AgentchatRepository | CREATED | Full CRUD for agents, messages, deliveries, claims, inbox |
 | AgentchatBridge | CREATED | Core class with sync, broadcast, DM, claim, release methods |
 | DeliveryLoop | CREATED | Polling loop with retry, backoff, max attempts |
 | Session Injection API | CREATED | createInjectFunction with session lookup, deduplication, turn triggering |
 | TurnTrigger | CREATED | Coalescing and rate limiting for agentchat.inbox runs |
 | InboxContextBuilder | CREATED | Formats and drains inbox messages for runs |
+| tools.ts | CREATED | Tool schemas, handlers, dispatcher for broadcast/dm/claim/release |
+| validation.ts | CREATED | Content validation (50KB max), path validation, TTL validation |
 | agentchat-bridge.test.ts | CREATED | 30 passing tests |
 | delivery-loop.test.ts | CREATED | 17 passing tests |
 | inject.test.ts | CREATED | 11 passing tests |
 | trigger.test.ts | CREATED | 10 passing tests |
-| Admin API routes | NOT CREATED | Depends on Phase 3 |
+| tools.test.ts | CREATED | 40+ passing tests |
+| validation.test.ts | CREATED | 25+ passing tests |
+| Admin API routes | NOT CREATED | Depends on Phase 3 completion |
 
 ---
 
@@ -426,7 +430,7 @@ Implement turn triggering per spec section 8.
 
 ## Phase 3: Message Operations (P1)
 
-**Status:** NOT STARTED
+**Status:** IN PROGRESS
 **Dependencies:** Phase 2 must be complete
 
 ### 3.1 Internal Roster Tool Surface
@@ -434,10 +438,11 @@ Implement turn triggering per spec section 8.
 **Priority:** P1
 **Dependencies:** 2.1, 2.2, 2.3
 **Effort:** Medium
+**Status:** PARTIAL (schemas done, execution endpoint pending)
 
 Expose agentchat operations as tools available to roster members (spec section 10.1).
 
-- [ ] Define tool schemas:
+- [x] Define tool schemas:
   ```typescript
   // agentchat.broadcast
   {
@@ -471,15 +476,18 @@ Expose agentchat operations as tools available to roster members (spec section 1
   }
   ```
 
-- [ ] Register tools with run context
-- [ ] Ensure `fromAgent` is derived from authenticated context (never from tool input)
-- [ ] Add content validation:
+- [ ] Register tools with run context (requires ASP space integration or hook-based execution)
+- [x] Ensure `fromAgent` is derived from authenticated context (never from tool input)
+- [x] Add content validation:
   - Non-empty content
   - Max 50KB per message
 
-**Files to create/modify:**
-- `packages/control-plane/src/agentchat/tools.ts` (new)
-- `packages/control-plane/src/prompt-composer.ts` (modify - register tools)
+**Files created:**
+- `packages/control-plane/src/agentchat/tools.ts` - Tool schemas, handlers, dispatcher
+- `packages/control-plane/src/agentchat/tools.test.ts` - 40+ unit tests
+
+**Remaining work:**
+- Tool execution endpoint or ASP space integration for runtime tool availability
 
 ---
 
@@ -488,23 +496,31 @@ Expose agentchat operations as tools available to roster members (spec section 1
 **Priority:** P1
 **Dependencies:** 3.1
 **Effort:** Small
+**Status:** COMPLETE
 
 Implement message validation per spec section 6.2.
 
-- [ ] Validate message content:
+- [x] Validate message content:
   - Non-empty
   - Max 50KB
   - UTF-8
 
-- [ ] Implement message size handling for injection:
+- [x] Implement message size handling for injection:
   - Define `maxInjectChars` (configurable, default: 8000)
-  - If content exceeds limit, truncate with marker:
-    ```
-    [Content truncated: original 12500 chars, showing first 8000. Full message: messageId=123]
-    ```
+  - If content exceeds limit, truncate with marker (already in inject.ts)
 
-**Files to create:**
-- `packages/control-plane/src/agentchat/validation.ts` (new)
+- [x] Path validation for claims:
+  - No traversal (..)
+  - No absolute paths
+  - Canonicalize separators
+
+- [x] TTL validation (1 second to 24 hours)
+- [x] Member ID validation
+- [x] Claim scope validation
+
+**Files created:**
+- `packages/control-plane/src/agentchat/validation.ts`
+- `packages/control-plane/src/agentchat/validation.test.ts` - 25+ unit tests
 
 ---
 
