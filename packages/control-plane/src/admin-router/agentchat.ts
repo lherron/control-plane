@@ -5,19 +5,31 @@
  * - Sending broadcast/DM messages (admin-originated)
  * - Listing messages, agents, claims
  * - Manual sync and retry triggers
+ * - Internal tool execution for roster members (section 10.1)
  *
  * Per spec section 10.2, admin endpoints:
  * - Require admin authentication
  * - Can specify fromAgent with audit trail
  * - Are separate from internal roster tool surface
  *
- * See specs/agentchat-cp-integration.md section 10.2.
+ * The internal tool execution endpoint (section 10.1) allows roster members
+ * to execute agentchat tools during their runs, with identity derived from
+ * the authenticated session context.
+ *
+ * See specs/agentchat-cp-integration.md sections 10.1 and 10.2.
  */
 
 import type { Router } from 'express';
 import { z } from 'zod';
 import type { AgentchatBridge } from '../agentchat/bridge.js';
 import { canonicalProjectChannel } from '../agentchat/channel.js';
+import {
+	AGENTCHAT_TOOL_DEFINITIONS,
+	createAgentchatToolHandlers,
+	dispatchAgentchatTool,
+	getAgentchatToolNames,
+	isAgentchatTool,
+} from '../agentchat/tools.js';
 import type { MemberContext, MessageKind } from '../agentchat/types.js';
 import { validateClaimPath, validateMessageContent, validateTtl } from '../agentchat/validation.js';
 import type { IAgentchatRepository } from '../repository-interfaces.js';
@@ -66,6 +78,60 @@ const DeleteClaimSchema = z.object({
 const SyncSchema = z.object({
 	retryPending: z.boolean().optional(),
 });
+
+/**
+ * Schema for POST /agentchat/tools/execute
+ *
+ * Internal tool execution endpoint for roster members.
+ * The memberId is derived from the sessionId (not from request body).
+ */
+const ExecuteToolSchema = z.object({
+	sessionId: z.string().min(1, 'sessionId is required'),
+	toolName: z.string().min(1, 'toolName is required'),
+	input: z.record(z.unknown()).optional().default({}),
+});
+
+// =============================================================================
+// Helper Functions
+// =============================================================================
+
+/**
+ * Find roster member by sessionId.
+ *
+ * This is the critical security function that derives member identity from
+ * the authenticated session context, per spec section 5.2.
+ *
+ * @returns Member context if found, undefined otherwise
+ */
+function findMemberBySession(
+	deps: AdminRouterDeps,
+	projectId: string,
+	sessionId: string,
+): MemberContext | undefined {
+	const { projectRosters } = deps;
+	if (!projectRosters) {
+		return undefined;
+	}
+
+	const roster = projectRosters.getRoster(projectId);
+	if (!roster) {
+		return undefined;
+	}
+
+	// Find member whose active session matches the provided sessionId
+	const member = roster.members.find(
+		(m) => m.session.activeSessionId === sessionId && m.state === 'active',
+	);
+
+	if (!member) {
+		return undefined;
+	}
+
+	return {
+		projectId,
+		memberId: member.memberId,
+	};
+}
 
 // =============================================================================
 // Route Registration
@@ -457,6 +523,122 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 			});
 			return res.status(500).json({
 				error: error instanceof Error ? error.message : 'Sync failed',
+			});
+		}
+	});
+
+	// =========================================================================
+	// GET /projects/:projectId/agentchat/tools
+	// List available agentchat tool definitions
+	// =========================================================================
+	router.get('/projects/:projectId/agentchat/tools', (req, res) => {
+		const { agentchatBridge } = deps;
+		if (!agentchatBridge) {
+			return res.status(503).json({ error: 'Agentchat not available' });
+		}
+
+		const { projectId } = req.params;
+		const project = deps.registry.getProject(projectId);
+		if (!project) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+
+		return res.json({
+			tools: AGENTCHAT_TOOL_DEFINITIONS,
+			count: AGENTCHAT_TOOL_DEFINITIONS.length,
+		});
+	});
+
+	// =========================================================================
+	// POST /projects/:projectId/agentchat/tools/execute
+	// Execute an agentchat tool with member context derived from session
+	//
+	// This is the internal tool execution endpoint per spec section 10.1.
+	// The key security property: memberId is NEVER taken from the request body.
+	// Instead, it is derived from the sessionId by looking up the roster member
+	// whose activeSessionId matches.
+	//
+	// This endpoint is intended to be called by the harness when an agent
+	// invokes an agentchat.* tool during their run.
+	// =========================================================================
+	router.post('/projects/:projectId/agentchat/tools/execute', (req, res) => {
+		const { agentchatBridge, projectRosters } = deps;
+		if (!agentchatBridge) {
+			return res.status(503).json({ error: 'Agentchat not available' });
+		}
+		if (!projectRosters) {
+			return res.status(503).json({ error: 'Project roster storage not available' });
+		}
+
+		const { projectId } = req.params;
+		const project = deps.registry.getProject(projectId);
+		if (!project) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+
+		const parseResult = ExecuteToolSchema.safeParse(req.body);
+		if (!parseResult.success) {
+			return handleValidationError(res, parseResult.error);
+		}
+
+		const { sessionId, toolName, input } = parseResult.data;
+
+		// Validate tool name
+		if (!isAgentchatTool(toolName)) {
+			return res.status(400).json({
+				error: `Invalid tool name: ${toolName}. Must start with 'agentchat.'`,
+				validTools: getAgentchatToolNames(),
+			});
+		}
+
+		// CRITICAL SECURITY: Derive member context from session, not from request body
+		const memberContext = findMemberBySession(deps, projectId, sessionId);
+		if (!memberContext) {
+			log.warn('admin.agentchat.tools.execute.unauthorized', {
+				message: 'Session not associated with active roster member',
+				trace: { projectId },
+				data: { sessionId, toolName },
+			});
+			return res.status(403).json({
+				error: 'Session not associated with an active roster member',
+				details: 'The session must belong to an active roster member to execute agentchat tools',
+			});
+		}
+
+		log.info('admin.agentchat.tools.execute', {
+			message: `Executing agentchat tool: ${toolName}`,
+			trace: { projectId },
+			data: {
+				toolName,
+				memberId: memberContext.memberId,
+				sessionId,
+			},
+		});
+
+		try {
+			// Create tool handlers and dispatch
+			const handlers = createAgentchatToolHandlers({ bridge: agentchatBridge });
+			const result = dispatchAgentchatTool(handlers, toolName, input, {
+				memberContext,
+			});
+
+			// Return result with metadata
+			return res.status(200).json({
+				toolName,
+				memberId: memberContext.memberId,
+				projectId,
+				result,
+			});
+		} catch (error) {
+			log.error('admin.agentchat.tools.execute.error', {
+				message: 'Failed to execute agentchat tool',
+				trace: { projectId },
+				err: { message: error instanceof Error ? error.message : String(error) },
+				data: { toolName, memberId: memberContext.memberId, sessionId },
+			});
+			return res.status(500).json({
+				error: error instanceof Error ? error.message : 'Tool execution failed',
+				toolName,
 			});
 		}
 	});

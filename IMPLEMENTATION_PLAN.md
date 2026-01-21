@@ -11,9 +11,9 @@
 
 | Metric | Value |
 |--------|-------|
-| **Overall Progress** | 80% (25/31 tasks complete) |
-| **Current Phase** | Phase 3 In Progress |
-| **Next Action** | Tool execution endpoint (3.1) - ASP space integration |
+| **Overall Progress** | 84% (26/31 tasks complete) |
+| **Current Phase** | Phase 3 COMPLETE |
+| **Next Action** | Integration tests (7.2) or Documentation (8.1) |
 | **Blockers** | None |
 
 ### Phase Progress Summary
@@ -22,7 +22,7 @@
 |-------|----------|--------|-------|
 | 1. Foundation | P0 | COMPLETE | 6/6 |
 | 2. Core Bridge | P0 | COMPLETE | 4/4 |
-| 3. Message Operations | P1 | IN PROGRESS | 2/4 |
+| 3. Message Operations | P1 | COMPLETE | 4/4 |
 | 4. Claims System | P1 | COMPLETE | 1/1 |
 | 5. Admin API | P1 | COMPLETE | 5/5 |
 | 6. Lifecycle Hooks | P1 | COMPLETE | 2/2 |
@@ -50,6 +50,8 @@
 | tools.test.ts | CREATED | 40+ passing tests |
 | validation.test.ts | CREATED | 25+ passing tests |
 | Admin API routes | CREATED | admin-router/agentchat.ts with all endpoints |
+| Tool execution endpoint | CREATED | POST /projects/:projectId/agentchat/tools/execute with session-based auth |
+| Tool definitions endpoint | CREATED | GET /projects/:projectId/agentchat/tools for listing available tools |
 | ProjectRosterCallbacks | CREATED | Interface in repository-interfaces.ts with onRosterChanged callback |
 | Roster callback wiring | CREATED | setCallbacks() in ProjectRosterRepositoryDb, invoked after COMMIT |
 | Bridge initialization | CREATED | AgentchatBridge created in index.ts with roster callback integration |
@@ -435,7 +437,7 @@ Implement turn triggering per spec section 8.
 
 ## Phase 3: Message Operations (P1)
 
-**Status:** IN PROGRESS
+**Status:** COMPLETE
 **Dependencies:** Phase 2 must be complete
 
 ### 3.1 Internal Roster Tool Surface
@@ -443,7 +445,7 @@ Implement turn triggering per spec section 8.
 **Priority:** P1
 **Dependencies:** 2.1, 2.2, 2.3
 **Effort:** Medium
-**Status:** PARTIAL (schemas done, execution endpoint pending)
+**Status:** COMPLETE
 
 Expose agentchat operations as tools available to roster members (spec section 10.1).
 
@@ -481,7 +483,7 @@ Expose agentchat operations as tools available to roster members (spec section 1
   }
   ```
 
-- [ ] Register tools with run context (requires ASP space integration or hook-based execution)
+- [x] Register tools with run context via internal tool execution endpoint
 - [x] Ensure `fromAgent` is derived from authenticated context (never from tool input)
 - [x] Add content validation:
   - Non-empty content
@@ -491,8 +493,13 @@ Expose agentchat operations as tools available to roster members (spec section 1
 - `packages/control-plane/src/agentchat/tools.ts` - Tool schemas, handlers, dispatcher
 - `packages/control-plane/src/agentchat/tools.test.ts` - 40+ unit tests
 
-**Remaining work:**
-- Tool execution endpoint or ASP space integration for runtime tool availability
+**Tool Execution Endpoint:**
+- `POST /projects/:projectId/agentchat/tools/execute` - Internal endpoint for tool execution
+  - Derives `MemberContext` from `sessionId` by looking up roster member
+  - CRITICAL SECURITY: memberId is never taken from request body
+  - Accepts: `{ sessionId, toolName, input }`
+  - Returns: `{ toolName, memberId, projectId, result }`
+- `GET /projects/:projectId/agentchat/tools` - List available tool definitions
 
 ---
 
