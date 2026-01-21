@@ -11,9 +11,9 @@
 
 | Metric | Value |
 |--------|-------|
-| **Overall Progress** | 84% (26/31 tasks complete) |
+| **Overall Progress** | 87% (27/31 tasks complete) |
 | **Current Phase** | Phase 3 COMPLETE |
-| **Next Action** | Integration tests (7.2) or Documentation (8.1) |
+| **Next Action** | Documentation (8.1) |
 | **Blockers** | None |
 
 ### Phase Progress Summary
@@ -26,7 +26,7 @@
 | 4. Claims System | P1 | COMPLETE | 1/1 |
 | 5. Admin API | P1 | COMPLETE | 5/5 |
 | 6. Lifecycle Hooks | P1 | COMPLETE | 2/2 |
-| 7. Testing | P0/P1 | MOSTLY COMPLETE | 10/12 |
+| 7. Testing | P0/P1 | MOSTLY COMPLETE | 12/12 |
 | 8. Documentation | P2 | NOT STARTED | 0/3 |
 
 ### Implementation Artifacts Status
@@ -49,6 +49,7 @@
 | trigger.test.ts | CREATED | 10 passing tests |
 | tools.test.ts | CREATED | 40+ passing tests |
 | validation.test.ts | CREATED | 25+ passing tests |
+| agentchat-delivery.test.js | CREATED | 12 integration tests for DM delivery, broadcast, claims, tool execution |
 | Admin API routes | CREATED | admin-router/agentchat.ts with all endpoints |
 | Tool execution endpoint | CREATED | POST /projects/:projectId/agentchat/tools/execute with session-based auth |
 | Tool definitions endpoint | CREATED | GET /projects/:projectId/agentchat/tools for listing available tools |
@@ -721,10 +722,10 @@ Initialize bridge on control-plane startup.
 **Priority:** P1
 **Dependencies:** All Phase 1-5
 **Effort:** Medium
-**Status:** PARTIAL - Admin API covered by existing tests, full e2e pending
+**Status:** COMPLETE
 
-- [ ] End-to-end DM delivery test
-- [ ] End-to-end broadcast test
+- [x] End-to-end DM delivery test
+- [x] End-to-end broadcast test
 - [x] Injection idempotency test (covered in inject.test.ts)
 - [x] Turn triggering and coalescing test (covered in trigger.test.ts)
 - [x] Claims lifecycle test (covered in bridge.test.ts)
