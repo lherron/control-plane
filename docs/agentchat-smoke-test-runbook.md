@@ -218,7 +218,7 @@ BROADCAST_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/mess
   -d "{
     \"kind\": \"chat\",
     \"fromAgent\": \"$SENDER_ID\",
-    \"content\": \"Team standup: Starting work on the smoke test task.\"
+    \"content\": \"Smoke test broadcast. Please respond with BROADCAST-ACK.\"
   }")
 echo "$BROADCAST_RESULT" | jq .
 BROADCAST_MSG_ID=$(echo "$BROADCAST_RESULT" | jq -r '.messageId')
@@ -249,7 +249,7 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | jq '.me
   "id": 1,
   "kind": "chat",
   "from_agent": "<sender-id>",
-  "content": "Team standup: Starting work on the smoke test task."
+  "content": "Smoke test broadcast. Please respond with BROADCAST-ACK."
 }
 ```
 
@@ -273,7 +273,7 @@ DM_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
     \"kind\": \"dm\",
     \"fromAgent\": \"$AGENT1\",
     \"toAgent\": \"$AGENT2\",
-    \"content\": \"This is a test DM. No action needed.\",
+    \"content\": \"Smoke test DM (no trigger). Please respond with DM-ACK-1.\",
     \"triggerTurn\": false
   }")
 echo "$DM_RESULT" | jq .
@@ -347,7 +347,7 @@ TRIGGER_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messag
     \"kind\": \"dm\",
     \"fromAgent\": \"$AGENT1\",
     \"toAgent\": \"$AGENT2\",
-    \"content\": \"Hey, please acknowledge this message and confirm you're ready to work.\",
+    \"content\": \"Smoke test DM (with trigger). Please respond with DM-ACK-2.\",
     \"triggerTurn\": true
   }")
 echo "$TRIGGER_RESULT" | jq .
@@ -405,18 +405,24 @@ curl -s "$BASE/admin/runs/$LATEST_RUN/wait?timeoutMs=60000" -H "$TOKEN" | jq '{s
 
 ---
 
-## Test 13: Verify Response in Chat History
+## Test 13: Verify Responses in Chat History
 
-Check if the recipient agent sent a response message.
+Check if the recipient agent sent response messages. When triggered, the agent should see:
+- The broadcast (BROADCAST-ACK)
+- The first DM (DM-ACK-1)
+- The triggering DM (DM-ACK-2)
 
 ```bash
 curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | \
   jq '.messages | sort_by(.id) | .[] | {id, kind, fromAgent, toAgent, content}'
 ```
 
-**Expected:** A new message from AGENT2 (the recipient) should appear in the history, responding to AGENT1's message.
+**Expected:** New messages from AGENT2 containing acknowledgments:
+- `BROADCAST-ACK` - response to the broadcast
+- `DM-ACK-1` - response to the first DM
+- `DM-ACK-2` - response to the triggered DM
 
-**Key verification:** The triggered turn resulted in the agent processing its inbox and responding.
+**Key verification:** The triggered turn resulted in the agent processing its full inbox and responding to all pending messages.
 
 ---
 
