@@ -84,7 +84,7 @@ test('POST /admin/runs creates detached session and rejects resume before comple
 		'x-cp-token': token,
 	};
 
-	const createSpace = await fetch(`${baseUrl}/admin/spaces`, {
+	const createProject = await fetch(`${baseUrl}/admin/projects`, {
 		method: 'POST',
 		headers,
 		body: JSON.stringify({
@@ -93,7 +93,7 @@ test('POST /admin/runs creates detached session and rejects resume before comple
 			sessionBackend: { kind: 'mock' },
 		}),
 	});
-	assert.equal(createSpace.status, 200);
+	assert.equal(createProject.status, 200);
 
 	const createRun = await fetch(`${baseUrl}/admin/runs`, {
 		method: 'POST',
@@ -147,12 +147,12 @@ test('POST /admin/runs with session.name sets session name', async () => {
 	};
 
 	const projectId = `batch-name-${randomUUID().slice(0, 6)}`;
-	const createSpace = await fetch(`${baseUrl}/admin/spaces`, {
+	const createProject = await fetch(`${baseUrl}/admin/projects`, {
 		method: 'POST',
 		headers,
 		body: JSON.stringify({ projectId, rootDir: projectRoot, sessionBackend: { kind: 'mock' } }),
 	});
-	assert.equal(createSpace.status, 200);
+	assert.equal(createProject.status, 200);
 
 	// Test 1: With custom name
 	const customName = 'My Custom Session';
@@ -208,12 +208,12 @@ test('POST /admin/runs can resume after completion', async () => {
 	};
 
 	const projectId = `batch-proj-${randomUUID().slice(0, 6)}`;
-	const createSpace = await fetch(`${baseUrl}/admin/spaces`, {
+	const createProject = await fetch(`${baseUrl}/admin/projects`, {
 		method: 'POST',
 		headers,
 		body: JSON.stringify({ projectId, rootDir: projectRoot, sessionBackend: { kind: 'mock' } }),
 	});
-	assert.equal(createSpace.status, 200);
+	assert.equal(createProject.status, 200);
 
 	const createRun = await fetch(`${baseUrl}/admin/runs`, {
 		method: 'POST',

@@ -26,7 +26,6 @@ import WebSocket, { WebSocketServer } from 'ws';
 import type { IProjectRepository } from './repository-interfaces.js';
 
 const log = createLogger({ component: 'control-plane' });
-let warnedLegacySpaceId = false;
 
 export interface GatewayConnection {
 	ws: WebSocket;
@@ -240,71 +239,20 @@ export class GatewayServer {
 
 				// Session event protocol handlers
 				if (env.type === 'gateway.session.subscribe') {
-					const payload = GatewaySessionSubscribeSchema.parse(
-						env.payload,
-					) as GatewaySessionSubscribe & { spaceId?: string };
-					if (!warnedLegacySpaceId && !payload.projectId && payload.spaceId) {
-						warnedLegacySpaceId = true;
-						log.warn('cp.ws.legacy_space_id', {
-							message: 'spaceId is deprecated in gateway.session.subscribe; use projectId instead.',
-							trace: { gatewayId: authedGatewayId },
-						});
-					}
-					const projectId = payload.projectId ?? payload.spaceId;
-					if (!projectId) {
-						log.warn('cp.ws.subscribe.missing_project', {
-							message: 'gateway.session.subscribe missing projectId/spaceId',
-							trace: { gatewayId: authedGatewayId },
-						});
-						return;
-					}
-					this.deps.onSessionSubscribe(authedGatewayId, { ...payload, projectId });
+					const payload = GatewaySessionSubscribeSchema.parse(env.payload);
+					this.deps.onSessionSubscribe(authedGatewayId, payload);
 					return;
 				}
 
 				if (env.type === 'gateway.session.input') {
-					const payload = GatewaySessionInputSchema.parse(env.payload) as GatewaySessionInput & {
-						spaceId?: string;
-					};
-					if (!warnedLegacySpaceId && !payload.projectId && payload.spaceId) {
-						warnedLegacySpaceId = true;
-						log.warn('cp.ws.legacy_space_id', {
-							message: 'spaceId is deprecated in gateway.session.input; use projectId instead.',
-							trace: { gatewayId: authedGatewayId },
-						});
-					}
-					const projectId = payload.projectId ?? payload.spaceId;
-					if (!projectId) {
-						log.warn('cp.ws.input.missing_project', {
-							message: 'gateway.session.input missing projectId/spaceId',
-							trace: { gatewayId: authedGatewayId },
-						});
-						return;
-					}
-					this.deps.onSessionInput(authedGatewayId, { ...payload, projectId });
+					const payload = GatewaySessionInputSchema.parse(env.payload);
+					this.deps.onSessionInput(authedGatewayId, payload);
 					return;
 				}
 
 				if (env.type === 'gateway.session.action') {
-					const payload = GatewaySessionActionSchema.parse(env.payload) as GatewaySessionAction & {
-						spaceId?: string;
-					};
-					if (!warnedLegacySpaceId && !payload.projectId && payload.spaceId) {
-						warnedLegacySpaceId = true;
-						log.warn('cp.ws.legacy_space_id', {
-							message: 'spaceId is deprecated in gateway.session.action; use projectId instead.',
-							trace: { gatewayId: authedGatewayId },
-						});
-					}
-					const projectId = payload.projectId ?? payload.spaceId;
-					if (!projectId) {
-						log.warn('cp.ws.action.missing_project', {
-							message: 'gateway.session.action missing projectId/spaceId',
-							trace: { gatewayId: authedGatewayId },
-						});
-						return;
-					}
-					this.deps.onSessionAction(authedGatewayId, { ...payload, projectId });
+					const payload = GatewaySessionActionSchema.parse(env.payload);
+					this.deps.onSessionAction(authedGatewayId, payload);
 					return;
 				}
 			} catch (error) {

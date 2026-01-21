@@ -297,10 +297,7 @@ export type UtilityEvent = NoticeEvent;
 // ============================================================================
 
 /** All Rex session events (pi-compatible core + Rex extensions) */
-export type RexSessionEvent = (AgentEvent | RunLifecycleEvent | PermissionEvent | UtilityEvent) & {
-	/** @deprecated Use projectId instead. */
-	spaceId?: ProjectId;
-};
+export type RexSessionEvent = AgentEvent | RunLifecycleEvent | PermissionEvent | UtilityEvent;
 
 /** Type guard helpers */
 export function isAgentEvent(event: RexSessionEvent): event is AgentEvent {
@@ -403,8 +400,6 @@ export interface ReplayOnConnectOptions {
 /** Gateway -> CP: Subscribe to session events */
 export interface GatewaySessionSubscribe {
 	projectId: ProjectId;
-	/** @deprecated Use projectId instead. */
-	spaceId?: ProjectId;
 	mode: 'watch' | 'attach';
 	runId?: RunId;
 	streamId?: string;
@@ -424,8 +419,6 @@ export interface GatewaySessionSubscribe {
 /** CP -> Gateway: Subscribe acknowledgment */
 export interface ControlPlaneSessionSubscribeAck {
 	projectId: ProjectId;
-	/** @deprecated Use projectId instead. */
-	spaceId?: ProjectId;
 	mode: 'watch' | 'attach';
 	runId?: RunId;
 	streamId: string;
@@ -435,8 +428,6 @@ export interface ControlPlaneSessionSubscribeAck {
 /** CP -> Gateway: Session event delivery */
 export interface ControlPlaneSessionEvent {
 	projectId: ProjectId;
-	/** @deprecated Use projectId instead. */
-	spaceId?: ProjectId;
 	runId?: RunId;
 	streamId: string;
 	seq: number;
@@ -446,8 +437,6 @@ export interface ControlPlaneSessionEvent {
 /** Gateway -> CP: User input for session */
 export interface GatewaySessionInput {
 	projectId: ProjectId;
-	/** @deprecated Use projectId instead. */
-	spaceId?: ProjectId;
 	/** Conversation reference for session resolution */
 	conversation?: {
 		kind: 'discord' | 'slack' | 'terminal' | 'macos';
@@ -480,8 +469,6 @@ export interface GatewaySessionInput {
 /** Gateway -> CP: Action (permission decision, etc.) */
 export interface GatewaySessionAction {
 	projectId: ProjectId;
-	/** @deprecated Use projectId instead. */
-	spaceId?: ProjectId;
 	runId?: RunId;
 	actionId: string;
 	source?: 'agent' | 'sidecar';

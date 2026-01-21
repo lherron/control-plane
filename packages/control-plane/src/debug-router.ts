@@ -21,11 +21,7 @@ export function createDebugRouter(deps: {
 
 	router.get('/ledger', (req, res) => {
 		const tail = Number.parseInt(String(req.query.tail ?? '200'), 10) || 200;
-		const entries = deps.ledger
-			.tail(tail)
-			.map((entry) =>
-				entry.projectId && !entry.spaceId ? { ...entry, spaceId: entry.projectId } : entry,
-			);
+		const entries = deps.ledger.tail(tail);
 		return res.json(entries);
 	});
 

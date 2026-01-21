@@ -191,7 +191,7 @@ export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps
 
 	router.get('/projects/:projectId/integrity', async (req, res) => {
 		try {
-			const result = await deps.integrityChecker.checkSpace(req.params.projectId);
+			const result = await deps.integrityChecker.checkProject(req.params.projectId);
 			return res.json(result);
 		} catch (error) {
 			const message = error instanceof Error ? error.message : 'Failed to check integrity';

@@ -81,7 +81,7 @@ test('cli can add/list/bind spaces against control plane', async () => {
 	const add = await runCli(['space', 'add', '/tmp/rexspace-cli', '--id', 'cli-proj'], env);
 	assert.equal(add.code, 0, add.stderr);
 	const added = JSON.parse(add.stdout);
-	assert.equal(added.spaceId, 'cli-proj');
+	assert.equal(added.projectId, 'cli-proj');
 
 	const list = await runCli(['space', 'list'], env);
 	assert.equal(list.code, 0, list.stderr);
@@ -95,7 +95,7 @@ test('cli can add/list/bind spaces against control plane', async () => {
 	);
 	assert.equal(bind.code, 0, bind.stderr);
 	const binding = JSON.parse(bind.stdout);
-	assert.equal(binding.spaceId, 'cli-proj');
+	assert.equal(binding.projectId, 'cli-proj');
 
 	const bindings = await runCli(['bind', 'list'], env);
 	assert.equal(bindings.code, 0, bindings.stderr);

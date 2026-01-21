@@ -290,7 +290,6 @@ export class ProjectCodeMaterializer {
 		const manifest: ProjectMaterializedManifest = {
 			version: 1,
 			projectId,
-			spaceId: projectId,
 			generatedAt: now,
 			entries: entries.sort(sortEntries),
 			...(systemPromptHash ? { systemPromptHash } : {}),

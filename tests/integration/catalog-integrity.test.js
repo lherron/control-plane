@@ -14,18 +14,18 @@ import { SpaceRegistry } from '../../packages/control-plane/dist/registry.js';
 let stateDir;
 let rootDir;
 let registry;
-let spaceId;
+let projectId;
 
 before(async () => {
 	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-integrity-state-'));
 	rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-integrity-root-'));
-	spaceId = `space-${randomUUID().slice(0, 8)}`;
+	projectId = `space-${randomUUID().slice(0, 8)}`;
 	registry = new SpaceRegistry(stateDir);
 	await registry.load();
 
 	const now = Date.now();
-	registry.upsertSpace({
-		spaceId,
+	registry.upsertProject({
+		projectId,
 		rootDir,
 		code: {
 			skills: [
@@ -110,7 +110,7 @@ test('catalog integrity checker reports dangling refs and duplicates', async () 
 		tools: new ToolCatalogStore(stateDir),
 	});
 
-	const result = await checker.checkSpace(spaceId);
+	const result = await checker.checkProject(projectId);
 	const codes = result.issues.map((issue) => issue.code);
 	assert.ok(codes.includes('dangling-skill-ref'));
 	assert.ok(codes.includes('dangling-hook-ref'));

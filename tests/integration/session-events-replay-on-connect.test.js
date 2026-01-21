@@ -69,21 +69,21 @@ after(async () => {
 	if (stateDir) await fs.rm(stateDir, { recursive: true, force: true });
 });
 
-async function createSpace() {
-	const spaceId = `space-${randomUUID().slice(0, 8)}`;
-	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-space-'));
+async function createProject() {
+	const projectId = `space-${randomUUID().slice(0, 8)}`;
+	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-project-'));
 
-	const res = await fetch(`${baseUrl}/admin/spaces`, {
+	const res = await fetch(`${baseUrl}/admin/projects`, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
 			'x-cp-token': token,
 		},
-		body: JSON.stringify({ spaceId, rootDir, sessionBackend: { kind: 'mock' } }),
+		body: JSON.stringify({ projectId, rootDir, sessionBackend: { kind: 'mock' } }),
 	});
-	if (!res.ok) throw new Error(`Failed to create space: ${res.status}`);
+	if (!res.ok) throw new Error(`Failed to create project: ${res.status}`);
 
-	return { spaceId, rootDir };
+	return { projectId, rootDir };
 }
 
 function createClient(gatewayId) {
@@ -105,7 +105,7 @@ function createClient(gatewayId) {
 
 describe('replay-on-connect', () => {
 	test('watch mode has no replay on initial connect by default', { timeout: 10_000 }, async () => {
-		const { spaceId, rootDir } = await createSpace();
+		const { projectId, rootDir } = await createProject();
 		const gatewayId = `watch-no-replay-${randomUUID().slice(0, 6)}`;
 		const client = createClient(gatewayId);
 
@@ -115,7 +115,7 @@ describe('replay-on-connect', () => {
 
 			const ackP = once(client, 'cp.session.subscribe.ack');
 			client.send('gateway.session.subscribe', {
-				spaceId,
+				projectId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: true,
@@ -123,7 +123,7 @@ describe('replay-on-connect', () => {
 			});
 
 			const [ackEnv] = await ackP;
-			assert.equal(ackEnv.payload.spaceId, spaceId);
+			assert.equal(ackEnv.payload.projectId, projectId);
 			assert.equal(ackEnv.payload.mode, 'watch');
 			// Should have snapshot but no replay on initial connect
 			assert.ok(ackEnv.payload.snapshot !== undefined, 'snapshot should be present');
@@ -139,7 +139,7 @@ describe('replay-on-connect', () => {
 	});
 
 	test('attach mode with runId returns replay by default', { timeout: 15_000 }, async () => {
-		const { spaceId, rootDir } = await createSpace();
+		const { projectId, rootDir } = await createProject();
 		const producerGatewayId = `producer-${randomUUID().slice(0, 6)}`;
 		const attacherGatewayId = `attacher-${randomUUID().slice(0, 6)}`;
 
@@ -152,7 +152,7 @@ describe('replay-on-connect', () => {
 			// Subscribe producer first
 			const producerAckP = once(producer, 'cp.session.subscribe.ack');
 			producer.send('gateway.session.subscribe', {
-				spaceId,
+				projectId,
 				mode: 'watch',
 				wantSnapshot: true,
 			});
@@ -164,7 +164,7 @@ describe('replay-on-connect', () => {
 
 			// Send input to create a run
 			producer.send('gateway.session.input', {
-				spaceId,
+				projectId,
 				content: 'test prompt for attach replay',
 			});
 
@@ -186,7 +186,7 @@ describe('replay-on-connect', () => {
 
 				const attachAckP = once(attacher, 'cp.session.subscribe.ack');
 				attacher.send('gateway.session.subscribe', {
-					spaceId,
+					projectId,
 					mode: 'attach',
 					runId,
 					streamId: 'main',
@@ -195,7 +195,7 @@ describe('replay-on-connect', () => {
 				});
 
 				const [ackEnv] = await attachAckP;
-				assert.equal(ackEnv.payload.spaceId, spaceId);
+				assert.equal(ackEnv.payload.projectId, projectId);
 				assert.equal(ackEnv.payload.mode, 'attach');
 				assert.equal(ackEnv.payload.runId, runId);
 				assert.ok(ackEnv.payload.snapshot, 'Snapshot should be present');
@@ -224,7 +224,7 @@ describe('replay-on-connect', () => {
 		'watch mode with replayOnConnect: last_run_completed returns completed run replay',
 		{ timeout: 20_000 },
 		async () => {
-			const { spaceId, rootDir } = await createSpace();
+			const { projectId, rootDir } = await createProject();
 			const watcherGatewayId = `watcher-${randomUUID().slice(0, 6)}`;
 
 			// Helper to poll for run status
@@ -260,7 +260,7 @@ describe('replay-on-connect', () => {
 				method: 'POST',
 				headers,
 				body: JSON.stringify({
-					projectId: spaceId,
+					projectId: projectId,
 					prompt: 'test prompt for last_run_completed',
 					mode: 'detached',
 					session: { policy: 'new', backendKind: 'mock' },
@@ -285,7 +285,7 @@ describe('replay-on-connect', () => {
 					},
 					hook: {
 						hook_event_name: 'Stop',
-						projectId: spaceId,
+						projectId: projectId,
 						session_id: sessionId,
 						cp_run_id: runId,
 						last_response: 'completed response',
@@ -306,7 +306,7 @@ describe('replay-on-connect', () => {
 
 				const watchAckP = once(watcher, 'cp.session.subscribe.ack');
 				watcher.send('gateway.session.subscribe', {
-					spaceId,
+					projectId,
 					mode: 'watch',
 					streamId: 'main',
 					wantSnapshot: true,
@@ -314,7 +314,7 @@ describe('replay-on-connect', () => {
 				});
 
 				const [ackEnv] = await watchAckP;
-				assert.equal(ackEnv.payload.spaceId, spaceId);
+				assert.equal(ackEnv.payload.projectId, projectId);
 				assert.equal(ackEnv.payload.mode, 'watch');
 				assert.ok(ackEnv.payload.snapshot, 'Snapshot should be present');
 				// Should have replay for the last completed run
@@ -337,7 +337,7 @@ describe('replay-on-connect', () => {
 	);
 
 	test('replayOnConnect with scope: none returns no replay', { timeout: 15_000 }, async () => {
-		const { spaceId, rootDir } = await createSpace();
+		const { projectId, rootDir } = await createProject();
 		const producerGatewayId = `producer-${randomUUID().slice(0, 6)}`;
 		const watcherGatewayId = `watcher-${randomUUID().slice(0, 6)}`;
 
@@ -350,14 +350,14 @@ describe('replay-on-connect', () => {
 			// Subscribe producer and create some events
 			const producerAckP = once(producer, 'cp.session.subscribe.ack');
 			producer.send('gateway.session.subscribe', {
-				spaceId,
+				projectId,
 				mode: 'watch',
 				wantSnapshot: true,
 			});
 			await producerAckP;
 
 			producer.send('gateway.session.input', {
-				spaceId,
+				projectId,
 				content: 'test prompt for no replay',
 			});
 			await delay(1000);
@@ -371,7 +371,7 @@ describe('replay-on-connect', () => {
 
 				const watchAckP = once(watcher, 'cp.session.subscribe.ack');
 				watcher.send('gateway.session.subscribe', {
-					spaceId,
+					projectId,
 					mode: 'watch',
 					streamId: 'main',
 					wantSnapshot: true,
@@ -396,7 +396,7 @@ describe('replay-on-connect', () => {
 	});
 
 	test('snapshot includes replayInfo when replay is present', { timeout: 15_000 }, async () => {
-		const { spaceId, rootDir } = await createSpace();
+		const { projectId, rootDir } = await createProject();
 		const producerGatewayId = `producer-${randomUUID().slice(0, 6)}`;
 		const attacherGatewayId = `attacher-${randomUUID().slice(0, 6)}`;
 
@@ -409,7 +409,7 @@ describe('replay-on-connect', () => {
 			// Subscribe producer and create a run
 			const producerAckP = once(producer, 'cp.session.subscribe.ack');
 			producer.send('gateway.session.subscribe', {
-				spaceId,
+				projectId,
 				mode: 'watch',
 				wantSnapshot: true,
 			});
@@ -419,7 +419,7 @@ describe('replay-on-connect', () => {
 			producer.on('cp.session.event', (env) => events.push(env));
 
 			producer.send('gateway.session.input', {
-				spaceId,
+				projectId,
 				content: 'test prompt for replayInfo',
 			});
 
@@ -437,7 +437,7 @@ describe('replay-on-connect', () => {
 
 				const attachAckP = once(attacher, 'cp.session.subscribe.ack');
 				attacher.send('gateway.session.subscribe', {
-					spaceId,
+					projectId,
 					mode: 'attach',
 					runId,
 					wantSnapshot: true,
@@ -464,7 +464,7 @@ describe('replay-on-connect', () => {
 	});
 
 	test('replay events are delivered in ascending seq order', { timeout: 15_000 }, async () => {
-		const { spaceId, rootDir } = await createSpace();
+		const { projectId, rootDir } = await createProject();
 		const producerGatewayId = `producer-${randomUUID().slice(0, 6)}`;
 		const attacherGatewayId = `attacher-${randomUUID().slice(0, 6)}`;
 
@@ -477,7 +477,7 @@ describe('replay-on-connect', () => {
 			// Subscribe producer and create a run
 			const producerAckP = once(producer, 'cp.session.subscribe.ack');
 			producer.send('gateway.session.subscribe', {
-				spaceId,
+				projectId,
 				mode: 'watch',
 				wantSnapshot: true,
 			});
@@ -487,7 +487,7 @@ describe('replay-on-connect', () => {
 			producer.on('cp.session.event', (env) => events.push(env));
 
 			producer.send('gateway.session.input', {
-				spaceId,
+				projectId,
 				content: 'test prompt for ordering',
 			});
 
@@ -505,7 +505,7 @@ describe('replay-on-connect', () => {
 
 				const attachAckP = once(attacher, 'cp.session.subscribe.ack');
 				attacher.send('gateway.session.subscribe', {
-					spaceId,
+					projectId,
 					mode: 'attach',
 					runId,
 					wantSnapshot: true,

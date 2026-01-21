@@ -275,9 +275,12 @@ export const NoticeEventSchema = z.object({
 // Combined Event Schema
 // ============================================================================
 
-export const RexSessionEventSchema = z
-	.union([AgentEventSchema, RunLifecycleEventSchema, PermissionEventSchema, NoticeEventSchema])
-	.and(z.object({ spaceId: z.string().optional().describe('Deprecated: use projectId') }));
+export const RexSessionEventSchema = z.union([
+	AgentEventSchema,
+	RunLifecycleEventSchema,
+	PermissionEventSchema,
+	NoticeEventSchema,
+]);
 
 // ============================================================================
 // Snapshot Schemas
@@ -342,29 +345,23 @@ export const ReplayOnConnectOptionsSchema = z.object({
 });
 
 /** Gateway -> CP: Subscribe to session events */
-export const GatewaySessionSubscribeSchema = z
-	.object({
-		projectId: z.string().optional(),
-		spaceId: z.string().optional().describe('Deprecated: use projectId'),
-		mode: z.enum(['watch', 'attach']),
-		runId: z.string().optional(),
-		streamId: z.string().optional(),
-		wantSnapshot: z.boolean().optional(),
-		since: z
-			.object({
-				seq: z.number().optional(),
-			})
-			.optional(),
-		replayOnConnect: ReplayOnConnectOptionsSchema.optional(),
-	})
-	.refine((data) => data.projectId || data.spaceId, {
-		message: 'projectId required (spaceId deprecated)',
-	});
+export const GatewaySessionSubscribeSchema = z.object({
+	projectId: z.string(),
+	mode: z.enum(['watch', 'attach']),
+	runId: z.string().optional(),
+	streamId: z.string().optional(),
+	wantSnapshot: z.boolean().optional(),
+	since: z
+		.object({
+			seq: z.number().optional(),
+		})
+		.optional(),
+	replayOnConnect: ReplayOnConnectOptionsSchema.optional(),
+});
 
 /** CP -> Gateway: Subscribe acknowledgment */
 export const ControlPlaneSessionSubscribeAckSchema = z.object({
 	projectId: z.string(),
-	spaceId: z.string().optional().describe('Deprecated: use projectId'),
 	mode: z.enum(['watch', 'attach']),
 	runId: z.string().optional(),
 	streamId: z.string(),
@@ -374,7 +371,6 @@ export const ControlPlaneSessionSubscribeAckSchema = z.object({
 /** CP -> Gateway: Session event delivery */
 export const ControlPlaneSessionEventSchema = z.object({
 	projectId: z.string(),
-	spaceId: z.string().optional().describe('Deprecated: use projectId'),
 	runId: z.string().optional(),
 	streamId: z.string(),
 	seq: z.number(),
@@ -382,105 +378,95 @@ export const ControlPlaneSessionEventSchema = z.object({
 });
 
 /** Gateway -> CP: User input for session */
-export const GatewaySessionInputSchema = z
-	.object({
-		projectId: z.string().optional(),
-		spaceId: z.string().optional().describe('Deprecated: use projectId'),
-		conversation: z
-			.object({
-				kind: z.enum(['discord', 'slack', 'terminal', 'macos']),
-				workspaceId: z.string().optional(),
+export const GatewaySessionInputSchema = z.object({
+	projectId: z.string(),
+	conversation: z
+		.object({
+			kind: z.enum(['discord', 'slack', 'terminal', 'macos']),
+			workspaceId: z.string().optional(),
+			channelId: z.string().optional(),
+			threadId: z.string().optional(),
+			userId: z.string().optional(),
+		})
+		.optional(),
+	sessionId: z.string().optional(),
+	inputKind: z.enum(['message', 'command']).optional(),
+	command: z
+		.object({
+			name: z.string(),
+			args: z.string().optional(),
+		})
+		.optional(),
+	content: z.string(),
+	attachments: z
+		.array(
+			z.object({
+				kind: z.enum(['url', 'file']),
+				url: z.string().optional(),
+				filename: z.string().optional(),
+				contentType: z.string().optional(),
+			}),
+		)
+		.optional(),
+	env: z.record(z.string()).optional(),
+	ui: z
+		.discriminatedUnion('kind', [
+			z.object({
+				gatewayId: z.string(),
+				kind: z.literal('message'),
+				id: z.string(),
 				channelId: z.string().optional(),
 				threadId: z.string().optional(),
-				userId: z.string().optional(),
-			})
-			.optional(),
-		sessionId: z.string().optional(),
-		inputKind: z.enum(['message', 'command']).optional(),
-		command: z
-			.object({
-				name: z.string(),
-				args: z.string().optional(),
-			})
-			.optional(),
-		content: z.string(),
-		attachments: z
-			.array(
-				z.object({
-					kind: z.enum(['url', 'file']),
-					url: z.string().optional(),
-					filename: z.string().optional(),
-					contentType: z.string().optional(),
-				}),
-			)
-			.optional(),
-		env: z.record(z.string()).optional(),
-		ui: z
-			.discriminatedUnion('kind', [
-				z.object({
-					gatewayId: z.string(),
-					kind: z.literal('message'),
-					id: z.string(),
-					channelId: z.string().optional(),
-					threadId: z.string().optional(),
-				}),
-				z.object({
-					gatewayId: z.string(),
-					kind: z.literal('thread'),
-					id: z.string(),
-					channelId: z.string(),
-				}),
-				z.object({
-					gatewayId: z.string(),
-					kind: z.literal('stream'),
-					id: z.string(),
-				}),
-			])
-			.optional(),
-		metadata: z.record(z.string()).optional(),
-	})
-	.refine((data) => data.projectId || data.spaceId, {
-		message: 'projectId required (spaceId deprecated)',
-	});
+			}),
+			z.object({
+				gatewayId: z.string(),
+				kind: z.literal('thread'),
+				id: z.string(),
+				channelId: z.string(),
+			}),
+			z.object({
+				gatewayId: z.string(),
+				kind: z.literal('stream'),
+				id: z.string(),
+			}),
+		])
+		.optional(),
+	metadata: z.record(z.string()).optional(),
+});
 
 /** Gateway -> CP: Action (permission decision, etc.) */
-export const GatewaySessionActionSchema = z
-	.object({
-		projectId: z.string().optional(),
-		spaceId: z.string().optional().describe('Deprecated: use projectId'),
-		runId: z.string().optional(),
-		actionId: z.string(),
-		source: z.enum(['agent', 'sidecar']).optional(),
-		actor: z
-			.object({
-				userId: z.string().optional(),
-				display: z.string().optional(),
-			})
-			.optional(),
-		ui: z
-			.discriminatedUnion('kind', [
-				z.object({
-					gatewayId: z.string(),
-					kind: z.literal('message'),
-					id: z.string(),
-					channelId: z.string().optional(),
-					threadId: z.string().optional(),
-				}),
-				z.object({
-					gatewayId: z.string(),
-					kind: z.literal('thread'),
-					id: z.string(),
-					channelId: z.string(),
-				}),
-				z.object({
-					gatewayId: z.string(),
-					kind: z.literal('stream'),
-					id: z.string(),
-				}),
-			])
-			.optional(),
-		at: z.number(),
-	})
-	.refine((data) => data.projectId || data.spaceId, {
-		message: 'projectId required (spaceId deprecated)',
-	});
+export const GatewaySessionActionSchema = z.object({
+	projectId: z.string(),
+	runId: z.string().optional(),
+	actionId: z.string(),
+	source: z.enum(['agent', 'sidecar']).optional(),
+	actor: z
+		.object({
+			userId: z.string().optional(),
+			display: z.string().optional(),
+		})
+		.optional(),
+	ui: z
+		.discriminatedUnion('kind', [
+			z.object({
+				gatewayId: z.string(),
+				kind: z.literal('message'),
+				id: z.string(),
+				channelId: z.string().optional(),
+				threadId: z.string().optional(),
+			}),
+			z.object({
+				gatewayId: z.string(),
+				kind: z.literal('thread'),
+				id: z.string(),
+				channelId: z.string(),
+			}),
+			z.object({
+				gatewayId: z.string(),
+				kind: z.literal('stream'),
+				id: z.string(),
+			}),
+		])
+		.optional(),
+	at: z.number(),
+});

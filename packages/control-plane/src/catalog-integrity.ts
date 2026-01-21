@@ -36,12 +36,12 @@ export class CatalogIntegrityChecker {
 		private readonly catalogs: Catalogs,
 	) {}
 
-	async checkSpace(projectId: ProjectId): Promise<CatalogIntegrityResult> {
-		const space = this.registry.getProject(projectId);
-		if (!space) throw new Error('space not found');
+	async checkProject(projectId: ProjectId): Promise<CatalogIntegrityResult> {
+		const project = this.registry.getProject(projectId);
+		if (!project) throw new Error('project not found');
 		const issues: IntegrityIssue[] = [];
 
-		const skillDupes = findDuplicates(space.code.skills);
+		const skillDupes = findDuplicates(project.code.skills);
 		for (const name of skillDupes) {
 			issues.push({
 				code: 'duplicate-skill-name',
@@ -49,7 +49,7 @@ export class CatalogIntegrityChecker {
 			});
 		}
 
-		const hookDupes = findDuplicates(space.code.hooks);
+		const hookDupes = findDuplicates(project.code.hooks);
 		for (const name of hookDupes) {
 			issues.push({
 				code: 'duplicate-hook-name',
@@ -57,7 +57,7 @@ export class CatalogIntegrityChecker {
 			});
 		}
 
-		const toolDupes = findDuplicates(space.code.tools);
+		const toolDupes = findDuplicates(project.code.tools);
 		for (const name of toolDupes) {
 			issues.push({
 				code: 'duplicate-tool-name',
@@ -65,7 +65,7 @@ export class CatalogIntegrityChecker {
 			});
 		}
 
-		for (const skill of space.code.skills) {
+		for (const skill of project.code.skills) {
 			if (!skill.skillId) continue;
 			const exists = await this.catalogs.skills.hasSkill(skill.skillId);
 			if (!exists) {
@@ -76,7 +76,7 @@ export class CatalogIntegrityChecker {
 			}
 		}
 
-		for (const hook of space.code.hooks) {
+		for (const hook of project.code.hooks) {
 			if (!hook.hookId) continue;
 			const exists = await this.catalogs.hooks.hasHook(hook.hookId);
 			if (!exists) {
@@ -87,7 +87,7 @@ export class CatalogIntegrityChecker {
 			}
 		}
 
-		for (const tool of space.code.tools) {
+		for (const tool of project.code.tools) {
 			if (!tool.toolId) continue;
 			const exists = await this.catalogs.tools.hasTool(tool.toolId);
 			if (!exists) {
@@ -103,8 +103,8 @@ export class CatalogIntegrityChecker {
 
 	async checkAll(): Promise<CatalogIntegrityResult[]> {
 		const results: CatalogIntegrityResult[] = [];
-		for (const space of this.registry.listProjects()) {
-			results.push(await this.checkSpace(space.projectId));
+		for (const project of this.registry.listProjects()) {
+			results.push(await this.checkProject(project.projectId));
 		}
 		return results;
 	}

@@ -229,18 +229,8 @@ export class ProjectRepositoryDb {
 		return [...this.projects.values()].sort((a, b) => a.projectId.localeCompare(b.projectId));
 	}
 
-	/** @deprecated use listProjects */
-	listSpaces(): ProjectConfig[] {
-		return this.listProjects();
-	}
-
 	getProject(projectId: ProjectId): ProjectConfig | undefined {
 		return this.projects.get(projectId);
-	}
-
-	/** @deprecated use getProject */
-	getSpace(spaceId: ProjectId): ProjectConfig | undefined {
-		return this.getProject(spaceId);
 	}
 
 	upsertProject(input: Partial<ProjectConfig> & { rootDir: string }): ProjectConfig {
@@ -292,11 +282,6 @@ export class ProjectRepositoryDb {
 
 		this.projects.set(projectId, project);
 		return project;
-	}
-
-	/** @deprecated use upsertProject */
-	upsertSpace(input: Partial<ProjectConfig> & { rootDir: string }): ProjectConfig {
-		return this.upsertProject(input);
 	}
 
 	updateProject(projectId: ProjectId, patch: Partial<ProjectConfig>): ProjectConfig {
@@ -358,11 +343,6 @@ export class ProjectRepositoryDb {
 		return updated;
 	}
 
-	/** @deprecated use updateProject */
-	updateSpace(spaceId: ProjectId, patch: Partial<ProjectConfig>): ProjectConfig {
-		return this.updateProject(spaceId, patch);
-	}
-
 	removeProject(projectId: ProjectId): boolean {
 		const existed = this.projects.delete(projectId);
 		if (existed) {
@@ -377,11 +357,6 @@ export class ProjectRepositoryDb {
 			}
 		}
 		return existed;
-	}
-
-	/** @deprecated use removeProject */
-	removeSpace(spaceId: ProjectId): boolean {
-		return this.removeProject(spaceId);
 	}
 
 	listBindingsForProject(projectId: ProjectId): Binding[] {
@@ -468,6 +443,3 @@ export class ProjectRepositoryDb {
 		return best?.id;
 	}
 }
-
-// Backwards-compatible alias
-export { ProjectRepositoryDb as SpaceRepositoryDb };

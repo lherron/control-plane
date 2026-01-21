@@ -18,18 +18,18 @@ let registry;
 let store;
 let materializer;
 let catalogs;
-let spaceId;
+let projectId;
 let skillId;
 
 before(async () => {
 	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-materialize-state-'));
 	rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-materialize-root-'));
-	spaceId = `space-${randomUUID().slice(0, 8)}`;
+	projectId = `space-${randomUUID().slice(0, 8)}`;
 
 	registry = new SpaceRegistry(stateDir);
 	await registry.load();
-	registry.upsertSpace({
-		spaceId,
+	registry.upsertProject({
+		projectId,
 		rootDir,
 		// ASP backend with pi-sdk harness; systemPrompt is now handled internally by ASP
 		sessionBackend: { kind: 'asp', harness: 'pi-sdk' },
@@ -48,7 +48,7 @@ before(async () => {
 	materializer = new SpaceCodeMaterializer(registry, store, catalogs);
 
 	skillId = `skill-${randomUUID().slice(0, 8)}`;
-	await store.create(spaceId, {
+	await store.create(projectId, {
 		kind: 'skill',
 		name: 'deploy-skill',
 		description: 'Deploy workflow',
@@ -57,7 +57,7 @@ before(async () => {
 		actor: 'test',
 	});
 
-	await store.create(spaceId, {
+	await store.create(projectId, {
 		kind: 'hook',
 		name: 'audit-hook',
 		events: ['PreToolUse'],
@@ -65,7 +65,7 @@ before(async () => {
 		actor: 'test',
 	});
 
-	await store.create(spaceId, {
+	await store.create(projectId, {
 		kind: 'tool',
 		name: 'echo-tool',
 		description: 'Echo tool',
@@ -82,13 +82,13 @@ after(async () => {
 });
 
 test('materialize and dematerialize sync space code', async () => {
-	const manifest = await materializer.materialize(spaceId);
+	const manifest = await materializer.materialize(projectId);
 	const materializedDir = path.join(rootDir, 'materialized');
 	const manifestPath = path.join(materializedDir, 'manifest.json');
 
 	assert.equal(manifest.entries.length, 3);
 	// systemPrompt is now handled internally by ASP, not synced via CP
-	assert.equal(JSON.parse(await fs.readFile(manifestPath, 'utf8')).spaceId, spaceId);
+	assert.equal(JSON.parse(await fs.readFile(manifestPath, 'utf8')).projectId, projectId);
 
 	const skillEntry = manifest.entries.find((entry) => entry.kind === 'skill');
 	const hookEntry = manifest.entries.find((entry) => entry.kind === 'hook');
@@ -116,7 +116,7 @@ test('materialize and dematerialize sync space code', async () => {
 		'utf8',
 	);
 
-	const result = await materializer.dematerialize(spaceId);
+	const result = await materializer.dematerialize(projectId);
 	assert.ok(result.created.length >= 1);
 	assert.ok(result.deleted.length >= 1);
 
@@ -124,7 +124,7 @@ test('materialize and dematerialize sync space code', async () => {
 	assert.equal(await fs.readFile(catalogResourcePath, 'utf8'), 'catalog resource');
 
 	// systemPrompt sync is no longer tested as ASP handles it internally
-	const code = store.list(spaceId);
+	const code = store.list(projectId);
 	assert.equal(code.hooks.length, 0);
 	assert.equal(code.tools.length, 2);
 	assert.equal(code.skills[0].description, 'Updated');

@@ -14,12 +14,10 @@ import {
 } from '@lherron/control-plane/db';
 import type {
 	Binding,
-	LegacySessionBackendKind,
 	ProjectConfig,
 	SessionBackendConfig,
 	SessionBackendKind,
 } from '@lherron/shared';
-import { mapLegacyBackendToAsp } from '@lherron/shared';
 import { Command } from 'commander';
 import { rexFetchJson } from './http.js';
 
@@ -31,18 +29,14 @@ const token = process.env.CP_TOKEN;
 const space = program.command('space').description('Manage spaces');
 
 /**
- * CLI backend kind - accepts new SessionBackendKind values, legacy values, and harness IDs.
+ * CLI backend kind - accepts SessionBackendKind values or harness IDs.
  */
-type CliBackendKind = SessionBackendKind | LegacySessionBackendKind | (string & {});
+type CliBackendKind = SessionBackendKind | (string & {});
 
 /**
  * Build sessionBackend config from CLI options.
- * Supports mock/playback, explicit asp + harness, legacy values, or a harness ID directly.
+ * Supports mock/playback, explicit asp + harness, or a harness ID directly.
  */
-function isLegacyBackend(backend: string): backend is LegacySessionBackendKind {
-	return backend === 'agent-sdk' || backend === 'agent-sdk-session' || backend === 'pi';
-}
-
 function buildSessionBackend(
 	backend: CliBackendKind | undefined,
 	model: string | undefined,
@@ -71,14 +65,7 @@ function buildSessionBackend(
 		return config;
 	}
 
-	if (isLegacyBackend(backend)) {
-		const aspConfig = mapLegacyBackendToAsp(backend);
-		if (model) {
-			return { ...aspConfig, model };
-		}
-		return aspConfig;
-	}
-
+	// Treat any other value as a harness ID for asp backend
 	const config: SessionBackendConfig = { kind: 'asp', harness: backend };
 	if (model) config.model = model;
 	return config;

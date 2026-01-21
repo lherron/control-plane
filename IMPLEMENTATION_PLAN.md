@@ -195,24 +195,35 @@ Current coverage gaps identified (source files without corresponding tests):
 
 ### Deprecated Code Cleanup
 
-**Status:** TECHNICAL DEBT
+**Status:** COMPLETED (2026-01-20)
 **Priority:** Low
 **Effort:** Small-Medium
 
-Items to clean up when convenient:
+All deprecated code has been removed:
 
-- [ ] **spaceId to projectId migration**
-  - Multiple files still reference legacy `spaceId` naming
-  - Should be renamed to `projectId` for consistency
-  - Visible in: `tests/integration/session-events-replay-on-connect.test.js` (createSpace function)
+- [x] **spaceId to projectId migration**
+  - Removed `spaceId` from all Zod schemas (session-events.ts)
+  - Removed `spaceId` from type definitions (events.ts, types.ts)
+  - Removed runtime compatibility layer (event-hub.ts, gateway-server.ts)
+  - Updated all integration tests to use `projectId`
+  - Renamed `checkSpace()` to `checkProject()` in CatalogIntegrityChecker
+  - Removed `spaceId` from manifest generation (project-code-materializer.ts)
+  - Removed backward-compat mapping in debug-router.ts
 
-- [ ] **Legacy backend kinds**
-  - Remove deprecated backend kind references
-  - Update any remaining code paths
+- [x] **Legacy backend kinds**
+  - Removed `LegacySessionBackendKind` type from shared/types.ts
+  - Removed `mapLegacyBackendToAsp()` function
+  - Simplified CLI backend handling (removed `isLegacyBackend()`)
 
-- [ ] **Deprecated repository method aliases**
-  - Remove old method names
-  - Ensure all callers use new naming
+- [x] **Deprecated repository method aliases**
+  - Removed 5 deprecated methods from `IProjectRepository` interface
+  - Removed method implementations from `ProjectRepositoryDb`
+  - Removed `SpaceRepositoryDb` export alias from all export files
+
+**Breaking Changes:**
+- Gateway clients must use `projectId` (not `spaceId`) in all messages
+- CLI no longer accepts legacy backend kind values
+- Repository consumers must use `project*` methods (not `space*` aliases)
 
 ---
 

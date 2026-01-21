@@ -13,10 +13,7 @@ export type { SqliteStateOptions, TransactionOptions } from './sqlite-state.js';
 export { runMigrations, migrations } from './migrations/index.js';
 export type { Migration } from './migrations/index.js';
 
-export {
-	ProjectRepositoryDb,
-	SpaceRepositoryDb,
-} from './repositories/index.js';
+export { ProjectRepositoryDb } from './repositories/index.js';
 export {
 	SessionRepositoryDb,
 	type CreateSessionOptions,

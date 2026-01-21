@@ -319,8 +319,6 @@ export type MaterializedManifestEntry =
 export interface ProjectMaterializedManifest {
 	version: 1;
 	projectId: ProjectId;
-	/** @deprecated Use projectId instead. */
-	spaceId?: ProjectId;
 	generatedAt: number;
 	entries: MaterializedManifestEntry[];
 	systemPromptHash?: string;
@@ -397,29 +395,6 @@ export type SessionBackendConfig =
 			maxDelayMs?: number;
 			loop?: boolean;
 	  };
-
-/**
- * @deprecated Use SessionBackendConfig with kind: 'asp' and harness field instead.
- * Legacy type alias for backward compatibility during migration.
- */
-export type LegacySessionBackendKind = 'agent-sdk' | 'agent-sdk-session' | 'pi';
-
-/**
- * Maps legacy backend kind values to their ASP harness equivalents.
- * Used during migration to convert old configurations.
- */
-export function mapLegacyBackendToAsp(legacyKind: LegacySessionBackendKind): {
-	kind: 'asp';
-	harness: string;
-} {
-	switch (legacyKind) {
-		case 'agent-sdk':
-		case 'agent-sdk-session':
-			return { kind: 'asp', harness: 'agent-sdk' };
-		case 'pi':
-			return { kind: 'asp', harness: 'pi-sdk' };
-	}
-}
 
 export interface MasterConfig {
 	/** Model for Master pi-session. Default: claude-3-haiku-20240307 */
@@ -999,10 +974,7 @@ export type SideEffect =
 	| { t: 'session.restart'; projectId: ProjectId; reason?: string }
 	| { t: 'run.cancel'; projectId: ProjectId; runId: RunId; reason?: string };
 
-export type LedgerEvent = {
-	/** @deprecated Use projectId instead. */
-	spaceId?: ProjectId;
-} & (
+export type LedgerEvent =
 	| {
 			t: number;
 			k: 'gateway.input';
@@ -1064,5 +1036,4 @@ export type LedgerEvent = {
 			projectId: ProjectId;
 			batchSize: number;
 			combinedEscalation: boolean;
-	  }
-);
+	  };

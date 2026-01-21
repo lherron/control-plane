@@ -2,7 +2,7 @@
  * SQLite-backed repository implementations.
  */
 
-export { ProjectRepositoryDb, SpaceRepositoryDb } from './project-repository.js';
+export { ProjectRepositoryDb } from './project-repository.js';
 export { SessionRepositoryDb } from './session-repository.js';
 export type {
 	CreateSessionOptions,

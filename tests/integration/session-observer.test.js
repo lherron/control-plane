@@ -75,15 +75,15 @@ after(async () => {
 });
 
 test(
-	'hook events can be routed to space by session_id after first observation',
+	'hook events can be routed to project by session_id after first observation',
 	{ timeout: 10_000 },
 	async () => {
-		const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-sessionobs-space-'));
-		const spaceId = `sess-${randomUUID().slice(0, 8)}`;
+		const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-sessionobs-project-'));
+		const projectId = `sess-${randomUUID().slice(0, 8)}`;
 		try {
-			await cpFetchJson(baseUrl, token, '/admin/spaces', {
+			await cpFetchJson(baseUrl, token, '/admin/projects', {
 				method: 'POST',
-				body: { spaceId, rootDir, sessionBackend: { kind: 'mock' } },
+				body: { projectId, rootDir, sessionBackend: { kind: 'mock' } },
 			});
 
 			const sessionId = randomUUID();
@@ -109,7 +109,7 @@ test(
 			assert.equal(res2.status, 204);
 
 			const ledger = await cpFetchJson(baseUrl, token, '/debug/ledger?tail=2000');
-			const events = ledger.filter((e) => e.k === 'hook.event' && e.spaceId === spaceId);
+			const events = ledger.filter((e) => e.k === 'hook.event' && e.projectId === projectId);
 			assert.equal(
 				events.some((e) => e.hook === 'SessionStart'),
 				true,

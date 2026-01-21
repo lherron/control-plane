@@ -79,7 +79,7 @@ test('spaces and bindings persist across control-plane restarts', { timeout: 20_
 	rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-vnext-state-space-'));
 	const token = `itest-${randomUUID()}`;
 
-	const spaceId = `persist-${randomUUID().slice(0, 8)}`;
+	const projectId = `persist-${randomUUID().slice(0, 8)}`;
 	const gatewayId = `discord-${randomUUID().slice(0, 6)}`;
 	const bindingId = randomUUID();
 
@@ -92,9 +92,9 @@ test('spaces and bindings persist across control-plane restarts', { timeout: 20_
 		clientHost: clientHost1,
 	});
 	try {
-		await cpFetchJson(url1, token, '/admin/spaces', {
+		await cpFetchJson(url1, token, '/admin/projects', {
 			method: 'POST',
-			body: { spaceId, rootDir },
+			body: { projectId, rootDir },
 		});
 		await cpFetchJson(url1, token, '/admin/bindings', {
 			method: 'POST',
@@ -102,8 +102,8 @@ test('spaces and bindings persist across control-plane restarts', { timeout: 20_
 				binding: {
 					bindingId,
 					gatewayId,
-					conversation: { kind: 'discord', workspaceId: 'g1', channelId: 'c1' },
-					spaceId,
+					conversation: { kind: 'discord', workprojectId: 'g1', channelId: 'c1' },
+					projectId,
 					createdAt: Date.now(),
 				},
 			},
@@ -121,16 +121,16 @@ test('spaces and bindings persist across control-plane restarts', { timeout: 20_
 		clientHost: clientHost2,
 	});
 	try {
-		const spaces = await cpFetchJson(url2, token, '/admin/spaces');
+		const spaces = await cpFetchJson(url2, token, '/admin/projects');
 		assert.equal(
-			spaces.some((p) => p.spaceId === spaceId),
+			spaces.some((p) => p.projectId === projectId),
 			true,
 		);
 
 		const bindings = await cpFetchJson(url2, token, '/admin/bindings');
 		const binding = bindings.find((b) => b.bindingId === bindingId);
 		assert.ok(binding);
-		assert.equal(binding.spaceId, spaceId);
+		assert.equal(binding.projectId, projectId);
 		assert.equal(binding.gatewayId, gatewayId);
 	} finally {
 		await stopCp(cp2);

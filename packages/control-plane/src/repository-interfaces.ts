@@ -118,18 +118,6 @@ export interface IProjectRepository {
 	removeProject(projectId: ProjectId): boolean;
 	resolveProjectIdForPath(path: string): ProjectId | undefined;
 
-	// Deprecated aliases
-	/** @deprecated use listProjects */
-	listSpaces(): ProjectConfig[];
-	/** @deprecated use getProject */
-	getSpace(spaceId: ProjectId): ProjectConfig | undefined;
-	/** @deprecated use upsertProject */
-	upsertSpace(input: Partial<ProjectConfig> & { rootDir: string }): ProjectConfig;
-	/** @deprecated use updateProject */
-	updateSpace(spaceId: ProjectId, patch: Partial<ProjectConfig>): ProjectConfig;
-	/** @deprecated use removeProject */
-	removeSpace(spaceId: ProjectId): boolean;
-
 	// Bindings
 	listBindings(): Binding[];
 	listBindingsForProject(projectId: ProjectId): Binding[];

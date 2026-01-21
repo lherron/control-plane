@@ -82,15 +82,15 @@ let baseUrl;
 let token;
 let stateDir;
 let rootDir;
-let spaceId;
+let projectId;
 
 before(async () => {
 	token = `itest-${randomUUID()}`;
 	const { port, bindHost, clientHost } = await reserveTestPort();
 	baseUrl = `http://${clientHost}:${port}`;
 	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-vnext-hooksbin-itest-'));
-	rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-hooksbin-space-'));
-	spaceId = `hooksbin-${randomUUID().slice(0, 8)}`;
+	rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-hooksbin-project-'));
+	projectId = `hooksbin-${randomUUID().slice(0, 8)}`;
 
 	cpProc = spawn(process.execPath, ['packages/control-plane/dist/index.js'], {
 		stdio: ['ignore', 'ignore', 'pipe'],
@@ -107,9 +107,9 @@ before(async () => {
 	cpProc.stderr.on('data', (d) => process.stderr.write(d));
 	await waitForHealth(`${baseUrl}/health`, 10_000);
 
-	await cpFetchJson(baseUrl, token, '/admin/spaces', {
+	await cpFetchJson(baseUrl, token, '/admin/projects', {
 		method: 'POST',
-		body: { spaceId, rootDir, sessionBackend: { kind: 'mock' } },
+		body: { projectId, rootDir, sessionBackend: { kind: 'mock' } },
 	});
 });
 
@@ -147,7 +147,7 @@ test(
 		// Check the ledger for the hook event with augmented fields
 		const ledger = await cpFetchJson(baseUrl, token, '/debug/ledger?tail=200');
 		const found = ledger.find(
-			(e) => e.k === 'hook.event' && e.hook === 'SessionStart' && e.spaceId === spaceId,
+			(e) => e.k === 'hook.event' && e.hook === 'SessionStart' && e.projectId === projectId,
 		);
 
 		assert.ok(found, 'expected a hook.event ledger entry');
@@ -184,7 +184,7 @@ test(
 		// Check the ledger for the hook event without augmented fields
 		const ledger = await cpFetchJson(baseUrl, token, '/debug/ledger?tail=200');
 		const found = ledger.find(
-			(e) => e.k === 'hook.event' && e.hook === 'Stop' && e.spaceId === spaceId,
+			(e) => e.k === 'hook.event' && e.hook === 'Stop' && e.projectId === projectId,
 		);
 
 		assert.ok(found, 'expected a hook.event ledger entry');
@@ -213,7 +213,7 @@ test(
 				'x-cp-token': token,
 			},
 			body: JSON.stringify({
-				projectId: spaceId,
+				projectId: projectId,
 				prompt: 'test terminal hook',
 				mode: 'detached',
 				session: { policy: 'new', backendKind: 'mock' },
@@ -253,7 +253,7 @@ test(
 				e.k === 'hook.event' &&
 				e.hook === 'Notification' &&
 				e.cpRunId === runId &&
-				e.spaceId === spaceId,
+				e.projectId === projectId,
 		);
 
 		assert.ok(found, 'expected a hook.event ledger entry with cpRunId');

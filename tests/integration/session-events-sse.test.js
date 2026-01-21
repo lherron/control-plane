@@ -128,11 +128,11 @@ after(async () => {
 	if (stateDir) await fs.rm(stateDir, { recursive: true, force: true });
 });
 
-async function createSpace() {
+async function createProject() {
 	const projectId = `space-${randomUUID().slice(0, 8)}`;
-	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-space-'));
+	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-project-'));
 
-	const res = await fetch(`${baseUrl}/admin/spaces`, {
+	const res = await fetch(`${baseUrl}/admin/projects`, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
@@ -140,7 +140,7 @@ async function createSpace() {
 		},
 		body: JSON.stringify({ projectId, rootDir }),
 	});
-	if (!res.ok) throw new Error(`Failed to create space: ${res.status}`);
+	if (!res.ok) throw new Error(`Failed to create project: ${res.status}`);
 
 	return { projectId, rootDir };
 }
@@ -182,7 +182,7 @@ function createClient(gatewayId) {
 }
 
 test('SSE stream sends ack and raw session event payloads', { timeout: 20_000 }, async () => {
-	const { projectId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 	const runPayload = await createSession(projectId);
 	const sessionId = runPayload.sessionId;
 
@@ -204,7 +204,7 @@ test('SSE stream sends ack and raw session event payloads', { timeout: 20_000 },
 		await once(client, 'cp.hello');
 
 		client.send('gateway.session.input', {
-			spaceId: projectId,
+			projectId,
 			sessionId,
 			content: 'trigger sse event',
 		});
@@ -229,7 +229,7 @@ test('SSE stream sends ack and raw session event payloads', { timeout: 20_000 },
 });
 
 test('Public SSE stream sends ack', { timeout: 15_000 }, async () => {
-	const { projectId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 	const runPayload = await createSession(projectId);
 	const sessionId = runPayload.sessionId;
 
@@ -250,7 +250,7 @@ test('Public SSE stream sends ack', { timeout: 15_000 }, async () => {
 });
 
 test('SSE attach mode returns ack with runId', { timeout: 15_000 }, async () => {
-	const { projectId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 	const runPayload = await createSession(projectId);
 	const sessionId = runPayload.sessionId;
 	const runId = runPayload.runId;

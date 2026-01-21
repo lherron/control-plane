@@ -144,7 +144,6 @@ export class EventHub {
 		// Send ack
 		const ack: ControlPlaneSessionSubscribeAck = {
 			projectId: sub.projectId,
-			spaceId: sub.projectId,
 			mode: sub.mode,
 			runId: sub.runId,
 			streamId,
@@ -204,7 +203,6 @@ export class EventHub {
 
 		const ack: ControlPlaneSessionSubscribeAck = {
 			projectId: sub.projectId,
-			spaceId: sub.projectId,
 			mode: sub.mode,
 			runId: sub.runId,
 			streamId,
@@ -263,13 +261,12 @@ export class EventHub {
 	 */
 	emit(projectId: ProjectId, event: RexSessionEvent, runId?: RunId, sessionId?: SessionId): void {
 		this.onEvent?.(projectId, event, runId, sessionId);
-		const eventWithSpace = { ...event, spaceId: projectId };
-		// Emit to space-level 'main' stream
-		this.emitToStream(projectId, 'main', eventWithSpace, runId);
+		// Emit to project-level 'main' stream
+		this.emitToStream(projectId, 'main', event, runId);
 
 		// Also emit to session-specific stream if sessionId is provided
 		if (sessionId) {
-			this.emitToStream(projectId, sessionId, eventWithSpace, runId);
+			this.emitToStream(projectId, sessionId, event, runId);
 		}
 	}
 
@@ -292,7 +289,6 @@ export class EventHub {
 		// Build the envelope payload
 		const payload: ControlPlaneSessionEvent = {
 			projectId,
-			spaceId: projectId,
 			runId,
 			streamId,
 			seq,

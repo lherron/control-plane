@@ -68,21 +68,21 @@ after(async () => {
 	if (stateDir) await fs.rm(stateDir, { recursive: true, force: true });
 });
 
-async function createSpace() {
-	const spaceId = `space-${randomUUID().slice(0, 8)}`;
-	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-space-'));
+async function createProject() {
+	const projectId = `space-${randomUUID().slice(0, 8)}`;
+	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-project-'));
 
-	const res = await fetch(`${baseUrl}/admin/spaces`, {
+	const res = await fetch(`${baseUrl}/admin/projects`, {
 		method: 'POST',
 		headers: {
 			'content-type': 'application/json',
 			'x-cp-token': token,
 		},
-		body: JSON.stringify({ spaceId, rootDir }),
+		body: JSON.stringify({ projectId, rootDir }),
 	});
-	if (!res.ok) throw new Error(`Failed to create space: ${res.status}`);
+	if (!res.ok) throw new Error(`Failed to create project: ${res.status}`);
 
-	return { spaceId, rootDir };
+	return { projectId, rootDir };
 }
 
 function createClient(gatewayId) {
@@ -121,7 +121,7 @@ async function waitForEvent(events, predicate, timeoutMs = 5000) {
 }
 
 test('snapshot includes seq for resync baseline', { timeout: 10_000 }, async () => {
-	const { spaceId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 	const gatewayId = `resync-baseline-${randomUUID().slice(0, 6)}`;
 	const client = createClient(gatewayId);
 
@@ -131,7 +131,7 @@ test('snapshot includes seq for resync baseline', { timeout: 10_000 }, async () 
 
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			spaceId,
+			projectId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -151,7 +151,7 @@ test(
 	'resubscribe with since.seq returns replay of missed events',
 	{ timeout: 15_000 },
 	async () => {
-		const { spaceId, rootDir } = await createSpace();
+		const { projectId, rootDir } = await createProject();
 		const gatewayId = `resync-test-${randomUUID().slice(0, 6)}`;
 		const client1 = createClient(gatewayId);
 
@@ -162,7 +162,7 @@ test(
 
 			const ack1P = once(client1, 'cp.session.subscribe.ack');
 			client1.send('gateway.session.subscribe', {
-				spaceId,
+				projectId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: true,
@@ -177,7 +177,7 @@ test(
 
 			// Send input to generate events
 			client1.send('gateway.session.input', {
-				spaceId,
+				projectId,
 				content: 'first input for resync test',
 			});
 
@@ -201,7 +201,7 @@ test(
 
 			const ack2P = once(client2, 'cp.session.subscribe.ack');
 			client2.send('gateway.session.subscribe', {
-				spaceId,
+				projectId,
 				mode: 'watch',
 				streamId: 'main',
 				wantSnapshot: true,
@@ -230,7 +230,7 @@ test(
 );
 
 test('seq numbers are consistent across reconnects', { timeout: 15_000 }, async () => {
-	const { spaceId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 	const gatewayId = `seq-consistent-${randomUUID().slice(0, 6)}`;
 	const client = createClient(gatewayId);
 
@@ -240,7 +240,7 @@ test('seq numbers are consistent across reconnects', { timeout: 15_000 }, async 
 
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			spaceId,
+			projectId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -255,7 +255,7 @@ test('seq numbers are consistent across reconnects', { timeout: 15_000 }, async 
 
 		// Generate events
 		client.send('gateway.session.input', {
-			spaceId,
+			projectId,
 			content: 'input for seq consistency test',
 		});
 
@@ -279,7 +279,7 @@ test('seq numbers are consistent across reconnects', { timeout: 15_000 }, async 
 
 		const ack2P = once(client2, 'cp.session.subscribe.ack');
 		client2.send('gateway.session.subscribe', {
-			spaceId,
+			projectId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -300,7 +300,7 @@ test('seq numbers are consistent across reconnects', { timeout: 15_000 }, async 
 });
 
 test('runs array in snapshot is maintained across reconnects', { timeout: 15_000 }, async () => {
-	const { spaceId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 	const gatewayId = `runs-persist-${randomUUID().slice(0, 6)}`;
 	const client = createClient(gatewayId);
 
@@ -310,7 +310,7 @@ test('runs array in snapshot is maintained across reconnects', { timeout: 15_000
 
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			spaceId,
+			projectId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -324,7 +324,7 @@ test('runs array in snapshot is maintained across reconnects', { timeout: 15_000
 
 		// Generate a run
 		client.send('gateway.session.input', {
-			spaceId,
+			projectId,
 			content: 'input for runs persistence test',
 		});
 
@@ -343,7 +343,7 @@ test('runs array in snapshot is maintained across reconnects', { timeout: 15_000
 
 		const ack2P = once(client2, 'cp.session.subscribe.ack');
 		client2.send('gateway.session.subscribe', {
-			spaceId,
+			projectId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -362,7 +362,7 @@ test('runs array in snapshot is maintained across reconnects', { timeout: 15_000
 });
 
 test('focusedRunId is set correctly in snapshot', { timeout: 15_000 }, async () => {
-	const { spaceId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 	const gatewayId = `focused-run-${randomUUID().slice(0, 6)}`;
 	const client = createClient(gatewayId);
 
@@ -372,7 +372,7 @@ test('focusedRunId is set correctly in snapshot', { timeout: 15_000 }, async () 
 
 		const ackP = once(client, 'cp.session.subscribe.ack');
 		client.send('gateway.session.subscribe', {
-			spaceId,
+			projectId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -386,7 +386,7 @@ test('focusedRunId is set correctly in snapshot', { timeout: 15_000 }, async () 
 
 		// Generate a run
 		client.send('gateway.session.input', {
-			spaceId,
+			projectId,
 			content: 'input for focused run test',
 		});
 
@@ -405,7 +405,7 @@ test('focusedRunId is set correctly in snapshot', { timeout: 15_000 }, async () 
 
 		const ack2P = once(client2, 'cp.session.subscribe.ack');
 		client2.send('gateway.session.subscribe', {
-			spaceId,
+			projectId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -427,7 +427,7 @@ test('focusedRunId is set correctly in snapshot', { timeout: 15_000 }, async () 
 });
 
 test('attach mode subscription with since.seq filters by runId', { timeout: 15_000 }, async () => {
-	const { spaceId, rootDir } = await createSpace();
+	const { projectId, rootDir } = await createProject();
 	const watcherGatewayId = `watcher-${randomUUID().slice(0, 6)}`;
 	const attacherGatewayId = `attacher-${randomUUID().slice(0, 6)}`;
 
@@ -440,7 +440,7 @@ test('attach mode subscription with since.seq filters by runId', { timeout: 15_0
 
 		const watchAckP = once(watcher, 'cp.session.subscribe.ack');
 		watcher.send('gateway.session.subscribe', {
-			spaceId,
+			projectId,
 			mode: 'watch',
 			streamId: 'main',
 			wantSnapshot: true,
@@ -454,7 +454,7 @@ test('attach mode subscription with since.seq filters by runId', { timeout: 15_0
 
 		// Generate first run
 		watcher.send('gateway.session.input', {
-			spaceId,
+			projectId,
 			content: 'first run for attach resync test',
 		});
 
@@ -468,7 +468,7 @@ test('attach mode subscription with since.seq filters by runId', { timeout: 15_0
 
 		const attachAckP = once(attacher, 'cp.session.subscribe.ack');
 		attacher.send('gateway.session.subscribe', {
-			spaceId,
+			projectId,
 			mode: 'attach',
 			runId: run1Id,
 			streamId: 'main',

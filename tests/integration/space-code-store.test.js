@@ -14,7 +14,7 @@ import { SpaceCodeStore } from '../../packages/control-plane/dist/space-code-sto
 let stateDir;
 let registry;
 let store;
-let spaceId;
+let projectId;
 let rootDir;
 
 before(async () => {
@@ -22,8 +22,8 @@ before(async () => {
 	registry = new SpaceRegistry(stateDir);
 	await registry.load();
 	rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-space-root-'));
-	spaceId = `space-${randomUUID().slice(0, 8)}`;
-	registry.upsertSpace({ spaceId, rootDir });
+	projectId = `space-${randomUUID().slice(0, 8)}`;
+	registry.upsertProject({ projectId, rootDir });
 	store = new SpaceCodeStore(registry, {
 		skills: new SkillCatalogStore(stateDir),
 		hooks: new HookCatalogStore(stateDir),
@@ -37,7 +37,7 @@ after(async () => {
 });
 
 test('space code store supports CRUD for skill/hook/tool', async () => {
-	const skill = await store.create(spaceId, {
+	const skill = await store.create(projectId, {
 		kind: 'skill',
 		name: 'deploy-workflow',
 		description: 'Deploy workflow skill',
@@ -45,7 +45,7 @@ test('space code store supports CRUD for skill/hook/tool', async () => {
 		actor: 'test',
 	});
 
-	const hook = await store.create(spaceId, {
+	const hook = await store.create(projectId, {
 		kind: 'hook',
 		name: 'audit-hook',
 		events: ['tool_call'],
@@ -53,7 +53,7 @@ test('space code store supports CRUD for skill/hook/tool', async () => {
 		actor: 'test',
 	});
 
-	const tool = await store.create(spaceId, {
+	const tool = await store.create(projectId, {
 		kind: 'tool',
 		name: 'echo-tool',
 		description: 'Echo tool',
@@ -63,30 +63,30 @@ test('space code store supports CRUD for skill/hook/tool', async () => {
 		actor: 'test',
 	});
 
-	const list = store.list(spaceId);
+	const list = store.list(projectId);
 	assert.equal(list.skills.length, 1);
 	assert.equal(list.hooks.length, 1);
 	assert.equal(list.tools.length, 1);
 
-	const fetched = store.get(spaceId, hook.codeId);
+	const fetched = store.get(projectId, hook.codeId);
 	assert.equal(fetched?.kind, 'hook');
 
-	const updated = await store.update(spaceId, skill.codeId, {
+	const updated = await store.update(projectId, skill.codeId, {
 		description: 'Updated',
 		markdown: '---\nname: deploy-workflow\ndescription: Updated\n---\nSkill content updated',
 		actor: 'test',
 	});
 	assert.equal(updated.codeId, skill.codeId);
 
-	const enabled = store.setEnabled(spaceId, tool.codeId, false);
+	const enabled = store.setEnabled(projectId, tool.codeId, false);
 	assert.equal(enabled.success, true);
 
-	const removed = store.delete(spaceId, hook.codeId);
+	const removed = store.delete(projectId, hook.codeId);
 	assert.equal(removed.success, true);
 });
 
 test('space code store rejects duplicate enabled names', async () => {
-	await store.create(spaceId, {
+	await store.create(projectId, {
 		kind: 'skill',
 		name: 'dup-skill',
 		description: 'One',
@@ -95,7 +95,7 @@ test('space code store rejects duplicate enabled names', async () => {
 	});
 
 	await assert.rejects(
-		store.create(spaceId, {
+		store.create(projectId, {
 			kind: 'skill',
 			name: 'dup-skill',
 			description: 'Two',
