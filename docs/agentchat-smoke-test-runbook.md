@@ -334,7 +334,93 @@ curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" \
 
 ---
 
-## Test 10: Create a File Claim
+## Test 10: Send DM with Turn Triggering
+
+Send a DM that triggers the recipient agent to wake up and respond.
+
+```bash
+# Send DM with triggerTurn=true
+TRIGGER_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
+  -H "$TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d "{
+    \"kind\": \"dm\",
+    \"fromAgent\": \"$AGENT1\",
+    \"toAgent\": \"$AGENT2\",
+    \"content\": \"Hey, please acknowledge this message and confirm you're ready to work.\",
+    \"triggerTurn\": true
+  }")
+echo "$TRIGGER_RESULT" | jq .
+TRIGGER_MSG_ID=$(echo "$TRIGGER_RESULT" | jq -r '.messageId')
+echo "TRIGGER_MSG_ID=$TRIGGER_MSG_ID"
+```
+
+**Expected:**
+```json
+{
+  "messageId": 3,
+  "kind": "dm",
+  "fromAgent": "<agent1-id>",
+  "toAgent": "<agent2-id>",
+  "deliveryCount": 1
+}
+```
+
+**Key verification:** Message created. The `triggerTurn: true` flag queues an agent run.
+
+---
+
+## Test 11: Verify Turn Was Triggered
+
+Check that a run was created for the recipient agent.
+
+```bash
+# Check for recent runs on the project
+curl -s "$BASE/admin/projects/$PROJECT/runs?limit=5" -H "$TOKEN" | \
+  jq '.runs[] | {runId, kind, status, createdAt}'
+```
+
+**Expected:** A run with `kind: "agentchat.inbox"` or similar should appear for the recipient.
+
+**Note:** The run may take a moment to start. If no run appears, check:
+1. The recipient agent has a bound session
+2. The project roster member has `state: "active"`
+
+---
+
+## Test 12: Wait for Agent Response
+
+Wait for the triggered run to complete and check for a response.
+
+```bash
+# Get the latest run ID
+LATEST_RUN=$(curl -s "$BASE/admin/projects/$PROJECT/runs?limit=1" -H "$TOKEN" | jq -r '.runs[0].runId')
+echo "LATEST_RUN=$LATEST_RUN"
+
+# Wait for it to complete (timeout 60s)
+curl -s "$BASE/admin/runs/$LATEST_RUN/wait?timeoutMs=60000" -H "$TOKEN" | jq '{status, finalState}'
+```
+
+**Expected:** Run completes with `status: "completed"`.
+
+---
+
+## Test 13: Verify Response in Chat History
+
+Check if the recipient agent sent a response message.
+
+```bash
+curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | \
+  jq '.messages | sort_by(.id) | .[] | {id, kind, fromAgent, toAgent, content}'
+```
+
+**Expected:** A new message from AGENT2 (the recipient) should appear in the history, responding to AGENT1's message.
+
+**Key verification:** The triggered turn resulted in the agent processing its inbox and responding.
+
+---
+
+## Test 14: Create a File Claim
 
 Test the claims system for file coordination.
 
@@ -368,7 +454,7 @@ echo "$CLAIM_RESULT" | jq .
 
 ---
 
-## Test 11: Verify Claim Exists
+## Test 15: Verify Claim Exists
 
 ```bash
 curl -s "$BASE/admin/projects/$PROJECT/agentchat/claims" -H "$TOKEN" | jq .
@@ -390,7 +476,7 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/claims" -H "$TOKEN" | jq .
 
 ---
 
-## Test 12: Release the Claim
+## Test 16: Release the Claim
 
 ```bash
 curl -s -X DELETE "$BASE/admin/projects/$PROJECT/agentchat/claims" \
@@ -414,7 +500,7 @@ curl -s -X DELETE "$BASE/admin/projects/$PROJECT/agentchat/claims" \
 
 ---
 
-## Test 13: Verify Claim Removed
+## Test 17: Verify Claim Removed
 
 ```bash
 curl -s "$BASE/admin/projects/$PROJECT/agentchat/claims" -H "$TOKEN" | jq '.claims | length'
@@ -424,7 +510,7 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/claims" -H "$TOKEN" | jq '.clai
 
 ---
 
-## Test 14: Test Message Validation
+## Test 18: Test Message Validation
 
 Attempt to send invalid messages.
 
@@ -458,7 +544,7 @@ curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
 
 ---
 
-## Test 15: Verify All Messages in History
+## Test 19: Verify All Messages in History
 
 ```bash
 curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | \
@@ -476,6 +562,8 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | \
 | Agent sync | Project roster members synced to agentchat agents |
 | Broadcast | Messages created without delivery rows |
 | DM delivery | Delivery rows created for recipient |
+| Turn triggering | `triggerTurn: true` queues agent run |
+| Agent response | Triggered agent processes inbox and responds |
 | Claims | Create, list, and release claims |
 | Claim messages | Claim/release emit broadcast messages |
 | Validation | Invalid messages rejected |
