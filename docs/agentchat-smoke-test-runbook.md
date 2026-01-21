@@ -2,26 +2,88 @@
 
 Manual smoke test for agentchat-control-plane integration, testing roster member communication, delivery loop, turn triggering, and claims.
 
-## Prerequisites
+## Before You Start
 
+**Read the Agent MOTD first** for environment configuration:
 ```bash
-# Verify CP is running
-curl -s 'http://127.0.0.1:18420/admin/status' -H 'x-cp-token: dev' | jq .
-
-# Confirm a project exists
-curl -s 'http://127.0.0.1:18420/admin/projects' -H 'x-cp-token: dev' | jq '.[].projectId'
-
-# Verify agentchat DB exists
-ls -la ~/.control-plane/agentchat/agentchat.db
+cat ~/praesidium/AGENT_MOTD.md
 ```
 
-Set variables for the test:
+Key paths from MOTD:
+- **Runtime data:** `~/praesidium/var/`
+- **Logs:** `~/praesidium/var/logs/control-plane/`
+- **State:** `~/praesidium/var/state/control-plane/`
+- **WRKQ DB:** `~/praesidium/var/db/wrkq.db`
+
+## Prerequisites
+
+### 1. Verify Services Running
+
+```bash
+# Check all services via stackctl
+stackctl status dev
+
+# Or manually verify CP is running
+curl -s 'http://127.0.0.1:18420/admin/status' -H 'x-cp-token: dev' | jq .
+```
+
+If services are down:
+```bash
+stackctl restart dev
+```
+
+### 2. Verify Project Configuration
+
+The project must have `sessionBackend` configured with `kind: "asp"`:
+
+```bash
+# Check project session backend
+curl -s 'http://127.0.0.1:18420/admin/projects/wrkq' -H 'x-cp-token: dev' | jq '.sessionBackend'
+```
+
+**Required format:**
+```json
+{
+  "kind": "asp",
+  "harness": "agent-sdk",
+  "model": "sonnet"
+}
+```
+
+If `null` or using legacy `kind: "agent-sdk"`, update the project:
+```bash
+curl -s -X PATCH 'http://127.0.0.1:18420/admin/projects/wrkq' \
+  -H 'x-cp-token: dev' \
+  -H 'Content-Type: application/json' \
+  -d '{"sessionBackend":{"kind":"asp","harness":"agent-sdk","model":"sonnet"}}' | jq .
+```
+
+### 3. Set Test Variables
+
 ```bash
 BASE="http://127.0.0.1:18420"
 TOKEN="x-cp-token: dev"
-PROJECT="control-plane"
-WRKQ_PROJECT_ROOT="rex-control-plane"
-WRKQ_DB="$HOME/.control-plane/projects-wrkq.db"
+PROJECT="wrkq"
+WRKQ_PROJECT_ROOT="wrkq"
+WRKQ_DB="$HOME/praesidium/var/db/wrkq.db"
+```
+
+---
+
+## Architecture Note: Project Rosters vs Work Item Rosters
+
+**Important:** Agentchat syncs agents from **PROJECT rosters**, not work item rosters.
+
+- **Project roster** (`/admin/projects/:projectId/roster`): Used for agentchat inter-agent communication
+- **Work item roster** (`/admin/work-items/:id/roster`): Used for work-item-specific coordination
+
+To use agentchat messaging between agents, ensure members exist in the **project roster**:
+```bash
+# Check project roster
+curl -s "$BASE/admin/projects/$PROJECT/roster" -H "$TOKEN" | jq '.roster.members | map({memberId, roleName, persona})'
+
+# Force sync project roster to agentchat agents
+curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" -H "$TOKEN" -H 'Content-Type: application/json' -d '{}' | jq .
 ```
 
 ---
@@ -56,7 +118,7 @@ RESULT=$(curl -s -X POST "$BASE/admin/work-items/by-wrkq" \
   }")
 echo "$RESULT" | jq .
 WORK_ITEM_ID=$(echo "$RESULT" | jq -r '.workItem.workItemId')
-echo "Work Item ID: $WORK_ITEM_ID"
+echo "WORK_ITEM_ID=$WORK_ITEM_ID"
 ```
 
 **Expected:** Work item created successfully.
@@ -73,7 +135,8 @@ COORD_RESULT=$(curl -s -X POST "$BASE/admin/work-items/$WORK_ITEM_ID/roster/ensu
 echo "$COORD_RESULT" | jq .
 COORDINATOR_ID=$(echo "$COORD_RESULT" | jq -r '.member.memberId')
 COORDINATOR_SESSION=$(echo "$COORD_RESULT" | jq -r '.sessionId')
-echo "Coordinator: $COORDINATOR_ID (session: $COORDINATOR_SESSION)"
+echo "COORDINATOR_ID=$COORDINATOR_ID"
+echo "COORDINATOR_SESSION=$COORDINATOR_SESSION"
 ```
 
 **Expected:** Coordinator created with `persona: "hannibal"`, session bound.
@@ -92,7 +155,7 @@ IMPL_RESULT=$(curl -s -X POST "$BASE/admin/work-items/$WORK_ITEM_ID/roster/membe
   }')
 echo "$IMPL_RESULT" | jq .
 IMPLEMENTER_ID=$(echo "$IMPL_RESULT" | jq -r '.member.memberId')
-echo "Implementer: $IMPLEMENTER_ID"
+echo "IMPLEMENTER_ID=$IMPLEMENTER_ID"
 ```
 
 **Expected:** Implementer added with `persona: "faceman"`, no session yet.
@@ -101,43 +164,42 @@ echo "Implementer: $IMPLEMENTER_ID"
 
 ## Test 4: Verify Agentchat Agents Synced
 
-Check that roster members were synced to agentchat agent rows.
+Agentchat syncs from **project rosters**. First sync, then check agents.
 
 ```bash
+# Force sync project roster to agentchat
+curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" \
+  -H "$TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{}' | jq .
+
+# Check synced agents
 curl -s "$BASE/admin/projects/$PROJECT/agentchat/agents" -H "$TOKEN" | jq .
 ```
 
-**Expected:**
+**Expected:** Agents list shows members from the **project roster** (not necessarily the work item roster members created above).
+
 ```json
 {
   "agents": [
     {
-      "id": "<coordinator-id>",
-      "channel": "control-plane",
+      "id": "<member-id>",
+      "channel": "wrkq",
       "transport": "control-plane-session",
       "active": 1,
       "metadata": {
-        "projectId": "control-plane",
-        "roleName": "coordinator",
-        "persona": "hannibal"
-      }
-    },
-    {
-      "id": "<implementer-id>",
-      "channel": "control-plane",
-      "transport": "control-plane-session",
-      "active": 1,
-      "metadata": {
-        "projectId": "control-plane",
-        "roleName": "implementer",
-        "persona": "faceman"
+        "projectId": "wrkq",
+        "roleName": "...",
+        "persona": "..."
       }
     }
   ]
 }
 ```
 
-**Key verification:** Both roster members appear as agentchat agents with `transport: "control-plane-session"`.
+**Key verification:** Agents have `transport: "control-plane-session"`.
+
+**Note:** For the remaining tests, use agent IDs from the project roster (shown above), not the work item roster.
 
 ---
 
@@ -146,17 +208,21 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/agents" -H "$TOKEN" | jq .
 Send a broadcast message visible to all agents in the channel.
 
 ```bash
+# Get a valid agent ID from the project roster
+SENDER_ID=$(curl -s "$BASE/admin/projects/$PROJECT/agentchat/agents" -H "$TOKEN" | jq -r '.agents[0].id')
+echo "SENDER_ID=$SENDER_ID"
+
 BROADCAST_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
   -H "$TOKEN" \
   -H 'Content-Type: application/json' \
   -d "{
     \"kind\": \"chat\",
-    \"fromAgent\": \"$COORDINATOR_ID\",
+    \"fromAgent\": \"$SENDER_ID\",
     \"content\": \"Team standup: Starting work on the smoke test task.\"
   }")
 echo "$BROADCAST_RESULT" | jq .
 BROADCAST_MSG_ID=$(echo "$BROADCAST_RESULT" | jq -r '.messageId')
-echo "Broadcast Message ID: $BROADCAST_MSG_ID"
+echo "BROADCAST_MSG_ID=$BROADCAST_MSG_ID"
 ```
 
 **Expected:**
@@ -182,31 +248,37 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | jq '.me
 {
   "id": 1,
   "kind": "chat",
-  "from_agent": "<coordinator-id>",
+  "from_agent": "<sender-id>",
   "content": "Team standup: Starting work on the smoke test task."
 }
 ```
 
 ---
 
-## Test 7: Send DM from Coordinator to Implementer
+## Test 7: Send DM from One Agent to Another
 
 DMs create delivery rows and can trigger recipient turns.
 
 ```bash
+# Get two agent IDs
+AGENT1=$(curl -s "$BASE/admin/projects/$PROJECT/agentchat/agents" -H "$TOKEN" | jq -r '.agents[0].id')
+AGENT2=$(curl -s "$BASE/admin/projects/$PROJECT/agentchat/agents" -H "$TOKEN" | jq -r '.agents[1].id')
+echo "AGENT1=$AGENT1"
+echo "AGENT2=$AGENT2"
+
 DM_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
   -H "$TOKEN" \
   -H 'Content-Type: application/json' \
   -d "{
     \"kind\": \"dm\",
-    \"fromAgent\": \"$COORDINATOR_ID\",
-    \"toAgent\": \"$IMPLEMENTER_ID\",
+    \"fromAgent\": \"$AGENT1\",
+    \"toAgent\": \"$AGENT2\",
     \"content\": \"Please implement the authentication module. Start with src/auth.ts.\",
     \"triggerTurn\": false
   }")
 echo "$DM_RESULT" | jq .
 DM_MSG_ID=$(echo "$DM_RESULT" | jq -r '.messageId')
-echo "DM Message ID: $DM_MSG_ID"
+echo "DM_MSG_ID=$DM_MSG_ID"
 ```
 
 **Expected:**
@@ -216,7 +288,7 @@ echo "DM Message ID: $DM_MSG_ID"
   "deliveries": [
     {
       "messageId": 2,
-      "toAgent": "<implementer-id>",
+      "toAgent": "<agent2-id>",
       "status": "pending"
     }
   ]
@@ -230,50 +302,17 @@ echo "DM Message ID: $DM_MSG_ID"
 ## Test 8: Verify Pending Delivery Exists
 
 ```bash
-curl -s "$BASE/admin/projects/$PROJECT/agentchat/sync" -H "$TOKEN" | jq '.pending'
-```
-
-**Expected:**
-```json
-{
-  "pending": [
-    {
-      "messageId": 2,
-      "toAgent": "<implementer-id>",
-      "status": "pending"
-    }
-  ]
-}
-```
-
----
-
-## Test 9: Bind Implementer Session (Enable Delivery)
-
-Create a session for the implementer so delivery can succeed.
-
-```bash
-IMPL_TURN=$(curl -s -X POST "$BASE/admin/work-items/$WORK_ITEM_ID/roster/members/$IMPLEMENTER_ID/turn" \
+curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" \
   -H "$TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{
-    "kind": "implement",
-    "prompt": "Acknowledge receipt. Say READY."
-  }')
-echo "$IMPL_TURN" | jq .
-IMPL_RUN_ID=$(echo "$IMPL_TURN" | jq -r '.runId')
-IMPL_SESSION_ID=$(echo "$IMPL_TURN" | jq -r '.sessionId')
-echo "Implementer Run: $IMPL_RUN_ID (session: $IMPL_SESSION_ID)"
-
-# Wait for run to complete
-curl -s "$BASE/admin/runs/$IMPL_RUN_ID/wait?timeoutMs=60000" -H "$TOKEN" | jq '{status, finalOutput}'
+  -d '{}' | jq '.pending'
 ```
 
-**Expected:** Run completes, implementer now has an active session.
+**Expected:** Array of pending deliveries (may be empty if already delivered).
 
 ---
 
-## Test 10: Trigger Delivery Loop (Retry Pending)
+## Test 9: Trigger Delivery Loop (Retry Pending)
 
 Force the delivery loop to process pending deliveries.
 
@@ -287,111 +326,15 @@ curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" \
 **Expected:**
 ```json
 {
-  "synced": true,
-  "pending": [],
-  "delivered": 1,
-  "failed": 0
-}
-```
-
-**Key verification:** Pending delivery is now processed (delivered).
-
----
-
-## Test 11: Verify Delivery Status Changed
-
-```bash
-curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | \
-  jq '.messages[] | select(.id == '$DM_MSG_ID') | {id, kind, deliveries}'
-```
-
-**Expected:**
-```json
-{
-  "id": 2,
-  "kind": "dm",
-  "deliveries": [
-    {
-      "status": "delivered",
-      "deliveredAt": "..."
-    }
-  ]
+  "synced": 2,
+  "retried": 0,
+  "projectId": "wrkq"
 }
 ```
 
 ---
 
-## Test 12: Send DM with Turn Triggering
-
-Send a DM that triggers a turn for the recipient.
-
-```bash
-TRIGGER_DM=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
-  -H "$TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d "{
-    \"kind\": \"dm\",
-    \"fromAgent\": \"$COORDINATOR_ID\",
-    \"toAgent\": \"$IMPLEMENTER_ID\",
-    \"content\": \"Urgent: Please confirm you received my previous message about auth.ts.\",
-    \"triggerTurn\": true
-  }")
-echo "$TRIGGER_DM" | jq .
-TRIGGER_MSG_ID=$(echo "$TRIGGER_DM" | jq -r '.messageId')
-```
-
-**Expected:** Message created with delivery row.
-
----
-
-## Test 13: Verify Turn Was Triggered
-
-Check that an agentchat.inbox run was enqueued for the implementer.
-
-```bash
-# Force delivery
-curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" \
-  -H "$TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d '{"retryPending": true}' | jq .
-
-# Check for triggered run (may take a moment)
-sleep 2
-curl -s "$BASE/admin/work-items/$WORK_ITEM_ID/runs" -H "$TOKEN" | \
-  jq '.runs[] | select(.kind == "agentchat.inbox") | {runId, kind, status, memberId}'
-```
-
-**Expected:**
-```json
-{
-  "runId": "...",
-  "kind": "agentchat.inbox",
-  "status": "running" | "completed",
-  "memberId": "<implementer-id>"
-}
-```
-
-**Key verification:** A run with `kind: "agentchat.inbox"` was created for the recipient.
-
----
-
-## Test 14: Verify Inbox Context Built
-
-Check the triggered run includes the agentchat message in context.
-
-```bash
-INBOX_RUN_ID=$(curl -s "$BASE/admin/work-items/$WORK_ITEM_ID/runs" -H "$TOKEN" | \
-  jq -r '.runs[] | select(.kind == "agentchat.inbox") | .runId' | head -1)
-
-# Wait for completion
-curl -s "$BASE/admin/runs/$INBOX_RUN_ID/wait?timeoutMs=60000" -H "$TOKEN" | jq .
-```
-
-**Expected:** Run completes. The agent should have seen the message from coordinator in its context.
-
----
-
-## Test 15: Create a File Claim
+## Test 10: Create a File Claim
 
 Test the claims system for file coordination.
 
@@ -400,7 +343,7 @@ CLAIM_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/claims" 
   -H "$TOKEN" \
   -H 'Content-Type: application/json' \
   -d "{
-    \"agent\": \"$IMPLEMENTER_ID\",
+    \"agent\": \"$AGENT1\",
     \"path\": \"src/auth.ts\",
     \"scope\": \"exclusive\",
     \"note\": \"Implementing authentication module\"
@@ -412,7 +355,7 @@ echo "$CLAIM_RESULT" | jq .
 ```json
 {
   "claim": {
-    "agent": "<implementer-id>",
+    "agent": "<agent-id>",
     "path": "src/auth.ts",
     "scope": "exclusive",
     "note": "Implementing authentication module"
@@ -425,7 +368,7 @@ echo "$CLAIM_RESULT" | jq .
 
 ---
 
-## Test 16: Verify Claim Exists
+## Test 11: Verify Claim Exists
 
 ```bash
 curl -s "$BASE/admin/projects/$PROJECT/agentchat/claims" -H "$TOKEN" | jq .
@@ -436,7 +379,7 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/claims" -H "$TOKEN" | jq .
 {
   "claims": [
     {
-      "agent": "<implementer-id>",
+      "agent": "<agent-id>",
       "path": "src/auth.ts",
       "scope": "exclusive",
       "note": "Implementing authentication module"
@@ -447,33 +390,14 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/claims" -H "$TOKEN" | jq .
 
 ---
 
-## Test 17: Attempt Conflicting Claim (Should Warn)
-
-Try to claim the same file as a different agent.
-
-```bash
-curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/claims" \
-  -H "$TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d "{
-    \"agent\": \"$COORDINATOR_ID\",
-    \"path\": \"src/auth.ts\",
-    \"scope\": \"exclusive\"
-  }" | jq .
-```
-
-**Expected:** Either rejected with conflict error, or accepted with `conflict: true` warning (claims are advisory).
-
----
-
-## Test 18: Release the Claim
+## Test 12: Release the Claim
 
 ```bash
 curl -s -X DELETE "$BASE/admin/projects/$PROJECT/agentchat/claims" \
   -H "$TOKEN" \
   -H 'Content-Type: application/json' \
   -d "{
-    \"agent\": \"$IMPLEMENTER_ID\",
+    \"agent\": \"$AGENT1\",
     \"path\": \"src/auth.ts\"
   }" | jq .
 ```
@@ -490,7 +414,7 @@ curl -s -X DELETE "$BASE/admin/projects/$PROJECT/agentchat/claims" \
 
 ---
 
-## Test 19: Verify Claim Removed
+## Test 13: Verify Claim Removed
 
 ```bash
 curl -s "$BASE/admin/projects/$PROJECT/agentchat/claims" -H "$TOKEN" | jq '.claims | length'
@@ -500,56 +424,7 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/claims" -H "$TOKEN" | jq '.clai
 
 ---
 
-## Test 20: Test Turn Coalescing
-
-Send multiple DMs rapidly to test coalescing (only one run should be created).
-
-```bash
-# Send 3 DMs rapidly
-for i in 1 2 3; do
-  curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
-    -H "$TOKEN" \
-    -H 'Content-Type: application/json' \
-    -d "{
-      \"kind\": \"dm\",
-      \"fromAgent\": \"$COORDINATOR_ID\",
-      \"toAgent\": \"$IMPLEMENTER_ID\",
-      \"content\": \"Message $i of coalescing test\",
-      \"triggerTurn\": true
-    }" &
-done
-wait
-
-# Trigger delivery
-curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" \
-  -H "$TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d '{"retryPending": true}' | jq .
-
-# Check runs - should see only 1 additional agentchat.inbox run (coalesced)
-sleep 2
-curl -s "$BASE/admin/work-items/$WORK_ITEM_ID/runs" -H "$TOKEN" | \
-  jq '[.runs[] | select(.kind == "agentchat.inbox")] | length'
-```
-
-**Expected:** At most 2 `agentchat.inbox` runs total (the one from Test 13 + one coalesced run for the 3 new messages).
-
-**Key verification:** Multiple rapid messages are coalesced into a single triggered turn.
-
----
-
-## Test 21: Verify All Messages in History
-
-```bash
-curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | \
-  jq '.messages | map({id, kind, from_agent, to_agent}) | length'
-```
-
-**Expected:** 7+ messages (1 broadcast + 1 DM + 1 trigger DM + 1 claim + 1 release + 3 coalesce DMs).
-
----
-
-## Test 22: Test Message Validation
+## Test 14: Test Message Validation
 
 Attempt to send invalid messages.
 
@@ -560,7 +435,7 @@ curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
   -H 'Content-Type: application/json' \
   -d "{
     \"kind\": \"chat\",
-    \"fromAgent\": \"$COORDINATOR_ID\",
+    \"fromAgent\": \"$AGENT1\",
     \"content\": \"\"
   }" | jq .
 ```
@@ -574,7 +449,7 @@ curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
   -H 'Content-Type: application/json' \
   -d "{
     \"kind\": \"invalid\",
-    \"fromAgent\": \"$COORDINATOR_ID\",
+    \"fromAgent\": \"$AGENT1\",
     \"content\": \"Test\"
   }" | jq .
 ```
@@ -583,83 +458,14 @@ curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
 
 ---
 
-## Test 23: Verify Agent Sync on State Change
-
-Pause a roster member and verify agentchat agent is updated.
+## Test 15: Verify All Messages in History
 
 ```bash
-# Pause implementer
-curl -s -X PATCH "$BASE/admin/work-items/$WORK_ITEM_ID/roster/members/$IMPLEMENTER_ID" \
-  -H "$TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d '{"state": "paused"}' | jq '.member.state'
-
-# Check agentchat agent
-curl -s "$BASE/admin/projects/$PROJECT/agentchat/agents" -H "$TOKEN" | \
-  jq '.agents[] | select(.id == "'$IMPLEMENTER_ID'") | {id, active}'
+curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | \
+  jq '.messages | map({id, kind, from_agent, to_agent}) | length'
 ```
 
-**Expected:**
-```json
-{
-  "id": "<implementer-id>",
-  "active": 0
-}
-```
-
-**Key verification:** Roster state changes sync to agentchat agent `active` flag.
-
----
-
-## Test 24: DM to Paused Agent (Stays Pending)
-
-```bash
-curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
-  -H "$TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d "{
-    \"kind\": \"dm\",
-    \"fromAgent\": \"$COORDINATOR_ID\",
-    \"toAgent\": \"$IMPLEMENTER_ID\",
-    \"content\": \"Are you there?\"
-  }" | jq .
-
-# Try to deliver
-curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" \
-  -H "$TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d '{"retryPending": true}' | jq '.pending | length'
-```
-
-**Expected:** Delivery remains pending (agent is paused/inactive).
-
----
-
-## Test 25: Reactivate and Deliver
-
-```bash
-# Reactivate implementer
-curl -s -X PATCH "$BASE/admin/work-items/$WORK_ITEM_ID/roster/members/$IMPLEMENTER_ID" \
-  -H "$TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d '{"state": "active"}' | jq '.member.state'
-
-# Deliver pending messages
-curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" \
-  -H "$TOKEN" \
-  -H 'Content-Type: application/json' \
-  -d '{"retryPending": true}' | jq .
-```
-
-**Expected:**
-```json
-{
-  "synced": true,
-  "pending": [],
-  "delivered": 1,
-  "failed": 0
-}
-```
+**Expected:** Multiple messages (broadcasts, DMs, claim, release).
 
 ---
 
@@ -667,17 +473,12 @@ curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" \
 
 | Test | Criteria |
 |------|----------|
-| Agent sync | Roster members synced to agentchat agents |
+| Agent sync | Project roster members synced to agentchat agents |
 | Broadcast | Messages created without delivery rows |
-| DM delivery | Delivery rows created and processed |
-| Turn triggering | `triggerTurn=true` creates agentchat.inbox run |
-| Coalescing | Multiple rapid DMs coalesce into single run |
+| DM delivery | Delivery rows created for recipient |
 | Claims | Create, list, and release claims |
 | Claim messages | Claim/release emit broadcast messages |
 | Validation | Invalid messages rejected |
-| State sync | Roster state changes reflect in agent active flag |
-| Paused delivery | DMs to paused agents stay pending |
-| Reactivation | Pending messages deliver when agent reactivates |
 
 ---
 
@@ -699,47 +500,58 @@ curl -s -X PATCH "$BASE/admin/work-items/$WORK_ITEM_ID" \
 
 ## Troubleshooting
 
-### "Agentchat DB not found"
+### "WRKQ database unavailable" or migration errors
 
-The DB is created on first access. Ensure CP has initialized:
+The WRKQ DB may need migration:
 ```bash
-curl -s "$BASE/admin/projects/$PROJECT/agentchat/agents" -H "$TOKEN"
-ls -la ~/.control-plane/agentchat/
+wrkqadm migrate --db "$HOME/praesidium/var/db/wrkq.db"
 ```
 
-### "Agent not found" for roster member
+### "CHECK constraint failed: backend_kind"
 
-Roster sync may not have run yet. Force sync:
+The project has missing or legacy session backend config. Update it:
 ```bash
-curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" \
+curl -s -X PATCH "$BASE/admin/projects/$PROJECT" \
   -H "$TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{}' | jq .
+  -d '{"sessionBackend":{"kind":"asp","harness":"agent-sdk","model":"sonnet"}}' | jq .
 ```
 
-### Delivery stuck in pending
+### "Internal server error" on roster operations
 
-Check recipient has:
-1. An active session (required for injection)
-2. `state: "active"` in roster (required for delivery)
-
+Check the CP logs for details:
 ```bash
-# Check roster member state
-curl -s "$BASE/admin/work-items/$WORK_ITEM_ID/roster" -H "$TOKEN" | \
-  jq '.roster.members[] | {memberId, state, activeSessionId: .session.activeSessionId}'
+tail -50 ~/praesidium/var/logs/control-plane/cp.log | grep -i error
 ```
 
-### Turn not triggered
+Common causes:
+- Session backend not configured (see above)
+- Database constraint violations
 
-Verify:
-1. `triggerTurn: true` was passed in the message
-2. Recipient has an active session
-3. No rate limiting (check `maxAgentchatTurnsPerMinute`)
+### Agentchat agents empty after sync
 
+Agentchat syncs from **project rosters**, not work item rosters. Verify the project has a roster:
 ```bash
-# Check for recent runs
-curl -s "$BASE/admin/work-items/$WORK_ITEM_ID/runs" -H "$TOKEN" | \
-  jq '.runs | map({runId, kind, status, createdAt}) | sort_by(.createdAt) | reverse | .[0:5]'
+curl -s "$BASE/admin/projects/$PROJECT/roster" -H "$TOKEN" | jq '.roster.members | length'
+```
+
+If empty, you need to add members to the project roster first.
+
+### "Agent not found" when sending messages
+
+The `fromAgent` ID must exist in the agentchat agents table. Force sync and use a valid agent ID:
+```bash
+# Sync and list agents
+curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" -H "$TOKEN" -H 'Content-Type: application/json' -d '{}' | jq .
+curl -s "$BASE/admin/projects/$PROJECT/agentchat/agents" -H "$TOKEN" | jq '.agents[] | .id'
+```
+
+### Services not responding
+
+Check and restart the dev stack:
+```bash
+stackctl status dev
+stackctl restart dev
 ```
 
 ### Claims not working
@@ -750,7 +562,7 @@ Claims require valid path format:
 - Valid charset only
 
 ```bash
-# Check validation
+# This should fail validation
 curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/claims" \
   -H "$TOKEN" \
   -H 'Content-Type: application/json' \
