@@ -52,37 +52,38 @@ This document tracks implementation priorities for the Praesidium Control Plane.
 
 ## Priority 1: Test Stability Improvements
 
-**Status:** TODO
+**Status:** IN PROGRESS
 **Effort:** Medium
 
 ### 3.1 Flaky Test Fix
 
 **Location:** `tests/integration/session-events-replay-on-connect.test.js`
+**Status:** COMPLETED (2026-01-20)
 
-#### Current Issue
+#### Problem Solved
 
-Test has potential timing issues with delay-based synchronization:
-```javascript
-// Wait for run to complete (mock backend completes quickly)
-await delay(2000);
-```
+The test `watch mode with replayOnConnect: last_run_completed` had a delay-based approach that would silently skip if the run wasn't completed in time. The issue was:
 
-The early return pattern in test `watch mode with replayOnConnect: last_run_completed` could cause flakiness if the mock backend timing varies.
+1. Mock backend doesn't auto-complete runs
+2. The original test used `await delay(2000)` then checked for `run_completed` event
+3. If not found, it silently returned (passed without testing the actual functionality)
 
-#### Implementation Steps
+#### Solution Implemented
 
-- [ ] **Step 1: Analyze timing issue**
-  - Review test to understand race condition points
-  - Document the exact failure scenario
+1. Refactored test to use `/admin/runs` API to create runs (provides runId and sessionId)
+2. Added `waitForRunStatus()` helper to poll for run state changes
+3. Used explicit Stop hook with `cp_run_id` for direct run reference
+4. Proper run completion flow: create → wait for 'running' → send Stop → wait for 'completed'
 
-- [ ] **Step 2: Implement event-based synchronization**
-  - Replace `await delay(2000)` with event-based waiting
-  - Wait for specific events (e.g., `run_completed`) instead of fixed delays
-  - Add timeout fallback to prevent hanging tests
+#### Key Insight
 
-- [ ] **Step 3: Verify fix**
-  - Run test multiple times locally (10+ runs)
-  - Consider adding to CI with multiple runs
+The Stop hook requires `cp_run_id` for reliable direct run reference. Without it, session routing may fail to find the active run. This applies to all tests that need to complete runs with mock backend.
+
+#### Why `cp_run_id` is Required
+
+- Session routing in `HookEventBus` is complex and has safety guards
+- Without `cp_run_id`, the hook relies on session lookup which can have timing issues
+- `cp_run_id` bypasses session routing and provides direct run reference
 
 ### 3.2 Shutdown Timeout Standardization
 

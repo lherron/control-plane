@@ -82,7 +82,7 @@ async function createSpace() {
 			'content-type': 'application/json',
 			'x-cp-token': token,
 		},
-		body: JSON.stringify({ spaceId, rootDir }),
+		body: JSON.stringify({ spaceId, rootDir, sessionBackend: { kind: 'mock' } }),
 	});
 	if (!res.ok) throw new Error(`Failed to create space: ${res.status}`);
 
@@ -228,87 +228,112 @@ describe('replay-on-connect', () => {
 		{ timeout: 20_000 },
 		async () => {
 			const { spaceId, rootDir } = await createSpace();
-			const producerGatewayId = `producer-${randomUUID().slice(0, 6)}`;
 			const watcherGatewayId = `watcher-${randomUUID().slice(0, 6)}`;
 
-			const producer = createClient(producerGatewayId);
+			// Helper to poll for run status
+			const waitForRunStatus = async (runId, statuses, timeoutMs = 5000) => {
+				const start = Date.now();
+				const target = new Set(Array.isArray(statuses) ? statuses : [statuses]);
+				for (;;) {
+					const res = await fetch(`${baseUrl}/admin/runs/${runId}`, {
+						headers: { 'x-cp-token': token },
+					});
+					if (res.ok) {
+						const payload = await res.json();
+						if (target.has(payload.status)) return payload;
+					}
+					if (Date.now() - start > timeoutMs) {
+						throw new Error(
+							`Timed out waiting for run ${runId} to reach ${[...target].join(', ')}`,
+						);
+					}
+					await delay(50);
+				}
+			};
+
+			// Create a run using admin API and complete it via hooks
+			// This is necessary because mock backend doesn't auto-complete runs
+			const headers = {
+				'Content-Type': 'application/json',
+				'x-cp-token': token,
+			};
+
+			// Create a detached run
+			const createRes = await fetch(`${baseUrl}/admin/runs`, {
+				method: 'POST',
+				headers,
+				body: JSON.stringify({
+					projectId: spaceId,
+					prompt: 'test prompt for last_run_completed',
+					mode: 'detached',
+					session: { policy: 'new', backendKind: 'mock' },
+				}),
+			});
+			assert.equal(createRes.status, 200, 'Failed to create run');
+			const { runId, sessionId } = await createRes.json();
+
+			// Wait for run to be running before we can send Stop hook
+			await waitForRunStatus(runId, 'running', 5000);
+
+			// Send Stop hook to complete the run
+			// Include cp_run_id for direct run reference (bypasses session routing)
+			const stopRes = await fetch(`${baseUrl}/hooks/event`, {
+				method: 'POST',
+				headers,
+				body: JSON.stringify({
+					meta: {
+						hookRunId: `itest-${randomUUID().slice(0, 8)}`,
+						pid: process.pid,
+						ts: Date.now(),
+					},
+					hook: {
+						hook_event_name: 'Stop',
+						projectId: spaceId,
+						session_id: sessionId,
+						cp_run_id: runId,
+						last_response: 'completed response',
+					},
+				}),
+			});
+			assert.ok(stopRes.ok, `Stop hook failed: ${stopRes.status}`);
+
+			// Wait for run to complete
+			await waitForRunStatus(runId, 'completed', 5000);
+
+			// Now a new watcher connects with last_run_completed
+			const watcher = createClient(watcherGatewayId);
 
 			try {
-				await producer.connect();
-				await once(producer, 'cp.hello');
+				await watcher.connect();
+				await once(watcher, 'cp.hello');
 
-				// Subscribe producer first
-				const producerAckP = once(producer, 'cp.session.subscribe.ack');
-				producer.send('gateway.session.subscribe', {
+				const watchAckP = once(watcher, 'cp.session.subscribe.ack');
+				watcher.send('gateway.session.subscribe', {
 					spaceId,
 					mode: 'watch',
+					streamId: 'main',
 					wantSnapshot: true,
-				});
-				await producerAckP;
-
-				// Collect events
-				const events = [];
-				producer.on('cp.session.event', (env) => events.push(env));
-
-				// Send input to create a run
-				producer.send('gateway.session.input', {
-					spaceId,
-					content: 'test prompt for last_run_completed',
+					replayOnConnect: { scope: 'last_run_completed' },
 				});
 
-				// Wait for run to complete (mock backend completes quickly)
-				await delay(2000);
-
-				// Find the completed run
-				const runCompletedEvent = events.find((e) => e.payload.event.type === 'run_completed');
-				if (!runCompletedEvent) {
-					// If not completed yet, skip this test (mock backend timing issue)
-					console.log('Run not completed yet, skipping last_run_completed test');
-					return;
-				}
-				const completedRunId = runCompletedEvent.payload.event.runId;
-
-				// Now a new watcher connects with last_run_completed
-				const watcher = createClient(watcherGatewayId);
-
-				try {
-					await watcher.connect();
-					await once(watcher, 'cp.hello');
-
-					const watchAckP = once(watcher, 'cp.session.subscribe.ack');
-					watcher.send('gateway.session.subscribe', {
-						spaceId,
-						mode: 'watch',
-						streamId: 'main',
-						wantSnapshot: true,
-						replayOnConnect: { scope: 'last_run_completed' },
-					});
-
-					const [ackEnv] = await watchAckP;
-					assert.equal(ackEnv.payload.spaceId, spaceId);
-					assert.equal(ackEnv.payload.mode, 'watch');
-					assert.ok(ackEnv.payload.snapshot, 'Snapshot should be present');
-					// Should have replay for the last completed run
-					assert.ok(
-						ackEnv.payload.snapshot.replay,
-						'Replay should be present for last_run_completed scope',
-					);
-					assert.ok(ackEnv.payload.snapshot.replay.length > 0, 'Replay should have events');
-					// All replayed events should be for the completed run
-					for (const entry of ackEnv.payload.snapshot.replay) {
-						if (entry.runId !== undefined) {
-							assert.equal(
-								entry.runId,
-								completedRunId,
-								'Replay events should be for completed run',
-							);
-						}
+				const [ackEnv] = await watchAckP;
+				assert.equal(ackEnv.payload.spaceId, spaceId);
+				assert.equal(ackEnv.payload.mode, 'watch');
+				assert.ok(ackEnv.payload.snapshot, 'Snapshot should be present');
+				// Should have replay for the last completed run
+				assert.ok(
+					ackEnv.payload.snapshot.replay,
+					'Replay should be present for last_run_completed scope',
+				);
+				assert.ok(ackEnv.payload.snapshot.replay.length > 0, 'Replay should have events');
+				// All replayed events should be for the completed run
+				for (const entry of ackEnv.payload.snapshot.replay) {
+					if (entry.runId !== undefined) {
+						assert.equal(entry.runId, runId, 'Replay events should be for completed run');
 					}
-				} finally {
-					watcher.close();
 				}
 			} finally {
-				producer.close();
+				watcher.close();
 				await fs.rm(rootDir, { recursive: true, force: true });
 			}
 		},

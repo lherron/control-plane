@@ -81,9 +81,13 @@ for await (const file of glob('tests/integration/*.test.js')) {
 	}
 }
 
+// Prepare environment: always remove deprecated ASP_HOME (use CP_SPACES_HOME instead)
+const testEnv = { ...process.env };
+testEnv.ASP_HOME = undefined;
+
 const child = spawn(process.execPath, ['--test', ...testFiles], {
 	stdio: 'inherit',
-	env: process.env,
+	env: testEnv,
 });
 
 child.on('exit', (code) => {
