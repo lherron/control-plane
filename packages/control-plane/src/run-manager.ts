@@ -204,7 +204,7 @@ export class RunManager {
 	 * Get Blaster status for a project, including active run and recent history.
 	 * Used by Master to answer "what are you working on?" questions.
 	 */
-	getBlasterStatus(projectId: ProjectId): BlasterStatus {
+	async getBlasterStatus(projectId: ProjectId): Promise<BlasterStatus> {
 		const now = Date.now();
 		const activeRun = this.getActiveRun(projectId);
 
@@ -242,9 +242,33 @@ export class RunManager {
 		recentRuns.sort((a, b) => b.completedAt - a.completedAt);
 		const topRecent = recentRuns.slice(0, 5);
 
+		// Query session backend for health status with timeout and error handling
+		let sessionHealthy = false;
+		try {
+			const statusPromise = this.deps.session.status(projectId);
+			const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000));
+			const sessionStatus = await Promise.race([statusPromise, timeoutPromise]);
+			if (sessionStatus === null) {
+				log.warn('session.health-check.timeout', {
+					message: 'Session backend health check timed out after 5s',
+					trace: { projectId },
+				});
+				sessionHealthy = false;
+			} else {
+				sessionHealthy = sessionStatus.healthy;
+			}
+		} catch (error) {
+			log.warn('session.health-check.failed', {
+				message: 'Session backend health check failed',
+				trace: { projectId },
+				err: { message: error instanceof Error ? error.message : String(error) },
+			});
+			sessionHealthy = false;
+		}
+
 		return {
 			session: {
-				healthy: true, // TODO: integrate with session backend health check
+				healthy: sessionHealthy,
 				projectId,
 			},
 			activeRun: activeRunInfo,

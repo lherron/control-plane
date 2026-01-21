@@ -5,8 +5,7 @@
 This document tracks implementation priorities for the Praesidium Control Plane. The control plane manages AI agent sessions, work items, project rosters, and related infrastructure.
 
 **Current Focus Areas:**
-1. Session health check integration - Operational reliability
-2. Test stability and coverage improvements - Code quality
+1. Test stability and coverage improvements - Code quality
 
 **Last Updated:** 2026-01-20
 
@@ -29,6 +28,13 @@ This document tracks implementation priorities for the Praesidium Control Plane.
 - [x] **ASP CP Refactor** - Clean separation between Control Plane and ASP
   - Spec deleted: `specs/asp-cp-refactor.md` (implemented)
 
+- [x] **Session Health Check Integration** - Integrated session backend health check with BlasterStatus
+  - Implementation: `packages/control-plane/src/run-manager.ts:207` (`getBlasterStatus` now async)
+  - Calls `sessionBackend.status()` to get actual health status
+  - 5-second timeout with graceful error handling (defaults to unhealthy on timeout/error)
+  - Tests: `packages/control-plane/src/tests/run-manager-health.test.ts`
+  - Why: Enables Master to make informed routing decisions based on actual backend health
+
 ### Admin Console
 - [x] **Phase 0-2** - Core admin UI functionality complete
   - Location: `packages/admin-ui/`
@@ -44,48 +50,7 @@ This document tracks implementation priorities for the Praesidium Control Plane.
 
 ---
 
-## Priority 1: Session Health Check Integration
-
-**Status:** TODO
-**Location:** `packages/control-plane/src/run-manager.ts:247`
-**Effort:** Small (~50 lines)
-
-### Current Issue
-
-The session backend health check is hardcoded to `true`:
-```typescript
-healthy: true, // TODO: integrate with session backend health check
-```
-
-This prevents the system from detecting unhealthy session backends, potentially routing work to unavailable backends.
-
-### Implementation Steps
-
-- [ ] **Step 1: Identify health check endpoint**
-  - Determine the session backend health check API
-  - Document expected response format
-  - Check if backend-specific (mock vs. real)
-
-- [ ] **Step 2: Implement health check call**
-  - File: `packages/control-plane/src/run-manager.ts`
-  - Add HTTP client call to session backend `/health` endpoint
-  - Handle timeouts appropriately (recommend 5s timeout)
-
-- [ ] **Step 3: Add error handling**
-  - Handle network failures gracefully (default to unhealthy on error)
-  - Add retry logic if appropriate
-  - Log health check failures at warn level
-
-- [ ] **Step 4: Add tests**
-  - File: `packages/control-plane/src/tests/run-manager-health.test.ts` (NEW)
-  - Mock health check endpoint
-  - Test healthy/unhealthy scenarios
-  - Test timeout handling
-  - Test network failure handling
-
----
-
-## Priority 3: Test Stability Improvements
+## Priority 1: Test Stability Improvements
 
 **Status:** TODO
 **Effort:** Medium
