@@ -11,9 +11,9 @@
 
 | Metric | Value |
 |--------|-------|
-| **Overall Progress** | 29% (9/31 tasks complete) |
-| **Current Phase** | Phase 2 In Progress |
-| **Next Action** | Create Session Injection API (2.3) |
+| **Overall Progress** | 42% (13/31 tasks complete) |
+| **Current Phase** | Phase 2 Complete, Phase 3 Ready |
+| **Next Action** | Internal Roster Tool Surface (3.1) |
 | **Blockers** | None |
 
 ### Phase Progress Summary
@@ -21,12 +21,12 @@
 | Phase | Priority | Status | Tasks |
 |-------|----------|--------|-------|
 | 1. Foundation | P0 | COMPLETE | 6/6 |
-| 2. Core Bridge | P0 | IN PROGRESS | 2/10 |
+| 2. Core Bridge | P0 | COMPLETE | 4/4 |
 | 3. Message Operations | P1 | NOT STARTED | 0/4 |
 | 4. Claims System | P1 | NOT STARTED | 0/1 |
 | 5. Admin API | P1 | NOT STARTED | 0/5 |
 | 6. Lifecycle Hooks | P1 | NOT STARTED | 0/4 |
-| 7. Testing | P0/P1 | PARTIAL | 3/12 |
+| 7. Testing | P0/P1 | PARTIAL | 5/12 |
 | 8. Documentation | P2 | NOT STARTED | 0/3 |
 
 ### Implementation Artifacts Status
@@ -34,13 +34,18 @@
 | Artifact | Status | Notes |
 |----------|--------|-------|
 | Migration 026-agentchat.ts | CREATED | agentchat_agents, agentchat_messages, agentchat_deliveries, agentchat_claims, agentchat_session_inbox tables |
-| src/agentchat/ directory | CREATED | types.ts, channel.ts, channel.test.ts, index.ts, bridge.ts, delivery-loop.ts |
+| src/agentchat/ directory | CREATED | types.ts, channel.ts, channel.test.ts, index.ts, bridge.ts, delivery-loop.ts, inject.ts, trigger.ts, inbox-context.ts |
 | AgentchatRepository | CREATED | Full CRUD for agents, messages, deliveries, claims, inbox |
 | AgentchatBridge | CREATED | Core class with sync, broadcast, DM, claim, release methods |
 | DeliveryLoop | CREATED | Polling loop with retry, backoff, max attempts |
+| Session Injection API | CREATED | createInjectFunction with session lookup, deduplication, turn triggering |
+| TurnTrigger | CREATED | Coalescing and rate limiting for agentchat.inbox runs |
+| InboxContextBuilder | CREATED | Formats and drains inbox messages for runs |
 | agentchat-bridge.test.ts | CREATED | 30 passing tests |
 | delivery-loop.test.ts | CREATED | 17 passing tests |
-| Admin API routes | NOT CREATED | Depends on bridge |
+| inject.test.ts | CREATED | 11 passing tests |
+| trigger.test.ts | CREATED | 10 passing tests |
+| Admin API routes | NOT CREATED | Depends on Phase 3 |
 
 ---
 
@@ -352,46 +357,33 @@ Implement the delivery loop per spec section 7.1.
 **Priority:** P0
 **Dependencies:** 2.1
 **Effort:** Medium
+**Status:** COMPLETE
 
 Implement the internal injection API per spec section 7.2.
 
-- [ ] Create injection function:
-  ```typescript
-  interface InjectAgentchatMessageRequest {
-    projectId: string;
-    memberId: string;
-    message: {
-      messageId: number;
-      channel: string;
-      kind: string;
-      fromAgent: string;
-      toAgent: string | null;
-      timestamp: string;
-      content: string;
-      meta?: Record<string, unknown> | null;
-    };
-    triggerTurn: boolean;
-    dedupeKey: string;  // e.g., `${channel}:${messageId}:${memberId}`
-  }
+- [x] Create injection function:
+  - `createInjectFunction()` factory returns inject function for DeliveryLoop
+  - Accepts `InjectParams`: projectId, memberId, message, agent, delivery
+  - Returns `InjectAttemptResult` with success, error, errorCode, shouldRetry
 
-  function injectAgentchatMessage(req: InjectAgentchatMessageRequest): InjectResult;
-  ```
+- [x] Implement idempotent injection:
+  - Builds `dedupeKey` as `${channel}:${messageId}:${memberId}`
+  - Uses `agentchatRepo.injectToInbox()` which handles deduplication
+  - Returns success=true even on dedupe (idempotent)
 
-- [ ] Implement idempotent injection:
-  - Check `session_inbox` for existing `dedupeKey`
-  - If exists, return early (no duplicate)
-  - If not, insert into `session_inbox`
+- [x] Implement session lookup:
+  - Gets sessionId from `agent.metadata.sessionId`
+  - Verifies session exists and is active via `sessionRepo.getSession()`
+  - Returns `session_missing` error with `shouldRetry=true` if not found/inactive
 
-- [ ] Implement session lookup:
-  - Get member's active session from roster
-  - If no active session, return `session_missing` error
+- [x] Implement turn triggering (if `triggerTurn=true`):
+  - Determines trigger policy based on message kind (DM=true, others=false)
+  - Respects explicit `triggerTurn` in message meta
+  - Calls `TurnTrigger.triggerTurn()` for coalescing and rate limiting
 
-- [ ] Implement turn triggering (if `triggerTurn=true`):
-  - Enqueue run with `kind = "agentchat.inbox"`
-  - Apply coalescing rule (see 2.4)
-
-**Files to create:**
-- `packages/control-plane/src/agentchat/inject.ts` (new)
+**Files created:**
+- `packages/control-plane/src/agentchat/inject.ts`
+- `packages/control-plane/src/tests/inject.test.ts` (11 tests)
 
 ---
 
@@ -400,40 +392,35 @@ Implement the internal injection API per spec section 7.2.
 **Priority:** P0
 **Dependencies:** 2.3
 **Effort:** Medium
+**Status:** COMPLETE
 
 Implement turn triggering per spec section 8.
 
-- [ ] Implement trigger policy:
-  ```typescript
-  function shouldTriggerTurn(kind: string, explicitTrigger?: boolean): boolean {
-    if (explicitTrigger !== undefined) return explicitTrigger;
-    if (kind === 'dm') return true;  // DMs trigger by default
-    return false;  // Broadcasts, claims don't trigger by default
-  }
-  ```
+- [x] Implement trigger policy:
+  - `determineTriggerPolicy()` in inject.ts checks message kind and meta.triggerTurn
+  - DMs default to `triggerTurn=true`, broadcasts/claims default to `false`
+  - Explicit `meta.triggerTurn` overrides default
 
-- [ ] Implement coalescing (spec section 8.2):
-  - Track pending `agentchat.inbox` runs per member
-  - If run already queued/in-flight, don't queue another
-  - Message is in inbox; existing run will process it
+- [x] Implement coalescing (spec section 8.2):
+  - `TurnTrigger` class tracks pending runs per member (`projectId:memberId`)
+  - Checks `getActiveRunForSession()` for active `agentchat.inbox` runs
+  - Returns `{ coalesced: true }` if run already in progress
 
-- [ ] Implement rate limiting:
-  - Track `maxAgentchatTurnsPerMinute` per member (configurable, default: 10)
-  - If exceeded, inject message but set `triggerTurn=false`
-  - Log rate limit events
+- [x] Implement rate limiting:
+  - `maxTurnsPerMinute` configurable (default: 10)
+  - Tracks timestamps per member, filters to last 60s
+  - Returns `{ rateLimited: true }` if exceeded
 
-- [ ] Implement inbox context building (spec section 8.3):
-  - On `agentchat.inbox` run start, drain `session_inbox`
-  - Format messages with guard prefix:
-    ```
-    # [agentchat] dm from rm-coord-001 (msg 123):
-    Please implement X...
-    ```
-  - Mark inbox entries as consumed after presenting
+- [x] Implement inbox context building (spec section 8.3):
+  - `InboxContextBuilder.buildAndConsume()` drains unconsumed inbox
+  - Formats with guard prefix: `# [agentchat] dm from {agent} (msg {id}):`
+  - Marks entries consumed after formatting
+  - Handles content truncation for large messages
 
-**Files to create:**
-- `packages/control-plane/src/agentchat/trigger.ts` (new)
-- `packages/control-plane/src/agentchat/inbox-context.ts` (new)
+**Files created:**
+- `packages/control-plane/src/agentchat/trigger.ts` (TurnTrigger class)
+- `packages/control-plane/src/agentchat/inbox-context.ts` (InboxContextBuilder class)
+- `packages/control-plane/src/tests/trigger.test.ts` (10 tests)
 
 ---
 

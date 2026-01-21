@@ -57,3 +57,24 @@ export type {
 	InjectAttemptResult,
 	InjectFunction,
 } from './delivery-loop.js';
+
+// Injection API
+export { createInjectFunction, truncateContent } from './inject.js';
+export type { CreateInjectFunctionDeps, InjectParams as InjectFunctionParams } from './inject.js';
+
+// Turn Triggering
+export { TurnTrigger } from './trigger.js';
+export type {
+	TurnTriggerDeps,
+	TriggerResult,
+	TriggerTurnParams,
+	TriggerRunManager,
+} from './trigger.js';
+
+// Inbox Context
+export { InboxContextBuilder } from './inbox-context.js';
+export type {
+	InboxContextBuilderDeps,
+	InboxContextResult,
+	FormattedInboxMessage,
+} from './inbox-context.js';
