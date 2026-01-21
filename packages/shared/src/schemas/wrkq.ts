@@ -200,6 +200,7 @@ export const taskListItemSchema = z.object({
 	run_status: taskRunStatusSchema.nullable().optional(),
 	blocked_by: z.array(blockingTaskReferenceSchema),
 	description: z.string().optional(),
+	specification: z.string().optional(),
 });
 
 export type TaskListItem = z.infer<typeof taskListItemSchema>;
@@ -320,6 +321,7 @@ export const taskDetailSchema = z.object({
 	labels: z.array(z.string()),
 	meta: z.record(z.unknown()),
 	description: z.string(),
+	specification: z.string(),
 	etag: z.number(),
 	created_at: z.string(),
 	updated_at: z.string(),
@@ -371,6 +373,7 @@ export const createTaskRequestSchema = z.object({
 	slug: z.string().optional(),
 	title: z.string().min(1),
 	description: z.string().optional(),
+	specification: z.string().optional(),
 	state: taskStateSchema.optional(),
 	priority: z.number().int().optional(),
 	kind: taskKindSchema.optional(),
@@ -396,6 +399,7 @@ export type CreateTaskRequest = z.infer<typeof createTaskRequestSchema>;
 export const updateTaskRequestSchema = z.object({
 	title: z.string().min(1).optional(),
 	description: z.string().optional(),
+	specification: z.string().optional(),
 	state: taskStateSchema.optional(),
 	priority: z.number().int().optional(),
 	kind: taskKindSchema.optional(),
@@ -473,6 +477,8 @@ export const taskListQuerySchema = z.object({
 	limit: z.coerce.number().min(1).max(500).default(200),
 	includeDescription: z.coerce.boolean().default(false),
 	includeDescriptionLines: z.coerce.number().min(1).max(100).optional(),
+	includeSpecification: z.coerce.boolean().default(false),
+	includeSpecificationLines: z.coerce.number().min(1).max(100).optional(),
 });
 
 export type TaskListQuery = z.infer<typeof taskListQuerySchema>;

@@ -67,6 +67,10 @@ export class RunStarter {
 			typeof sessionRecord?.backend?.config?.aspTargetName === 'string'
 				? sessionRecord.backend.config.aspTargetName
 				: undefined;
+		const sessionModel =
+			typeof sessionRecord?.backend?.config?.model === 'string'
+				? sessionRecord.backend.config.model
+				: undefined;
 
 		try {
 			await this.deps.session.ensureStarted(project, sessionRecord);
@@ -113,7 +117,7 @@ export class RunStarter {
 			workItemId: run.workItemId,
 			kind: run.kind,
 			role: run.roleName,
-			model: agentConfig.model,
+			model: sessionModel ?? agentConfig.model,
 			backendKind: backendKindOverride,
 			aspTargetName: sessionTargetName ?? agentConfig.aspTarget?.targetName,
 		});

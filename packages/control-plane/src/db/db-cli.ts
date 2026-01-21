@@ -95,6 +95,7 @@ export function getDbStatus(cfg: ControlPlaneConfig): DbStatus {
 		const tables = [
 			'projects',
 			'bindings',
+			'project_rosters',
 			'sessions',
 			'runs',
 			'recordings',

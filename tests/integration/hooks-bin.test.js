@@ -108,7 +108,7 @@ before(async () => {
 
 	await cpFetchJson(baseUrl, token, '/admin/spaces', {
 		method: 'POST',
-		body: { spaceId, rootDir },
+		body: { spaceId, rootDir, sessionBackend: { kind: 'mock' } },
 	});
 });
 

@@ -81,7 +81,12 @@ async function createSpace() {
 			'content-type': 'application/json',
 			'x-cp-token': token,
 		},
-		body: JSON.stringify({ spaceId, rootDir, permissionPolicy: { alwaysAllowTools: [] } }),
+		body: JSON.stringify({
+			spaceId,
+			rootDir,
+			permissionPolicy: { alwaysAllowTools: [] },
+			sessionBackend: { kind: 'mock' },
+		}),
 	});
 	if (!res.ok) throw new Error(`Failed to create space: ${res.status}`);
 

@@ -56,6 +56,121 @@ export const ProjectListResponseSchema = z.union([
 	z.object({ projects: z.array(ProjectConfigSchema) }).passthrough(),
 ]);
 
+const RosterMemberModelSchema = z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']);
+
+const RosterMemberBackendKindSchema = z.enum(['asp', 'mock', 'playback']);
+
+const RosterMemberStateSchema = z.enum(['active', 'paused', 'retired']);
+
+const RosterMemberActorSchema = z.union([
+	z.object({ kind: z.literal('system'), name: z.string() }),
+	z.object({ kind: z.literal('agent'), memberId: z.string() }),
+	z.object({
+		kind: z.literal('human'),
+		actorSlug: z.string().optional(),
+		userId: z.string().optional(),
+	}),
+]);
+
+const ProjectRosterMemberSessionSchema = z.object({
+	activeSessionId: z.string().nullable(),
+	priorSessionIds: z.array(z.string()).optional(),
+});
+
+const ProjectRosterMemberSchema = z
+	.object({
+		memberId: z.string(),
+		roleName: z.string(),
+		persona: z.string(),
+		agentTarget: z.string(),
+		model: RosterMemberModelSchema.optional(),
+		backendKind: RosterMemberBackendKindSchema.optional(),
+		session: ProjectRosterMemberSessionSchema,
+		state: RosterMemberStateSchema,
+		createdAt: z.number(),
+		createdBy: RosterMemberActorSchema,
+		updatedAt: z.number().optional(),
+		updatedBy: RosterMemberActorSchema.optional(),
+	})
+	.passthrough();
+
+const ProjectRosterSchema = z
+	.object({
+		v: z.literal(1),
+		rev: z.number(),
+		coordinatorMemberId: z.null(),
+		members: z.array(ProjectRosterMemberSchema),
+		createdAt: z.number(),
+		updatedAt: z.number(),
+	})
+	.passthrough();
+
+const ProjectRosterViewSchema = z
+	.object({
+		members: z.array(
+			z
+				.object({
+					memberId: z.string(),
+					roleName: z.string(),
+					persona: z.string(),
+					agentTarget: z.string(),
+					state: RosterMemberStateSchema,
+					session: z.object({
+						activeSessionId: z.string().nullable(),
+						sessionStatus: z.string(),
+						lastActivityAt: z.number().optional(),
+					}),
+					run: z.object({
+						activeRunId: z.string().optional(),
+						activeRunStatus: z.string().optional(),
+						lastCompletedRunId: z.string().optional(),
+						lastOutcome: z.string().optional(),
+						awaitingPermission: z.boolean(),
+					}),
+				})
+				.passthrough(),
+		),
+	})
+	.passthrough();
+
+export const ProjectRosterResponseSchema = z
+	.object({
+		roster: ProjectRosterSchema.nullable(),
+		view: ProjectRosterViewSchema,
+	})
+	.passthrough();
+
+export const ProjectRosterUpsertResponseSchema = z
+	.object({
+		created: z.boolean(),
+		roster: ProjectRosterSchema,
+		member: ProjectRosterMemberSchema,
+	})
+	.passthrough();
+
+export const ProjectRosterSessionClearResponseSchema = z
+	.object({
+		roleName: z.string(),
+		memberId: z.string(),
+		cleared: z.boolean(),
+		previousSessionId: z.string().nullable(),
+		roster: ProjectRosterSchema,
+	})
+	.passthrough();
+
+export const ProjectRosterTurnResponseSchema = z
+	.object({
+		runId: z.string(),
+		sessionId: z.string(),
+		status: z.string(),
+		projectId: z.string(),
+		roleName: z.string(),
+		memberId: z.string(),
+		kind: z.string(),
+		workspaceId: z.string(),
+	})
+	.passthrough();
+
 export const ConversationRefSchema = z
 	.object({
 		kind: z.enum(['discord', 'slack', 'terminal', 'macos', 'web']),

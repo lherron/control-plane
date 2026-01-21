@@ -90,7 +90,11 @@ test('POST /admin/runs creates detached session and rejects resume before comple
 	const createSpace = await fetch(`${baseUrl}/admin/spaces`, {
 		method: 'POST',
 		headers,
-		body: JSON.stringify({ projectId: 'batch-proj', rootDir: projectRoot }),
+		body: JSON.stringify({
+			projectId: 'batch-proj',
+			rootDir: projectRoot,
+			sessionBackend: { kind: 'mock' },
+		}),
 	});
 	assert.equal(createSpace.status, 200);
 
@@ -149,7 +153,7 @@ test('POST /admin/runs with session.name sets session name', async () => {
 	const createSpace = await fetch(`${baseUrl}/admin/spaces`, {
 		method: 'POST',
 		headers,
-		body: JSON.stringify({ projectId, rootDir: projectRoot }),
+		body: JSON.stringify({ projectId, rootDir: projectRoot, sessionBackend: { kind: 'mock' } }),
 	});
 	assert.equal(createSpace.status, 200);
 
@@ -210,7 +214,7 @@ test('POST /admin/runs can resume after completion', async () => {
 	const createSpace = await fetch(`${baseUrl}/admin/spaces`, {
 		method: 'POST',
 		headers,
-		body: JSON.stringify({ projectId, rootDir: projectRoot }),
+		body: JSON.stringify({ projectId, rootDir: projectRoot, sessionBackend: { kind: 'mock' } }),
 	});
 	assert.equal(createSpace.status, 200);
 

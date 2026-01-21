@@ -75,6 +75,30 @@ curl -s 'http://127.0.0.1:18420/admin/wrkq/<projectId>/tasks/<taskId>' -H 'x-cp-
 
 **Note:** Dev stack uses port 18420, stable stack uses port 8420.
 
+### Work Items
+
+Work items link wrkq tasks to control-plane for role-based execution tracking. To create a work item from a wrkq task:
+
+```bash
+# 1. Get the task UUID from wrkq
+wrkq cat T-00123
+# Note the uuid field from output
+
+# 2. Create work item via API
+curl -s 'http://127.0.0.1:18420/admin/work-items/by-wrkq' \
+  -H 'x-cp-token: dev' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "projectId": "<cp-project-id>",
+    "sourceRef": {
+      "dbPath": "/Users/lherron/praesidium/var/db/wrkq.db",
+      "taskUuid": "<task-uuid-from-step-1>"
+    }
+  }' | jq .
+```
+
+**Note:** The `projectId` is the control-plane project ID (e.g., `control-plane`, `wrkq`, `rex-bootstrap`), not the wrkq project ID (e.g., `P-00015`). Use `curl -s 'http://127.0.0.1:18420/admin/projects' -H 'x-cp-token: dev' | jq '.[].projectId'` to list valid project IDs.
+
 ### Running Tests
 
 ```bash

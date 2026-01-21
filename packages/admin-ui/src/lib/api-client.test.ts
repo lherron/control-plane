@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+	askProject,
 	createProjectCode,
 	dematerializeProject,
 	getProjectIntegrity,
+	getProjectRoster,
 	listProjects,
 	materializeProject,
 	previewSessionPrompt,
@@ -152,5 +154,42 @@ describe('api-client', () => {
 		expect(url).toBe('/admin/sessions/sess-1/prompt/preview');
 		expect(options?.method).toBe('POST');
 		expect(options?.body).toBe(JSON.stringify({ userPrompt: 'test prompt' }));
+	});
+
+	it('fetches project roster', async () => {
+		fetchMock.mockResolvedValueOnce(
+			jsonResponse({
+				roster: null,
+				view: { members: [] },
+			}),
+		);
+
+		await getProjectRoster('proj-5');
+
+		const [url, options] = fetchMock.mock.calls[0];
+		expect(url).toBe('/admin/projects/proj-5/roster');
+		expect(options?.method).toBeUndefined();
+	});
+
+	it('asks project via POST', async () => {
+		fetchMock.mockResolvedValueOnce(
+			jsonResponse({
+				runId: 'run-1',
+				sessionId: 'session-1',
+				status: 'queued',
+				projectId: 'proj-6',
+				roleName: 'oracle',
+				memberId: 'member-1',
+				kind: 'ask',
+				workspaceId: 'proj-6',
+			}),
+		);
+
+		await askProject('proj-6', { prompt: 'What changed?' });
+
+		const [url, options] = fetchMock.mock.calls[0];
+		expect(url).toBe('/admin/projects/proj-6/ask');
+		expect(options?.method).toBe('POST');
+		expect(options?.body).toBe(JSON.stringify({ prompt: 'What changed?' }));
 	});
 });

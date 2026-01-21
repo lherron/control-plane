@@ -38,8 +38,9 @@ export class HookEventBus {
 
 	isHookAllowed(projectId: ProjectId, hook: Record<string, unknown>): boolean {
 		const space = this.deps.registry.getProject(projectId);
-		const isPlayback = space?.sessionBackend?.kind === 'playback';
-		if (isPlayback) return true;
+		const backendKind = space?.sessionBackend?.kind;
+		// Allow hooks for playback (recordings) and mock (testing)
+		if (backendKind === 'playback' || backendKind === 'mock') return true;
 		const cpRunId = typeof hook.cp_run_id === 'string' ? hook.cp_run_id : undefined;
 		const cpTerminalId = typeof hook.cp_terminal_id === 'string' ? hook.cp_terminal_id : undefined;
 		return Boolean(cpRunId || cpTerminalId);

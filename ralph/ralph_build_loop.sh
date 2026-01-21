@@ -4,7 +4,7 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
-MAX=${1:-0}
+MAX=${1:-5}
 ITER=0
 BRANCH=$(git branch --show-current)
 ASP="bun run /Users/lherron/praesidium/agent-spaces/packages/cli/bin/asp.js"

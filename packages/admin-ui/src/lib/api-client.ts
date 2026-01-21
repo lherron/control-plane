@@ -6,6 +6,7 @@ import type {
 	Gateway,
 	HarnessCapabilities,
 	InjectionResult,
+	ProjectAskRequest,
 	ProjectCode,
 	ProjectCodeRegistry,
 	ProjectCodeResult,
@@ -13,6 +14,12 @@ import type {
 	ProjectDematerializeResponse,
 	ProjectDetail,
 	ProjectMaterializeResponse,
+	ProjectRosterResponse,
+	ProjectRosterRoleUpsertRequest,
+	ProjectRosterSessionClearResponse,
+	ProjectRosterTurnRequest,
+	ProjectRosterTurnResponse,
+	ProjectRosterUpsertResponse,
 	PromptContext,
 	PromptHistoryEntry,
 	PromptPatch,
@@ -42,6 +49,10 @@ import {
 	ProjectDematerializeResponseSchema,
 	ProjectListResponseSchema,
 	ProjectMaterializeResponseSchema,
+	ProjectRosterResponseSchema,
+	ProjectRosterSessionClearResponseSchema,
+	ProjectRosterTurnResponseSchema,
+	ProjectRosterUpsertResponseSchema,
 	PromptContextSchema,
 	PromptHistoryEntrySchema,
 	PromptPatchRecordSchema,
@@ -254,6 +265,71 @@ export async function getProjectDetail(projectId: string): Promise<ProjectDetail
 			lastActivity: lastActivityNormalized,
 		},
 	};
+}
+
+export async function getProjectRoster(projectId: string): Promise<ProjectRosterResponse> {
+	return fetchWithAuth<ProjectRosterResponse>(
+		`/admin/projects/${encodeURIComponent(projectId)}/roster`,
+		{},
+		ProjectRosterResponseSchema,
+	);
+}
+
+export async function upsertProjectRosterRole(
+	projectId: string,
+	roleName: string,
+	payload: ProjectRosterRoleUpsertRequest,
+): Promise<ProjectRosterUpsertResponse> {
+	return fetchWithAuth<ProjectRosterUpsertResponse>(
+		`/admin/projects/${encodeURIComponent(projectId)}/roster/roles/${encodeURIComponent(roleName)}`,
+		{
+			method: 'PUT',
+			body: JSON.stringify(payload),
+		},
+		ProjectRosterUpsertResponseSchema,
+	);
+}
+
+export async function clearProjectRosterRoleSession(
+	projectId: string,
+	roleName: string,
+): Promise<ProjectRosterSessionClearResponse> {
+	return fetchWithAuth<ProjectRosterSessionClearResponse>(
+		`/admin/projects/${encodeURIComponent(projectId)}/roster/roles/${encodeURIComponent(roleName)}/session`,
+		{
+			method: 'DELETE',
+		},
+		ProjectRosterSessionClearResponseSchema,
+	);
+}
+
+export async function runProjectRosterTurn(
+	projectId: string,
+	roleName: string,
+	payload: ProjectRosterTurnRequest,
+): Promise<ProjectRosterTurnResponse> {
+	return fetchWithAuth<ProjectRosterTurnResponse>(
+		`/admin/projects/${encodeURIComponent(projectId)}/roster/roles/${encodeURIComponent(roleName)}/turn`,
+		{
+			method: 'POST',
+			body: JSON.stringify(payload),
+		},
+		ProjectRosterTurnResponseSchema,
+	);
+}
+
+export async function askProject(
+	projectId: string,
+	payload: ProjectAskRequest,
+): Promise<ProjectRosterTurnResponse> {
+	return fetchWithAuth<ProjectRosterTurnResponse>(
+		`/admin/projects/${encodeURIComponent(projectId)}/ask`,
+		{
+			method: 'POST',
+			body: JSON.stringify(payload),
+		},
+		ProjectRosterTurnResponseSchema,
+	);
 }
 
 // =============================================================================

@@ -4,7 +4,7 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
-MAX=${1:-0}
+MAX=${1:-2}
 ITER=0
 BRANCH=$(git branch --show-current)
 

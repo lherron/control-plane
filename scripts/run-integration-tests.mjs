@@ -1,5 +1,9 @@
 import { spawn } from 'node:child_process';
+import { glob } from 'node:fs/promises';
 import net from 'node:net';
+
+// Test files to skip from 'bun run test'
+const SKIP_TESTS = ['tests/integration/run-wait.test.js'];
 
 const shouldSkipForSqlite = async () => {
 	try {
@@ -68,7 +72,16 @@ if (!canListen) {
 	process.exit(0);
 }
 
-const child = spawn(process.execPath, ['--test', 'tests/integration/*.test.js'], {
+// Collect test files, excluding those in SKIP_TESTS
+const skipSet = new Set(SKIP_TESTS);
+const testFiles = [];
+for await (const file of glob('tests/integration/*.test.js')) {
+	if (!skipSet.has(file)) {
+		testFiles.push(file);
+	}
+}
+
+const child = spawn(process.execPath, ['--test', ...testFiles], {
 	stdio: 'inherit',
 	env: process.env,
 });

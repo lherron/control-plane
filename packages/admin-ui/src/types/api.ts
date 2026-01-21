@@ -264,6 +264,154 @@ export interface ProjectDetail extends ProjectConfig {
 }
 
 // =============================================================================
+// Project Roster + Ask
+// =============================================================================
+
+export type RosterMemberModel = 'haiku' | 'sonnet' | 'opus' | 'opus-4-5';
+
+export type RosterMemberBackendKind = 'asp' | 'mock' | 'playback';
+
+export type RosterMemberState = 'active' | 'paused' | 'retired';
+
+export type RosterMemberActor =
+	| { kind: 'system'; name: string }
+	| { kind: 'agent'; memberId: string }
+	| { kind: 'human'; actorSlug?: string; userId?: string };
+
+export interface ProjectRosterMemberSession {
+	activeSessionId: string | null;
+	priorSessionIds?: string[];
+}
+
+export interface ProjectRosterMember {
+	memberId: string;
+	roleName: string;
+	persona: string;
+	agentTarget: string;
+	model?: RosterMemberModel;
+	backendKind?: RosterMemberBackendKind;
+	session: ProjectRosterMemberSession;
+	state: RosterMemberState;
+	createdAt: number;
+	createdBy: RosterMemberActor;
+	updatedAt?: number;
+	updatedBy?: RosterMemberActor;
+}
+
+export interface ProjectRoster {
+	v: 1;
+	rev: number;
+	coordinatorMemberId: null;
+	members: ProjectRosterMember[];
+	createdAt: number;
+	updatedAt: number;
+}
+
+export interface ProjectRosterView {
+	members: Array<{
+		memberId: string;
+		roleName: string;
+		persona: string;
+		agentTarget: string;
+		state: RosterMemberState;
+		session: {
+			activeSessionId: string | null;
+			sessionStatus: string;
+			lastActivityAt?: number;
+		};
+		run: {
+			activeRunId?: string;
+			activeRunStatus?: string;
+			lastCompletedRunId?: string;
+			lastOutcome?: string;
+			awaitingPermission: boolean;
+		};
+	}>;
+}
+
+export interface ProjectRosterResponse {
+	roster: ProjectRoster | null;
+	view: ProjectRosterView;
+}
+
+export interface ProjectRosterUpsertResponse {
+	created: boolean;
+	roster: ProjectRoster;
+	member: ProjectRosterMember;
+}
+
+export interface ProjectRosterSessionClearResponse {
+	roleName: string;
+	memberId: string;
+	cleared: boolean;
+	previousSessionId: string | null;
+	roster: ProjectRoster;
+}
+
+export type ProjectRosterSessionPolicy = 'new' | 'resume-or-new';
+
+export interface ProjectRosterRoleUpsertRequest {
+	persona?: string;
+	agentTarget?: string;
+	model?: RosterMemberModel;
+	backendKind?: RosterMemberBackendKind;
+	state?: RosterMemberState;
+}
+
+export interface ProjectRosterRoleEnsureRequest {
+	persona?: string;
+	agentTarget?: string;
+	model?: RosterMemberModel;
+	backendKind?: RosterMemberBackendKind;
+}
+
+export interface ProjectRosterRunAttachment {
+	kind: 'url' | 'file';
+	url?: string;
+	filename?: string;
+	contentType?: string;
+	sizeBytes?: number;
+	sha256?: string;
+}
+
+export interface ProjectRosterTurnRequest {
+	kind?: string;
+	prompt: string;
+	parentRunId?: string;
+	workspaceId?: string;
+	session?: {
+		policy?: ProjectRosterSessionPolicy;
+	};
+	metadata?: Record<string, string>;
+	attachments?: ProjectRosterRunAttachment[];
+	env?: Record<string, string>;
+}
+
+export interface ProjectAskRequest {
+	prompt: string;
+	roleName?: string;
+	kind?: string;
+	session?: {
+		policy?: ProjectRosterSessionPolicy;
+	};
+	ensureRole?: ProjectRosterRoleEnsureRequest;
+	attachments?: ProjectRosterRunAttachment[];
+	metadata?: Record<string, string>;
+	env?: Record<string, string>;
+}
+
+export interface ProjectRosterTurnResponse {
+	runId: string;
+	sessionId: string;
+	status: RunStatus;
+	projectId: string;
+	roleName: string;
+	memberId: string;
+	kind: string;
+	workspaceId: string;
+}
+
+// =============================================================================
 // Project Code + Catalog Types
 // =============================================================================
 

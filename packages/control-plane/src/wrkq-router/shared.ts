@@ -171,6 +171,7 @@ export type WrkqCatTask = {
 	labels?: string | string[];
 	meta?: string | Record<string, unknown> | null;
 	description?: string;
+	specification?: string;
 	etag: number;
 	created_at: string;
 	updated_at: string;
@@ -712,6 +713,16 @@ export function truncateDescriptionToLines(
 	return lines.join('\n') || undefined;
 }
 
+export function truncateSpecificationToLines(
+	text: string | undefined,
+	maxLines?: number,
+): string | undefined {
+	if (!text) return undefined;
+	if (maxLines === undefined) return text;
+	const lines = text.split('\n').slice(0, maxLines);
+	return lines.join('\n') || undefined;
+}
+
 export async function listProjectTasks(
 	wrkqCli: WrkqCli,
 	registry: IProjectRepository,
@@ -766,6 +777,10 @@ export async function listProjectTasks(
 	// Determine if description should be included
 	const includeDescription =
 		query.includeDescriptionLines !== undefined || query.includeDescription;
+
+	// Determine if specification should be included
+	const includeSpecification =
+		query.includeSpecificationLines !== undefined || query.includeSpecification;
 
 	return sorted.map((task) => {
 		const detail = detailMap.get(task.uuid);
@@ -831,6 +846,14 @@ export async function listProjectTasks(
 						description: truncateDescriptionToLines(
 							detail?.description,
 							query.includeDescriptionLines,
+						),
+					}
+				: {}),
+			...(includeSpecification
+				? {
+						specification: truncateSpecificationToLines(
+							detail?.specification,
+							query.includeSpecificationLines,
 						),
 					}
 				: {}),
@@ -960,6 +983,7 @@ export async function fetchTaskDetail(
 		labels: parseLabels(task.labels),
 		meta: normalizeMeta(task.meta),
 		description: task.description ?? '',
+		specification: task.specification ?? '',
 		etag: Number(task.etag),
 		created_at: task.created_at,
 		updated_at: task.updated_at,
