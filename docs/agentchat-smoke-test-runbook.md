@@ -273,7 +273,7 @@ DM_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
     \"kind\": \"dm\",
     \"fromAgent\": \"$AGENT1\",
     \"toAgent\": \"$AGENT2\",
-    \"content\": \"Please implement the authentication module. Start with src/auth.ts.\",
+    \"content\": \"This is a test DM. No action needed.\",
     \"triggerTurn\": false
   }")
 echo "$DM_RESULT" | jq .
@@ -430,9 +430,9 @@ CLAIM_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/claims" 
   -H 'Content-Type: application/json' \
   -d "{
     \"agent\": \"$AGENT1\",
-    \"path\": \"src/auth.ts\",
+    \"path\": \"test/smoke.txt\",
     \"scope\": \"exclusive\",
-    \"note\": \"Implementing authentication module\"
+    \"note\": \"Smoke test claim\"
   }")
 echo "$CLAIM_RESULT" | jq .
 ```
@@ -442,9 +442,9 @@ echo "$CLAIM_RESULT" | jq .
 {
   "claim": {
     "agent": "<agent-id>",
-    "path": "src/auth.ts",
+    "path": "test/smoke.txt",
     "scope": "exclusive",
-    "note": "Implementing authentication module"
+    "note": "Smoke test claim"
   },
   "messageId": ...
 }
@@ -466,9 +466,9 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/claims" -H "$TOKEN" | jq .
   "claims": [
     {
       "agent": "<agent-id>",
-      "path": "src/auth.ts",
+      "path": "test/smoke.txt",
       "scope": "exclusive",
-      "note": "Implementing authentication module"
+      "note": "Smoke test claim"
     }
   ]
 }
@@ -484,7 +484,7 @@ curl -s -X DELETE "$BASE/admin/projects/$PROJECT/agentchat/claims" \
   -H 'Content-Type: application/json' \
   -d "{
     \"agent\": \"$AGENT1\",
-    \"path\": \"src/auth.ts\"
+    \"path\": \"test/smoke.txt\"
   }" | jq .
 ```
 
