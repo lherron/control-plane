@@ -548,4 +548,27 @@ export class AgentchatRepositoryDb implements IAgentchatRepository {
 			.prepare(`UPDATE agentchat_session_inbox SET consumed = 1 WHERE id IN (${placeholders})`)
 			.run(...inboxIds);
 	}
+
+	// =========================================================================
+	// Retry Operations
+	// =========================================================================
+
+	resetFailedDeliveries(channel: string): number {
+		const now = Date.now();
+
+		// Reset failed deliveries for agents in the specified channel back to pending
+		// This uses a subquery to find deliveries where the recipient agent is in the channel
+		const result = this.db
+			.prepare(
+				`UPDATE agentchat_deliveries
+				SET status = 'pending', last_error = NULL, updated_at = ?
+				WHERE status = 'failed'
+				AND to_agent IN (
+					SELECT id FROM agentchat_agents WHERE channel = ?
+				)`,
+			)
+			.run(now, channel);
+
+		return result.changes;
+	}
 }

@@ -391,6 +391,17 @@ export class AgentchatBridge {
 		return this.agentchatRepo.getMessages(channel, opts);
 	}
 
+	/**
+	 * Reset failed deliveries for a project, allowing them to be retried.
+	 *
+	 * @param projectId - Project ID
+	 * @returns Number of deliveries reset to pending
+	 */
+	retryFailedDeliveries(projectId: string): number {
+		const channel = canonicalProjectChannel(projectId);
+		return this.agentchatRepo.resetFailedDeliveries(channel);
+	}
+
 	// =========================================================================
 	// Internal Helpers
 	// =========================================================================

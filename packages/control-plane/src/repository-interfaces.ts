@@ -974,4 +974,11 @@ export interface IAgentchatRepository {
 	 * Mark inbox entries as consumed.
 	 */
 	markInboxConsumed(inboxIds: number[]): void;
+
+	/**
+	 * Reset failed deliveries for a channel back to pending status.
+	 * This allows the delivery loop to retry them.
+	 * Returns the number of deliveries reset.
+	 */
+	resetFailedDeliveries(channel: string): number;
 }

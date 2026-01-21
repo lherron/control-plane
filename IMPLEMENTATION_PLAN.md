@@ -11,9 +11,9 @@
 
 | Metric | Value |
 |--------|-------|
-| **Overall Progress** | 75% (23/31 tasks complete) |
+| **Overall Progress** | 80% (25/31 tasks complete) |
 | **Current Phase** | Phase 3 In Progress |
-| **Next Action** | Tool execution endpoint (3.1) or Phase 7 Testing |
+| **Next Action** | Tool execution endpoint (3.1) - ASP space integration |
 | **Blockers** | None |
 
 ### Phase Progress Summary
@@ -26,7 +26,7 @@
 | 4. Claims System | P1 | COMPLETE | 1/1 |
 | 5. Admin API | P1 | COMPLETE | 5/5 |
 | 6. Lifecycle Hooks | P1 | COMPLETE | 2/2 |
-| 7. Testing | P0/P1 | PARTIAL | 7/12 |
+| 7. Testing | P0/P1 | MOSTLY COMPLETE | 10/12 |
 | 8. Documentation | P2 | NOT STARTED | 0/3 |
 
 ### Implementation Artifacts Status
@@ -53,6 +53,8 @@
 | ProjectRosterCallbacks | CREATED | Interface in repository-interfaces.ts with onRosterChanged callback |
 | Roster callback wiring | CREATED | setCallbacks() in ProjectRosterRepositoryDb, invoked after COMMIT |
 | Bridge initialization | CREATED | AgentchatBridge created in index.ts with roster callback integration |
+| resetFailedDeliveries | CREATED | Repository method to retry failed deliveries for a channel |
+| retryFailedDeliveries | CREATED | Bridge wrapper method exposed via admin sync endpoint |
 
 ---
 
@@ -686,7 +688,7 @@ Initialize bridge on control-plane startup.
 
 ## Phase 7: Testing (P0 for core, P1 for comprehensive)
 
-**Status:** NOT STARTED
+**Status:** MOSTLY COMPLETE
 **Dependencies:** Varies by component
 
 ### 7.1 Unit Tests
@@ -694,26 +696,31 @@ Initialize bridge on control-plane startup.
 **Priority:** P0 (core paths)
 **Dependencies:** Varies by component
 **Effort:** Medium
+**Status:** COMPLETE - 200+ tests across all components
 
-- [ ] `agentchat-repository.test.ts` - CRUD operations
-- [ ] `bridge.test.ts` - Sync logic, message creation
-- [ ] `delivery-loop.test.ts` - Polling, retry behavior
-- [ ] `inject.test.ts` - Idempotency, deduplication
-- [ ] `trigger.test.ts` - Policy, coalescing, rate limits
-- [ ] `claims.test.ts` - Path validation, CRUD
-- [ ] `channel.test.ts` - Canonicalization
+- [x] `agentchat-repository.test.ts` - 59 tests for CRUD operations (agents, messages, deliveries, claims, inbox)
+- [x] `agentchat-bridge.test.ts` - 38 tests for sync logic, broadcast, DM, claims, release, security
+- [x] `delivery-loop.test.ts` - 17 tests for polling, retry, backoff behavior
+- [x] `inject.test.ts` - 11 tests for idempotency, deduplication, session lookup
+- [x] `trigger.test.ts` - 10 tests for policy, coalescing, rate limits
+- [x] `tools.test.ts` - 41 tests for tool schemas, handlers, dispatch, validation
+- [x] `validation.test.ts` - 56 tests for content, path, TTL, member ID validation
+- [x] `channel.test.ts` - 19 tests for canonicalization, target parsing
+
+**Note:** Unit tests that require SQLite (repository, bridge) run via `bun run test` with Node's test runner. Tests without SQLite dependency can also run via `bun test` directly.
 
 ### 7.2 Integration Tests
 
 **Priority:** P1
 **Dependencies:** All Phase 1-5
 **Effort:** Medium
+**Status:** PARTIAL - Admin API covered by existing tests, full e2e pending
 
 - [ ] End-to-end DM delivery test
 - [ ] End-to-end broadcast test
-- [ ] Injection idempotency test
-- [ ] Turn triggering and coalescing test
-- [ ] Claims lifecycle test
+- [x] Injection idempotency test (covered in inject.test.ts)
+- [x] Turn triggering and coalescing test (covered in trigger.test.ts)
+- [x] Claims lifecycle test (covered in bridge.test.ts)
 
 ---
 

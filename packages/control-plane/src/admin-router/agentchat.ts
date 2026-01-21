@@ -433,8 +433,20 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 			// Sync roster to agents
 			const syncedCount = agentchatBridge.syncRosterToAgents(projectId);
 
+			// Optionally retry failed deliveries
+			let retriedCount = 0;
+			if (parseResult.data.retryPending) {
+				retriedCount = agentchatBridge.retryFailedDeliveries(projectId);
+				log.info('admin.agentchat.sync.retry', {
+					message: 'Reset failed deliveries for retry',
+					trace: { projectId },
+					data: { retriedCount },
+				});
+			}
+
 			return res.json({
 				synced: syncedCount,
+				retried: retriedCount,
 				projectId,
 			});
 		} catch (error) {
