@@ -11,9 +11,9 @@
 
 | Metric | Value |
 |--------|-------|
-| **Overall Progress** | 23% (7/31 tasks complete) |
+| **Overall Progress** | 29% (9/31 tasks complete) |
 | **Current Phase** | Phase 2 In Progress |
-| **Next Action** | Create DeliveryLoop class (2.2) |
+| **Next Action** | Create Session Injection API (2.3) |
 | **Blockers** | None |
 
 ### Phase Progress Summary
@@ -21,12 +21,12 @@
 | Phase | Priority | Status | Tasks |
 |-------|----------|--------|-------|
 | 1. Foundation | P0 | COMPLETE | 6/6 |
-| 2. Core Bridge | P0 | IN PROGRESS | 1/10 |
+| 2. Core Bridge | P0 | IN PROGRESS | 2/10 |
 | 3. Message Operations | P1 | NOT STARTED | 0/4 |
 | 4. Claims System | P1 | NOT STARTED | 0/1 |
 | 5. Admin API | P1 | NOT STARTED | 0/5 |
 | 6. Lifecycle Hooks | P1 | NOT STARTED | 0/4 |
-| 7. Testing | P0/P1 | PARTIAL | 2/12 |
+| 7. Testing | P0/P1 | PARTIAL | 3/12 |
 | 8. Documentation | P2 | NOT STARTED | 0/3 |
 
 ### Implementation Artifacts Status
@@ -34,10 +34,12 @@
 | Artifact | Status | Notes |
 |----------|--------|-------|
 | Migration 026-agentchat.ts | CREATED | agentchat_agents, agentchat_messages, agentchat_deliveries, agentchat_claims, agentchat_session_inbox tables |
-| src/agentchat/ directory | CREATED | types.ts, channel.ts, channel.test.ts, index.ts |
+| src/agentchat/ directory | CREATED | types.ts, channel.ts, channel.test.ts, index.ts, bridge.ts, delivery-loop.ts |
 | AgentchatRepository | CREATED | Full CRUD for agents, messages, deliveries, claims, inbox |
 | AgentchatBridge | CREATED | Core class with sync, broadcast, DM, claim, release methods |
+| DeliveryLoop | CREATED | Polling loop with retry, backoff, max attempts |
 | agentchat-bridge.test.ts | CREATED | 30 passing tests |
+| delivery-loop.test.ts | CREATED | 17 passing tests |
 | Admin API routes | NOT CREATED | Depends on bridge |
 
 ---
@@ -311,10 +313,11 @@ Create the bridge that connects roster members to agentchat.
 **Priority:** P0
 **Dependencies:** 2.1
 **Effort:** Medium
+**Status:** COMPLETE
 
 Implement the delivery loop per spec section 7.1.
 
-- [ ] Create `DeliveryLoop` class:
+- [x] Create `DeliveryLoop` class:
   ```typescript
   class DeliveryLoop {
     constructor(deps: {
@@ -328,18 +331,19 @@ Implement the delivery loop per spec section 7.1.
   }
   ```
 
-- [ ] Implement polling logic:
+- [x] Implement polling logic:
   - Poll `deliveries` for `pending` or `failed` where `to_agent` is active roster member
   - Attempt delivery via injection API
   - Update status and retry metadata
   - Backoff on repeated DB busy errors
 
-- [ ] Implement retry policy:
+- [x] Implement retry policy:
   - Exponential backoff up to max attempts
   - Classify errors: recipient inactive, session missing, transport error
 
-**Files to create:**
-- `packages/control-plane/src/agentchat/delivery-loop.ts` (new)
+**Files created:**
+- `packages/control-plane/src/agentchat/delivery-loop.ts`
+- `packages/control-plane/src/tests/delivery-loop.test.ts` (17 tests)
 
 ---
 

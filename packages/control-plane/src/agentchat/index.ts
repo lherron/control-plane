@@ -48,3 +48,12 @@ export {
 // Bridge
 export { AgentchatBridge } from './bridge.js';
 export type { AgentchatBridgeDeps } from './bridge.js';
+
+// Delivery Loop
+export { DeliveryLoop } from './delivery-loop.js';
+export type {
+	DeliveryLoopDeps,
+	DeliveryLoopStats,
+	InjectAttemptResult,
+	InjectFunction,
+} from './delivery-loop.js';
