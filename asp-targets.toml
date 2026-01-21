@@ -35,3 +35,7 @@ compose = ["space:default-reviewer@dev", "space:defaults@stable"]
 [targets.tester]
 description = "Testing role"
 compose = ["space:default-tester@dev", "space:defaults@stable"]
+
+[targets.smokey]
+description = "Smoke test runner"
+compose = ["space:smokey@dev", "space:defaults@stable"]
