@@ -5,7 +5,8 @@
 This document tracks implementation priorities for the Praesidium Control Plane. The control plane manages AI agent sessions, work items, project rosters, and related infrastructure.
 
 **Current Focus Areas:**
-1. Test stability and coverage improvements - Code quality
+1. Test stability and coverage improvements - COMPLETED
+2. Future work tracked in backlog below
 
 **Last Updated:** 2026-01-20
 
@@ -52,7 +53,7 @@ This document tracks implementation priorities for the Praesidium Control Plane.
 
 ## Priority 1: Test Stability Improvements
 
-**Status:** IN PROGRESS
+**Status:** COMPLETED (2026-01-20)
 **Effort:** Medium
 
 ### 3.1 Flaky Test Fix
@@ -116,19 +117,35 @@ All files in `tests/integration/*.test.js` using the shutdown pattern:
 ### 3.3 Error Handling Test Coverage
 
 **Location:** Test suite-wide
-**Current State:** Only 1 `assert.rejects` test found (`tests/integration/space-code-store.test.js:97`)
+**Status:** COMPLETED (2026-01-20)
 
-#### Implementation Steps
+#### Research Findings
 
-- [ ] **Step 1: Identify critical error paths**
-  - Review repository interfaces for methods that can throw
-  - Review admin routes for error responses (400, 404, 409, 500)
-  - Prioritize paths with business logic implications
+Initial assessment that "only 1 `assert.rejects` test" existed was incomplete. Comprehensive review found:
 
-- [ ] **Step 2: Add error handling tests to key modules**
-  - Repository tests: test constraint violations, not-found scenarios
-  - Integration tests: test API error responses
-  - Focus on specs API (as part of Priority 1), work-items, project-rosters
+**Repository Tests (unit tests):**
+- `specs-repository.test.ts`: `SpecSlugConflictError`, `SpecRevisionConflictError`, not-found scenarios
+- `project-rosters-repository.test.ts`: `ProjectRosterRoleConflictError`
+- `work-item-coordinator.test.ts`: `WorkItemLockConflictError`, `WorkItemTransitionError`, `WorkItemMutationError`
+- `run-outputs-repository.test.ts`: Path traversal validation errors
+- `session-outputs-repository.test.ts`: Path security validation
+
+**Integration Tests (API layer):**
+- `specs-api.test.js`: 400 (missing If-Match), 404 (non-existent spec), 409 (duplicate slug, stale revision)
+- `work-items.test.js`: 404 (non-existent project/work-item), 403 (role violations), 409 (lock conflicts)
+- `project-roster.test.js`: Added 404 tests for non-existent project/role
+
+#### Changes Made
+
+Added error handling tests to `tests/integration/project-roster.test.js`:
+- 404 for GET roster with non-existent project
+- 404 for POST /ask with non-existent project
+- 404 for PUT role with non-existent project
+- 404 for DELETE session with non-existent role
+
+#### Key Finding
+
+Error handling test coverage was already more comprehensive than documented. The main gap was project-roster integration tests which only tested happy paths.
 
 ---
 
@@ -236,8 +253,8 @@ When implementing new features, refer to these existing implementations:
 
 ### Spec Documents
 
-Active spec documents requiring implementation:
-- `/specs/T-00678-specs-api-plan.md` - Specs CRUD API (Priority 1)
+No active spec documents requiring implementation. All specs have been implemented:
+- `/specs/T-00678-specs-api-plan.md` - Specs CRUD API (IMPLEMENTED)
 
 ### Dependencies
 

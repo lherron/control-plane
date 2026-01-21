@@ -71,6 +71,52 @@ after(async () => {
 	if (projectRoot) await fs.rm(projectRoot, { recursive: true, force: true });
 });
 
+describe('Project roster error handling', () => {
+	test('GET /admin/projects/:projectId/roster returns 404 for non-existent project', async () => {
+		const res = await fetch(`${baseUrl}/admin/projects/non-existent-project/roster`, {
+			headers: { 'x-cp-token': token },
+		});
+		assert.equal(res.status, 404);
+		const body = await res.json();
+		assert.ok(body.error, 'error message should exist');
+	});
+
+	test('POST /admin/projects/:projectId/ask returns 404 for non-existent project', async () => {
+		const res = await fetch(`${baseUrl}/admin/projects/non-existent-project/ask`, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({ prompt: 'Test' }),
+		});
+		assert.equal(res.status, 404);
+	});
+
+	test('PUT /admin/projects/:projectId/roster/roles/:roleName returns 404 for non-existent project', async () => {
+		const res = await fetch(`${baseUrl}/admin/projects/non-existent-project/roster/roles/oracle`, {
+			method: 'PUT',
+			headers: {
+				'content-type': 'application/json',
+				'x-cp-token': token,
+			},
+			body: JSON.stringify({ memberId: 'test-member' }),
+		});
+		assert.equal(res.status, 404);
+	});
+
+	test('DELETE /admin/projects/:projectId/roster/roles/:roleName/session returns 404 for non-existent role', async () => {
+		const res = await fetch(
+			`${baseUrl}/admin/projects/${projectId}/roster/roles/non-existent-role/session`,
+			{
+				method: 'DELETE',
+				headers: { 'x-cp-token': token },
+			},
+		);
+		assert.equal(res.status, 404);
+	});
+});
+
 describe('Project roster endpoints', () => {
 	test('POST /admin/projects/:projectId/ask auto-creates roster and oracle member', async () => {
 		const ask = await fetch(`${baseUrl}/admin/projects/${projectId}/ask`, {
