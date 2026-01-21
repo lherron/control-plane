@@ -728,6 +728,21 @@ export interface ISessionOutputsRepository {
 // =============================================================================
 
 import type { SpecDocument, SpecManifest, SpecSection } from '@lherron/shared';
+import type {
+	AgentRow,
+	ClaimRow,
+	CreateClaimParams,
+	CreateDeliveryParams,
+	CreateMessageParams,
+	DeliveryRow,
+	InboxEntry,
+	InjectParams,
+	InjectResult,
+	ListDeliveriesOptions,
+	ListDirectMessagesOptions,
+	ListMessagesOptions,
+	MessageRow,
+} from './agentchat/types.js';
 
 /**
  * Options for creating a new spec.
@@ -800,4 +815,155 @@ export interface ISpecsRepository {
 		patch: UpdateSpecOptions,
 	): SpecDocument;
 	deleteSpec(projectId: ProjectId, slug: string): boolean;
+}
+
+// =============================================================================
+// IAgentchatRepository Interface
+// =============================================================================
+
+/**
+ * Options for upserting an agent.
+ */
+export interface UpsertAgentOptions {
+	id: string;
+	channel: string;
+	transport: string;
+	target: string;
+	active?: boolean;
+	guardPrefix?: string;
+	enterPolicy?: string;
+	metadata?: Record<string, unknown>;
+}
+
+/**
+ * Interface for agentchat storage.
+ *
+ * The agentchat system enables roster members to communicate via
+ * broadcast/DM messages, with optional human participation.
+ *
+ * See specs/agentchat-cp-integration.md for full specification.
+ */
+export interface IAgentchatRepository {
+	// =========================================================================
+	// Agents
+	// =========================================================================
+
+	/**
+	 * Upsert an agent row.
+	 * Creates if not exists, updates if exists.
+	 */
+	upsertAgent(options: UpsertAgentOptions): AgentRow;
+
+	/**
+	 * Get an agent by ID.
+	 */
+	getAgent(agentId: string): AgentRow | undefined;
+
+	/**
+	 * List all agents in a channel.
+	 */
+	getAgentsByChannel(channel: string): AgentRow[];
+
+	/**
+	 * Set agent active status.
+	 */
+	setAgentActive(agentId: string, active: boolean): void;
+
+	// =========================================================================
+	// Messages
+	// =========================================================================
+
+	/**
+	 * Create a new message.
+	 * Returns the created message with auto-generated ID.
+	 */
+	createMessage(params: CreateMessageParams): MessageRow;
+
+	/**
+	 * Get a message by ID.
+	 */
+	getMessage(messageId: number): MessageRow | undefined;
+
+	/**
+	 * List messages in a channel.
+	 */
+	getMessages(channel: string, options?: ListMessagesOptions): MessageRow[];
+
+	/**
+	 * List direct messages for an agent (both sent and received).
+	 */
+	getDirectMessages(agentId: string, options?: ListDirectMessagesOptions): MessageRow[];
+
+	// =========================================================================
+	// Deliveries
+	// =========================================================================
+
+	/**
+	 * Create a delivery record for a message recipient.
+	 */
+	createDelivery(params: CreateDeliveryParams): DeliveryRow;
+
+	/**
+	 * Get pending deliveries.
+	 * Optionally filter by recipient agent.
+	 */
+	getPendingDeliveries(options?: ListDeliveriesOptions): DeliveryRow[];
+
+	/**
+	 * Update delivery status.
+	 */
+	updateDeliveryStatus(deliveryId: number, status: string, error?: string): void;
+
+	/**
+	 * Mark a delivery as successfully delivered.
+	 */
+	markDelivered(deliveryId: number): void;
+
+	// =========================================================================
+	// Claims
+	// =========================================================================
+
+	/**
+	 * Create or update a claim on a path.
+	 * Returns the created/updated claim.
+	 */
+	createClaim(params: CreateClaimParams): ClaimRow;
+
+	/**
+	 * Get a claim by channel and path.
+	 */
+	getClaim(channel: string, path: string): ClaimRow | undefined;
+
+	/**
+	 * List all claims in a channel.
+	 */
+	getClaims(channel: string): ClaimRow[];
+
+	/**
+	 * Delete a claim.
+	 * Returns true if the claim existed and was deleted.
+	 */
+	deleteClaim(channel: string, path: string): boolean;
+
+	// =========================================================================
+	// Session Inbox
+	// =========================================================================
+
+	/**
+	 * Inject a message into a session inbox.
+	 * Uses dedupeKey for idempotent injection.
+	 * Returns { created: true } if new entry created, { created: false } if deduped.
+	 */
+	injectToInbox(params: InjectParams): InjectResult;
+
+	/**
+	 * Get unconsumed inbox entries for a session.
+	 * Returns entries ordered by creation time (oldest first).
+	 */
+	getUnconsumedInbox(sessionId: string): InboxEntry[];
+
+	/**
+	 * Mark inbox entries as consumed.
+	 */
+	markInboxConsumed(inboxIds: number[]): void;
 }

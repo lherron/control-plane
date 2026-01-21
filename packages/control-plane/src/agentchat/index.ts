@@ -1,0 +1,37 @@
+/**
+ * Agentchat module - Inter-agent communication for control-plane.
+ *
+ * This module provides the agentchat integration for enabling roster members
+ * to communicate via broadcast/DM messages, with optional human participation.
+ *
+ * See specs/agentchat-cp-integration.md for full specification.
+ */
+
+// Types
+export type {
+	AgentMetadata,
+	AgentRow,
+	MessageKind,
+	MessageRow,
+	CreateMessageParams,
+	DeliveryStatus,
+	DeliveryRow,
+	CreateDeliveryParams,
+	ClaimScope,
+	ClaimRow,
+	CreateClaimParams,
+	InboxEntry,
+	InjectParams,
+	InjectResult,
+	ListMessagesOptions,
+	ListDirectMessagesOptions,
+	ListDeliveriesOptions,
+} from './types.js';
+
+// Channel utilities
+export {
+	canonicalProjectChannel,
+	isValidChannelName,
+	buildAgentTarget,
+	parseAgentTarget,
+} from './channel.js';
