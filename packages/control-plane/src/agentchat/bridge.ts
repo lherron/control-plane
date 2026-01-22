@@ -187,6 +187,13 @@ export class AgentchatBridge {
 		const channel = canonicalProjectChannel(ctx.projectId);
 		const kind = opts?.kind ?? 'chat';
 
+		// Build metadata with triggerTurn flag (default: false for broadcasts)
+		const triggerTurn = opts?.triggerTurn ?? false;
+		const meta = {
+			...(opts?.meta ?? {}),
+			triggerTurn,
+		};
+
 		// Create message - fromAgent MUST be ctx.memberId (spec section 5.2)
 		const message = this.agentchatRepo.createMessage({
 			channel,
@@ -194,7 +201,7 @@ export class AgentchatBridge {
 			fromAgent: ctx.memberId,
 			toAgent: null, // Broadcast = no specific recipient
 			content,
-			meta: opts?.meta ?? null,
+			meta,
 		});
 
 		// Create delivery records for all active agents in the channel (except sender)
@@ -243,6 +250,13 @@ export class AgentchatBridge {
 			throw new Error(`Recipient agent not found: ${toMemberId}`);
 		}
 
+		// Build metadata with triggerTurn flag (default: true for DMs)
+		const triggerTurn = opts?.triggerTurn ?? true;
+		const meta = {
+			...(opts?.meta ?? {}),
+			triggerTurn,
+		};
+
 		// Create message - fromAgent MUST be ctx.memberId (spec section 5.2)
 		const message = this.agentchatRepo.createMessage({
 			channel,
@@ -250,7 +264,7 @@ export class AgentchatBridge {
 			fromAgent: ctx.memberId,
 			toAgent: toMemberId,
 			content,
-			meta: opts?.meta ?? null,
+			meta,
 		});
 
 		// Create single delivery record

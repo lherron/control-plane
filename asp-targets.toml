@@ -39,3 +39,7 @@ compose = ["space:default-tester@dev", "space:defaults@stable"]
 [targets.smokey]
 description = "Smoke test runner"
 compose = ["space:smokey@dev", "space:defaults@stable"]
+
+[targets.ui-concierge]
+description = "UI Concierge for taskboard"
+compose = ["space:ui-concierge@dev", "space:cpdefaults@dev", "space:defaults@stable"]

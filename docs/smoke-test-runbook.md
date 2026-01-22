@@ -177,7 +177,57 @@ curl -s "$BASE/admin/sessions/$SESSION_ID/events" -H "$TOKEN" | jq '.events | le
 
 ---
 
-## Test 11: Queue While Running
+## Test 11: Get Run Events
+
+Fetch events for a specific run (uses `$RUN_ID` from Test 2):
+
+```bash
+curl -s "$BASE/admin/runs/$RUN_ID/events" -H "$TOKEN" | jq .
+```
+
+**Expected:**
+```json
+{
+  "events": [...],
+  "total": N,
+  "hasMore": false
+}
+```
+
+---
+
+## Test 12: Filter Run Events by Type
+
+```bash
+curl -s "$BASE/admin/runs/$RUN_ID/events?types=tool_execution_start,tool_execution_end" \
+  -H "$TOKEN" | jq .
+```
+
+**Expected:** Only returns events matching the specified types.
+
+---
+
+## Test 13: Paginate Run Events
+
+```bash
+curl -s "$BASE/admin/runs/$RUN_ID/events?limit=2&offset=0" -H "$TOKEN" | jq .
+```
+
+**Expected:** Returns max 2 events, `hasMore` indicates if more exist.
+
+---
+
+## Test 14: Invalid Run Returns 404
+
+```bash
+curl -s "$BASE/admin/runs/nonexistent-run/events" -H "$TOKEN" | jq .
+```
+
+**Expected:** `{"error":"run not found"}` with status 404.
+
+---
+
+## Test 15: Queue While Running
 
 Start a long-running prompt (use bash sleep to ensure it takes time):
 
@@ -226,7 +276,7 @@ curl -s "$BASE/admin/sessions/$SESSION_ID/runs" -H "$TOKEN" | jq '.runs[] | {run
 
 ---
 
-## Test 12: Cancel and Resume
+## Test 16: Cancel and Resume
 
 Start a run, cancel it, then resume:
 
@@ -284,6 +334,10 @@ curl -s -X POST "$BASE/admin/runs" \
 | Run completion | Wait endpoint returns completed status with output |
 | Session resume | Context maintained across runs |
 | Run history | Runs accumulate correctly per session |
+| Run events | Events returned for specific run with total count |
+| Run events filtering | Type filter returns only matching events |
+| Run events pagination | Limit/offset work correctly with hasMore flag |
+| Run events 404 | Invalid run ID returns proper error |
 | Run queuing | Additional runs queue and execute in order |
 | Cancel + resume | Session can be resumed after a cancelled run |
 

@@ -291,6 +291,8 @@ export class TurnTrigger {
 
 		// Build the normalized input for the run
 		// Note: Using 'terminal' as conversation kind since agentchat is internal
+		// mode: 'detached' skips the gateway connectivity check since agentchat runs
+		// don't need a connected gateway
 		const input: NormalizedInput = {
 			gatewayId: AGENTCHAT_GATEWAY_ID,
 			conversation: { kind: 'terminal' },
@@ -301,6 +303,7 @@ export class TurnTrigger {
 				sessionId,
 				kind: AGENTCHAT_INBOX_RUN_KIND,
 				agentId: memberId,
+				mode: 'detached', // Skip gateway connectivity check
 				// Include trigger context (converted to strings for metadata type)
 				triggerMessageId: String(message.id),
 				triggerFromAgent: message.fromAgent,

@@ -41,12 +41,18 @@ import { type AdminRouterDeps, handleValidationError, log } from './shared.js';
 
 /**
  * Schema for POST /agentchat/messages
+ *
+ * Supports both UUID-based addressing (fromAgent/toAgent) and
+ * persona-based addressing (fromPersona/toPersona) for convenience.
+ * Persona is resolved to agent ID within the project scope.
  */
 const SendMessageSchema = z.object({
 	content: z.string().min(1, 'content is required'),
 	kind: z.enum(['chat', 'dm', 'status']).optional().default('chat'),
 	toAgent: z.string().optional(), // Required for DM, optional for broadcast
 	fromAgent: z.string().optional(), // Admin can specify sender (audited)
+	toPersona: z.string().optional(), // Alternative to toAgent - resolved by persona
+	fromPersona: z.string().optional(), // Alternative to fromAgent - resolved by persona
 	triggerTurn: z.boolean().optional(),
 	meta: z.record(z.unknown()).optional(),
 });
@@ -133,6 +139,31 @@ function findMemberBySession(
 	};
 }
 
+/**
+ * Resolve a persona name to an agent ID within a project.
+ *
+ * @param agentchatRepo - Agentchat repository
+ * @param projectId - Project ID (used to derive channel)
+ * @param persona - Persona name to resolve
+ * @returns Agent ID if found, undefined otherwise
+ */
+function resolvePersonaToAgentId(
+	agentchatRepo: IAgentchatRepository,
+	projectId: string,
+	persona: string,
+): string | undefined {
+	const channel = canonicalProjectChannel(projectId);
+	const agents = agentchatRepo.getAgentsByChannel(channel);
+
+	// Find agent by persona in metadata
+	const agent = agents.find((a) => {
+		const metadata = a.metadata as { persona?: string } | undefined;
+		return metadata?.persona === persona;
+	});
+
+	return agent?.id;
+}
+
 // =============================================================================
 // Route Registration
 // =============================================================================
@@ -171,7 +202,8 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 			return handleValidationError(res, parseResult.error);
 		}
 
-		const { content, kind, toAgent, fromAgent, triggerTurn, meta } = parseResult.data;
+		const { content, kind, toAgent, fromAgent, toPersona, fromPersona, triggerTurn, meta } =
+			parseResult.data;
 
 		// Validate content
 		const contentError = validateMessageContent(content);
@@ -179,8 +211,29 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 			return res.status(400).json({ error: contentError });
 		}
 
-		// Determine sender - admin can specify, otherwise use system
-		const senderId = fromAgent ?? 'admin';
+		// Resolve sender - persona takes precedence if both provided
+		let senderId: string;
+		if (fromPersona) {
+			const resolved = resolvePersonaToAgentId(agentchatRepo, projectId, fromPersona);
+			if (!resolved) {
+				return res.status(400).json({ error: `Unknown persona: ${fromPersona}` });
+			}
+			senderId = resolved;
+		} else {
+			senderId = fromAgent ?? 'admin';
+		}
+
+		// Resolve recipient for DMs - persona takes precedence if both provided
+		let recipientId: string | undefined;
+		if (toPersona) {
+			const resolved = resolvePersonaToAgentId(agentchatRepo, projectId, toPersona);
+			if (!resolved) {
+				return res.status(400).json({ error: `Unknown persona: ${toPersona}` });
+			}
+			recipientId = resolved;
+		} else {
+			recipientId = toAgent;
+		}
 
 		// Log admin action for audit trail
 		log.info('admin.agentchat.message.send', {
@@ -203,12 +256,12 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 
 		try {
 			if (kind === 'dm') {
-				// Direct message requires toAgent
-				if (!toAgent) {
-					return res.status(400).json({ error: 'toAgent is required for DM' });
+				// Direct message requires recipient (toAgent or toPersona)
+				if (!recipientId) {
+					return res.status(400).json({ error: 'toAgent or toPersona is required for DM' });
 				}
 
-				const result = agentchatBridge.dm(ctx, toAgent, content, {
+				const result = agentchatBridge.dm(ctx, recipientId, content, {
 					triggerTurn: triggerTurn ?? true,
 					meta,
 				});
@@ -217,7 +270,7 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 					messageId: result.message.id,
 					kind: 'dm',
 					fromAgent: senderId,
-					toAgent,
+					toAgent: recipientId,
 					deliveryCount: result.deliveryCount,
 				});
 			}

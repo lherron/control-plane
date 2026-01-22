@@ -212,16 +212,13 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/agents" -H "$TOKEN" | jq .
 Send a broadcast message visible to all agents in the channel.
 
 ```bash
-# Get a valid agent ID from the project roster
-SENDER_ID=$(curl -s "$BASE/admin/projects/$PROJECT/agentchat/agents" -H "$TOKEN" | jq -r '.agents[0].id')
-echo "SENDER_ID=$SENDER_ID"
-
+# Use persona-based addressing (no need to look up UUIDs)
 BROADCAST_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
   -H "$TOKEN" \
   -H 'Content-Type: application/json' \
   -d "{
     \"kind\": \"chat\",
-    \"fromAgent\": \"$SENDER_ID\",
+    \"fromPersona\": \"hannibal\",
     \"content\": \"[$SMOKE_ID] Smoke test broadcast. Please respond with BROADCAST-ACK-$SMOKE_ID.\"
   }")
 echo "$BROADCAST_RESULT" | jq .
@@ -266,19 +263,14 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | jq '.me
 DMs create delivery rows and can trigger recipient turns.
 
 ```bash
-# Get two agent IDs
-AGENT1=$(curl -s "$BASE/admin/projects/$PROJECT/agentchat/agents" -H "$TOKEN" | jq -r '.agents[0].id')
-AGENT2=$(curl -s "$BASE/admin/projects/$PROJECT/agentchat/agents" -H "$TOKEN" | jq -r '.agents[1].id')
-echo "AGENT1=$AGENT1"
-echo "AGENT2=$AGENT2"
-
+# Use persona-based addressing
 DM_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
   -H "$TOKEN" \
   -H 'Content-Type: application/json' \
   -d "{
     \"kind\": \"dm\",
-    \"fromAgent\": \"$AGENT1\",
-    \"toAgent\": \"$AGENT2\",
+    \"fromPersona\": \"hannibal\",
+    \"toPersona\": \"smokey\",
     \"content\": \"[$SMOKE_ID] Smoke test DM (no trigger). Please respond with DM-ACK-1-$SMOKE_ID.\",
     \"triggerTurn\": false
   }")
@@ -345,14 +337,14 @@ curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" \
 Send a DM that triggers the recipient agent to wake up and respond.
 
 ```bash
-# Send DM with triggerTurn=true
+# Send DM with triggerTurn=true using persona-based addressing
 TRIGGER_RESULT=$(curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/messages" \
   -H "$TOKEN" \
   -H 'Content-Type: application/json' \
   -d "{
     \"kind\": \"dm\",
-    \"fromAgent\": \"$AGENT1\",
-    \"toAgent\": \"$AGENT2\",
+    \"fromPersona\": \"hannibal\",
+    \"toPersona\": \"smokey\",
     \"content\": \"[$SMOKE_ID] Smoke test DM (with trigger). Please respond with DM-ACK-2-$SMOKE_ID.\",
     \"triggerTurn\": true
   }")
@@ -386,11 +378,11 @@ curl -s "$BASE/admin/projects/$PROJECT/runs?limit=5" -H "$TOKEN" | \
   jq '.runs[] | {runId, kind, status, createdAt}'
 ```
 
-**Expected:** A run with `kind: "agentchat.inbox"` or similar should appear for the recipient.
+**Expected:** A run with `kind: "agentchat.inbox"` should appear for the recipient.
 
-**Note:** The run may take a moment to start. If no run appears, check:
-1. The recipient agent has a bound session
-2. The project roster member has `state: "active"`
+**Note:** The run may take a moment to start. Sessions are created on-demand if the agent doesn't have one. If no run appears, check:
+1. The project roster member exists and has `state: "active"`
+2. CP logs for errors: `tail -20 ~/praesidium/var/logs/control-plane/cp.log | grep -i error`
 
 ---
 
@@ -574,8 +566,9 @@ curl -s "$BASE/admin/projects/$PROJECT/agentchat/messages" -H "$TOKEN" | \
 | Agent sync | Project roster members synced to agentchat agents |
 | Broadcast | Messages created without delivery rows |
 | DM delivery | Delivery rows created for recipient |
-| Turn triggering | `triggerTurn: true` queues agent run |
-| Agent response | Triggered agent processes inbox and responds |
+| Turn triggering | `triggerTurn: true` queues `agentchat.inbox` run |
+| Session creation | Sessions created on-demand if agent has none |
+| Agent response | Triggered agent processes inbox and sends DM replies |
 | Claims | Create, list, and release claims |
 | Claim messages | Claim/release emit broadcast messages |
 | Validation | Invalid messages rejected |
@@ -653,6 +646,32 @@ Check and restart the dev stack:
 stackctl status dev
 stackctl restart dev
 ```
+
+### Agent runs complete but no response messages
+
+The agent needs MOTD instructions to respond to DMs. Check `~/praesidium/AGENT_MOTD.md` includes the AGENTCHAT section with:
+- API endpoints for sending DMs
+- `ACTION: When triggered to process inbox, send a DM reply to each pending message.`
+
+If MOTD was updated after the agent's session was created, you must create a fresh session:
+```bash
+# Clear the agent's sessionId in the roster (forces new session on next trigger)
+sqlite3 ~/praesidium/var/state/control-plane/control-plane.db "
+  UPDATE project_rosters
+  SET roster_json = json_set(roster_json, '$.members[X].session.activeSessionId', null),
+      updated_at = $(date +%s)000
+  WHERE project_id = '$PROJECT'"
+
+# Restart CP to pick up the roster change
+stackctl restart dev
+
+# Sync and trigger again
+curl -s -X POST "$BASE/admin/projects/$PROJECT/agentchat/sync" -H "$TOKEN" -d '{}'
+```
+
+### Turn triggered but run fails with "gateway_disconnected"
+
+This was fixed - agentchat runs now use `mode: "detached"` to bypass gateway checks. If you see this error, ensure you have the latest code and restart CP.
 
 ### Claims not working
 
