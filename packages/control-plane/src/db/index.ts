@@ -36,6 +36,7 @@ export { WorkItemRoleBindingsRepositoryDb } from './repositories/index.js';
 export { WorkItemLocksRepositoryDb } from './repositories/index.js';
 export { WorkItemEventsRepositoryDb } from './repositories/index.js';
 export { RunOutputsRepositoryDb } from './repositories/index.js';
+export { RunEventsRepositoryDb } from './repositories/index.js';
 
 // Catalog stores
 export { SkillCatalogStoreDb } from './repositories/index.js';

@@ -13,6 +13,7 @@ import type {
 	ProjectConfig,
 	ProjectId,
 	ProjectSkillResource,
+	RexSessionEvent,
 	RunDetail,
 	RunId,
 	RunKind,
@@ -387,6 +388,61 @@ export interface IWorkItemEventsRepository {
 		runId?: RunId;
 		limit?: number;
 	}): WorkItemEvent[];
+}
+
+// =============================================================================
+// Run Events Repository Types
+// =============================================================================
+
+/**
+ * Run event record stored in the database.
+ * Captures all run-scoped events for replay and audit.
+ */
+export interface RunEventRecord {
+	eventId: number;
+	runId: RunId;
+	projectId: ProjectId;
+	sessionId?: SessionId;
+	seq: number;
+	eventType: string;
+	payload: RexSessionEvent;
+	payloadTruncated?: boolean;
+	createdAt: number;
+}
+
+/**
+ * Options for creating a run event.
+ */
+export interface CreateRunEventOptions {
+	runId: RunId;
+	projectId: ProjectId;
+	sessionId?: SessionId;
+	seq: number;
+	eventType: string;
+	payload: RexSessionEvent;
+}
+
+/**
+ * Interface for run events storage.
+ *
+ * Provides an append-only log of all run-scoped events (tool execution,
+ * messages, permissions, etc.) for run reconstruction after EventHub
+ * cache expiration.
+ */
+export interface IRunEventsRepository {
+	/** Append an event to the run's event log */
+	appendEvent(options: CreateRunEventOptions): RunEventRecord;
+
+	/** List events for a run with optional filtering */
+	listEvents(options: {
+		runId: RunId;
+		types?: string[];
+		limit?: number;
+		offset?: number;
+	}): { events: RunEventRecord[]; total: number };
+
+	/** Count events for a run */
+	countEvents(runId: RunId): number;
 }
 
 export interface CreateRunOutputOptions {

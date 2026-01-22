@@ -269,3 +269,149 @@ test('POST /admin/runs can resume after completion', async () => {
 	assert.equal(typeof resumePayload.runId, 'string');
 	assert.equal(resumePayload.sessionId, runPayload.sessionId);
 });
+
+test('GET /admin/runs/:runId/events returns persisted tool events', async () => {
+	const headers = {
+		'Content-Type': 'application/json',
+		'x-cp-token': token,
+	};
+
+	const projectId = `batch-events-${randomUUID().slice(0, 6)}`;
+	const createProject = await fetch(`${baseUrl}/admin/projects`, {
+		method: 'POST',
+		headers,
+		body: JSON.stringify({ projectId, rootDir: projectRoot, sessionBackend: { kind: 'mock' } }),
+	});
+	assert.equal(createProject.status, 200);
+
+	// Create a run
+	const createRun = await fetch(`${baseUrl}/admin/runs`, {
+		method: 'POST',
+		headers,
+		body: JSON.stringify({
+			projectId,
+			prompt: 'Test tool events.',
+			mode: 'detached',
+			session: { policy: 'new', backendKind: 'mock' },
+		}),
+	});
+	assert.equal(createRun.status, 200);
+	const runPayload = await createRun.json();
+
+	await waitForRunStatus(runPayload.runId, 'running', 2000);
+
+	const toolUseId = `tool-${randomUUID().slice(0, 8)}`;
+
+	// Send PreToolUse hook event
+	const preToolRes = await fetch(`${baseUrl}/hooks/event`, {
+		method: 'POST',
+		headers,
+		body: JSON.stringify({
+			meta: {
+				hookRunId: `itest-${randomUUID().slice(0, 8)}`,
+				pid: process.pid,
+				ts: Date.now(),
+				host: 'itest',
+			},
+			hook: {
+				hook_event_name: 'PreToolUse',
+				projectId,
+				session_id: runPayload.sessionId,
+				tool_use_id: toolUseId,
+				tool_name: 'Bash',
+				tool_input: { command: 'echo hello' },
+			},
+		}),
+	});
+	assert.equal(preToolRes.status, 204);
+
+	// Send PostToolUse hook event
+	const postToolRes = await fetch(`${baseUrl}/hooks/event`, {
+		method: 'POST',
+		headers,
+		body: JSON.stringify({
+			meta: {
+				hookRunId: `itest-${randomUUID().slice(0, 8)}`,
+				pid: process.pid,
+				ts: Date.now(),
+				host: 'itest',
+			},
+			hook: {
+				hook_event_name: 'PostToolUse',
+				projectId,
+				session_id: runPayload.sessionId,
+				tool_use_id: toolUseId,
+				tool_name: 'Bash',
+				tool_input: { command: 'echo hello' },
+				tool_response: 'hello\n',
+				is_error: false,
+			},
+		}),
+	});
+	assert.equal(postToolRes.status, 204);
+
+	// Complete the run
+	const stopEvent = await fetch(`${baseUrl}/hooks/event`, {
+		method: 'POST',
+		headers,
+		body: JSON.stringify({
+			meta: {
+				hookRunId: `itest-${randomUUID().slice(0, 8)}`,
+				pid: process.pid,
+				ts: Date.now(),
+				host: 'itest',
+			},
+			hook: {
+				hook_event_name: 'Stop',
+				projectId,
+				session_id: runPayload.sessionId,
+				last_response: 'done',
+			},
+		}),
+	});
+	assert.equal(stopEvent.status, 204);
+
+	await waitForRunStatus(runPayload.runId, 'completed', 5000);
+
+	// Fetch run events
+	const eventsRes = await fetch(`${baseUrl}/admin/runs/${runPayload.runId}/events`, {
+		headers: { 'x-cp-token': token },
+	});
+	assert.equal(eventsRes.status, 200);
+	const eventsPayload = await eventsRes.json();
+
+	assert.ok(Array.isArray(eventsPayload.events), 'events should be an array');
+	assert.ok(typeof eventsPayload.total === 'number', 'total should be a number');
+	assert.ok(eventsPayload.total > 0, 'should have at least one event');
+
+	// Check for tool execution events
+	const toolStartEvents = eventsPayload.events.filter((e) => e.eventType === 'tool_execution_start');
+	const toolEndEvents = eventsPayload.events.filter((e) => e.eventType === 'tool_execution_end');
+
+	assert.ok(toolStartEvents.length > 0, 'should have tool_execution_start events');
+	assert.ok(toolEndEvents.length > 0, 'should have tool_execution_end events');
+
+	// Verify tool event payload structure
+	const startEvent = toolStartEvents[0];
+	assert.equal(startEvent.payload.toolUseId, toolUseId);
+	assert.equal(startEvent.payload.toolName, 'Bash');
+
+	// Test filtering by event type
+	const filteredRes = await fetch(
+		`${baseUrl}/admin/runs/${runPayload.runId}/events?types=tool_execution_start`,
+		{ headers: { 'x-cp-token': token } },
+	);
+	assert.equal(filteredRes.status, 200);
+	const filteredPayload = await filteredRes.json();
+	assert.ok(filteredPayload.events.every((e) => e.eventType === 'tool_execution_start'));
+
+	// Test pagination
+	const paginatedRes = await fetch(
+		`${baseUrl}/admin/runs/${runPayload.runId}/events?limit=1&offset=0`,
+		{ headers: { 'x-cp-token': token } },
+	);
+	assert.equal(paginatedRes.status, 200);
+	const paginatedPayload = await paginatedRes.json();
+	assert.equal(paginatedPayload.events.length, 1);
+	assert.ok(paginatedPayload.hasMore === true || paginatedPayload.total > 1);
+});

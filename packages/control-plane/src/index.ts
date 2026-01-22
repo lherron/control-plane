@@ -20,6 +20,9 @@ import express from 'express';
 const log = createLogger({ component: 'control-plane' });
 import { createAdminRouter } from './admin-router.js';
 import { AgentchatBridge } from './agentchat/bridge.js';
+import { DeliveryLoop } from './agentchat/delivery-loop.js';
+import { createInjectFunction } from './agentchat/inject.js';
+import { TurnTrigger } from './agentchat/trigger.js';
 import { AsyncLineWriter } from './async-line-writer.js';
 import { createBrowserRouter } from './browser/index.js';
 import { CatalogIntegrityChecker } from './catalog-integrity.js';
@@ -40,6 +43,7 @@ import {
 	SpecsRepositoryDb,
 	SqliteState,
 	ToolCatalogStoreDb,
+	RunEventsRepositoryDb,
 	WorkItemEventsRepositoryDb,
 	WorkItemLocksRepositoryDb,
 	WorkItemRepositoryDb,
@@ -68,6 +72,7 @@ import type {
 	IPreferenceStore,
 	IProjectRepository,
 	IProjectRosterRepository,
+	IRunEventsRepository,
 	IRunHistoryRepository,
 	IRunOutputsRepository,
 	ISessionOutputsRepository,
@@ -356,6 +361,7 @@ async function main(): Promise<void> {
 		sqliteState.db,
 		{ onAppend: (event) => workItemEventHub.emit(event) },
 	);
+	const runEventsRepo: IRunEventsRepository = new RunEventsRepositoryDb(sqliteState.db);
 	const workItemLockManager = new WorkItemLockManager({ locks: workItemLocksRepo });
 
 	// Lazy runs reference for WorkItemCoordinator concurrency checks
@@ -516,6 +522,22 @@ async function main(): Promise<void> {
 		(projectId) => runsRef?.getLastCompletedRunId(projectId),
 		(projectId, event, runId, sessionId) =>
 			runsRef?.onSessionEvent(projectId, event, runId, sessionId),
+		{
+			maxEventsPerSpace: cfg.eventHubMaxEventsPerSpace,
+			maxEventAgeMs: cfg.eventHubMaxEventAgeMs,
+			onPersistEvent: (projectId, seq, event, runId, sessionId) => {
+				if (runId) {
+					runEventsRepo.appendEvent({
+						runId,
+						projectId,
+						sessionId,
+						seq,
+						eventType: event.type,
+						payload: event,
+					});
+				}
+			},
+		},
 	);
 	// Set the lazy reference for session backends
 	eventHubRef = eventHub;
@@ -545,6 +567,34 @@ async function main(): Promise<void> {
 	});
 	runsRef = runs;
 	workItemRunsRef = runs;
+
+	// Agentchat delivery loop and turn triggering (spec section 7-8)
+	const turnTrigger = new TurnTrigger({
+		runManager: runs,
+	});
+	const agentchatInject = createInjectFunction({
+		agentchatRepo,
+		sessionRepo,
+		turnTrigger,
+		// Session creation dependencies for on-demand session creation
+		projectRosters: projectRosterRepo,
+		getProject: (projectId) => registry.getProject(projectId),
+		// Sync agent metadata after session creation by re-syncing the roster
+		syncAgentMetadata: (projectId, _memberId, _sessionId) => {
+			// Re-sync roster to agents - this will update the agent's sessionId from the roster
+			agentchatBridge.syncRosterToAgents(projectId);
+		},
+	});
+	const deliveryLoop = new DeliveryLoop({
+		agentchatRepo,
+		inject: agentchatInject,
+		pollIntervalMs: 1000, // Poll every 1 second
+	});
+	deliveryLoop.start();
+	log.info('cp.agentchat.delivery-loop.start', {
+		message: 'Agentchat delivery loop started',
+		data: { pollIntervalMs: 1000 },
+	});
 
 	// User preference store (SQLite-only)
 	const preferences: IPreferenceStore = new PreferenceStoreDb(sqliteState.db);
@@ -832,6 +882,8 @@ async function main(): Promise<void> {
 			// Agentchat dependencies
 			agentchatBridge,
 			agentchatRepo,
+			// Run events repository
+			runEvents: runEventsRepo,
 		}),
 	);
 	app.get('/sessions/:sessionId/events/stream', (req, res) => {
@@ -929,6 +981,10 @@ async function main(): Promise<void> {
 
 		// Close all WebSocket connections gracefully
 		gatewayServer.closeAll();
+
+		// Stop the agentchat delivery loop
+		deliveryLoop.stop();
+		log.info('cp.shutdown.delivery-loop-stopped', { message: 'Agentchat delivery loop stopped' });
 
 		// Give active operations time to complete (max 10 seconds)
 		const shutdownTimeout = setTimeout(() => {

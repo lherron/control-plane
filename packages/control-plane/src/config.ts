@@ -31,6 +31,9 @@ export interface ControlPlaneConfig {
 		/** Spaces home directory. Reads CP_SPACES_HOME or ASP_HOME. Default: ~/.asp */
 		aspHome: string;
 	};
+	// EventHub buffer configuration
+	eventHubMaxEventsPerSpace: number;
+	eventHubMaxEventAgeMs: number;
 }
 
 export function loadConfig(): ControlPlaneConfig {
@@ -65,6 +68,16 @@ export function loadConfig(): ControlPlaneConfig {
 		aspHome,
 	};
 
+	// EventHub buffer configuration
+	const eventHubMaxEventsPerSpace = Number.parseInt(
+		process.env.CP_EVENT_HUB_MAX_EVENTS_PER_SPACE || '1000',
+		10,
+	);
+	const eventHubMaxEventAgeMs = Number.parseInt(
+		process.env.CP_EVENT_HUB_MAX_EVENT_AGE_MS || String(60 * 60 * 1000),
+		10,
+	);
+
 	return {
 		host,
 		port,
@@ -82,5 +95,7 @@ export function loadConfig(): ControlPlaneConfig {
 		ghosttyApiPort,
 		ghosttyApiHost,
 		agentSpaces,
+		eventHubMaxEventsPerSpace,
+		eventHubMaxEventAgeMs,
 	};
 }

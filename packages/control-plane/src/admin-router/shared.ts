@@ -16,6 +16,7 @@ import type {
 	IMediaRepository,
 	IProjectRepository,
 	IProjectRosterRepository,
+	IRunEventsRepository,
 	IRunHistoryRepository,
 	ISessionOutputsRepository,
 	ISessionRepository,
@@ -66,6 +67,8 @@ export interface AdminRouterDeps {
 	// Agentchat dependencies (optional to avoid breaking existing code)
 	agentchatBridge?: AgentchatBridge;
 	agentchatRepo?: IAgentchatRepository;
+	// Run events repository for event persistence/replay
+	runEvents?: IRunEventsRepository;
 }
 
 export const log = createLogger({ component: 'control-plane' });

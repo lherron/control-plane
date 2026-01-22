@@ -33,6 +33,8 @@ function createTestConfig(dir: string): ControlPlaneConfig {
 		agentSpaces: {
 			aspHome: path.join(os.homedir(), '.asp'),
 		},
+		eventHubMaxEventsPerSpace: 1000,
+		eventHubMaxEventAgeMs: 60 * 60 * 1000,
 	};
 }
 

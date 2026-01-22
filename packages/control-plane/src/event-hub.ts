@@ -65,24 +65,45 @@ type OnRexEvent = (
 	runId?: RunId,
 	sessionId?: SessionId,
 ) => void;
+type OnPersistEvent = (
+	projectId: ProjectId,
+	seq: number,
+	event: RexSessionEvent,
+	runId?: RunId,
+	sessionId?: SessionId,
+) => void;
 
-/** Max events to cache per space for replay */
-const MAX_EVENTS_PER_SPACE = 1000;
-/** Max age of cached events (60 minutes) */
-const MAX_EVENT_AGE_MS = 60 * 60 * 1000;
+/** Default max events to cache per space for replay */
+const DEFAULT_MAX_EVENTS_PER_SPACE = 1000;
+/** Default max age of cached events (60 minutes) */
+const DEFAULT_MAX_EVENT_AGE_MS = 60 * 60 * 1000;
+
+export interface EventHubOptions {
+	maxEventsPerSpace?: number;
+	maxEventAgeMs?: number;
+	onPersistEvent?: OnPersistEvent;
+}
 
 export class EventHub {
 	private readonly subscriptions = new Map<GatewayId, Subscription[]>();
 	private readonly externalSubscriptions = new Map<string, ExternalSubscription>();
 	private readonly eventCache = new Map<string, EventCacheEntry[]>(); // keyed by projectId
 	private readonly seqCounters = new Map<string, number>(); // keyed by `${projectId}:${streamId}`
+	private readonly maxEventsPerSpace: number;
+	private readonly maxEventAgeMs: number;
+	private readonly onPersistEvent?: OnPersistEvent;
 
 	constructor(
 		private readonly sendToGateway: SendToGateway,
 		private readonly getRunSummaries: GetRunSummaries,
 		private readonly getLastCompletedRunId: GetLastCompletedRunId = () => undefined,
 		private readonly onEvent?: OnRexEvent,
-	) {}
+		options?: EventHubOptions,
+	) {
+		this.maxEventsPerSpace = options?.maxEventsPerSpace ?? DEFAULT_MAX_EVENTS_PER_SPACE;
+		this.maxEventAgeMs = options?.maxEventAgeMs ?? DEFAULT_MAX_EVENT_AGE_MS;
+		this.onPersistEvent = options?.onPersistEvent;
+	}
 
 	private seqKey(projectId: ProjectId, streamId: string): string {
 		return `${projectId}:${streamId}`;
@@ -284,6 +305,9 @@ export class EventHub {
 		// Cache the event (only for main stream to avoid duplication)
 		if (streamId === 'main') {
 			this.cacheEvent(projectId, seq, event, runId);
+
+			// Persist to database if handler provided
+			this.onPersistEvent?.(projectId, seq, event, runId, undefined);
 		}
 
 		// Build the envelope payload
@@ -414,8 +438,8 @@ export class EventHub {
 		});
 
 		// Evict old events by age, then keep only the last N events by seq/order
-		const fresh = events.filter((e) => now - e.timestamp < MAX_EVENT_AGE_MS);
-		this.eventCache.set(projectId, fresh.slice(-MAX_EVENTS_PER_SPACE));
+		const fresh = events.filter((e) => now - e.timestamp < this.maxEventAgeMs);
+		this.eventCache.set(projectId, fresh.slice(-this.maxEventsPerSpace));
 	}
 
 	/**
@@ -630,7 +654,7 @@ export class EventHub {
 			typeof options.maxEvents === 'number' && Number.isFinite(options.maxEvents)
 				? Math.floor(options.maxEvents)
 				: undefined;
-		const maxEvents = Math.min(MAX_EVENTS_PER_SPACE, requestedMaxEvents ?? MAX_EVENTS_PER_SPACE);
+		const maxEvents = Math.min(this.maxEventsPerSpace, requestedMaxEvents ?? this.maxEventsPerSpace);
 		const truncated = filtered.length > maxEvents;
 		const limited = truncated ? filtered.slice(-maxEvents) : filtered;
 		if (limited.length === 0) return {};

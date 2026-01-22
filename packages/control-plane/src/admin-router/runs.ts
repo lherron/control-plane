@@ -157,6 +157,43 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 		return res.json(runDetail);
 	});
 
+	router.get('/runs/:runId/events', (req, res) => {
+		const { runId } = req.params;
+		const { types, limit = '100', offset = '0' } = req.query as {
+			types?: string;
+			limit?: string;
+			offset?: string;
+		};
+
+		// Check if run exists
+		const run = deps.runs.getRun(runId) ?? deps.runHistory?.getRunDetail(runId);
+		if (!run) {
+			return res.status(404).json({ error: 'run not found' });
+		}
+
+		// Check if runEvents repository is available
+		if (!deps.runEvents) {
+			return res.status(501).json({ error: 'run events not enabled' });
+		}
+
+		const typesList = types?.split(',').filter(Boolean);
+		const limitNum = Math.min(Number.parseInt(limit, 10) || 100, 1000);
+		const offsetNum = Number.parseInt(offset, 10) || 0;
+
+		const result = deps.runEvents.listEvents({
+			runId,
+			types: typesList,
+			limit: limitNum,
+			offset: offsetNum,
+		});
+
+		return res.json({
+			events: result.events,
+			total: result.total,
+			hasMore: result.events.length + offsetNum < result.total,
+		});
+	});
+
 	router.get('/runs/:runId/wait', async (req, res) => {
 		const { runId } = req.params;
 		const timeoutMsParam = req.query.timeoutMs as string | undefined;
