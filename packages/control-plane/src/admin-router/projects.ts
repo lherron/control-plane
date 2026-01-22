@@ -1,4 +1,5 @@
 import type { Router } from 'express';
+import { validateTarget } from 'spaces-config';
 import { getCanonicalWrkqDbPath } from '../services/wrkq-utils.js';
 import {
 	type AdminRouterDeps,
@@ -8,6 +9,25 @@ import {
 	normalizeSpaceBody,
 	withSpaceId,
 } from './shared.js';
+
+class AspTargetValidationError extends Error {
+	availableTargets?: string[];
+	constructor(message: string, availableTargets?: string[]) {
+		super(message);
+		this.name = 'AspTargetValidationError';
+		this.availableTargets = availableTargets;
+	}
+}
+
+async function validateAspTarget(rootDir: string, targetName: string): Promise<void> {
+	const result = await validateTarget(rootDir, targetName);
+	if (!result.valid) {
+		throw new AspTargetValidationError(
+			result.error ?? `Invalid ASP target: ${targetName}`,
+			result.availableTargets,
+		);
+	}
+}
 
 export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps): void {
 	router.get('/projects', (_req, res) => {
@@ -40,18 +60,36 @@ export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps
 			sessionBackend,
 			permissionPolicy,
 			agentSpaces,
+			aspTarget,
 			personas,
 			sidecar,
 			wrkqDbPath,
 			wrkqEnabled,
 			wrkqDisplayName,
 		} = parseResult.data;
+
+		// Validate ASP target if provided
+		if (aspTarget?.targetName) {
+			try {
+				await validateAspTarget(rootDir, aspTarget.targetName);
+			} catch (error) {
+				if (error instanceof AspTargetValidationError) {
+					return res.status(400).json({
+						error: error.message,
+						availableTargets: error.availableTargets,
+					});
+				}
+				throw error;
+			}
+		}
+
 		const space = deps.registry.upsertProject({
 			projectId,
 			rootDir,
 			sessionBackend,
 			permissionPolicy,
 			agentSpaces,
+			aspTarget,
 			personas,
 			sidecar,
 			wrkqDbPath,
@@ -98,18 +136,36 @@ export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps
 			sessionBackend,
 			permissionPolicy,
 			agentSpaces,
+			aspTarget,
 			personas,
 			sidecar,
 			wrkqDbPath,
 			wrkqEnabled,
 			wrkqDisplayName,
 		} = parseResult.data;
+
+		// Validate ASP target if provided
+		if (aspTarget?.targetName) {
+			try {
+				await validateAspTarget(rootDir, aspTarget.targetName);
+			} catch (error) {
+				if (error instanceof AspTargetValidationError) {
+					return res.status(400).json({
+						error: error.message,
+						availableTargets: error.availableTargets,
+					});
+				}
+				throw error;
+			}
+		}
+
 		const space = deps.registry.upsertProject({
 			projectId,
 			rootDir,
 			sessionBackend,
 			permissionPolicy,
 			agentSpaces,
+			aspTarget,
 			personas,
 			sidecar,
 			wrkqDbPath,
@@ -153,6 +209,23 @@ export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps
 			wrkqEnabled,
 			wrkqDisplayName,
 		} = parseResult.data;
+
+		// Validate ASP target if provided
+		if (aspTarget?.targetName) {
+			const effectiveRootDir = rootDir ?? existing.rootDir;
+			try {
+				await validateAspTarget(effectiveRootDir, aspTarget.targetName);
+			} catch (error) {
+				if (error instanceof AspTargetValidationError) {
+					return res.status(400).json({
+						error: error.message,
+						availableTargets: error.availableTargets,
+					});
+				}
+				throw error;
+			}
+		}
+
 		try {
 			const updated = deps.registry.updateProject(spaceId, {
 				...(rootDir ? { rootDir } : {}),
@@ -213,18 +286,37 @@ export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps
 			sessionBackend,
 			permissionPolicy,
 			agentSpaces,
+			aspTarget,
 			personas,
 			sidecar,
 			wrkqDbPath,
 			wrkqEnabled,
 			wrkqDisplayName,
 		} = parseResult.data;
+
+		// Validate ASP target if provided
+		if (aspTarget?.targetName) {
+			const effectiveRootDir = rootDir ?? existing.rootDir;
+			try {
+				await validateAspTarget(effectiveRootDir, aspTarget.targetName);
+			} catch (error) {
+				if (error instanceof AspTargetValidationError) {
+					return res.status(400).json({
+						error: error.message,
+						availableTargets: error.availableTargets,
+					});
+				}
+				throw error;
+			}
+		}
+
 		try {
 			const updated = deps.registry.updateProject(projectId, {
 				...(rootDir ? { rootDir } : {}),
 				...(sessionBackend ? { sessionBackend } : {}),
 				...(permissionPolicy ? { permissionPolicy } : {}),
 				...(agentSpaces ? { agentSpaces } : {}),
+				...(aspTarget ? { aspTarget } : {}),
 				...(personas ? { personas } : {}),
 				...(sidecar ? { sidecar } : {}),
 				...(wrkqDbPath !== undefined ? { wrkqDbPath } : {}),

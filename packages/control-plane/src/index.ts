@@ -35,6 +35,7 @@ import {
 	ProjectRepositoryDb,
 	ProjectRosterRepositoryDb,
 	RecordingsRepositoryDb,
+	RunEventsRepositoryDb,
 	RunHistoryRepositoryDb,
 	RunOutputsRepositoryDb,
 	SessionOutputsRepositoryDb,
@@ -43,7 +44,6 @@ import {
 	SpecsRepositoryDb,
 	SqliteState,
 	ToolCatalogStoreDb,
-	RunEventsRepositoryDb,
 	WorkItemEventsRepositoryDb,
 	WorkItemLocksRepositoryDb,
 	WorkItemRepositoryDb,
@@ -86,6 +86,7 @@ import type {
 import { RunManager } from './run-manager.js';
 import { RuntimePatchStore } from './runtime-patch-store.js';
 import { GhosttyClient } from './services/ghostty-client.js';
+import { loadModelRegistry } from './services/model-registry.js';
 import { WrkqCli } from './services/wrkq-cli.js';
 import { getWrkqEnabledProjects } from './services/wrkq-utils.js';
 import { WrkqWriteQueue } from './services/wrkq-write-queue.js';
@@ -199,6 +200,14 @@ async function main(): Promise<void> {
 	const runtimePatches = new RuntimePatchStore();
 	const integrityChecker = new CatalogIntegrityChecker(registry, catalogs);
 	await integrityChecker.logWarnings();
+
+	// Load model registry from harness adapters
+	const modelRegistry = loadModelRegistry();
+	log.info('cp.models.loaded', {
+		message: `Loaded ${modelRegistry.getModelIds().length} models from harness registry`,
+		data: { models: modelRegistry.getModelIds() },
+	});
+
 	const wrkqCli = new WrkqCli({
 		wrkqBin: cfg.wrkqBin,
 		wrkqadmBin: cfg.wrkqadmBin,
@@ -884,6 +893,8 @@ async function main(): Promise<void> {
 			agentchatRepo,
 			// Run events repository
 			runEvents: runEventsRepo,
+			// Model registry for dynamic validation
+			modelRegistry,
 		}),
 	);
 	app.get('/sessions/:sessionId/events/stream', (req, res) => {

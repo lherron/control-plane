@@ -12,12 +12,12 @@
  */
 
 import type { ProjectConfig, WorkItemRosterMember } from '@lherron/shared';
+import { ensureProjectRosterMemberSession } from '../project-roster.js';
 import type {
 	IAgentchatRepository,
 	IProjectRosterRepository,
 	ISessionRepository,
 } from '../repository-interfaces.js';
-import { ensureProjectRosterMemberSession } from '../project-roster.js';
 import type { InjectAttemptResult } from './delivery-loop.js';
 import type { TurnTrigger } from './trigger.js';
 import type { AgentMetadata, AgentRow, DeliveryRow, MessageRow } from './types.js';
@@ -379,10 +379,17 @@ function tryCreateSession(options: {
 
 	try {
 		// Use ensureProjectRosterMemberSession to create or resume session
-		const { session, member: updatedMember, changed } = ensureProjectRosterMemberSession({
+		const {
+			session,
+			member: updatedMember,
+			changed,
+		} = ensureProjectRosterMemberSession({
 			sessionRepo,
 			project,
 			member,
+			model: member.model,
+			backendKind: member.backendKind,
+			harness: member.harness,
 			agentTarget,
 			policy: forceNew ? 'new' : 'resume-or-new',
 		});

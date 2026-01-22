@@ -385,7 +385,9 @@ test('GET /admin/runs/:runId/events returns persisted tool events', async () => 
 	assert.ok(eventsPayload.total > 0, 'should have at least one event');
 
 	// Check for tool execution events
-	const toolStartEvents = eventsPayload.events.filter((e) => e.eventType === 'tool_execution_start');
+	const toolStartEvents = eventsPayload.events.filter(
+		(e) => e.eventType === 'tool_execution_start',
+	);
 	const toolEndEvents = eventsPayload.events.filter((e) => e.eventType === 'tool_execution_end');
 
 	assert.ok(toolStartEvents.length > 0, 'should have tool_execution_start events');

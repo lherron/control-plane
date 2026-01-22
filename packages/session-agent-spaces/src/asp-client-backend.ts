@@ -423,6 +423,7 @@ export class AspClientBackend implements SessionBackend {
 			model?: string;
 			traceId?: string;
 			aspTargetName?: string;
+			harness?: string;
 		},
 	): Promise<void> {
 		const project = this.deps.getProject(projectId);
@@ -443,8 +444,8 @@ export class AspClientBackend implements SessionBackend {
 			throw new Error(`Project ${projectId} has no space configuration (aspTarget or agentSpaces)`);
 		}
 
-		// Resolve harness from project config
-		const harness = this.resolveHarness(project);
+		// Resolve harness from options or project config
+		const harness = opts?.harness ?? this.resolveHarness(project);
 
 		// Resolve model from options or project config, normalizing short names
 		const model = normalizeModelName(opts?.model) ?? this.resolveModel(project);

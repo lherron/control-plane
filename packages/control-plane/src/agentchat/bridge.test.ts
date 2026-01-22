@@ -15,13 +15,13 @@ import type {
 	CreateMessageParams,
 	DeliveryRow,
 	DeliveryStatus,
+	InboxEntry,
 	InjectParams,
 	InjectResult,
 	ListDeliveriesOptions,
 	ListDirectMessagesOptions,
 	ListMessagesOptions,
 	MessageRow,
-	InboxEntry,
 } from './types.js';
 
 /**
@@ -108,11 +108,7 @@ function createMockAgentchatRepo(): IAgentchatRepository {
 			const d = deliveries.find((d) => d.id === deliveryId);
 			if (d) d.status = 'delivered';
 		},
-		updateDeliveryStatus(
-			deliveryId: number,
-			status: DeliveryStatus,
-			error?: string,
-		): void {
+		updateDeliveryStatus(deliveryId: number, status: DeliveryStatus, error?: string): void {
 			const d = deliveries.find((d) => d.id === deliveryId);
 			if (d) {
 				d.status = status;

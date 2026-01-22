@@ -71,6 +71,10 @@ export class RunStarter {
 			typeof sessionRecord?.backend?.config?.model === 'string'
 				? sessionRecord.backend.config.model
 				: undefined;
+		const sessionHarness =
+			typeof sessionRecord?.backend?.config?.harness === 'string'
+				? sessionRecord.backend.config.harness
+				: undefined;
 
 		try {
 			await this.deps.session.ensureStarted(project, sessionRecord);
@@ -120,6 +124,7 @@ export class RunStarter {
 			model: sessionModel ?? agentConfig.model,
 			backendKind: backendKindOverride,
 			aspTargetName: sessionTargetName ?? agentConfig.aspTarget?.targetName,
+			harness: sessionHarness,
 		});
 
 		log.info('run.start.sent', {

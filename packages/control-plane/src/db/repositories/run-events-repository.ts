@@ -20,7 +20,10 @@ type SqliteDatabase = InstanceType<typeof Database>;
 
 const log = createLogger({ component: 'control-plane' });
 
-const MAX_PAYLOAD_BYTES = Number.parseInt(process.env.CP_RUN_EVENT_MAX_PAYLOAD_BYTES || '65536', 10);
+const MAX_PAYLOAD_BYTES = Number.parseInt(
+	process.env.CP_RUN_EVENT_MAX_PAYLOAD_BYTES || '65536',
+	10,
+);
 
 // =============================================================================
 // Row Types

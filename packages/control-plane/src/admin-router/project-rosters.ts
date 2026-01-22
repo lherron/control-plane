@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { WorkItemRosterMember } from '@lherron/shared';
 import type { Router } from 'express';
+import { validateTarget } from 'spaces-config';
 import { z } from 'zod';
 import {
 	ProjectRosterRoleConflictError,
@@ -9,9 +10,29 @@ import {
 	bumpProjectRoster,
 	clearProjectRosterMemberSession,
 	ensureProjectRosterMemberSession,
+	removeProjectRosterMember,
 	upsertProjectRosterMember,
 } from '../project-roster.js';
 import { type AdminRouterDeps, handleValidationError, log } from './shared.js';
+
+class AspTargetValidationError extends Error {
+	availableTargets?: string[];
+	constructor(message: string, availableTargets?: string[]) {
+		super(message);
+		this.name = 'AspTargetValidationError';
+		this.availableTargets = availableTargets;
+	}
+}
+
+async function validateAspTarget(rootDir: string, targetName: string): Promise<void> {
+	const result = await validateTarget(rootDir, targetName);
+	if (!result.valid) {
+		throw new AspTargetValidationError(
+			result.error ?? `Invalid ASP target: ${targetName}`,
+			result.availableTargets,
+		);
+	}
+}
 
 class ProjectRosterMemberNotFoundError extends Error {
 	constructor(roleName: string) {
@@ -26,21 +47,6 @@ class ProjectRosterMemberNotActiveError extends Error {
 		this.name = 'ProjectRosterMemberNotActiveError';
 	}
 }
-
-const RoleMemberConfigSchema = z.object({
-	persona: z.string().optional(),
-	agentTarget: z.string().optional(),
-	model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
-	backendKind: z.enum(['asp', 'mock', 'playback']).optional(),
-	state: z.enum(['active', 'paused', 'retired']).optional(),
-});
-
-const EnsureRoleSchema = z.object({
-	persona: z.string().optional(),
-	agentTarget: z.string().optional(),
-	model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
-	backendKind: z.enum(['asp', 'mock', 'playback']).optional(),
-});
 
 const RunAttachmentSchema = z.object({
 	kind: z.enum(['url', 'file']),
@@ -66,22 +72,55 @@ const RosterTurnSchema = z.object({
 	env: z.record(z.string()).optional(),
 });
 
-const AskProjectSchema = z.object({
-	prompt: z.string(),
-	roleName: z.string().optional(),
-	kind: z.string().optional(),
-	session: z
-		.object({
-			policy: z.enum(['new', 'resume-or-new']).optional(),
-		})
-		.optional(),
-	ensureRole: EnsureRoleSchema.optional(),
-	attachments: z.array(RunAttachmentSchema).optional(),
-	metadata: z.record(z.string()).optional(),
-	env: z.record(z.string()).optional(),
-});
-
 export function registerAdminProjectRosterRoutes(router: Router, deps: AdminRouterDeps): void {
+	// Create dynamic model schema using registry
+	const modelSchema = deps.modelRegistry
+		? z
+				.string()
+				.superRefine((value, ctx) => {
+					if (!deps.modelRegistry!.isModelValid(value)) {
+						ctx.addIssue({
+							code: z.ZodIssueCode.invalid_enum_value,
+							received: value,
+							options: deps.modelRegistry!.getModelIds(),
+						});
+					}
+				})
+				.optional()
+		: z.string().optional();
+
+	const RoleMemberConfigSchema = z.object({
+		persona: z.string().optional(),
+		agentTarget: z.string().optional(),
+		model: modelSchema,
+		backendKind: z.enum(['asp', 'mock', 'playback']).optional(),
+		harness: z.string().optional(),
+		state: z.enum(['active', 'paused', 'retired']).optional(),
+	});
+
+	const EnsureRoleSchema = z.object({
+		persona: z.string().optional(),
+		agentTarget: z.string().optional(),
+		model: modelSchema,
+		backendKind: z.enum(['asp', 'mock', 'playback']).optional(),
+		harness: z.string().optional(),
+	});
+
+	const AskProjectSchema = z.object({
+		prompt: z.string(),
+		roleName: z.string().optional(),
+		kind: z.string().optional(),
+		session: z
+			.object({
+				policy: z.enum(['new', 'resume-or-new']).optional(),
+			})
+			.optional(),
+		ensureRole: EnsureRoleSchema.optional(),
+		attachments: z.array(RunAttachmentSchema).optional(),
+		metadata: z.record(z.string()).optional(),
+		env: z.record(z.string()).optional(),
+	});
+
 	router.get('/projects/:projectId/roster', (req, res) => {
 		if (!deps.projectRosters) {
 			return res.status(503).json({ error: 'Project roster storage not available' });
@@ -105,7 +144,7 @@ export function registerAdminProjectRosterRoutes(router: Router, deps: AdminRout
 		return res.json({ roster, view });
 	});
 
-	router.put('/projects/:projectId/roster/roles/:roleName', (req, res) => {
+	router.put('/projects/:projectId/roster/roles/:roleName', async (req, res) => {
 		if (!deps.projectRosters) {
 			return res.status(503).json({ error: 'Project roster storage not available' });
 		}
@@ -121,8 +160,30 @@ export function registerAdminProjectRosterRoutes(router: Router, deps: AdminRout
 			return handleValidationError(res, parseResult.error);
 		}
 
-		const { persona, agentTarget, model, backendKind, state } = parseResult.data;
+		const { persona, agentTarget, model, backendKind, harness, state } = parseResult.data;
 		const now = Date.now();
+
+		// Check if member exists to determine validation strategy
+		const existingRoster = deps.projectRosters.getRoster(projectId);
+		const existingMember = existingRoster?.members.find((m) => m.roleName === roleName);
+
+		// Validate ASP target:
+		// - For new members: validate agentTarget or roleName (default)
+		// - For existing members: only validate if agentTarget is explicitly provided
+		if (!existingMember || agentTarget !== undefined) {
+			const effectiveTarget = agentTarget ?? existingMember?.agentTarget ?? roleName;
+			try {
+				await validateAspTarget(project.rootDir, effectiveTarget);
+			} catch (error) {
+				if (error instanceof AspTargetValidationError) {
+					return res.status(400).json({
+						error: error.message,
+						availableTargets: error.availableTargets,
+					});
+				}
+				throw error;
+			}
+		}
 
 		try {
 			const result = deps.projectRosters.withRoster(
@@ -140,6 +201,7 @@ export function registerAdminProjectRosterRoutes(router: Router, deps: AdminRout
 							agentTarget: agentTarget ?? existing.agentTarget,
 							...(model !== undefined ? { model } : {}),
 							...(backendKind !== undefined ? { backendKind } : {}),
+							...(harness !== undefined ? { harness } : {}),
 							state: state ?? existing.state,
 							updatedAt: now,
 							updatedBy: { kind: 'system', name: 'trigger' },
@@ -153,6 +215,7 @@ export function registerAdminProjectRosterRoutes(router: Router, deps: AdminRout
 							agentTarget: agentTarget ?? roleName,
 							...(model ? { model } : {}),
 							...(backendKind ? { backendKind } : {}),
+							...(harness ? { harness } : {}),
 							session: { activeSessionId: null },
 							state: state ?? 'active',
 							createdAt: now,
@@ -186,6 +249,69 @@ export function registerAdminProjectRosterRoutes(router: Router, deps: AdminRout
 			});
 			return res.status(400).json({
 				error: error instanceof Error ? error.message : 'Failed to upsert roster member',
+			});
+		}
+	});
+
+	router.delete('/projects/:projectId/roster/roles/:roleName', (req, res) => {
+		if (!deps.projectRosters) {
+			return res.status(503).json({ error: 'Project roster storage not available' });
+		}
+
+		const { projectId, roleName } = req.params;
+		const project = deps.registry.getProject(projectId);
+		if (!project) {
+			return res.status(404).json({ error: 'Project not found' });
+		}
+
+		const now = Date.now();
+
+		try {
+			const result = deps.projectRosters.withRoster(
+				projectId,
+				{ createIfMissing: false, now },
+				(roster) => {
+					const member = roster.members.find((item) => item.roleName === roleName);
+					if (!member) {
+						throw new ProjectRosterMemberNotFoundError(roleName);
+					}
+
+					const { roster: updatedRoster, removed } = removeProjectRosterMember(
+						roster,
+						member.memberId,
+					);
+
+					return {
+						roster: bumpProjectRoster(updatedRoster, now),
+						value: { removed },
+					};
+				},
+			);
+
+			if (!result) {
+				return res.status(404).json({ error: 'Project roster not found' });
+			}
+
+			if (!result.value.removed) {
+				return res.status(404).json({ error: 'Roster member not found' });
+			}
+
+			return res.status(200).json({
+				deleted: true,
+				roleName,
+				memberId: result.value.removed.memberId,
+			});
+		} catch (error) {
+			if (error instanceof ProjectRosterMemberNotFoundError) {
+				return res.status(404).json({ error: error.message });
+			}
+			log.error('admin.project-roster.delete.failed', {
+				message: 'Failed to delete project roster member',
+				err: { message: error instanceof Error ? error.message : String(error) },
+				data: { projectId, roleName },
+			});
+			return res.status(400).json({
+				error: error instanceof Error ? error.message : 'Failed to delete roster member',
 			});
 		}
 	});
@@ -306,6 +432,7 @@ export function registerAdminProjectRosterRoutes(router: Router, deps: AdminRout
 						member,
 						model: member.model,
 						backendKind: member.backendKind,
+						harness: member.harness,
 						agentTarget: member.agentTarget,
 						policy: sessionPolicy,
 					});
@@ -414,6 +541,24 @@ export function registerAdminProjectRosterRoutes(router: Router, deps: AdminRout
 		const sessionPolicy = sessionReq?.policy ?? 'resume-or-new';
 		const now = Date.now();
 
+		// Check if we need to validate the target (only for new members)
+		const existingRoster = deps.projectRosters.getRoster(projectId);
+		const existingMember = existingRoster?.members.find((item) => item.roleName === roleName);
+		if (!existingMember) {
+			const effectiveTarget = ensureRole?.agentTarget ?? roleName;
+			try {
+				await validateAspTarget(project.rootDir, effectiveTarget);
+			} catch (error) {
+				if (error instanceof AspTargetValidationError) {
+					return res.status(400).json({
+						error: error.message,
+						availableTargets: error.availableTargets,
+					});
+				}
+				throw error;
+			}
+		}
+
 		try {
 			const result = deps.projectRosters.withRoster(
 				projectId,
@@ -452,6 +597,7 @@ export function registerAdminProjectRosterRoutes(router: Router, deps: AdminRout
 						member,
 						model: member.model,
 						backendKind: member.backendKind,
+						harness: member.harness,
 						agentTarget: member.agentTarget,
 						policy: sessionPolicy,
 					});

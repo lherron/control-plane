@@ -45,6 +45,7 @@
 			".claude",
 			".codex",
 			".pi",
+			"asp_modules",
 			"packages/admin-ui/tsconfig.app.json",
 			"packages/admin-ui/tsconfig.node.json"
 		]

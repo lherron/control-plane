@@ -37,6 +37,7 @@ description = "Testing role"
 compose = ["space:default-tester@dev", "space:defaults@stable"]
 
 [targets.smokey]
+yolo = true
 description = "Smoke test runner"
 compose = ["space:smokey@dev", "space:defaults@stable"]
 

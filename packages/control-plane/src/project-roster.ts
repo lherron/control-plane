@@ -76,16 +76,30 @@ export function applyProjectRosterMember(
 	return normalizeRoster({ ...roster, members });
 }
 
+export function removeProjectRosterMember(
+	roster: WorkItemRosterV1,
+	memberId: string,
+): { roster: WorkItemRosterV1; removed: WorkItemRosterMember | undefined } {
+	const member = roster.members.find((m) => m.memberId === memberId);
+	if (!member) {
+		return { roster, removed: undefined };
+	}
+	const members = roster.members.filter((m) => m.memberId !== memberId);
+	return { roster: normalizeRoster({ ...roster, members }), removed: member };
+}
+
 export function ensureProjectRosterMemberSession(options: {
 	sessionRepo: ISessionRepository;
 	project: ProjectConfig;
 	member: WorkItemRosterMember;
 	model?: WorkItemRosterMember['model'];
 	backendKind?: WorkItemRosterMember['backendKind'];
+	harness?: WorkItemRosterMember['harness'];
 	agentTarget: string;
 	policy: 'new' | 'resume-or-new';
 }): { session: SessionRecord; member: WorkItemRosterMember; changed: boolean } {
-	const { sessionRepo, project, member, model, backendKind, agentTarget, policy } = options;
+	const { sessionRepo, project, member, model, backendKind, harness, agentTarget, policy } =
+		options;
 
 	const existingSessionId = member.session.activeSessionId ?? undefined;
 	const existingSession =
@@ -104,6 +118,7 @@ export function ensureProjectRosterMemberSession(options: {
 			config: {
 				aspTargetName: agentTarget,
 				...(model ? { model } : {}),
+				...(harness ? { harness } : {}),
 			},
 		},
 	});

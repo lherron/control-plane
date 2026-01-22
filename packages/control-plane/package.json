@@ -34,7 +34,9 @@
 		"diff": "^8.0.2",
 		"express": "^4.21.0",
 		"ws": "^8.18.0",
-		"playwright-core": "^1.57.0"
+		"playwright-core": "^1.57.0",
+		"spaces-config": "*",
+		"spaces-execution": "*"
 	},
 	"devDependencies": {
 		"@types/express": "^5.0.0"

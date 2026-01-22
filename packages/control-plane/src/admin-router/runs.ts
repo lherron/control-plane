@@ -159,7 +159,11 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 
 	router.get('/runs/:runId/events', (req, res) => {
 		const { runId } = req.params;
-		const { types, limit = '100', offset = '0' } = req.query as {
+		const {
+			types,
+			limit = '100',
+			offset = '0',
+		} = req.query as {
 			types?: string;
 			limit?: string;
 			offset?: string;

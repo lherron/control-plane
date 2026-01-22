@@ -50,6 +50,22 @@ import { type AdminRouterDeps, handleValidationError, log, resolveRunSession } f
  *   GET    /work-items/:workItemId/events - List events (or SSE stream)
  */
 export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDeps): void {
+	// Create dynamic model schema using registry
+	const modelSchema = deps.modelRegistry
+		? z
+				.string()
+				.superRefine((value, ctx) => {
+					if (!deps.modelRegistry!.isModelValid(value)) {
+						ctx.addIssue({
+							code: z.ZodIssueCode.invalid_enum_value,
+							received: value,
+							options: deps.modelRegistry!.getModelIds(),
+						});
+					}
+				})
+				.optional()
+		: z.string().optional();
+
 	// ==========================================================================
 	// Work Item CRUD
 	// ==========================================================================
@@ -549,8 +565,9 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 			roleName: z.string().optional(),
 			persona: z.string().optional(),
 			agentTarget: z.string().optional(),
-			model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+			model: modelSchema,
 			backendKind: z.enum(['asp', 'mock', 'playback']).optional(),
+			harness: z.string().optional(),
 		});
 		const parseResult = schema.safeParse(req.body);
 		if (!parseResult.success) {
@@ -563,6 +580,7 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 			agentTarget: requestedTarget,
 			model,
 			backendKind,
+			harness,
 		} = parseResult.data;
 		const roleName = requestedRoleName ?? 'coordinator';
 		const persona = requestedPersona ?? 'hannibal';
@@ -594,6 +612,7 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 				agentTarget,
 				...(model ? { model } : {}),
 				...(backendKind ? { backendKind } : {}),
+				...(harness ? { harness } : {}),
 				session: { activeSessionId: null },
 				state: 'active',
 				createdAt: now,
@@ -686,15 +705,16 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 			roleName: z.string(),
 			persona: z.string(),
 			agentTarget: z.string().optional(),
-			model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+			model: modelSchema,
 			backendKind: z.enum(['asp', 'mock', 'playback']).optional(),
+			harness: z.string().optional(),
 		});
 		const parseResult = schema.safeParse(req.body);
 		if (!parseResult.success) {
 			return handleValidationError(res, parseResult.error);
 		}
 
-		const { roleName, persona, agentTarget, model, backendKind } = parseResult.data;
+		const { roleName, persona, agentTarget, model, backendKind, harness } = parseResult.data;
 		const now = Date.now();
 		let roster = workItem.roster ?? createRoster(now);
 
@@ -705,6 +725,7 @@ export function registerAdminWorkItemRoutes(router: Router, deps: AdminRouterDep
 			agentTarget: agentTarget ?? roleName,
 			...(model ? { model } : {}),
 			...(backendKind ? { backendKind } : {}),
+			...(harness ? { harness } : {}),
 			session: { activeSessionId: null },
 			state: 'active',
 			createdAt: now,

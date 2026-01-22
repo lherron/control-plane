@@ -224,8 +224,9 @@ export const WorkItemSchema = z.object({
 					roleName: z.string(),
 					persona: z.string(),
 					agentTarget: z.string(),
-					model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+					model: z.string().optional(),
 					backendKind: z.enum(['asp', 'mock', 'playback']).optional(),
+					harness: z.string().optional(),
 					session: z.object({
 						activeSessionId: z.string().nullable(),
 						priorSessionIds: z.array(z.string()).optional(),
@@ -302,7 +303,7 @@ export const RoleDefinitionSchema = z.object({
 	agentConfig: z
 		.object({
 			aspTarget: z.string().optional(),
-			model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+			model: z.string().optional(),
 			backendKind: z.enum(['agent-sdk', 'agent-sdk-session', 'mock', 'playback', 'pi']).optional(),
 		})
 		.optional(),
@@ -387,7 +388,7 @@ export const StartWorkItemRunSchema = z.object({
 			policy: z.enum(['new', 'resume']).optional(),
 			sessionId: z.string().optional(),
 			backendKind: z.string().optional(),
-			model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+			model: z.string().optional(),
 			name: z.string().optional(),
 		})
 		.optional(),

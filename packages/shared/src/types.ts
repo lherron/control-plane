@@ -739,8 +739,9 @@ export interface WorkItemRosterMember {
 	roleName: WorkItemRoleName;
 	persona: string;
 	agentTarget: string;
-	model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5';
+	model?: string;
 	backendKind?: SessionBackendKind;
+	harness?: string;
 	session: WorkItemRosterMemberSession;
 	state: RosterMemberState;
 	createdAt: number;
@@ -772,7 +773,7 @@ export interface RoleAgentConfig {
 	/** ASP target name from asp-targets.toml */
 	aspTarget?: string;
 	/** Model override (independent of aspTarget) */
-	model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5';
+	model?: string;
 	/** Session backend override */
 	backendKind?: SessionBackendKind;
 }
@@ -924,6 +925,8 @@ export interface SessionBackend {
 			backendKind?: SessionBackendKind;
 			/** ASP target override for this turn */
 			aspTargetName?: string;
+			/** Harness override for this turn (e.g., 'codex', 'agent-sdk') */
+			harness?: string;
 			/** Trace ID for distributed tracing */
 			traceId?: string;
 		},

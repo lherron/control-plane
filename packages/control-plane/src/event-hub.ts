@@ -654,7 +654,10 @@ export class EventHub {
 			typeof options.maxEvents === 'number' && Number.isFinite(options.maxEvents)
 				? Math.floor(options.maxEvents)
 				: undefined;
-		const maxEvents = Math.min(this.maxEventsPerSpace, requestedMaxEvents ?? this.maxEventsPerSpace);
+		const maxEvents = Math.min(
+			this.maxEventsPerSpace,
+			requestedMaxEvents ?? this.maxEventsPerSpace,
+		);
 		const truncated = filtered.length > maxEvents;
 		const limited = truncated ? filtered.slice(-maxEvents) : filtered;
 		if (limited.length === 0) return {};

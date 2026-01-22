@@ -29,6 +29,7 @@ import type {
 import type { IAgentchatRepository } from '../repository-interfaces.js';
 import type { RunManager } from '../run-manager.js';
 import type { RuntimePatchStore } from '../runtime-patch-store.js';
+import type { IModelRegistry } from '../services/model-registry.js';
 import type { SessionBackendRouter } from '../session-backend-router.js';
 import type { WorkItemCoordinator } from '../work-items/coordinator.js';
 import type { WorkItemEventHub } from '../work-items/event-hub.js';
@@ -69,6 +70,8 @@ export interface AdminRouterDeps {
 	agentchatRepo?: IAgentchatRepository;
 	// Run events repository for event persistence/replay
 	runEvents?: IRunEventsRepository;
+	// Model registry for dynamic model validation
+	modelRegistry?: IModelRegistry;
 }
 
 export const log = createLogger({ component: 'control-plane' });
@@ -239,7 +242,7 @@ export const PostRunSchema = z.object({
 			policy: z.enum(['new', 'resume']).optional(),
 			sessionId: z.string().optional(),
 			backendKind: z.string().optional(),
-			model: z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']).optional(),
+			model: z.string().optional(),
 			name: z.string().optional(),
 		})
 		.optional(),
