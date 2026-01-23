@@ -8,6 +8,8 @@ import type {
 import type { IRunHistoryRepository, ISessionRepository } from './repository-interfaces.js';
 import type { RunManager } from './run-manager.js';
 
+const MAX_PRIOR_SESSIONS = 50;
+
 export class ProjectRosterRoleConflictError extends Error {
 	constructor(roleName: string) {
 		super(`Duplicate roster roleName detected: ${roleName}`);
@@ -126,12 +128,13 @@ export function ensureProjectRosterMemberSession(options: {
 	const prior = member.session.activeSessionId
 		? [...(member.session.priorSessionIds ?? []), member.session.activeSessionId]
 		: (member.session.priorSessionIds ?? []);
+	const cappedPrior = prior.slice(-MAX_PRIOR_SESSIONS);
 
 	const updatedMember: WorkItemRosterMember = {
 		...member,
 		session: {
 			activeSessionId: session.sessionId,
-			...(prior.length > 0 ? { priorSessionIds: prior } : {}),
+			...(cappedPrior.length > 0 ? { priorSessionIds: cappedPrior } : {}),
 		},
 		updatedAt: Date.now(),
 		updatedBy: { kind: 'system', name: 'trigger' },
@@ -148,12 +151,13 @@ export function clearProjectRosterMemberSession(
 	const prior = previousSessionId
 		? [...(member.session.priorSessionIds ?? []), previousSessionId]
 		: (member.session.priorSessionIds ?? []);
+	const cappedPrior = prior.slice(-MAX_PRIOR_SESSIONS);
 
 	const updatedMember: WorkItemRosterMember = {
 		...member,
 		session: {
 			activeSessionId: null,
-			...(prior.length > 0 ? { priorSessionIds: prior } : {}),
+			...(cappedPrior.length > 0 ? { priorSessionIds: cappedPrior } : {}),
 		},
 		updatedAt: now,
 		updatedBy: { kind: 'system', name: 'trigger' },

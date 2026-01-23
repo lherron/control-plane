@@ -8,6 +8,7 @@ import { registerAdminMediaRoutes } from './admin-router/media.js';
 import { registerAdminProjectCodeRoutes } from './admin-router/project-code.js';
 import { registerAdminProjectRosterRoutes } from './admin-router/project-rosters.js';
 import { registerAdminProjectRoutes } from './admin-router/projects.js';
+import { registerAdminRalphRoutes } from './admin-router/ralph.js';
 import { registerAdminRecordingRoutes } from './admin-router/recordings.js';
 import { registerAdminRunRoutes } from './admin-router/runs.js';
 import { registerAdminSessionOutputRoutes } from './admin-router/session-outputs.js';
@@ -28,6 +29,7 @@ export function createAdminRouter(deps: AdminRouterDeps): Router {
 	registerAdminProjectRoutes(router, deps);
 	registerAdminProjectRosterRoutes(router, deps);
 	registerAdminSpecsRoutes(router, deps);
+	registerAdminRalphRoutes(router, deps);
 	registerAdminProjectCodeRoutes(router, deps);
 	registerAdminMaterializerRoutes(router, deps);
 	registerAdminBindingRoutes(router, deps);

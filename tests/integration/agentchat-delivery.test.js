@@ -88,11 +88,98 @@ async function apiRequest(method, path, body) {
 }
 
 /**
- * Helper: Create a project.
+ * Helper: Create a project with minimal asp-targets.toml for testing.
  */
 async function createProject() {
 	const projectId = `agentchat-test-${randomUUID().slice(0, 8)}`;
 	const rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-project-'));
+
+	// Create asp-targets.toml with all role names used in tests
+	// Using yolo = true allows running without materialized spaces
+	const aspTargets = `schema = 1
+
+# Test targets for agentchat-delivery tests
+[targets.coordinator]
+description = "Test coordinator"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.engineer]
+description = "Test engineer"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.sender-role]
+description = "Test sender"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.recipient-role]
+description = "Test recipient"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.sender-only]
+description = "Test sender only"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.broadcast-sender]
+description = "Test broadcast sender"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.agent-2]
+description = "Test agent 2"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.agent-3]
+description = "Test agent 3"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.status-sender]
+description = "Test status sender"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.status-receiver]
+description = "Test status receiver"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.broadcast-receiver-1]
+description = "Test broadcast receiver 1"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.broadcast-receiver-2]
+description = "Test broadcast receiver 2"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.validator]
+description = "Test validator"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.dm-sender]
+description = "Test DM sender"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.claimer]
+description = "Test claimer"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.tool-executor]
+description = "Test tool executor"
+yolo = true
+compose = ["space:defaults@stable"]
+`;
+	await fs.writeFile(path.join(rootDir, 'asp-targets.toml'), aspTargets);
 
 	const { status, data } = await apiRequest('POST', '/admin/projects', { projectId, rootDir });
 	if (status !== 200 && status !== 201) {

@@ -39,6 +39,16 @@ before(async () => {
 	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-project-roster-itest-'));
 	projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-project-roster-proj-'));
 
+	// Create asp-targets.toml with the oracle target used in tests
+	const aspTargets = `schema = 1
+
+[targets.oracle]
+description = "Default oracle"
+yolo = true
+compose = ["space:defaults@stable"]
+`;
+	await fs.writeFile(path.join(projectRoot, 'asp-targets.toml'), aspTargets);
+
 	cpProc = spawn(process.execPath, ['packages/control-plane/dist/index.js'], {
 		stdio: ['ignore', 'ignore', 'pipe'],
 		env: {

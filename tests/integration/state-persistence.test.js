@@ -52,6 +52,9 @@ async function startCp({ token, port, stateDir, bindHost, clientHost }) {
 			CP_HOST: bindHost,
 			CP_STATE_DIR: stateDir,
 			CP_SESSION_BACKEND: 'mock',
+			// Disable wrkq validation for this test (no wrkq database)
+			CP_WRKQ_DB_PATH: '',
+			WRKQ_DB_PATH: '',
 		},
 	});
 	proc.stderr.on('data', (d) => process.stderr.write(d));
@@ -78,6 +81,16 @@ test('spaces and bindings persist across control-plane restarts', { timeout: 20_
 	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-vnext-state-itest-'));
 	rootDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-vnext-state-space-'));
 	const token = `itest-${randomUUID()}`;
+
+	// Create asp-targets.toml for the project
+	const aspTargets = `schema = 1
+
+[targets.oracle]
+description = "Default oracle"
+yolo = true
+compose = ["space:defaults@stable"]
+`;
+	await fs.writeFile(path.join(rootDir, 'asp-targets.toml'), aspTargets);
 
 	const projectId = `persist-${randomUUID().slice(0, 8)}`;
 	const gatewayId = `discord-${randomUUID().slice(0, 6)}`;

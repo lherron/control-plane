@@ -165,6 +165,9 @@ function runRowToIndexEntry(row: RunRow): RunHistoryIndexEntry {
 		workItemId: row.work_item_id ? (row.work_item_id as WorkItemId) : undefined,
 		kind: row.kind ? (row.kind as RunKind) : undefined,
 		roleName: row.role_name ? (row.role_name as WorkItemRoleName) : undefined,
+		agentId: row.agent_id ?? undefined,
+		parentRunId: row.parent_run_id ? (row.parent_run_id as RunId) : undefined,
+		workspaceId: row.workspace_id ? (row.workspace_id as WorkspaceId) : undefined,
 		status: row.status as RunStatus,
 		createdAt: row.created_at,
 		completedAt: row.completed_at ?? undefined,
@@ -209,11 +212,12 @@ export class RunHistoryRepositoryDb implements IRunHistoryRepository {
 		options: {
 			projectId?: ProjectId;
 			sessionId?: SessionId;
+			parentRunId?: RunId;
 			status?: RunStatus;
 			limit?: number;
 		} = {},
 	): RunSummary[] {
-		const { projectId, sessionId, status, limit } = options;
+		const { projectId, sessionId, parentRunId, status, limit } = options;
 
 		let query = 'SELECT * FROM runs WHERE 1=1';
 		const params: (string | number)[] = [];
@@ -225,6 +229,10 @@ export class RunHistoryRepositoryDb implements IRunHistoryRepository {
 		if (sessionId) {
 			query += ' AND session_id = ?';
 			params.push(sessionId);
+		}
+		if (parentRunId) {
+			query += ' AND parent_run_id = ?';
+			params.push(parentRunId);
 		}
 		if (status) {
 			query += ' AND status = ?';
@@ -246,11 +254,12 @@ export class RunHistoryRepositoryDb implements IRunHistoryRepository {
 		options: {
 			projectId?: ProjectId;
 			sessionId?: SessionId;
+			parentRunId?: RunId;
 			status?: RunStatus;
 			limit?: number;
 		} = {},
 	): RunHistoryIndexEntry[] {
-		const { projectId, sessionId, status, limit } = options;
+		const { projectId, sessionId, parentRunId, status, limit } = options;
 
 		let query = 'SELECT * FROM runs WHERE 1=1';
 		const params: (string | number)[] = [];
@@ -262,6 +271,10 @@ export class RunHistoryRepositoryDb implements IRunHistoryRepository {
 		if (sessionId) {
 			query += ' AND session_id = ?';
 			params.push(sessionId);
+		}
+		if (parentRunId) {
+			query += ' AND parent_run_id = ?';
+			params.push(parentRunId);
 		}
 		if (status) {
 			query += ' AND status = ?';

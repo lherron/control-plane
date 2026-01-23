@@ -16,6 +16,9 @@ import type {
 	IMediaRepository,
 	IProjectRepository,
 	IProjectRosterRepository,
+	IRalphConfigRepository,
+	IRalphIterationsRepository,
+	IRalphRunsRepository,
 	IRunEventsRepository,
 	IRunHistoryRepository,
 	ISessionOutputsRepository,
@@ -57,6 +60,10 @@ export interface AdminRouterDeps {
 	wrkqIndex?: WrkqIndexServiceDb;
 	projectRosters?: IProjectRosterRepository;
 	specsRepo?: ISpecsRepository;
+	// Ralph (agentic spec loop)
+	ralphConfigs?: IRalphConfigRepository;
+	ralphRuns?: IRalphRunsRepository;
+	ralphIterations?: IRalphIterationsRepository;
 	// Work-item dependencies (optional to avoid breaking existing code)
 	workItems?: IWorkItemRepository;
 	workItemRoles?: IWorkItemRoleBindingsRepository;

@@ -41,6 +41,7 @@ import type {
 	WorkItemRosterV1,
 	WorkItemSourceKind,
 	WorkItemSourceRef,
+	WorkspaceId,
 } from '@lherron/shared';
 
 // =============================================================================
@@ -210,6 +211,9 @@ export interface RunHistoryIndexEntry {
 	workItemId?: WorkItemId;
 	kind?: RunKind;
 	roleName?: WorkItemRoleName;
+	agentId?: string;
+	parentRunId?: RunId;
+	workspaceId?: WorkspaceId;
 	status: RunStatus;
 	createdAt: number;
 	completedAt?: number;
@@ -232,12 +236,14 @@ export interface IRunHistoryRepository {
 	listRunSummaries(options?: {
 		projectId?: ProjectId;
 		sessionId?: SessionId;
+		parentRunId?: RunId;
 		status?: RunStatus;
 		limit?: number;
 	}): RunSummary[];
 	listIndexEntries(options?: {
 		projectId?: ProjectId;
 		sessionId?: SessionId;
+		parentRunId?: RunId;
 		status?: RunStatus;
 		limit?: number;
 	}): RunHistoryIndexEntry[];
@@ -879,6 +885,164 @@ export interface ISpecsRepository {
 		patch: UpdateSpecOptions,
 	): SpecDocument;
 	deleteSpec(projectId: ProjectId, slug: string): boolean;
+}
+
+// =============================================================================
+// Ralph Repositories (Agentic Spec Loop)
+// =============================================================================
+
+/**
+ * Error thrown when ralph config revision doesn't match expected value.
+ */
+export class RalphConfigRevisionConflictError extends Error {
+	constructor(
+		public readonly projectId: ProjectId,
+		public readonly currentRev: number,
+		public readonly providedRev: number,
+	) {
+		super(
+			`Ralph config revision conflict for '${projectId}': expected ${providedRev}, found ${currentRev}`,
+		);
+		this.name = 'RalphConfigRevisionConflictError';
+	}
+}
+
+export type RalphMode = 'auto' | 'plan' | 'build';
+export type RalphRunStatus =
+	| 'queued'
+	| 'running'
+	| 'pausing'
+	| 'paused'
+	| 'cancelling'
+	| 'cancelled'
+	| 'completed'
+	| 'failed';
+
+export type RalphStepKind = 'plan' | 'build';
+export type RalphIterationStatus = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+
+export interface RalphProjectConfigRecord {
+	projectId: ProjectId;
+	rev: number;
+	config: Record<string, unknown>;
+	createdAt: number;
+	updatedAt: number;
+}
+
+export interface RalphRunRecord {
+	rootRunId: string;
+	projectId: ProjectId;
+	specSlug: string;
+	specRev: number;
+	mode: RalphMode;
+	status: RalphRunStatus;
+	requestedBy?: string;
+	configSnapshot: Record<string, unknown>;
+	state: Record<string, unknown>;
+	createdAt: number;
+	updatedAt: number;
+	completedAt?: number;
+}
+
+export interface RalphIterationRecord {
+	iterationId: string;
+	rootRunId: string;
+	iterationIndex: number;
+	stepKind: RalphStepKind;
+	runId: RunId;
+	sessionId?: SessionId;
+	roleName?: WorkItemRoleName;
+	agentId?: string;
+	status: RalphIterationStatus;
+	report?: Record<string, unknown>;
+	error?: Record<string, unknown>;
+	createdAt: number;
+	updatedAt: number;
+	completedAt?: number;
+}
+
+export interface IRalphConfigRepository {
+	getConfig(projectId: ProjectId): RalphProjectConfigRecord | null;
+	/**
+	 * Upsert config.
+	 * - If record exists: requires expectedRev to match.
+	 * - If record missing: creates with rev=0 (expectedRev ignored).
+	 */
+	upsertConfig(options: {
+		projectId: ProjectId;
+		expectedRev?: number;
+		config: Record<string, unknown>;
+		now?: number;
+	}): RalphProjectConfigRecord;
+	resetToDefault(options: {
+		projectId: ProjectId;
+		defaultConfig: Record<string, unknown>;
+		now?: number;
+	}): RalphProjectConfigRecord;
+}
+
+export interface IRalphRunsRepository {
+	createRun(options: {
+		rootRunId: string;
+		projectId: ProjectId;
+		specSlug: string;
+		specRev: number;
+		mode: RalphMode;
+		status: RalphRunStatus;
+		requestedBy?: string;
+		configSnapshot: Record<string, unknown>;
+		state: Record<string, unknown>;
+		now?: number;
+	}): RalphRunRecord;
+	getRun(rootRunId: string): RalphRunRecord | null;
+	listRuns(options: {
+		projectId: ProjectId;
+		status?: RalphRunStatus;
+		limit?: number;
+		offset?: number;
+	}): RalphRunRecord[];
+	findActiveRunForProject(projectId: ProjectId): RalphRunRecord | null;
+	listRunnableRuns(options: { limit?: number }): RalphRunRecord[];
+	updateRun(
+		rootRunId: string,
+		patch: {
+			status?: RalphRunStatus;
+			state?: Record<string, unknown>;
+			updatedAt?: number;
+			completedAt?: number | null;
+		},
+	): RalphRunRecord;
+}
+
+export interface IRalphIterationsRepository {
+	insertIteration(options: {
+		iterationId: string;
+		rootRunId: string;
+		iterationIndex: number;
+		stepKind: RalphStepKind;
+		runId: RunId;
+		sessionId?: SessionId;
+		roleName?: WorkItemRoleName;
+		agentId?: string;
+		status: RalphIterationStatus;
+		now?: number;
+	}): RalphIterationRecord;
+	getIterationByRunId(runId: RunId): RalphIterationRecord | null;
+	listIterations(options: {
+		rootRunId: string;
+		limit?: number;
+		offset?: number;
+	}): RalphIterationRecord[];
+	updateIteration(
+		iterationId: string,
+		patch: {
+			status?: RalphIterationStatus;
+			report?: Record<string, unknown> | null;
+			error?: Record<string, unknown> | null;
+			updatedAt?: number;
+			completedAt?: number | null;
+		},
+	): RalphIterationRecord;
 }
 
 // =============================================================================

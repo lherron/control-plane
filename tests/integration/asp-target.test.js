@@ -39,6 +39,46 @@ before(async () => {
 	stateDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-asp-target-itest-'));
 	projectRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'rex-asp-target-proj-'));
 
+	// Create asp-targets.toml with all targets used in tests
+	const aspTargets = `schema = 1
+
+[targets.oracle]
+description = "Default oracle"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.implementer]
+description = "Test implementer"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.researcher]
+description = "Test researcher"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.reviewer]
+description = "Test reviewer"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.custom-asp-target]
+description = "Custom ASP target"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.researcher-target]
+description = "Researcher target"
+yolo = true
+compose = ["space:defaults@stable"]
+
+[targets.persistent-target]
+description = "Persistent target"
+yolo = true
+compose = ["space:defaults@stable"]
+`;
+	await fs.writeFile(path.join(projectRoot, 'asp-targets.toml'), aspTargets);
+
 	cpProc = spawn(process.execPath, ['packages/control-plane/dist/index.js'], {
 		stdio: ['ignore', 'ignore', 'pipe'],
 		env: {

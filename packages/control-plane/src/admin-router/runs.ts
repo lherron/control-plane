@@ -70,10 +70,11 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 	});
 
 	router.get('/runs', (req, res) => {
-		const { status, projectId, sessionId, limit } = req.query as {
+		const { status, projectId, sessionId, parentRunId, limit } = req.query as {
 			status?: string;
 			projectId?: string;
 			sessionId?: string;
+			parentRunId?: string;
 			limit?: string;
 		};
 
@@ -83,6 +84,13 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 				runId: string;
 				projectId: string;
 				sessionId?: string;
+				workItemId?: string;
+				kind?: string;
+				roleName?: string;
+				agentId?: string;
+				parentRunId?: string;
+				workspaceId?: string;
+				lastHeartbeatAt?: number;
 				status: string;
 				createdAt: number;
 				completedAt?: number;
@@ -99,6 +107,13 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 					runId: run.runId,
 					projectId: project.projectId,
 					sessionId: run.sessionId,
+					workItemId: run.workItemId,
+					kind: run.kind,
+					roleName: run.roleName,
+					agentId: run.agentId,
+					parentRunId: run.parentRunId,
+					workspaceId: run.workspaceId,
+					lastHeartbeatAt: run.lastHeartbeatAt,
 					status: run.status,
 					createdAt: run.createdAt,
 					completedAt: run.completedAt,
@@ -111,6 +126,7 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 			const historyRuns = deps.runHistory.listIndexEntries({
 				projectId: projectId || undefined,
 				sessionId: sessionId || undefined,
+				parentRunId: parentRunId || undefined,
 				status: status as RunStatus | undefined,
 			});
 			for (const run of historyRuns) {
@@ -119,6 +135,12 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 					runId: run.runId,
 					projectId: run.projectId,
 					sessionId: run.sessionId,
+					workItemId: run.workItemId,
+					kind: run.kind,
+					roleName: run.roleName,
+					agentId: run.agentId,
+					parentRunId: run.parentRunId,
+					workspaceId: run.workspaceId,
 					status: run.status,
 					createdAt: run.createdAt,
 					completedAt: run.completedAt,
@@ -135,6 +157,10 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 
 		if (sessionId) {
 			allRuns = allRuns.filter((r) => r.sessionId === sessionId);
+		}
+
+		if (parentRunId) {
+			allRuns = allRuns.filter((r) => r.parentRunId === parentRunId);
 		}
 
 		allRuns.sort((a, b) => b.createdAt - a.createdAt);

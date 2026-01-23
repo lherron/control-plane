@@ -23,6 +23,13 @@ export { WorkItemEventsRepositoryDb } from './work-item-events-repository.js';
 export { RunOutputsRepositoryDb } from './run-outputs-repository.js';
 export { RunEventsRepositoryDb } from './run-events-repository.js';
 
+// Ralph (agentic spec loop)
+export {
+	RalphConfigRepositoryDb,
+	RalphRunsRepositoryDb,
+	RalphIterationsRepositoryDb,
+} from './ralph-repository.js';
+
 // Catalog stores
 export { SkillCatalogStoreDb } from './skill-catalog-store.js';
 export { HookCatalogStoreDb } from './hook-catalog-store.js';

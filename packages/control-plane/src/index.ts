@@ -34,6 +34,9 @@ import {
 	PreferenceStoreDb,
 	ProjectRepositoryDb,
 	ProjectRosterRepositoryDb,
+	RalphConfigRepositoryDb,
+	RalphIterationsRepositoryDb,
+	RalphRunsRepositoryDb,
 	RecordingsRepositoryDb,
 	RunEventsRepositoryDb,
 	RunHistoryRepositoryDb,
@@ -64,6 +67,7 @@ import { createMediaRouter } from './media-router.js';
 import { PermissionManager } from './permission-manager.js';
 import { ProjectCodeMaterializer } from './project-code-materializer.js';
 import { ProjectCodeStore } from './project-code-store.js';
+import { HannibalRalphCoordinator } from './ralph/hannibal.js';
 import { RecordingsManager } from './recordings/manager.js';
 import type {
 	Catalogs,
@@ -317,6 +321,11 @@ async function main(): Promise<void> {
 
 	// Specs repository (SQLite-only)
 	const specsRepo: ISpecsRepository = new SpecsRepositoryDb(sqliteState.db);
+
+	// Ralph repositories (SQLite-only)
+	const ralphConfigs = new RalphConfigRepositoryDb(sqliteState.db);
+	const ralphRuns = new RalphRunsRepositoryDb(sqliteState.db);
+	const ralphIterations = new RalphIterationsRepositoryDb(sqliteState.db);
 
 	// SessionObserver for tracking session-to-project mappings
 	const sessions = new SessionObserver();
@@ -576,6 +585,29 @@ async function main(): Promise<void> {
 	});
 	runsRef = runs;
 	workItemRunsRef = runs;
+
+	// Ralph coordinator (Hannibal)
+	if (runHistory) {
+		const hannibal = new HannibalRalphCoordinator(
+			{
+				registry,
+				projectRosters: projectRosterRepo,
+				sessionRepo,
+				runs,
+				runHistory,
+				specsRepo,
+				ralphConfigs,
+				ralphRuns,
+				ralphIterations,
+			},
+			1000,
+		);
+		hannibal.start();
+	} else {
+		log.warn('cp.ralph.disabled', {
+			message: 'Ralph coordinator disabled because runHistory is not enabled',
+		});
+	}
 
 	// Agentchat delivery loop and turn triggering (spec section 7-8)
 	const turnTrigger = new TurnTrigger({
@@ -880,6 +912,9 @@ async function main(): Promise<void> {
 			wrkqIndex: undefined,
 			projectRosters: projectRosterRepo,
 			specsRepo,
+			ralphConfigs,
+			ralphRuns,
+			ralphIterations,
 			// Work-item dependencies
 			workItems: workItemsRepo,
 			workItemRoles: workItemRolesRepo,
