@@ -45,4 +45,4 @@ compose = ["space:smokey@dev", "space:defaults@stable"]
 
 [targets.ui-concierge]
 description = "UI Concierge for taskboard"
-compose = ["space:ui-concierge@dev", "space:cpdefaults@dev", "space:defaults@stable"]
+compose = ["space:ui-concierge@dev", "space:defaults@dev"]
