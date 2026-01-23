@@ -46,6 +46,7 @@
 			".codex",
 			".pi",
 			"asp_modules",
+			"asp-lock.json",
 			"packages/admin-ui/tsconfig.app.json",
 			"packages/admin-ui/tsconfig.node.json"
 		]
