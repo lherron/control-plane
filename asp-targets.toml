@@ -1,8 +1,10 @@
 schema = 1
 
-[targets.dev]
-description = "Default target"
-compose = ["space:defaults@stable"]
+[targets.clod]
+description = "clod code rules the world"
+yolo = true
+compose = ["space:defaults@dev", "space:praesidium-defaults@dev"]
+
 
 [targets.ralph-plan]
 description = "Ralph planning loop"

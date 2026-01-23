@@ -141,7 +141,19 @@ export function registerAdminProjectRosterRoutes(router: Router, deps: AdminRout
 				)
 			: { members: [] };
 
-		return res.json({ roster, view });
+		// Return roster with enriched members (view.members merged into roster structure)
+		const enrichedRoster = roster
+			? {
+					v: roster.v,
+					rev: roster.rev,
+					coordinatorMemberId: roster.coordinatorMemberId,
+					members: view.members,
+					createdAt: roster.createdAt,
+					updatedAt: roster.updatedAt,
+				}
+			: null;
+
+		return res.json({ roster: enrichedRoster });
 	});
 
 	router.put('/projects/:projectId/roster/roles/:roleName', async (req, res) => {

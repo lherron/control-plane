@@ -226,8 +226,17 @@ export function buildProjectRosterView(
 		persona: string;
 		agentTarget: string;
 		state: WorkItemRosterMember['state'];
+		model?: string;
+		backendKind?: string;
+		harness?: WorkItemRosterMember['harness'];
+		createdAt: number;
+		createdBy: WorkItemRosterMember['createdBy'];
+		updatedAt?: number;
+		updatedBy?: WorkItemRosterMember['updatedBy'];
 		session: {
 			activeSessionId: string | null;
+			priorSessionIds?: string[];
+			harnessSessionId: string | null;
 			sessionStatus: string;
 			lastActivityAt?: number;
 		};
@@ -267,8 +276,17 @@ export function buildProjectRosterView(
 			persona: member.persona,
 			agentTarget: member.agentTarget,
 			state: member.state,
+			model: member.model,
+			backendKind: member.backendKind,
+			harness: member.harness,
+			createdAt: member.createdAt,
+			createdBy: member.createdBy,
+			updatedAt: member.updatedAt,
+			updatedBy: member.updatedBy,
 			session: {
 				activeSessionId: member.session.activeSessionId,
+				priorSessionIds: member.session.priorSessionIds,
+				harnessSessionId: sessionRecord?.harnessSessionId ?? null,
 				sessionStatus: sessionRecord?.status ?? 'missing',
 				lastActivityAt: sessionRecord?.lastActivityAt,
 			},
