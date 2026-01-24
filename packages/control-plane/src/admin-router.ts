@@ -1,3 +1,4 @@
+import type { Request, Response } from 'express';
 import { Router } from 'express';
 import { registerAdminAgentchatRoutes } from './admin-router/agentchat.js';
 import { registerAdminAspRoutes } from './admin-router/asp.js';
@@ -43,6 +44,47 @@ export function createAdminRouter(deps: AdminRouterDeps): Router {
 	registerAdminMediaRoutes(router, deps);
 	registerAdminWorkItemRoutes(router, deps);
 	registerAdminAgentchatRoutes(router, deps);
+
+	// Catch-all 404 handler with helpful JSON responses
+	router.use((req: Request, res: Response) => {
+		const path = req.path;
+		const method = req.method;
+
+		// Build context-aware hints based on the path
+		const hints: string[] = [];
+
+		if (path.includes('/specs')) {
+			hints.push(
+				'Spec routes: GET/POST /projects/:projectId/specs, ' +
+					'GET/PUT/DELETE /projects/:projectId/specs/:slug, ' +
+					'PATCH /projects/:projectId/specs/:slug/mutations, ' +
+					'GET /projects/:projectId/specs/:slug/markdown',
+			);
+		} else if (path.includes('/roster')) {
+			hints.push(
+				'Roster routes: GET/PUT /projects/:projectId/roster, ' +
+					'GET/PUT/DELETE /projects/:projectId/roster/members/:memberId',
+			);
+		} else if (path.includes('/runs')) {
+			hints.push(
+				'Run routes: GET/POST /projects/:projectId/runs, ' +
+					'GET /projects/:projectId/runs/:runId, ' +
+					'POST /projects/:projectId/runs/:runId/cancel',
+			);
+		} else if (path.includes('/projects')) {
+			hints.push('Project routes: GET/POST /projects, GET/PUT/DELETE /projects/:projectId');
+		}
+
+		// Always add general hint
+		hints.push('Use GET /status for API health check');
+
+		res.status(404).json({
+			error: 'Route not found',
+			method,
+			path: `/admin${path}`,
+			hints,
+		});
+	});
 
 	return router;
 }
