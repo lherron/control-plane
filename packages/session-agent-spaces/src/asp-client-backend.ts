@@ -12,6 +12,9 @@ import type {
 	WorkItemId,
 	WorkItemRoleName,
 } from '@lherron/shared';
+import { createLogger } from '@lherron/shared';
+
+const log = createLogger({ component: 'control-plane' });
 /**
  * ASP Client Backend - Uses the public createAgentSpacesClient API.
  *
@@ -198,22 +201,48 @@ export function buildSpaceSpec(
 	const targetName = overrideTargetName ?? project.aspTarget?.targetName;
 	if (targetName) {
 		// Target-based spec: targetDir is derived from project.rootDir
-		return {
+		const spec: SpaceSpec = {
 			target: {
 				targetName,
 				targetDir: project.rootDir,
 			},
 		};
+		log.debug('asp.buildSpaceSpec.target', {
+			message: 'Built target-based SpaceSpec',
+			data: {
+				projectId: project.projectId,
+				targetName,
+				targetDir: project.rootDir,
+				source: overrideTargetName ? 'override' : 'project.aspTarget',
+			},
+		});
+		return spec;
 	}
 
 	if (project.agentSpaces && project.agentSpaces.length > 0) {
 		// Spaces array spec
-		return {
+		const spec: SpaceSpec = {
 			spaces: project.agentSpaces,
 		};
+		log.debug('asp.buildSpaceSpec.spaces', {
+			message: 'Built spaces-based SpaceSpec',
+			data: {
+				projectId: project.projectId,
+				spaces: project.agentSpaces,
+			},
+		});
+		return spec;
 	}
 
 	// No space configuration - return null to indicate no ASP spaces
+	log.debug('asp.buildSpaceSpec.null', {
+		message: 'No ASP configuration found for project',
+		data: {
+			projectId: project.projectId,
+			aspTarget: project.aspTarget ?? null,
+			agentSpaces: project.agentSpaces ?? null,
+		},
+	});
 	return null;
 }
 
@@ -439,9 +468,27 @@ export class AspClientBackend implements SessionBackend {
 			typeof session?.backend?.config?.aspTargetName === 'string'
 				? session.backend.config.aspTargetName
 				: undefined;
-		const spec = buildSpaceSpec(project, opts?.aspTargetName ?? sessionTargetName);
+		const overrideTargetName = opts?.aspTargetName ?? sessionTargetName;
+
+		log.debug('asp.sendUserPrompt.buildSpec', {
+			message: 'Building SpaceSpec for run',
+			trace: { projectId, runId: opts?.runId, sessionId: opts?.sessionId },
+			data: {
+				projectAspTarget: project.aspTarget?.targetName ?? null,
+				projectAgentSpaces: project.agentSpaces ?? null,
+				sessionTargetName: sessionTargetName ?? null,
+				overrideTargetName: overrideTargetName ?? null,
+			},
+		});
+
+		const spec = buildSpaceSpec(project, overrideTargetName);
 		if (!spec) {
-			throw new Error(`Project ${projectId} has no space configuration (aspTarget or agentSpaces)`);
+			const errorMsg = `Project "${projectId}" has no ASP configuration. Set aspTarget.targetName or agentSpaces in project config. Current config: aspTarget=${JSON.stringify(project.aspTarget)}, agentSpaces=${JSON.stringify(project.agentSpaces)}`;
+			log.error('asp.sendUserPrompt.noSpaceConfig', {
+				message: errorMsg,
+				trace: { projectId, runId: opts?.runId, sessionId: opts?.sessionId },
+			});
+			throw new Error(errorMsg);
 		}
 
 		// Resolve harness from options or project config

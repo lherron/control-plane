@@ -160,6 +160,7 @@ export const UpdateSpecRequestSchema = z.object({
 	version: z.string().optional(),
 	overview: z.string().optional(),
 	sections: z.array(SpecSectionSchema).optional(),
+	sessionId: z.string().optional(),
 });
 export type UpdateSpecRequest = z.infer<typeof UpdateSpecRequestSchema>;
 
@@ -188,3 +189,109 @@ export const SpecConflictResponseSchema = z.object({
 	providedRev: z.number(),
 });
 export type SpecConflictResponse = z.infer<typeof SpecConflictResponseSchema>;
+
+// ============================================================================
+// MUTATION SCHEMAS (Agent Protocol)
+// ============================================================================
+
+/**
+ * Add a new item to a section.
+ */
+export const AddItemMutationSchema = z.object({
+	type: z.literal('add_item'),
+	section: SpecSectionKindSchema,
+	summary: z.string().min(1),
+	body: z.string().optional(),
+	status: SpecItemStatusSchema.optional(),
+});
+export type AddItemMutation = z.infer<typeof AddItemMutationSchema>;
+
+/**
+ * Update an existing item.
+ */
+export const UpdateItemMutationSchema = z.object({
+	type: z.literal('update_item'),
+	itemId: z.string(),
+	summary: z.string().optional(),
+	body: z.string().optional(),
+	status: SpecItemStatusSchema.optional(),
+});
+export type UpdateItemMutation = z.infer<typeof UpdateItemMutationSchema>;
+
+/**
+ * Delete an item.
+ */
+export const DeleteItemMutationSchema = z.object({
+	type: z.literal('delete_item'),
+	itemId: z.string(),
+});
+export type DeleteItemMutation = z.infer<typeof DeleteItemMutationSchema>;
+
+/**
+ * Update the overview section.
+ */
+export const UpdateOverviewMutationSchema = z.object({
+	type: z.literal('update_overview'),
+	overview: z.string(),
+});
+export type UpdateOverviewMutation = z.infer<typeof UpdateOverviewMutationSchema>;
+
+/**
+ * Set the document title.
+ */
+export const SetTitleMutationSchema = z.object({
+	type: z.literal('set_title'),
+	title: z.string().min(1),
+});
+export type SetTitleMutation = z.infer<typeof SetTitleMutationSchema>;
+
+/**
+ * Union of all mutation types.
+ */
+export const SpecMutationSchema = z.discriminatedUnion('type', [
+	AddItemMutationSchema,
+	UpdateItemMutationSchema,
+	DeleteItemMutationSchema,
+	UpdateOverviewMutationSchema,
+	SetTitleMutationSchema,
+]);
+export type SpecMutation = z.infer<typeof SpecMutationSchema>;
+
+/**
+ * Request body for applying mutations.
+ */
+export const ApplyMutationsRequestSchema = z.object({
+	mutations: z.array(SpecMutationSchema).min(1),
+});
+export type ApplyMutationsRequest = z.infer<typeof ApplyMutationsRequestSchema>;
+
+// ============================================================================
+// SECTION ID PREFIXES
+// ============================================================================
+
+/**
+ * ID prefix mapping by section kind.
+ */
+export const SPEC_SECTION_ID_PREFIX: Record<SpecSectionKind, string> = {
+	goals: 'G',
+	'non-goals': 'NG',
+	features: 'F',
+	constraints: 'C',
+	'open-questions': 'Q',
+	'data-models': 'D',
+	integrations: 'I',
+	dependencies: 'DEP',
+	risks: 'R',
+	testing: 'T',
+};
+
+/**
+ * Default sections for a new spec document.
+ */
+export const DEFAULT_SPEC_SECTIONS: Array<{ kind: SpecSectionKind; label: string }> = [
+	{ kind: 'goals', label: 'Goals' },
+	{ kind: 'non-goals', label: 'Non-goals' },
+	{ kind: 'features', label: 'Features' },
+	{ kind: 'constraints', label: 'Constraints' },
+	{ kind: 'open-questions', label: 'Open Questions' },
+];

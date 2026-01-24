@@ -206,11 +206,13 @@ export class SpecsRepositoryDb implements ISpecsRepository {
 		const version = patch.version ?? existing.version;
 		const overview = patch.overview ?? existing.overview;
 		const sections = patch.sections ?? existing.sections;
+		// Allow setting sessionId if provided, otherwise preserve existing
+		const sessionId = patch.sessionId ?? existing.metadata.sessionId;
 
 		const result = this.db
 			.prepare(
 				`UPDATE specs
-				SET title = ?, version = ?, overview = ?, sections = ?,
+				SET title = ?, version = ?, overview = ?, sections = ?, session_id = ?,
 					updated_at = ?, updated_by = ?, rev = rev + 1
 				WHERE project_id = ? AND slug = ? AND rev = ?`,
 			)
@@ -219,6 +221,7 @@ export class SpecsRepositoryDb implements ISpecsRepository {
 				version,
 				overview,
 				JSON.stringify(sections),
+				sessionId ?? null,
 				now,
 				patch.updatedBy ?? null,
 				projectId,
@@ -243,7 +246,7 @@ export class SpecsRepositoryDb implements ISpecsRepository {
 			sections,
 			metadata: {
 				projectId,
-				sessionId: existing.metadata.sessionId,
+				sessionId,
 				createdAt: existing.metadata.createdAt,
 				updatedAt: now,
 				createdBy: existing.metadata.createdBy,

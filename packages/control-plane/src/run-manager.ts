@@ -462,7 +462,7 @@ export class RunManager {
 			});
 			this.maybeStartNext(projectId, resolvedSessionId);
 			this.notifyRunCompleted(projectId);
-			log.info('run.session-event.failed', {
+			log.error('run.session-event.failed', {
 				message: 'Run failed from session event',
 				trace: { projectId, runId },
 				data: { errorCode: event.error.code, errorMessage: event.error.message },

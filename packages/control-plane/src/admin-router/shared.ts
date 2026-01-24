@@ -251,6 +251,7 @@ export const PostRunSchema = z.object({
 			backendKind: z.string().optional(),
 			model: z.string().optional(),
 			name: z.string().optional(),
+			aspTargetName: z.string().optional(),
 		})
 		.optional(),
 	maxTurns: z.number().int().positive().optional(),
@@ -286,12 +287,23 @@ export async function resolveRunSession(
 			return { ok: false, status: 400, error: `Unsupported backendKind: ${backendKind}` };
 		}
 
+		// Require aspTargetName for ASP backend
+		if (backendKind === 'asp' && !sessionReq?.aspTargetName) {
+			return {
+				ok: false,
+				status: 400,
+				error:
+					'aspTargetName is required for ASP backend sessions. Specify session.aspTargetName in the request.',
+			};
+		}
+
 		const backendConfig: SessionRecord['backend'] | undefined =
-			options.maxTurns || sessionReq?.model
+			options.maxTurns || sessionReq?.model || sessionReq?.aspTargetName
 				? {
 						config: {
 							...(options.maxTurns ? { maxTurns: options.maxTurns } : {}),
 							...(sessionReq?.model ? { model: sessionReq.model } : {}),
+							...(sessionReq?.aspTargetName ? { aspTargetName: sessionReq.aspTargetName } : {}),
 						},
 					}
 				: undefined;

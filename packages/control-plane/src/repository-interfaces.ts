@@ -836,6 +836,7 @@ export interface UpdateSpecOptions {
 	version?: string;
 	overview?: string;
 	sections?: SpecSection[];
+	sessionId?: string;
 	updatedBy?: string;
 }
 
