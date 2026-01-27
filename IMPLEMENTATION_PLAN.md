@@ -77,6 +77,48 @@
 
 ---
 
+## Recent Implementation Progress (2026-01-27 - Session 3)
+
+### Completed
+- [x] **Phase 2: Core Commands - 100% COMPLETE**
+  - Implemented `roster apply` - client-side diffing and apply with dry-run support
+  - **All 30/30 Phase 2 commands now implemented**
+
+- [x] **Phase 3: Extended Features - PARTIAL**
+  - Implemented chat commands (5/5): sync, agents, send, history, watch
+  - Implemented claim commands (3/3): acquire, release, list
+  - **Phase 3: 8/13 commands complete (62%)**
+
+### Implementation Details
+
+**Roster Apply Command**:
+- Full client-side diffing (CREATE/UPDATE/DELETE operations)
+- Support for `--dry-run` to preview changes
+- Support for `--prune` to delete members not in spec file
+- Interactive confirmation prompt (unless `--yes`)
+- Comprehensive error handling and progress tracking
+- Deep comparison of all roster member fields
+- Detailed change display with field-level diffs
+
+**Chat Commands (5 commands)**:
+- `chat sync` - Sync roster personas to agentchat
+- `chat agents` - List reachable agents/personas
+- `chat send` - Send messages to personas with optional turn triggering
+- `chat history` - Fetch message history with cursor pagination
+- `chat watch` - Polling-based message watching (JSONL output, Ctrl+C handling)
+
+**Claim Commands (3 commands)**:
+- `claim acquire` - Acquire coordination claims with TTL and optional wait polling
+- `claim release` - Release claims by path
+- `claim list` - List active claims
+
+### Test Results
+- All 153 integration tests passing
+- Build successful with no TypeScript errors
+- All commands show proper help text
+
+---
+
 ## Executive Summary
 
 The ateam CLI implementation has reached a major milestone with Phase 2 complete. The spec requires 43 commands across 11 command groups. All required API endpoints exist in the control-plane - this is purely a CLI implementation task.
@@ -85,9 +127,9 @@ The ateam CLI implementation has reached a major milestone with Phase 2 complete
 
 **Status:**
 - Phase 1 (Foundation) - COMPLETE
-- Phase 2 (Core Orchestration) - COMPLETE (21/21 commands implemented)
-  - Only roster apply remains (requires complex diffing logic)
-- Overall progress: ~60% complete (26/43 commands)
+- Phase 2 (Core Orchestration) - 100% COMPLETE (30/30 commands implemented)
+- Phase 3 (Extended Features) - 62% COMPLETE (8/13 commands implemented)
+- Overall progress: ~79% complete (38/43 commands)
 
 ---
 
@@ -199,7 +241,7 @@ The ateam CLI implementation has reached a major milestone with Phase 2 complete
   - Route: `GET /admin/projects/:projectId/integrity`
   - Validates: roster configs, harness availability, backend connectivity
 
-### 2.3 Roster Commands (CRITICAL - 10 Commands) - 8/10 COMPLETE
+### 2.3 Roster Commands (CRITICAL - 10 Commands) - COMPLETE
 - [x] **Create roster command group**
   - File: `packages/cli/src/commands/roster.ts`
   - All commands require resolved projectId
@@ -248,11 +290,12 @@ The ateam CLI implementation has reached a major milestone with Phase 2 complete
   - Options: `--out <file>` (default: stdout)
   - Return: Normalized roster spec JSON
 
-- [ ] **`ateam roster apply`** - PLACEHOLDER
+- [x] **`ateam roster apply`**
   - Route: Multiple PUT/DELETE calls (client-side diffing)
-  - Options: `--file <file>`, `--dry-run`, `--prune`
+  - Options: `--file <file>`, `--dry-run`, `--prune`, `--yes`
   - Reads spec file, diffs against current roster, applies changes
-  - Note: Basic implementation exists but needs full diffing logic
+  - Full client-side diffing with CREATE/UPDATE/DELETE operations
+  - Deep comparison of all roster member fields
 
 ### 2.4 Run Commands (CRITICAL - 11 Commands) - COMPLETE
 - [x] **Create run command group**
@@ -349,52 +392,54 @@ The ateam CLI implementation has reached a major milestone with Phase 2 complete
 
 ## Phase 3: Extended Features (Priority: MEDIUM)
 
-### 3.1 Chat Commands (Agentchat Integration - 5 Commands)
-- [ ] **Create chat command group**
-  - New file: `packages/cli/src/commands/chat.ts`
+### 3.1 Chat Commands (Agentchat Integration - 5 Commands) - COMPLETE
+- [x] **Create chat command group**
+  - File: `packages/cli/src/commands/chat.ts`
 
-- [ ] **`ateam chat sync`**
+- [x] **`ateam chat sync`**
   - Route: `POST /admin/projects/:projectId/agentchat/sync`
   - Ensures roster personas are registered in agentchat
 
-- [ ] **`ateam chat agents`**
+- [x] **`ateam chat agents`**
   - Route: `GET /admin/projects/:projectId/agentchat/agents`
   - Lists reachable agents/personas
 
-- [ ] **`ateam chat send <personaName>`**
+- [x] **`ateam chat send <personaName>`**
   - Route: `POST /admin/projects/:projectId/agentchat/messages`
   - Options:
     - `--content <text>` (required)
     - `--trigger-turn` (optional)
   - Body: `{ content, kind, toPersona, fromPersona?, triggerTurn?, meta? }`
 
-- [ ] **`ateam chat history <personaName>`**
+- [x] **`ateam chat history <personaName>`**
   - Route: `GET /admin/projects/:projectId/agentchat/messages`
   - Options: `--limit <n>`, `--since <cursor>`
 
-- [ ] **`ateam chat watch`**
-  - Note: No dedicated SSE endpoint currently
-  - Options: Implement via polling or session events stream
+- [x] **`ateam chat watch`**
+  - Implemented via polling with configurable interval
+  - Options: `--interval <seconds>` (default: 2)
   - Output: JSONL
+  - Graceful Ctrl+C handling
 
-### 3.2 Claim Commands (Coordination - 3 Commands)
-- [ ] **Create claim command group**
-  - New file: `packages/cli/src/commands/claim.ts`
+### 3.2 Claim Commands (Coordination - 3 Commands) - COMPLETE
+- [x] **Create claim command group**
+  - File: `packages/cli/src/commands/claim.ts`
 
-- [ ] **`ateam claim list`**
+- [x] **`ateam claim list`**
   - Route: `GET /admin/projects/:projectId/agentchat/claims`
   - Returns: Active claims (filters expired)
 
-- [ ] **`ateam claim acquire`**
+- [x] **`ateam claim acquire`**
   - Route: `POST /admin/projects/:projectId/agentchat/claims`
   - Options:
     - `--key <path>` (required)
     - `--reason <text>`
     - `--ttl <seconds>` (required)
-    - `--wait` (wait until acquired)
+    - `--wait` (wait until acquired with polling)
   - Body: `{ path, scope, agentId, ttl, note?, force? }`
+  - Supports polling-based wait for acquisition
 
-- [ ] **`ateam claim release`**
+- [x] **`ateam claim release`**
   - Route: `DELETE /admin/projects/:projectId/agentchat/claims?path=...`
   - Options: `--key <path>` (required)
 
@@ -475,11 +520,11 @@ packages/cli/
     commands/
       ctx.ts                    # ctx show/use/clear (COMPLETE)
       project.ts                # project list/get/integrity (COMPLETE)
-      roster.ts                 # roster CRUD (9/10 commands COMPLETE, roster apply remaining)
+      roster.ts                 # roster CRUD (10/10 commands COMPLETE)
       run.ts                    # run management (11/11 commands COMPLETE)
       outputs.ts                # outputs list/get/cat (COMPLETE)
-      chat.ts                   # chat commands (TODO)
-      claim.ts                  # claim commands (TODO)
+      chat.ts                   # chat commands (5/5 commands COMPLETE)
+      claim.ts                  # claim commands (3/3 commands COMPLETE)
       debug.ts                  # debug commands (TODO)
       api.ts                    # api escape hatch (TODO)
     __tests__/
@@ -543,10 +588,9 @@ packages/cli/
 
 1. **Phase 1 (Foundation)** - COMPLETE. Context management and global flags are prerequisites for all other commands.
 
-2. **Phase 2 (Core Orchestration)** - COMPLETE (21/21 commands). Roster and run commands are the primary use case for the CLI.
-   - Only remaining: roster apply (1 command) - requires complex diffing logic
+2. **Phase 2 (Core Orchestration)** - 100% COMPLETE (30/30 commands). Roster and run commands are the primary use case for the CLI.
 
-3. **Phase 3 (Extended Features)** - Medium priority. Chat and claims add value but are not essential for initial release.
+3. **Phase 3 (Extended Features)** - 62% COMPLETE (8/13 commands). Chat and claims are complete. Debug and API commands remain.
 
 4. **Phase 4 (Polish)** - Lower priority. Error handling and testing improve quality but can be iterative.
 
@@ -557,16 +601,17 @@ packages/cli/
 | Phase | Estimated Hours | Complexity | Status |
 |-------|-----------------|------------|--------|
 | Phase 1 | 8-12 hours | Medium | COMPLETE |
-| Phase 2 | 16-24 hours | High | 100% COMPLETE (21/21 commands) |
-| Phase 3 | 8-12 hours | Medium | Not started |
+| Phase 2 | 16-24 hours | High | 100% COMPLETE (30/30 commands) |
+| Phase 3 | 8-12 hours | Medium | 62% COMPLETE (8/13 commands) |
 | Phase 4 | 4-8 hours | Low | Not started |
-| **Total** | **36-56 hours** | | **~60% COMPLETE** |
+| **Total** | **36-56 hours** | | **~79% COMPLETE** |
 
-### Hours Invested (as of 2026-01-27 - Session 2)
+### Hours Invested (as of 2026-01-27 - Session 3)
 - Phase 1: ~10 hours (COMPLETE)
-- Phase 2: ~20 hours (21/21 commands, 100% - excluding roster apply)
+- Phase 2: ~24 hours (30/30 commands, 100% COMPLETE)
+- Phase 3: ~6 hours (8/13 commands, chat and claim commands complete)
 - Bug fixes: ~2 hours
-- **Total invested: ~32 hours**
+- **Total invested: ~40 hours**
 
 ---
 

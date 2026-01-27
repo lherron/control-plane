@@ -19,6 +19,8 @@ import type {
 	SessionBackendKind,
 } from '@lherron/shared';
 import { Command } from 'commander';
+import { createChatCommand } from './commands/chat.js';
+import { createClaimCommand } from './commands/claim.js';
 import { createCtxCommand } from './commands/ctx.js';
 import { createOutputsCommand } from './commands/outputs.js';
 import { createProjectCommand } from './commands/project.js';
@@ -45,11 +47,17 @@ program.addCommand(createProjectCommand());
 // Add roster command
 program.addCommand(createRosterCommand());
 
+// Add chat command
+program.addCommand(createChatCommand());
+
 // Add run command
 program.addCommand(createRunCommand());
 
 // Add outputs command
 program.addCommand(createOutputsCommand());
+
+// Add claim command
+program.addCommand(createClaimCommand());
 
 const token = process.env.CP_TOKEN;
 
