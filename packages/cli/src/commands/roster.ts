@@ -12,10 +12,13 @@ import { resolveProjectId } from '../resolve-project.js';
 interface RosterMember {
 	memberId: string;
 	roleName: string;
-	modelId?: string;
-	backend?: 'asp' | 'mock' | 'playback';
-	harnessId?: string;
+	persona: string;
+	agentTarget?: string;
+	model?: string;
+	backendKind?: 'asp' | 'mock' | 'playback';
+	harness?: string;
 	state?: 'active' | 'paused' | 'retired';
+	session?: { activeSessionId: string | null };
 	[key: string]: unknown; // Allow additional fields
 }
 
@@ -23,10 +26,11 @@ interface RosterMember {
  * Request body for roster updates
  */
 interface RosterUpdateBody {
-	memberId: string;
-	modelId?: string;
-	backend?: 'asp' | 'mock' | 'playback';
-	harnessId?: string;
+	persona?: string;
+	agentTarget?: string;
+	model?: string;
+	backendKind?: 'asp' | 'mock' | 'playback';
+	harness?: string;
 	state?: 'active' | 'paused' | 'retired';
 	[key: string]: unknown; // Allow additional fields from --data
 }
@@ -54,14 +58,15 @@ async function confirm(message: string): Promise<boolean> {
  * Fetch the full roster for a project
  */
 async function fetchRoster(projectId: string, globalOpts: GlobalOptions): Promise<RosterMember[]> {
-	const roster = await fetchJson<RosterMember[]>(`/admin/projects/${projectId}/roster`, {
-		globalOpts,
-	});
-	return roster;
+	const response = await fetchJson<{ roster: { members: RosterMember[] } | null }>(
+		`/admin/projects/${projectId}/roster`,
+		{ globalOpts },
+	);
+	return response.roster?.members ?? [];
 }
 
 /**
- * Find a roster member by personaName (memberId)
+ * Find a roster member by persona name
  */
 async function findRosterMember(
 	projectId: string,
@@ -69,7 +74,7 @@ async function findRosterMember(
 	globalOpts: GlobalOptions,
 ): Promise<RosterMember | null> {
 	const roster = await fetchRoster(projectId, globalOpts);
-	const member = roster.find((m) => m.memberId === personaName);
+	const member = roster.find((m) => m.persona === personaName);
 	return member || null;
 }
 
@@ -405,10 +410,11 @@ export function createRosterCommand(): Command {
 	roster
 		.command('set <personaName>')
 		.description('Create or update a roster member')
-		.requiredOption('--role <roleName>', 'Role name (required)')
-		.option('--model <modelId>', 'Model ID')
-		.option('--backend <backend>', 'Backend type: asp|mock|playback')
-		.option('--harness <harnessId>', 'Harness ID')
+		.requiredOption('--role <roleName>', 'Role name / ASP target (required)')
+		.option('--model <model>', 'Model: sonnet|opus|haiku|etc')
+		.option('--backend-kind <kind>', 'Backend type: asp|mock|playback')
+		.option('--agent-target <target>', 'ASP target (defaults to roleName)')
+		.option('--harness <harness>', 'Harness ID')
 		.option('--state <state>', 'State: active|paused|retired')
 		.option('--data <json>', 'Escape hatch for raw JSON data')
 		.action(async function (
@@ -417,7 +423,8 @@ export function createRosterCommand(): Command {
 			options: {
 				role: string;
 				model?: string;
-				backend?: string;
+				backendKind?: string;
+				agentTarget?: string;
 				harness?: string;
 				state?: string;
 				data?: string;
@@ -434,17 +441,19 @@ export function createRosterCommand(): Command {
 					// Use escape hatch data
 					const dataStr = options.data || globalOpts.data!;
 					body = JSON.parse(dataStr) as RosterUpdateBody;
-					// Ensure memberId is set
-					body.memberId = personaName;
+					// Ensure persona is set from CLI argument
+					body.persona = personaName;
 				} else {
-					// Build body from options
+					// Build body from options - persona is the CLI argument, role is the ASP target
 					body = {
-						memberId: personaName,
+						persona: personaName,
 					};
 
-					if (options.model) body.modelId = options.model;
-					if (options.backend) body.backend = options.backend as 'asp' | 'mock' | 'playback';
-					if (options.harness) body.harnessId = options.harness;
+					if (options.model) body.model = options.model;
+					if (options.backendKind)
+						body.backendKind = options.backendKind as 'asp' | 'mock' | 'playback';
+					if (options.agentTarget) body.agentTarget = options.agentTarget;
+					if (options.harness) body.harness = options.harness;
 					if (options.state) body.state = options.state as 'active' | 'paused' | 'retired';
 				}
 

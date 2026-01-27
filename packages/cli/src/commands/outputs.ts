@@ -58,19 +58,21 @@ async function resolveSessionId(
 	// If persona provided, fetch from roster
 	if (options.persona) {
 		const projectId = await resolveProjectId(globalOpts.project);
-		const roster = await fetchJson<Array<{ memberId: string; sessionId?: string }>>(
-			`/admin/projects/${projectId}/roster`,
-			{ globalOpts },
-		);
+		const response = await fetchJson<{
+			roster: {
+				members: Array<{ persona: string; session?: { activeSessionId: string | null } }>;
+			} | null;
+		}>(`/admin/projects/${projectId}/roster`, { globalOpts });
 
-		const member = roster.find((m) => m.memberId === options.persona);
+		const members = response.roster?.members ?? [];
+		const member = members.find((m) => m.persona === options.persona);
 		if (!member) {
 			throw new Error(`Persona not found: ${options.persona}`);
 		}
-		if (!member.sessionId) {
+		if (!member.session?.activeSessionId) {
 			throw new Error(`Persona ${options.persona} has no active session`);
 		}
-		return member.sessionId;
+		return member.session.activeSessionId;
 	}
 
 	// No resolution needed
