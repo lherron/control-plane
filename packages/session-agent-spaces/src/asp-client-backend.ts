@@ -128,6 +128,7 @@ export function mapAspEventToRexEvent(
 				toolName: event.toolName,
 				input: (event.input as Record<string, unknown>) ?? {},
 				payload: event.payload,
+				...(event.parentToolUseId ? { parentToolUseId: event.parentToolUseId } : {}),
 			});
 			break;
 
@@ -147,6 +148,7 @@ export function mapAspEventToRexEvent(
 				},
 				isError: event.isError,
 				payload: event.payload,
+				...(event.parentToolUseId ? { parentToolUseId: event.parentToolUseId } : {}),
 			});
 			break;
 

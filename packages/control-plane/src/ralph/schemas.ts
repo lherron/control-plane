@@ -7,7 +7,8 @@ export const RalphConfigSchema = z
 		plannerRoleName: z.string().min(1),
 		builderRoleName: z.string().min(1),
 		sessionPolicy: z.enum(['resume-or-new', 'new']).default('resume-or-new'),
-		maxIterations: z.number().int().positive().default(25),
+		maxPlanIterations: z.number().int().nonnegative().default(10),
+		maxBuildIterations: z.number().int().nonnegative().default(25),
 		maxConsecutiveFailures: z.number().int().positive().default(3),
 		tickIntervalMs: z.number().int().positive().default(1500),
 		report: z
@@ -43,6 +44,8 @@ export const RalphRunStateSchema = z
 		nextStepKind: z.enum(['plan', 'build']),
 		activeChildRunId: z.string().nullable(),
 		activeStepKind: z.enum(['plan', 'build']).nullable().optional(),
+		planIterationCount: z.number().int().nonnegative().default(0),
+		buildIterationCount: z.number().int().nonnegative().default(0),
 		consecutiveFailures: z.number().int().nonnegative(),
 		lastError: z.string().optional(),
 		lastReportDone: z.boolean().optional(),

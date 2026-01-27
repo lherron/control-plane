@@ -19,10 +19,29 @@ import type {
 	SessionBackendKind,
 } from '@lherron/shared';
 import { Command } from 'commander';
+import { createCtxCommand } from './commands/ctx.js';
+import { createRosterCommand } from './commands/roster.js';
+import { createRunCommand } from './commands/run.js';
+import { addGlobalOptions } from './global-options.js';
 import { rexFetchJson } from './http.js';
 
 const program = new Command();
-program.name('rex').description('Rex vNext CLI').version('0.2.0');
+program
+	.name('ateam')
+	.description('ATeam CLI - Control Plane orchestration for multi-agent systems')
+	.version('1.0.0-alpha.1');
+
+// Add global options to the program
+addGlobalOptions(program);
+
+// Add ctx command
+program.addCommand(createCtxCommand());
+
+// Add roster command
+program.addCommand(createRosterCommand());
+
+// Add run command
+program.addCommand(createRunCommand());
 
 const token = process.env.CP_TOKEN;
 

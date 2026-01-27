@@ -216,10 +216,31 @@ export class HannibalRalphCoordinator {
 			return;
 		}
 
-		if (state.nextIterationIndex >= config.maxIterations) {
+		// Check step-specific iteration limits (0 means skip that phase)
+		const planCount = state.planIterationCount ?? 0;
+		const buildCount = state.buildIterationCount ?? 0;
+
+		// If plan limit reached, transition to build or complete
+		if (state.nextStepKind === 'plan' && planCount >= config.maxPlanIterations) {
+			if (run.mode === 'plan' || buildCount >= config.maxBuildIterations) {
+				// Plan-only mode or build also exhausted - complete
+				this.deps.ralphRuns.updateRun(rootRunId, {
+					status: 'completed',
+					state: { ...state, nextStepKind: 'build' },
+					updatedAt: now,
+					completedAt: now,
+				});
+				return;
+			}
+			// Transition to build phase
+			state = { ...state, nextStepKind: 'build' };
+			this.deps.ralphRuns.updateRun(rootRunId, { state, updatedAt: now });
+		}
+
+		// If build limit reached, complete successfully
+		if (state.nextStepKind === 'build' && buildCount >= config.maxBuildIterations) {
 			this.deps.ralphRuns.updateRun(rootRunId, {
-				status: 'failed',
-				state: { ...state, lastError: 'Max iterations reached' },
+				status: 'completed',
 				updatedAt: now,
 				completedAt: now,
 			});
@@ -478,6 +499,8 @@ export class HannibalRalphCoordinator {
 			nextIterationIndex: state.nextIterationIndex + 1,
 			activeChildRunId: childRun.runId,
 			activeStepKind: stepKind,
+			planIterationCount: (state.planIterationCount ?? 0) + (stepKind === 'plan' ? 1 : 0),
+			buildIterationCount: (state.buildIterationCount ?? 0) + (stepKind === 'build' ? 1 : 0),
 		};
 		this.deps.ralphRuns.updateRun(run.rootRunId, { state: nextState, updatedAt: now });
 
@@ -519,6 +542,8 @@ export class HannibalRalphCoordinator {
 					nextIterationIndex: 0,
 					nextStepKind: 'plan',
 					activeChildRunId: null,
+					planIterationCount: 0,
+					buildIterationCount: 0,
 					consecutiveFailures: 0,
 					lastError: message,
 				} as RalphRunState);

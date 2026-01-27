@@ -1,4 +1,4 @@
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { Router } from 'express';
 import { registerAdminAgentchatRoutes } from './admin-router/agentchat.js';
 import { registerAdminAspRoutes } from './admin-router/asp.js';
@@ -46,9 +46,15 @@ export function createAdminRouter(deps: AdminRouterDeps): Router {
 	registerAdminAgentchatRoutes(router, deps);
 
 	// Catch-all 404 handler with helpful JSON responses
-	router.use((req: Request, res: Response) => {
+	router.use((req: Request, res: Response, next: NextFunction) => {
 		const path = req.path;
 		const method = req.method;
+
+		// Skip catch-all for paths that are handled by separately mounted routers
+		// (e.g., /admin/wrkq and /admin/tasks are mounted separately after this router)
+		if (path.startsWith('/wrkq') || path.startsWith('/tasks')) {
+			return next();
+		}
 
 		// Build context-aware hints based on the path
 		const hints: string[] = [];

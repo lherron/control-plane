@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { ProjectId, RunId } from '@lherron/shared';
 import type { Response, Router } from 'express';
+import { validateTarget } from 'spaces-config';
 import { z } from 'zod';
 import { getDefaultRalphConfig } from '../ralph/defaults.js';
 import { RalphConfigSchema, RalphRunStateSchema } from '../ralph/schemas.js';
@@ -8,6 +9,19 @@ import type { RalphMode, RalphRunStatus } from '../repository-interfaces.js';
 import { RalphConfigRevisionConflictError } from '../repository-interfaces.js';
 import type { AdminRouterDeps } from './shared.js';
 import { handleValidationError, log } from './shared.js';
+
+type PreflightCheck = {
+	id: string;
+	label: string;
+	status: 'pass' | 'fail' | 'warn';
+	message?: string;
+	fix?: { action: string; endpoint?: string; body?: Record<string, unknown> };
+};
+
+type PreflightResult = {
+	ready: boolean;
+	checks: PreflightCheck[];
+};
 
 const KickoffSchema = z.object({
 	specSlug: z.string().min(1),
@@ -147,6 +161,8 @@ export function registerAdminRalphRoutes(router: Router, deps: AdminRouterDeps):
 			nextStepKind: startStep,
 			activeChildRunId: null,
 			activeStepKind: null,
+			planIterationCount: 0,
+			buildIterationCount: 0,
 			consecutiveFailures: 0,
 			lastReportDone: false,
 		});
@@ -301,5 +317,176 @@ export function registerAdminRalphRoutes(router: Router, deps: AdminRouterDeps):
 				completedAt: Date.now(),
 			}),
 		);
+	});
+
+	// Preflight check endpoint - validates project is ready for ralph runs
+	router.get('/projects/:projectId/ralph/preflight', async (req, res) => {
+		const { projectId } = req.params as { projectId: ProjectId };
+		const checks: PreflightCheck[] = [];
+		let ready = true;
+
+		// Check 1: Ralph enabled
+		if (!deps.ralphConfigs || !deps.ralphRuns || !deps.ralphIterations) {
+			checks.push({
+				id: 'ralph-enabled',
+				label: 'Ralph enabled',
+				status: 'fail',
+				message: 'Ralph repositories not configured on server',
+			});
+			return res.json({ ready: false, checks });
+		}
+		checks.push({ id: 'ralph-enabled', label: 'Ralph enabled', status: 'pass' });
+
+		// Check 2: Project exists
+		const project = deps.registry.getProject(projectId);
+		if (!project) {
+			checks.push({
+				id: 'project-exists',
+				label: 'Project exists',
+				status: 'fail',
+				message: `Project '${projectId}' not found`,
+			});
+			return res.json({ ready: false, checks });
+		}
+		checks.push({ id: 'project-exists', label: 'Project exists', status: 'pass' });
+
+		// Check 3: Get config (auto-creates if missing)
+		let config = deps.ralphConfigs.getConfig(projectId);
+		if (!config) {
+			config = deps.ralphConfigs.resetToDefault({
+				projectId,
+				defaultConfig: getDefaultRalphConfig() as unknown as Record<string, unknown>,
+			});
+		}
+		const cfgParse = RalphConfigSchema.safeParse(config.config);
+		if (!cfgParse.success) {
+			checks.push({
+				id: 'config-valid',
+				label: 'Config valid',
+				status: 'fail',
+				message: `Invalid ralph config: ${cfgParse.error.message}`,
+			});
+			ready = false;
+		} else {
+			checks.push({ id: 'config-valid', label: 'Config valid', status: 'pass' });
+		}
+		const cfg = cfgParse.success ? cfgParse.data : getDefaultRalphConfig();
+
+		// Check 4: Roster exists
+		if (!deps.projectRosters) {
+			checks.push({
+				id: 'roster-enabled',
+				label: 'Roster enabled',
+				status: 'fail',
+				message: 'Project rosters not configured on server',
+			});
+			return res.json({ ready: false, checks });
+		}
+
+		const roster = deps.projectRosters.getRoster(projectId);
+		if (!roster) {
+			checks.push({
+				id: 'roster-exists',
+				label: 'Roster exists',
+				status: 'fail',
+				message: 'No roster configured for this project',
+			});
+			ready = false;
+		} else {
+			checks.push({ id: 'roster-exists', label: 'Roster exists', status: 'pass' });
+		}
+
+		// Check 5 & 6: Required roles exist and are active
+		const requiredRoles = [
+			{ roleName: cfg.plannerRoleName, label: 'Planner role', aspTarget: 'ralph-plan' },
+			{ roleName: cfg.builderRoleName, label: 'Builder role', aspTarget: 'ralph-build' },
+		];
+
+		for (const { roleName, label, aspTarget } of requiredRoles) {
+			const member = roster?.members.find((m) => m.roleName === roleName);
+			if (!member) {
+				checks.push({
+					id: `role-${roleName}`,
+					label: `${label} (${roleName})`,
+					status: 'fail',
+					message: `Roster member '${roleName}' not found`,
+					fix: {
+						action: 'Create roster member',
+						endpoint: `PUT /admin/projects/${projectId}/roster/roles/${roleName}`,
+						body: { model: 'sonnet', backendKind: 'asp', agentTarget: aspTarget, state: 'active' },
+					},
+				});
+				ready = false;
+			} else if (member.state !== 'active') {
+				checks.push({
+					id: `role-${roleName}`,
+					label: `${label} (${roleName})`,
+					status: 'fail',
+					message: `Roster member '${roleName}' is '${member.state}', expected 'active'`,
+					fix: {
+						action: 'Activate roster member',
+						endpoint: `PUT /admin/projects/${projectId}/roster/roles/${roleName}`,
+						body: { state: 'active' },
+					},
+				});
+				ready = false;
+			} else {
+				checks.push({
+					id: `role-${roleName}`,
+					label: `${label} (${roleName})`,
+					status: 'pass',
+				});
+
+				// Check ASP target validity
+				const targetName = member.agentTarget ?? roleName;
+				try {
+					const result = await validateTarget(project.rootDir, targetName);
+					if (!result.valid) {
+						checks.push({
+							id: `asp-target-${roleName}`,
+							label: `ASP target (${targetName})`,
+							status: 'fail',
+							message: result.error ?? `Invalid ASP target: ${targetName}`,
+						});
+						ready = false;
+					} else {
+						checks.push({
+							id: `asp-target-${roleName}`,
+							label: `ASP target (${targetName})`,
+							status: 'pass',
+						});
+					}
+				} catch (err) {
+					checks.push({
+						id: `asp-target-${roleName}`,
+						label: `ASP target (${targetName})`,
+						status: 'warn',
+						message: `Could not validate ASP target: ${err instanceof Error ? err.message : String(err)}`,
+					});
+				}
+			}
+		}
+
+		// Check 7: Specs available
+		if (deps.specsRepo) {
+			const specs = deps.specsRepo.listSpecs(projectId);
+			if (specs.length === 0) {
+				checks.push({
+					id: 'specs-available',
+					label: 'Specs available',
+					status: 'warn',
+					message: 'No specs found for this project - create one to run ralph',
+				});
+			} else {
+				checks.push({
+					id: 'specs-available',
+					label: 'Specs available',
+					status: 'pass',
+					message: `${specs.length} spec(s) available`,
+				});
+			}
+		}
+
+		return res.json({ ready, checks } satisfies PreflightResult);
 	});
 }
