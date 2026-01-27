@@ -19,9 +19,11 @@ import type {
 	SessionBackendKind,
 } from '@lherron/shared';
 import { Command } from 'commander';
+import { createApiCommand } from './commands/api.js';
 import { createChatCommand } from './commands/chat.js';
 import { createClaimCommand } from './commands/claim.js';
 import { createCtxCommand } from './commands/ctx.js';
+import { createDebugCommand } from './commands/debug.js';
 import { createOutputsCommand } from './commands/outputs.js';
 import { createProjectCommand } from './commands/project.js';
 import { createRosterCommand } from './commands/roster.js';
@@ -58,6 +60,12 @@ program.addCommand(createOutputsCommand());
 
 // Add claim command
 program.addCommand(createClaimCommand());
+
+// Add debug command
+program.addCommand(createDebugCommand());
+
+// Add api command
+program.addCommand(createApiCommand());
 
 const token = process.env.CP_TOKEN;
 

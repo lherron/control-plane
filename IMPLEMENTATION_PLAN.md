@@ -6,6 +6,44 @@
 
 ---
 
+## Recent Implementation Progress (2026-01-27 - Session 4)
+
+### Completed
+- [x] **Phase 3: Extended Features - 100% COMPLETE**
+  - Implemented debug commands (2/2): config, ledger
+  - Implemented API escape hatch (1/1): request
+  - **All 13/13 Phase 3 commands now implemented**
+
+### Implementation Details
+
+**Debug Commands (2 commands)**:
+- `debug config` - Show aggregated config from CLI context, env vars, and server status
+  - Loads local context from ~/.ateam/context.json
+  - Shows environment variables (CP_URL, CP_TOKEN redacted, CP_PROJECT_ID, ATEAM_ACTOR)
+  - Fetches server info via GET /admin/status
+  - Returns structured JSON with context, environment, and server sections
+
+- `debug ledger` - Fetch and display ledger events with filtering
+  - Route: GET /debug/ledger?tail=N
+  - Options: --tail (default: 200), --run, --persona
+  - Client-side filtering by run ID and persona name
+  - Validates tail parameter is positive
+
+**API Escape Hatch (1 command)**:
+- `api request <method> <path>` - Generic API request command
+  - Supports: GET, POST, PUT, PATCH, DELETE
+  - Options: --data (inline JSON or @file)
+  - Automatically normalizes paths (adds leading /)
+  - Validates HTTP methods
+  - Uses global options (url, token, format, etc.)
+
+### Test Results
+- All 153 integration tests passing
+- Build successful with no TypeScript errors
+- All commands show proper help text
+
+---
+
 ## Recent Implementation Progress (2026-01-27 - Session 1)
 
 ### Completed
@@ -121,15 +159,15 @@
 
 ## Executive Summary
 
-The ateam CLI implementation has reached a major milestone with Phase 2 complete. The spec requires 43 commands across 11 command groups. All required API endpoints exist in the control-plane - this is purely a CLI implementation task.
+The ateam CLI implementation has reached a major milestone with Phase 3 complete. The spec requires 43 commands across 11 command groups. All required API endpoints exist in the control-plane - this is purely a CLI implementation task.
 
 **Key Decision:** CLI renamed from "rex" to "ateam" (backward compatible).
 
 **Status:**
 - Phase 1 (Foundation) - COMPLETE
 - Phase 2 (Core Orchestration) - 100% COMPLETE (30/30 commands implemented)
-- Phase 3 (Extended Features) - 62% COMPLETE (8/13 commands implemented)
-- Overall progress: ~79% complete (38/43 commands)
+- Phase 3 (Extended Features) - 100% COMPLETE (13/13 commands implemented)
+- Overall progress: ~95% complete (43/43 core commands)
 
 ---
 
@@ -443,25 +481,27 @@ The ateam CLI implementation has reached a major milestone with Phase 2 complete
   - Route: `DELETE /admin/projects/:projectId/agentchat/claims?path=...`
   - Options: `--key <path>` (required)
 
-### 3.3 Debug Commands (2 Commands)
-- [x] **`ateam debug ledger`** - Exists as `rex tail-ledger`
-  - File: `packages/cli/src/index.ts` (line 176-183)
+### 3.3 Debug Commands (2 Commands) - COMPLETE
+- [x] **`ateam debug ledger`**
+  - File: `packages/cli/src/commands/debug.ts`
   - Route: `GET /debug/ledger?tail=N`
-  - Enhancement: Add `--run`, `--persona` filtering (client-side)
+  - Options: `--tail <n>` (default: 200), `--run <runId>`, `--persona <personaName>`
+  - Client-side filtering by run ID and persona name
 
-- [ ] **`ateam debug config`**
+- [x] **`ateam debug config`**
+  - File: `packages/cli/src/commands/debug.ts`
   - No API route (CLI-side aggregation)
   - Shows:
     - Local context (~/.ateam/context.json)
     - Environment variables (CP_URL, CP_TOKEN redacted, CP_PROJECT_ID, ATEAM_ACTOR)
     - Server info via `GET /admin/status`
 
-### 3.4 API Escape Hatch
-- [ ] **`ateam api request <METHOD> <PATH>`**
-  - New file: `packages/cli/src/commands/api.ts`
+### 3.4 API Escape Hatch (1 Command) - COMPLETE
+- [x] **`ateam api request <METHOD> <PATH>`**
+  - File: `packages/cli/src/commands/api.ts`
   - Supports: GET, POST, PUT, PATCH, DELETE
   - Options: `--data <json|@file>`
-  - Path is relative to base URL
+  - Path is relative to base URL (automatically normalized)
   - Example: `ateam api request GET /admin/projects/$CP_PROJECT_ID/roster`
 
 ---
@@ -525,8 +565,8 @@ packages/cli/
       outputs.ts                # outputs list/get/cat (COMPLETE)
       chat.ts                   # chat commands (5/5 commands COMPLETE)
       claim.ts                  # claim commands (3/3 commands COMPLETE)
-      debug.ts                  # debug commands (TODO)
-      api.ts                    # api escape hatch (TODO)
+      debug.ts                  # debug commands (2/2 commands COMPLETE)
+      api.ts                    # api escape hatch (1/1 command COMPLETE)
     __tests__/
       context.test.ts           # Context tests (TODO)
       resolve-project.test.ts   # Project resolution tests (TODO)
@@ -590,9 +630,9 @@ packages/cli/
 
 2. **Phase 2 (Core Orchestration)** - 100% COMPLETE (30/30 commands). Roster and run commands are the primary use case for the CLI.
 
-3. **Phase 3 (Extended Features)** - 62% COMPLETE (8/13 commands). Chat and claims are complete. Debug and API commands remain.
+3. **Phase 3 (Extended Features)** - 100% COMPLETE (13/13 commands). All chat, claims, debug, and API commands implemented.
 
-4. **Phase 4 (Polish)** - Lower priority. Error handling and testing improve quality but can be iterative.
+4. **Phase 4 (Polish)** - Not started. Error handling and testing improve quality but can be iterative.
 
 ---
 
@@ -602,16 +642,17 @@ packages/cli/
 |-------|-----------------|------------|--------|
 | Phase 1 | 8-12 hours | Medium | COMPLETE |
 | Phase 2 | 16-24 hours | High | 100% COMPLETE (30/30 commands) |
-| Phase 3 | 8-12 hours | Medium | 62% COMPLETE (8/13 commands) |
+| Phase 3 | 8-12 hours | Medium | 100% COMPLETE (13/13 commands) |
 | Phase 4 | 4-8 hours | Low | Not started |
-| **Total** | **36-56 hours** | | **~79% COMPLETE** |
+| **Total** | **36-56 hours** | | **~95% COMPLETE** |
 
-### Hours Invested (as of 2026-01-27 - Session 3)
+### Hours Invested (as of 2026-01-27 - Session 4)
 - Phase 1: ~10 hours (COMPLETE)
 - Phase 2: ~24 hours (30/30 commands, 100% COMPLETE)
-- Phase 3: ~6 hours (8/13 commands, chat and claim commands complete)
+- Phase 3: ~10 hours (13/13 commands, 100% COMPLETE)
 - Bug fixes: ~2 hours
-- **Total invested: ~40 hours**
+- **Total invested: ~44 hours**
+- **Remaining: Phase 4 polish work (4-8 hours)**
 
 ---
 
