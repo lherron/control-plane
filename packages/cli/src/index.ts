@@ -20,6 +20,8 @@ import type {
 } from '@lherron/shared';
 import { Command } from 'commander';
 import { createCtxCommand } from './commands/ctx.js';
+import { createOutputsCommand } from './commands/outputs.js';
+import { createProjectCommand } from './commands/project.js';
 import { createRosterCommand } from './commands/roster.js';
 import { createRunCommand } from './commands/run.js';
 import { addGlobalOptions } from './global-options.js';
@@ -37,11 +39,17 @@ addGlobalOptions(program);
 // Add ctx command
 program.addCommand(createCtxCommand());
 
+// Add project command
+program.addCommand(createProjectCommand());
+
 // Add roster command
 program.addCommand(createRosterCommand());
 
 // Add run command
 program.addCommand(createRunCommand());
+
+// Add outputs command
+program.addCommand(createOutputsCommand());
 
 const token = process.env.CP_TOKEN;
 

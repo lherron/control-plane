@@ -486,22 +486,303 @@ export function createRunCommand(): Command {
 			}
 		});
 
-	// ateam run check - placeholder
+	// ateam run check <runId>
 	run
 		.command('check <runId>')
-		.description('Check run health (not yet implemented)')
-		.action(async function (this: Command, runId: string) {
-			console.error('Not yet implemented: run check');
-			process.exit(1);
+		.description('Check run health and recent outputs')
+		.option('--last <n>', 'Number of recent outputs to show', '5')
+		.action(async function (
+			this: Command,
+			runId: string,
+			options: {
+				last: string;
+			},
+		) {
+			try {
+				const globalOpts = this.optsWithGlobals<GlobalOptions>();
+
+				// Parse and validate last option
+				const last = Number.parseInt(options.last, 10);
+				if (Number.isNaN(last) || last <= 0) {
+					throw new Error('Invalid --last value (must be > 0)');
+				}
+
+				// Get run details
+				const run = await fetchJson<Run>(`/admin/runs/${runId}`, {
+					globalOpts,
+				});
+
+				// Determine health based on status
+				let healthy: boolean | null = null;
+				if (run.status === 'running' || run.status === 'awaiting_permission') {
+					healthy = true;
+				} else if (run.status === 'failed' || run.status === 'cancelled') {
+					healthy = false;
+				} else if (run.status === 'completed') {
+					healthy = null;
+				}
+
+				// Determine last update time
+				const lastUpdate = run.completedAt || run.lastHeartbeatAt || run.createdAt;
+
+				// Get recent session outputs if sessionId is available
+				let recentOutputs: unknown[] = [];
+				if (run.sessionId) {
+					try {
+						const outputsResponse = await fetchJson<{
+							outputs: Array<{
+								outputId: string;
+								sessionId: string;
+								kind: string;
+								createdAt: number;
+								sizeBytes?: number;
+								contentHash?: string;
+							}>;
+						}>('/admin/session-outputs', {
+							query: {
+								sessionId: run.sessionId,
+								limit: last,
+							},
+							globalOpts,
+						});
+						recentOutputs = outputsResponse.outputs || [];
+					} catch (error) {
+						// If session outputs are not available, continue without them
+						// This is acceptable as session outputs are optional diagnostic info
+					}
+				}
+
+				// Build response
+				const response = {
+					runId: run.runId,
+					status: run.status,
+					healthy,
+					lastUpdate,
+					sessionId: run.sessionId,
+					recentOutputs,
+				};
+
+				console.log(formatOutput(response, globalOpts.format));
+			} catch (error: unknown) {
+				console.error(
+					`Error checking run: ${error instanceof Error ? error.message : String(error)}`,
+				);
+				process.exit(1);
+			}
 		});
 
-	// ateam run follow - placeholder
+	// ateam run follow - real-time event streaming
 	run
 		.command('follow <runId>')
-		.description('Follow run events in real-time (not yet implemented)')
-		.action(async function (this: Command, runId: string) {
-			console.error('Not yet implemented: run follow');
-			process.exit(1);
+		.description('Follow run events in real-time via SSE')
+		.option('--render <mode>', 'Filter to specific event types (comma-separated)')
+		.option('--format <format>', 'Output format (default: jsonl for streaming)', 'jsonl')
+		.action(async function (
+			this: Command,
+			runId: string,
+			options: {
+				render?: string;
+				format: string;
+			},
+		) {
+			try {
+				const globalOpts = this.optsWithGlobals<GlobalOptions>();
+
+				// First, get the run to extract sessionId
+				const run = await fetchJson<Run>(`/admin/runs/${runId}`, {
+					globalOpts,
+				});
+
+				// Check if run has a sessionId
+				if (!run.sessionId) {
+					console.error(`Error: Run ${runId} has no associated session`);
+					process.exit(1);
+				}
+
+				const sessionId = run.sessionId;
+
+				// Build base URL
+				const baseUrl = (globalOpts.url || process.env.CP_URL || 'http://127.0.0.1:18420').replace(
+					/\/$/,
+					'',
+				);
+
+				// Parse URL to determine protocol
+				const parsedUrl = new URL(baseUrl);
+				const isHttps = parsedUrl.protocol === 'https:';
+
+				// Import appropriate module
+				const httpModule = await (isHttps ? import('node:https') : import('node:http'));
+
+				// Build query string for event types filter
+				let queryString = '';
+				if (options.render) {
+					const types = options.render.split(',').map((t) => t.trim());
+					const params = new URLSearchParams();
+					for (const type of types) {
+						params.append('types', type);
+					}
+					queryString = `?${params.toString()}`;
+				}
+
+				// Build full path
+				const streamPath = `/admin/sessions/${sessionId}/events/stream${queryString}`;
+
+				// Track if we should continue streaming
+				let shouldContinue = true;
+				let reconnectAttempts = 0;
+				const maxReconnectAttempts = 5;
+				const reconnectDelayMs = 2000;
+
+				// Handle Ctrl+C gracefully
+				const cleanupHandler = () => {
+					shouldContinue = false;
+					process.exit(0);
+				};
+				process.on('SIGINT', cleanupHandler);
+				process.on('SIGTERM', cleanupHandler);
+
+				// Function to establish SSE connection
+				const connectToStream = (): Promise<void> => {
+					return new Promise((resolve, reject) => {
+						// Build headers
+						const headers: Record<string, string> = {
+							Accept: 'text/event-stream',
+							'Cache-Control': 'no-cache',
+							Connection: 'keep-alive',
+						};
+
+						// Add authentication token
+						const token = globalOpts.token || process.env.CP_TOKEN;
+						if (token) {
+							headers['x-cp-token'] = token;
+						}
+
+						// Add actor header if provided
+						if (globalOpts.actor) {
+							headers['x-cp-actor'] = globalOpts.actor;
+						}
+
+						// Create request options
+						const requestOptions = {
+							hostname: parsedUrl.hostname,
+							port: parsedUrl.port || (isHttps ? 443 : 80),
+							path: streamPath,
+							method: 'GET',
+							headers,
+						};
+
+						// Make the request
+						const req = httpModule.request(requestOptions, (res) => {
+							if (res.statusCode !== 200) {
+								// Collect error response
+								let errorBody = '';
+								res.on('data', (chunk) => {
+									errorBody += chunk.toString();
+								});
+								res.on('end', () => {
+									reject(
+										new Error(
+											`SSE connection failed (${res.statusCode}): ${errorBody || res.statusMessage}`,
+										),
+									);
+								});
+								return;
+							}
+
+							// Reset reconnect attempts on successful connection
+							reconnectAttempts = 0;
+
+							// Buffer for incomplete lines
+							let buffer = '';
+
+							// Process incoming data
+							res.on('data', (chunk: Buffer) => {
+								// Add chunk to buffer
+								buffer += chunk.toString();
+
+								// Split by newlines
+								const lines = buffer.split('\n');
+
+								// Keep the last incomplete line in the buffer
+								buffer = lines.pop() || '';
+
+								// Process complete lines
+								for (const line of lines) {
+									// SSE format: lines starting with "data: " contain the actual data
+									if (line.startsWith('data: ')) {
+										const data = line.slice(6).trim(); // Remove "data: " prefix
+
+										// Skip empty data lines
+										if (!data) {
+											continue;
+										}
+
+										try {
+											// Parse the JSON event
+											const event = JSON.parse(data);
+
+											// Output based on format
+											if (options.format === 'jsonl') {
+												// Output as JSONL (one JSON object per line)
+												console.log(JSON.stringify(event));
+											} else if (options.format === 'json') {
+												// Output as pretty JSON
+												console.log(JSON.stringify(event, null, 2));
+											} else {
+												// Default to JSONL
+												console.log(JSON.stringify(event));
+											}
+										} catch (err) {
+											// If parsing fails, output raw data
+											console.error(`Failed to parse SSE data: ${data}`);
+										}
+									}
+									// Ignore other SSE fields (event:, id:, retry:, etc.)
+								}
+							});
+
+							// Handle connection end
+							res.on('end', () => {
+								if (shouldContinue) {
+									// Server closed connection, attempt reconnect
+									reconnectAttempts++;
+									if (reconnectAttempts <= maxReconnectAttempts) {
+										setTimeout(() => {
+											connectToStream().then(resolve).catch(reject);
+										}, reconnectDelayMs);
+									} else {
+										reject(new Error(`Max reconnect attempts (${maxReconnectAttempts}) reached`));
+									}
+								} else {
+									resolve();
+								}
+							});
+
+							// Handle errors
+							res.on('error', (err) => {
+								reject(err);
+							});
+						});
+
+						// Handle request errors
+						req.on('error', (err) => {
+							reject(err);
+						});
+
+						// Send the request
+						req.end();
+					});
+				};
+
+				// Start streaming
+				await connectToStream();
+			} catch (error: unknown) {
+				console.error(
+					`Error following run: ${error instanceof Error ? error.message : String(error)}`,
+				);
+				process.exit(1);
+			}
 		});
 
 	return run;
