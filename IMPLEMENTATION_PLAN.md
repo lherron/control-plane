@@ -1,8 +1,8 @@
 # CP Session Separation — Implementation Plan
 
-> **Status**: CP-1 COMPLETE. CP-2 COMPLETE. CP-3 COMPLETE. CP-4 COMPLETE. CP-5 COMPLETE (2026-01-28).
+> **Status**: CP-1 COMPLETE. CP-2 COMPLETE. CP-3 COMPLETE. CP-4 COMPLETE. CP-5 COMPLETE. EXT-1 COMPLETE. EXT-2 COMPLETE. EXT-3 COMPLETE (2026-01-29).
 >
-> **Old-model references**: External scripts updated (CP-3k). wrkq types retain `sdk_session_id` for backward compat but no longer write meaningful values.
+> **Old-model references**: External scripts updated (CP-3k). wrkq CLI now uses `session_id` (not `sdk_session_id` or `cp_session_id`).
 >
 > **Specs**: Complete. No new specs needed.
 > - `specs/agent_spaces_cp_session_model_reference.md`
@@ -342,14 +342,16 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 - [x] Confirm stable `GHOSTTY_SURFACE_UUID` env var exposed to child processes
 - [x] Provide API hooks needed for bind/reattach flows (if any beyond current GhosttyClient)
 
-### EXT-3: `wrkq` / CLI / `webwrkq` - IN PROGRESS (coordinated with vast-moon)
+### EXT-3: `wrkq` / CLI / `webwrkq` - COMPLETE (implemented by vast-moon, 2026-01-29)
 
-> **Agreed plan (2026-01-29):** wrkq uses `session_id` in external API, CP handles continuation lookup.
+> **Implementation:** wrkq uses `session_id` in external API, CP handles continuation lookup.
 > Internal DB keeps `cp_session_id` for backward compat. No --continuation-key/--provider flags needed.
 
-- [ ] Remove `--sdk-session-id` flag from `wrkq set` command
-- [ ] Rename `--cp-session-id` to `--session-id` in CLI (hide CP implementation detail)
-- [ ] Update JSON output fields from `cp_session_id` to `session_id`
+- [x] Remove `--sdk-session-id` flag from `wrkq set` command
+- [x] Rename `--cp-session-id` to `--session-id` in CLI (hide CP implementation detail)
+- [x] Update JSON output fields from `cp_session_id` to `session_id`
+- [x] Updated webhooks payload to use `session_id`
+- [x] Updated cat.go, ls.go, tests, docs, and smoke tests
 - [x] Skip `--continuation-key` and `--provider` flags (CP handles continuation storage/lookup)
 - [x] Rely on control plane lookups for session continuation data
 
