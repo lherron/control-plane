@@ -161,11 +161,14 @@ export function SessionDetail() {
 					<span className="font-mono text-sm">{session.backendKind}</span>
 					<div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
 						<Hash className="w-3 h-3" />
-						<span className="uppercase tracking-wider">Harness Session</span>
+						<span className="uppercase tracking-wider">Harness</span>
 					</div>
-					<span className="mt-1 block font-mono text-xs text-muted-foreground break-all">
-						{session.harnessSessionId || 'not assigned'}
-					</span>
+					<div className="mt-1 text-xs text-muted-foreground">
+						<span className="font-mono">{session.harness?.provider || 'unknown'}</span>
+						{session.harness?.continuationKey && (
+							<span className="ml-2 text-green-500">● resumed</span>
+						)}
+					</div>
 				</div>
 
 				<div className="rounded-lg border border-border bg-card p-4">

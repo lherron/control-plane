@@ -190,7 +190,6 @@ export const RunCompletedEventSchema = z.object({
 	projectId: z.string(),
 	completedAt: z.number(),
 	finalOutput: z.string().optional(),
-	sdkSessionId: z.string().optional(),
 });
 
 export const RunFailedEventSchema = z.object({
@@ -272,6 +271,97 @@ export const NoticeEventSchema = z.object({
 });
 
 // ============================================================================
+// Rex Extension Schemas - Session Runtime Events
+// ============================================================================
+
+/** Provider domain schema */
+export const ProviderDomainSchema = z.enum(['anthropic', 'openai', 'unknown']);
+
+/** Harness frontend schema */
+export const HarnessFrontendSchema = z.enum(['agent-sdk', 'claude-code', 'codex-cli', 'pi-sdk']);
+
+/** Interaction mode schema */
+export const InteractionModeSchema = z.enum(['interactive', 'headless', 'nonInteractive']);
+
+/** I/O mode schema */
+export const IoModeSchema = z.enum(['pty', 'pipes', 'inherit']);
+
+/** Process status schema */
+export const ProcessStatusSchema = z.enum(['starting', 'running', 'exited', 'unknown']);
+
+/** Execution target schema */
+export const ExecTargetRefSchema = z.discriminatedUnion('kind', [
+	z.object({ kind: z.literal('local') }),
+	z.object({ kind: z.literal('remote'), host: z.string(), user: z.string().optional() }),
+]);
+
+/** Tmux pane reference schema */
+export const TmuxPaneRefSchema = z.object({
+	execTarget: ExecTargetRefSchema,
+	paneId: z.string(),
+});
+
+/** Continuation key observed event */
+export const ContinuationKeyObservedEventSchema = z.object({
+	type: z.literal('continuation_key_observed'),
+	provider: ProviderDomainSchema,
+	continuationKey: z.string(),
+});
+
+/** Harness process started event */
+export const HarnessProcessStartedEventSchema = z.object({
+	type: z.literal('harness_process_started'),
+	harnessProcessId: z.string(),
+	provider: ProviderDomainSchema,
+	frontend: HarnessFrontendSchema,
+	interactionMode: InteractionModeSchema,
+	ioMode: IoModeSchema,
+	execTarget: ExecTargetRefSchema,
+});
+
+/** Harness process exited event */
+export const HarnessProcessExitedEventSchema = z.object({
+	type: z.literal('harness_process_exited'),
+	harnessProcessId: z.string(),
+	exitCode: z.number().optional(),
+});
+
+/** Tmux pane bound event */
+export const TmuxPaneBoundEventSchema = z.object({
+	type: z.literal('tmux_pane_bound'),
+	tmuxPane: TmuxPaneRefSchema,
+});
+
+/** Tmux pane unbound event */
+export const TmuxPaneUnboundEventSchema = z.object({
+	type: z.literal('tmux_pane_unbound'),
+	tmuxPane: TmuxPaneRefSchema,
+});
+
+/** Ghostty surface bound event */
+export const GhosttySurfaceBoundEventSchema = z.object({
+	type: z.literal('ghostty_surface_bound'),
+	ghosttySurfaceId: z.string(),
+});
+
+/** Ghostty surface unbound event */
+export const GhosttySurfaceUnboundEventSchema = z.object({
+	type: z.literal('ghostty_surface_unbound'),
+	ghosttySurfaceId: z.string(),
+});
+
+/** Session runtime event union */
+export const SessionRuntimeEventSchema = z.discriminatedUnion('type', [
+	ContinuationKeyObservedEventSchema,
+	HarnessProcessStartedEventSchema,
+	HarnessProcessExitedEventSchema,
+	TmuxPaneBoundEventSchema,
+	TmuxPaneUnboundEventSchema,
+	GhosttySurfaceBoundEventSchema,
+	GhosttySurfaceUnboundEventSchema,
+]);
+
+// ============================================================================
 // Combined Event Schema
 // ============================================================================
 
@@ -280,6 +370,7 @@ export const RexSessionEventSchema = z.union([
 	RunLifecycleEventSchema,
 	PermissionEventSchema,
 	NoticeEventSchema,
+	SessionRuntimeEventSchema,
 ]);
 
 // ============================================================================
@@ -325,12 +416,27 @@ export const ReplayInfoSchema = z.object({
 	oldestSeq: z.number().optional(),
 });
 
+/** Session runtime summary schema for snapshots */
+export const SessionRuntimeSummarySchema = z.object({
+	provider: ProviderDomainSchema,
+	continuationKeyPresent: z.boolean(),
+	active: z
+		.object({
+			harnessProcessId: z.string().optional(),
+			tmuxPane: TmuxPaneRefSchema.optional(),
+			ghosttySurfaceId: z.string().optional(),
+			status: ProcessStatusSchema.optional(),
+		})
+		.optional(),
+});
+
 export const SessionEventsSnapshotSchema = z.object({
 	seq: z.number(),
 	focusedRunId: z.string().optional(),
 	runs: z.array(RunSummarySchema),
 	replay: z.array(ReplayEntrySchema).optional(),
 	replayInfo: ReplayInfoSchema.optional(),
+	sessionRuntime: SessionRuntimeSummarySchema.optional(),
 });
 
 // ============================================================================

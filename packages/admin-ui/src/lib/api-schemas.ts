@@ -198,6 +198,34 @@ export const BindingListResponseSchema = z.union([
 	z.object({ bindings: z.array(BindingSchema) }).passthrough(),
 ]);
 
+/** Provider domain schema */
+export const ProviderDomainSchema = z.enum(['anthropic', 'openai', 'unknown']);
+
+/** Harness continuation reference schema */
+export const HarnessContinuationRefSchema = z.object({
+	provider: ProviderDomainSchema,
+	continuationKey: z.string().optional(),
+});
+
+/** Execution target schema */
+export const ExecTargetRefSchema = z.discriminatedUnion('kind', [
+	z.object({ kind: z.literal('local') }),
+	z.object({ kind: z.literal('remote'), host: z.string(), user: z.string().optional() }),
+]);
+
+/** Tmux pane reference schema */
+export const TmuxPaneRefSchema = z.object({
+	execTarget: ExecTargetRefSchema,
+	paneId: z.string(),
+});
+
+/** Session runtime binding schema */
+export const SessionRuntimeBindingSchema = z.object({
+	harnessProcessId: z.string().optional(),
+	tmuxPane: TmuxPaneRefSchema.optional(),
+	ghosttySurfaceId: z.string().optional(),
+});
+
 export const SessionRecordSchema = z
 	.object({
 		sessionId: z.string(),
@@ -211,7 +239,9 @@ export const SessionRecordSchema = z
 		backend: z.unknown().optional(),
 		gatewayMeta: z.unknown().optional(),
 		runCount: z.number().optional(),
-		harnessSessionId: z.string().optional(),
+		harness: HarnessContinuationRefSchema,
+		active: SessionRuntimeBindingSchema.optional(),
+		runtimeUpdatedAt: z.number().optional(),
 	})
 	.passthrough();
 

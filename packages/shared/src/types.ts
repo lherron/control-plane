@@ -17,6 +17,126 @@ export type WorkItemSourceKind = 'wrkq';
 export type WorkItemLockResource = 'wrkq_task_write' | 'repo_write' | 'repo_read' | 'integration';
 export type WorkItemLockMode = 'exclusive' | 'shared';
 
+// ============================================================================
+// CP Session Runtime Model Types (Phase CP-1a)
+// See: specs/agent_spaces_cp_session_model_reference.md
+// ============================================================================
+
+/** Provider domain - which LLM provider owns the continuation key */
+export type ProviderDomain = 'anthropic' | 'openai' | 'unknown';
+
+/** Opaque continuation key from harness (late-bound after first turn) */
+export type HarnessContinuationKey = string;
+
+/** Unique identifier for a harness process instance */
+export type HarnessProcessId = string;
+
+/** Ghostty surface UUID (from $GHOSTTY_SURFACE_UUID env) */
+export type GhosttySurfaceId = string;
+
+/** Harness frontend variant */
+export type HarnessFrontend = 'agent-sdk' | 'claude-code' | 'codex-cli' | 'pi-sdk';
+
+/** Interaction mode for harness execution */
+export type InteractionMode = 'interactive' | 'headless' | 'nonInteractive';
+
+/** I/O mode for harness execution */
+export type IoMode = 'pty' | 'pipes' | 'inherit';
+
+/** Process lifecycle status */
+export type ProcessStatus = 'starting' | 'running' | 'exited' | 'unknown';
+
+/** Execution target - local or remote */
+export type ExecTargetRef =
+	| { kind: 'local' }
+	| { kind: 'remote'; host: string; user?: string };
+
+/** Tmux pane reference for reattachment */
+export interface TmuxPaneRef {
+	/** Execution target (local or remote) */
+	execTarget: ExecTargetRef;
+	/** Tmux pane identifier (e.g., "session:window.pane") */
+	paneId: string;
+}
+
+/** Harness continuation reference stored on CP session */
+export interface HarnessContinuationRef {
+	/** Provider domain for this harness */
+	provider: ProviderDomain;
+	/** Opaque continuation key (absent until first successful turn) */
+	continuationKey?: HarnessContinuationKey;
+}
+
+/** Active runtime bindings for a session (0..1 each) */
+export interface SessionRuntimeBinding {
+	/** Currently active harness process ID */
+	harnessProcessId?: HarnessProcessId;
+	/** Tmux pane for PTY reattachment */
+	tmuxPane?: TmuxPaneRef;
+	/** Ghostty surface binding (1:1 with session when bound) */
+	ghosttySurfaceId?: GhosttySurfaceId;
+}
+
+/** In-flight harness process runtime record */
+export interface HarnessProcess {
+	/** Unique process identifier */
+	processId: HarnessProcessId;
+	/** Session this process belongs to */
+	sessionId: SessionId;
+	/** Project this process belongs to */
+	projectId: ProjectId;
+	/** Provider domain */
+	provider: ProviderDomain;
+	/** Harness frontend variant */
+	frontend: HarnessFrontend;
+	/** Continuation key (may be absent initially) */
+	continuationKey?: HarnessContinuationKey;
+	/** Interaction mode */
+	interactionMode: InteractionMode;
+	/** I/O mode */
+	ioMode: IoMode;
+	/** Execution target */
+	execTarget: ExecTargetRef;
+	/** Native handle (PID for local, opaque for remote) */
+	nativeHandle?: string;
+	/** Process lifecycle status */
+	status: ProcessStatus;
+	/** When process was started */
+	startedAt: number;
+	/** When process exited (if exited) */
+	exitedAt?: number;
+	/** Exit code (if exited) */
+	exitCode?: number;
+	/** Tmux pane binding (only if ioMode is 'pty') */
+	tmuxPane?: TmuxPaneRef;
+	/** Ghostty surface binding (only if ioMode is 'pty' and interactive) */
+	ghosttySurfaceId?: GhosttySurfaceId;
+	/** Record creation timestamp */
+	createdAt: number;
+	/** Record update timestamp */
+	updatedAt: number;
+}
+
+/** Specification for invoking a harness process */
+export interface ProcessInvocationSpec {
+	/** Provider domain */
+	provider: ProviderDomain;
+	/** Harness frontend to use */
+	frontend: HarnessFrontend;
+	/** Command-line arguments */
+	argv: string[];
+	/** Working directory */
+	cwd: string;
+	/** Environment variables */
+	env: Record<string, string>;
+	/** Interaction mode */
+	interactionMode: InteractionMode;
+	/** I/O mode */
+	ioMode: IoMode;
+	/** Optional continuation key for resumption */
+	continuationKey?: HarnessContinuationKey;
+}
+
 export interface Envelope<T extends object = object> {
 	v: 1;
 	id: EventId;
@@ -527,12 +647,6 @@ export interface SessionBackendRef {
 	sessionPath?: string;
 	/** Backend-specific configuration for this session */
 	config?: Record<string, unknown>;
-	/**
-	 * ASP harness session continuity key. Opaque string returned by ASP after
-	 * the first successful turn. Used to resume the same harness session on
-	 * subsequent turns. Per spec: harness is fixed for the lifetime of this ID.
-	 */
-	harnessSessionId?: string;
 }
 
 export type SessionSource =
@@ -582,11 +696,20 @@ export interface SessionRecord {
 	/** Role this session is bound to (e.g., 'implementer', 'reviewer') */
 	roleName?: WorkItemRoleName;
 	/**
-	 * ASP harness session continuity key. Opaque string returned by ASP after
-	 * the first successful turn. Used to resume the same harness session on
-	 * subsequent turns. The harness is fixed for the lifetime of this ID.
+	 * Harness continuation reference - provider domain and optional continuation key.
+	 * The continuation key is late-bound (absent until first successful turn).
 	 */
-	harnessSessionId?: string;
+	harness: HarnessContinuationRef;
+	/**
+	 * Active runtime bindings for this session.
+	 * Each binding type is 0..1 within a session.
+	 */
+	active?: SessionRuntimeBinding;
+	/**
+	 * Timestamp of last runtime binding update.
+	 * Updated when active bindings change.
+	 */
+	runtimeUpdatedAt?: number;
 }
 
 /** Sessions index schema for persistence */
@@ -846,9 +969,16 @@ export interface SessionStatus {
 	healthy: boolean;
 	backendKind: SessionBackendKind;
 	pid?: number;
-	sdkSessionId?: string;
 	lastSeenAt?: number;
-	claudeSessionId?: string;
+	/** Harness runtime summary */
+	harness?: {
+		/** Provider domain */
+		provider: ProviderDomain;
+		/** Whether a continuation key is present (not the key itself) */
+		continuationKeyPresent: boolean;
+	};
+	/** Active runtime bindings */
+	active?: SessionRuntimeBinding;
 }
 
 /**

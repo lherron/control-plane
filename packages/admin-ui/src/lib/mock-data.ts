@@ -51,7 +51,7 @@ export const mockSessions: SessionRecord[] = [
 		lastActivityAt: '2024-12-22T11:45:00Z',
 		name: 'Feature Development',
 		backendKind: 'asp',
-		harnessSessionId: 'hs-001',
+		harness: { provider: 'anthropic', continuationKey: 'hs-001' },
 		gatewayMeta: {
 			gatewayId: 'discord-main',
 			gatewayKind: 'discord',
@@ -67,7 +67,7 @@ export const mockSessions: SessionRecord[] = [
 		lastActivityAt: '2024-12-22T11:30:00Z',
 		name: 'Bug Investigation',
 		backendKind: 'asp',
-		harnessSessionId: 'hs-002',
+		harness: { provider: 'anthropic', continuationKey: 'hs-002' },
 		gatewayMeta: {
 			gatewayId: 'terminal-dev',
 			gatewayKind: 'terminal',
@@ -81,6 +81,7 @@ export const mockSessions: SessionRecord[] = [
 		lastActivityAt: '2024-12-21T18:30:00Z',
 		name: 'Component Refactor',
 		backendKind: 'asp',
+		harness: { provider: 'unknown' },
 	},
 	{
 		sessionId: 'sess-004',
@@ -91,6 +92,7 @@ export const mockSessions: SessionRecord[] = [
 		name: 'Failed Migration',
 		description: 'Session crashed during database migration',
 		backendKind: 'asp',
+		harness: { provider: 'anthropic' },
 	},
 	{
 		sessionId: 'sess-005',
@@ -100,6 +102,7 @@ export const mockSessions: SessionRecord[] = [
 		lastActivityAt: '2024-12-20T12:00:00Z',
 		name: 'ETL Script Review',
 		backendKind: 'asp',
+		harness: { provider: 'anthropic' },
 	},
 ];
 

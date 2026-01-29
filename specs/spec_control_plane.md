@@ -1,3 +1,5 @@
+../asp-session-separation is the worktree for the ASP changes (complete)
+
 # Control-Plane Spec: CP-Canonical Sessions + Runtime Attachments (tmux pane + ghostty surface)
 
 **Status:** Draft spec for a breaking-change rewrite (after agent-spaces rewrite).  

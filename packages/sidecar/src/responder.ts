@@ -44,8 +44,20 @@ function formatStatus(status: SessionStatus): string {
 	];
 	if (status.sessionId) lines.push(`Session: ${status.sessionId.slice(0, 8)}`);
 	if (status.pid) lines.push(`PID: ${status.pid}`);
-	if (status.sdkSessionId) lines.push(`SDK session: ${status.sdkSessionId}`);
-	if (status.claudeSessionId) lines.push(`Claude session: ${status.claudeSessionId}`);
+	if (status.harness) {
+		lines.push(`Provider: ${status.harness.provider}`);
+		if (status.harness.continuationKeyPresent) {
+			lines.push(`Continuation: active`);
+		}
+	}
+	if (status.active) {
+		if (status.active.harnessProcessId) {
+			lines.push(`Process: ${status.active.harnessProcessId.slice(0, 8)}`);
+		}
+		if (status.active.ghosttySurfaceId) {
+			lines.push(`Ghostty: ${status.active.ghosttySurfaceId.slice(0, 8)}`);
+		}
+	}
 	if (status.lastSeenAt) lines.push(`Last seen: ${new Date(status.lastSeenAt).toLocaleString()}`);
 	return lines.join('\n');
 }

@@ -15,13 +15,19 @@ import { join } from 'node:path';
 import type {
 	Binding,
 	ConversationRef,
+	GhosttySurfaceId,
+	HarnessContinuationRef,
+	HarnessProcessId,
 	ProjectId,
+	ProviderDomain,
 	SessionBackendKind,
 	SessionBackendRef,
 	SessionGatewayMeta,
 	SessionId,
 	SessionRecord,
 	SessionRecordStatus,
+	SessionRuntimeBinding,
+	TmuxPaneRef,
 	WorkItemId,
 	WorkItemRoleName,
 } from '@lherron/shared';
@@ -38,6 +44,8 @@ type SqliteDatabase = InstanceType<typeof Database>;
 export interface CreateSessionOptions {
 	projectId: ProjectId;
 	backendKind: SessionBackendKind;
+	/** Provider domain for harness continuation (defaults to 'unknown') */
+	provider?: ProviderDomain;
 	name?: string;
 	description?: string;
 	backend?: SessionBackendRef;
@@ -47,8 +55,6 @@ export interface CreateSessionOptions {
 	workItemId?: WorkItemId;
 	/** Role this session is bound to */
 	roleName?: WorkItemRoleName;
-	/** ASP harness session continuity key (typically set after first turn) */
-	harnessSessionId?: string;
 }
 
 /** Options for updating a session */
@@ -63,8 +69,6 @@ export interface UpdateSessionOptions {
 	workItemId?: WorkItemId | null;
 	/** Role this session is bound to */
 	roleName?: WorkItemRoleName | null;
-	/** ASP harness session continuity key */
-	harnessSessionId?: string | null;
 }
 
 export interface SessionRepositoryCallbacks {
@@ -92,7 +96,15 @@ interface SessionRow {
 	gateway_meta_json: string | null;
 	work_item_id: string | null;
 	role_name: string | null;
+	// Legacy field - migrated to harness_provider + harness_continuation_key
 	harness_session_id: string | null;
+	// New fields (post-migration 029)
+	harness_provider?: string | null;
+	harness_continuation_key?: string | null;
+	active_harness_process_id?: string | null;
+	active_tmux_pane_json?: string | null;
+	active_ghostty_surface_id?: string | null;
+	runtime_updated_at?: number | null;
 }
 
 // =============================================================================
@@ -100,6 +112,37 @@ interface SessionRow {
 // =============================================================================
 
 function sessionRowToRecord(row: SessionRow): SessionRecord {
+	// Determine provider - use new column if present, else default to 'unknown'
+	const provider: ProviderDomain = (row.harness_provider as ProviderDomain) ?? 'unknown';
+
+	// Determine continuation key - use new column if present, else fall back to legacy harness_session_id
+	const continuationKey = row.harness_continuation_key ?? row.harness_session_id ?? undefined;
+
+	// Build harness continuation ref (required field in new model)
+	const harness: HarnessContinuationRef = {
+		provider,
+		...(continuationKey ? { continuationKey } : {}),
+	};
+
+	// Build active runtime binding if any fields present
+	let active: SessionRuntimeBinding | undefined;
+	if (
+		row.active_harness_process_id ||
+		row.active_tmux_pane_json ||
+		row.active_ghostty_surface_id
+	) {
+		active = {};
+		if (row.active_harness_process_id) {
+			active.harnessProcessId = row.active_harness_process_id;
+		}
+		if (row.active_tmux_pane_json) {
+			active.tmuxPane = JSON.parse(row.active_tmux_pane_json);
+		}
+		if (row.active_ghostty_surface_id) {
+			active.ghosttySurfaceId = row.active_ghostty_surface_id;
+		}
+	}
+
 	const record: SessionRecord = {
 		sessionId: row.session_id,
 		projectId: row.project_id,
@@ -107,6 +150,7 @@ function sessionRowToRecord(row: SessionRow): SessionRecord {
 		createdAt: row.created_at,
 		lastActivityAt: row.last_activity_at,
 		backendKind: row.backend_kind as SessionBackendKind,
+		harness,
 	};
 
 	if (row.name) {
@@ -130,8 +174,11 @@ function sessionRowToRecord(row: SessionRow): SessionRecord {
 	if (row.role_name) {
 		record.roleName = row.role_name;
 	}
-	if (row.harness_session_id) {
-		record.harnessSessionId = row.harness_session_id;
+	if (active) {
+		record.active = active;
+	}
+	if (row.runtime_updated_at) {
+		record.runtimeUpdatedAt = row.runtime_updated_at;
 	}
 
 	return record;
@@ -199,6 +246,7 @@ export class SessionRepositoryDb {
 	createSession(opts: CreateSessionOptions): SessionRecord {
 		const now = Date.now();
 		const sessionId = randomUUID();
+		const provider: ProviderDomain = opts.provider ?? 'unknown';
 
 		const session: SessionRecord = {
 			sessionId,
@@ -207,6 +255,7 @@ export class SessionRepositoryDb {
 			createdAt: now,
 			lastActivityAt: now,
 			backendKind: opts.backendKind,
+			harness: { provider },
 			...(opts.name ? { name: opts.name } : {}),
 			...(opts.description ? { description: opts.description } : {}),
 			...(opts.backend ? { backend: opts.backend } : {}),
@@ -214,10 +263,10 @@ export class SessionRepositoryDb {
 			...(opts.gatewayMeta ? { gatewayMeta: opts.gatewayMeta } : {}),
 			...(opts.workItemId ? { workItemId: opts.workItemId } : {}),
 			...(opts.roleName ? { roleName: opts.roleName } : {}),
-			...(opts.harnessSessionId ? { harnessSessionId: opts.harnessSessionId } : {}),
 		};
 
-		// Insert into DB
+		// Insert into DB - use harness_session_id for backward compatibility until migration 029
+		// After migration, this will be harness_provider + harness_continuation_key
 		this.db
 			.prepare(
 				`
@@ -242,7 +291,7 @@ export class SessionRepositoryDb {
 				session.gatewayMeta ? JSON.stringify(session.gatewayMeta) : null,
 				session.workItemId ?? null,
 				session.roleName ?? null,
-				session.harnessSessionId ?? null,
+				null, // harness_session_id - set via updateContinuationKey after first turn
 			);
 
 		this.sessions.set(sessionId, session);
@@ -273,12 +322,6 @@ export class SessionRepositoryDb {
 			roleName = opts.roleName ?? undefined;
 		}
 
-		// Handle harnessSessionId: undefined = no change, null = clear, value = set
-		let harnessSessionId = existing.harnessSessionId;
-		if (opts.harnessSessionId !== undefined) {
-			harnessSessionId = opts.harnessSessionId ?? undefined;
-		}
-
 		const updated: SessionRecord = {
 			...existing,
 			lastActivityAt: opts.lastActivityAt ?? Date.now(),
@@ -291,15 +334,13 @@ export class SessionRepositoryDb {
 				: {}),
 			...(workItemId !== undefined ? { workItemId } : {}),
 			...(roleName !== undefined ? { roleName } : {}),
-			...(harnessSessionId !== undefined ? { harnessSessionId } : {}),
 		};
 
 		// Remove undefined fields (when clearing)
 		if (workItemId === undefined) updated.workItemId = undefined;
 		if (roleName === undefined) updated.roleName = undefined;
-		if (harnessSessionId === undefined) updated.harnessSessionId = undefined;
 
-		// Update in DB
+		// Update in DB - continuation key updates are handled separately via updateContinuationKey
 		this.db
 			.prepare(
 				`
@@ -311,8 +352,7 @@ export class SessionRepositoryDb {
 				source_json = ?,
 				gateway_meta_json = ?,
 				work_item_id = ?,
-				role_name = ?,
-				harness_session_id = ?
+				role_name = ?
 			WHERE session_id = ?
 		`,
 			)
@@ -325,7 +365,6 @@ export class SessionRepositoryDb {
 				updated.gatewayMeta ? JSON.stringify(updated.gatewayMeta) : null,
 				updated.workItemId ?? null,
 				updated.roleName ?? null,
-				updated.harnessSessionId ?? null,
 				sessionId,
 			);
 
@@ -400,13 +439,18 @@ export class SessionRepositoryDb {
 	}
 
 	/**
-	 * Find session by ASP harness session ID.
-	 * Used for routing turns to the correct CP session when resuming
-	 * from an ASP harness session.
+	 * Find session by provider and continuation key.
+	 * Used for routing turns to the correct CP session when resuming.
 	 */
-	findByHarnessSessionId(harnessSessionId: string): SessionRecord | undefined {
+	findByContinuationKey(
+		provider: ProviderDomain,
+		continuationKey: string,
+	): SessionRecord | undefined {
 		for (const session of this.sessions.values()) {
-			if (session.harnessSessionId === harnessSessionId) {
+			if (
+				session.harness.provider === provider &&
+				session.harness.continuationKey === continuationKey
+			) {
 				return session;
 			}
 		}
@@ -414,19 +458,182 @@ export class SessionRepositoryDb {
 	}
 
 	/**
-	 * Update the harness session ID for a session.
-	 * Called after the first successful ASP turn to persist the continuity key.
+	 * Update the continuation key for a session.
+	 * Called after the first successful turn to persist the continuity key.
 	 */
-	updateHarnessSessionId(sessionId: SessionId, harnessSessionId: string): SessionRecord {
-		return this.updateSession(sessionId, { harnessSessionId });
+	updateContinuationKey(
+		sessionId: SessionId,
+		provider: ProviderDomain,
+		continuationKey: string,
+	): SessionRecord {
+		const existing = this.sessions.get(sessionId);
+		if (!existing) {
+			throw new Error(`Session not found: ${sessionId}`);
+		}
+
+		const now = Date.now();
+		const updated: SessionRecord = {
+			...existing,
+			lastActivityAt: now,
+			harness: { provider, continuationKey },
+			runtimeUpdatedAt: now,
+		};
+
+		// Update in DB - use harness_session_id for backward compat until migration 029
+		this.db
+			.prepare(
+				`
+			UPDATE sessions SET
+				last_activity_at = ?,
+				harness_session_id = ?
+			WHERE session_id = ?
+		`,
+			)
+			.run(now, continuationKey, sessionId);
+
+		this.sessions.set(sessionId, updated);
+		return updated;
 	}
 
 	/**
-	 * Clear the harness session ID for a session.
+	 * Clear the continuation key for a session.
 	 * Used for harness_session_not_found recovery to create a new harness session.
 	 */
-	clearHarnessSessionId(sessionId: SessionId): SessionRecord {
-		return this.updateSession(sessionId, { harnessSessionId: null });
+	clearContinuationKey(sessionId: SessionId): SessionRecord {
+		const existing = this.sessions.get(sessionId);
+		if (!existing) {
+			throw new Error(`Session not found: ${sessionId}`);
+		}
+
+		const now = Date.now();
+		const updated: SessionRecord = {
+			...existing,
+			lastActivityAt: now,
+			harness: { provider: existing.harness.provider },
+			runtimeUpdatedAt: now,
+		};
+
+		// Update in DB
+		this.db
+			.prepare(
+				`
+			UPDATE sessions SET
+				last_activity_at = ?,
+				harness_session_id = NULL
+			WHERE session_id = ?
+		`,
+			)
+			.run(now, sessionId);
+
+		this.sessions.set(sessionId, updated);
+		return updated;
+	}
+
+	/**
+	 * Update active harness process binding.
+	 */
+	updateActiveHarnessProcess(
+		sessionId: SessionId,
+		harnessProcessId: HarnessProcessId | null,
+	): SessionRecord {
+		const existing = this.sessions.get(sessionId);
+		if (!existing) {
+			throw new Error(`Session not found: ${sessionId}`);
+		}
+
+		const now = Date.now();
+		const active: SessionRuntimeBinding = { ...existing.active };
+		if (harnessProcessId) {
+			active.harnessProcessId = harnessProcessId;
+		} else {
+			delete active.harnessProcessId;
+		}
+
+		const updated: SessionRecord = {
+			...existing,
+			active: Object.keys(active).length > 0 ? active : undefined,
+			runtimeUpdatedAt: now,
+		};
+
+		this.sessions.set(sessionId, updated);
+		return updated;
+	}
+
+	/**
+	 * Update active tmux pane binding.
+	 */
+	updateActiveTmuxPane(sessionId: SessionId, tmuxPane: TmuxPaneRef | null): SessionRecord {
+		const existing = this.sessions.get(sessionId);
+		if (!existing) {
+			throw new Error(`Session not found: ${sessionId}`);
+		}
+
+		const now = Date.now();
+		const active: SessionRuntimeBinding = { ...existing.active };
+		if (tmuxPane) {
+			active.tmuxPane = tmuxPane;
+		} else {
+			delete active.tmuxPane;
+		}
+
+		const updated: SessionRecord = {
+			...existing,
+			active: Object.keys(active).length > 0 ? active : undefined,
+			runtimeUpdatedAt: now,
+		};
+
+		this.sessions.set(sessionId, updated);
+		return updated;
+	}
+
+	/**
+	 * Update active Ghostty surface binding.
+	 */
+	updateActiveGhosttySurface(
+		sessionId: SessionId,
+		ghosttySurfaceId: GhosttySurfaceId | null,
+	): SessionRecord {
+		const existing = this.sessions.get(sessionId);
+		if (!existing) {
+			throw new Error(`Session not found: ${sessionId}`);
+		}
+
+		const now = Date.now();
+		const active: SessionRuntimeBinding = { ...existing.active };
+		if (ghosttySurfaceId) {
+			active.ghosttySurfaceId = ghosttySurfaceId;
+		} else {
+			delete active.ghosttySurfaceId;
+		}
+
+		const updated: SessionRecord = {
+			...existing,
+			active: Object.keys(active).length > 0 ? active : undefined,
+			runtimeUpdatedAt: now,
+		};
+
+		this.sessions.set(sessionId, updated);
+		return updated;
+	}
+
+	/**
+	 * Clear all active runtime bindings.
+	 */
+	clearActiveBindings(sessionId: SessionId): SessionRecord {
+		const existing = this.sessions.get(sessionId);
+		if (!existing) {
+			throw new Error(`Session not found: ${sessionId}`);
+		}
+
+		const now = Date.now();
+		const updated: SessionRecord = {
+			...existing,
+			active: undefined,
+			runtimeUpdatedAt: now,
+		};
+
+		this.sessions.set(sessionId, updated);
+		return updated;
 	}
 
 	/**

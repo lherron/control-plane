@@ -196,6 +196,10 @@ export const taskListItemSchema = z.object({
 	cp_run_id: z.string().nullable().optional(),
 	cp_session_id: z.string().nullable().optional(),
 	cp_work_item_id: z.string().nullable().optional(),
+	/**
+	 * @deprecated Use CP session continuation key lookup instead.
+	 * Retained for backward compatibility with wrkq CLI.
+	 */
 	sdk_session_id: z.string().nullable().optional(),
 	run_status: taskRunStatusSchema.nullable().optional(),
 	blocked_by: z.array(blockingTaskReferenceSchema),
@@ -336,6 +340,10 @@ export const taskDetailSchema = z.object({
 	cp_run_id: z.string().nullable().optional(),
 	cp_session_id: z.string().nullable().optional(),
 	cp_work_item_id: z.string().nullable().optional(),
+	/**
+	 * @deprecated Use CP session continuation key lookup instead.
+	 * Retained for backward compatibility with wrkq CLI.
+	 */
 	sdk_session_id: z.string().nullable().optional(),
 	run_status: taskRunStatusSchema.nullable().optional(),
 	path: z.string(),
@@ -390,6 +398,10 @@ export const createTaskRequestSchema = z.object({
 	cp_run_id: z.string().nullable().optional(),
 	cp_session_id: z.string().nullable().optional(),
 	cp_work_item_id: z.string().nullable().optional(),
+	/**
+	 * @deprecated Use CP session continuation key lookup instead.
+	 * Retained for backward compatibility with wrkq CLI.
+	 */
 	sdk_session_id: z.string().nullable().optional(),
 	run_status: taskRunStatusSchema.nullable().optional(),
 });
@@ -415,6 +427,10 @@ export const updateTaskRequestSchema = z.object({
 	cp_run_id: z.string().nullable().optional(),
 	cp_session_id: z.string().nullable().optional(),
 	cp_work_item_id: z.string().nullable().optional(),
+	/**
+	 * @deprecated Use CP session continuation key lookup instead.
+	 * Retained for backward compatibility with wrkq CLI.
+	 */
 	sdk_session_id: z.string().nullable().optional(),
 	run_status: taskRunStatusSchema.nullable().optional(),
 });

@@ -67,6 +67,25 @@ export interface ConversationRef {
 	userId?: string;
 }
 
+/** Provider domain - which LLM provider owns the continuation key */
+export type ProviderDomain = 'anthropic' | 'openai' | 'unknown';
+
+/** Harness continuation reference stored on CP session */
+export interface HarnessContinuationRef {
+	provider: ProviderDomain;
+	continuationKey?: string;
+}
+
+/** Active runtime bindings for a session */
+export interface SessionRuntimeBinding {
+	harnessProcessId?: string;
+	tmuxPane?: {
+		execTarget: { kind: 'local' } | { kind: 'remote'; host: string; user?: string };
+		paneId: string;
+	};
+	ghosttySurfaceId?: string;
+}
+
 export interface SessionRecord {
 	sessionId: string;
 	projectId: string;
@@ -79,7 +98,12 @@ export interface SessionRecord {
 	backend?: SessionBackendRef;
 	gatewayMeta?: GatewayMeta;
 	runCount?: number;
-	harnessSessionId?: string;
+	/** Harness continuation reference - provider domain and optional continuation key */
+	harness: HarnessContinuationRef;
+	/** Active runtime bindings */
+	active?: SessionRuntimeBinding;
+	/** Timestamp of last runtime binding update */
+	runtimeUpdatedAt?: number;
 }
 
 export type SessionStatus = 'active' | 'idle' | 'archived' | 'error';
@@ -88,7 +112,6 @@ export interface SessionBackendRef {
 	sessionId?: string;
 	sessionPath?: string;
 	config?: Record<string, unknown>;
-	harnessSessionId?: string;
 }
 
 export interface HarnessCapabilities {

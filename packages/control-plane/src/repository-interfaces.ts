@@ -9,10 +9,13 @@ import type {
 	Binding,
 	ConversationRef,
 	GatewayId,
+	GhosttySurfaceId,
+	HarnessProcessId,
 	HookCatalogMeta,
 	ProjectConfig,
 	ProjectId,
 	ProjectSkillResource,
+	ProviderDomain,
 	RexSessionEvent,
 	RunDetail,
 	RunId,
@@ -27,6 +30,7 @@ import type {
 	SessionId,
 	SessionRecord,
 	TaskState,
+	TmuxPaneRef,
 	ToolCatalogMeta,
 	WorkItem,
 	WorkItemEvent,
@@ -52,6 +56,8 @@ import type {
 export interface CreateSessionOptions {
 	projectId: ProjectId;
 	backendKind: SessionBackendKind;
+	/** Provider domain for harness continuation (defaults to 'unknown') */
+	provider?: ProviderDomain;
 	name?: string;
 	description?: string;
 	backend?: SessionBackendRef;
@@ -61,8 +67,6 @@ export interface CreateSessionOptions {
 	workItemId?: WorkItemId;
 	/** Role this session is bound to */
 	roleName?: WorkItemRoleName;
-	/** ASP harness session continuity key (typically set after first turn) */
-	harnessSessionId?: string;
 }
 
 /** Options for updating a session */
@@ -77,8 +81,6 @@ export interface UpdateSessionOptions {
 	workItemId?: WorkItemId | null;
 	/** Role this session is bound to */
 	roleName?: WorkItemRoleName | null;
-	/** ASP harness session continuity key */
-	harnessSessionId?: string | null;
 }
 
 /** Callbacks for session lifecycle events */
@@ -146,8 +148,11 @@ export interface ISessionRepository {
 	listActiveSessionsForProject(projectId: ProjectId): SessionRecord[];
 	getSession(sessionId: SessionId): SessionRecord | undefined;
 	findByBackendSessionId(backendSessionId: string): SessionRecord | undefined;
-	/** Find session by ASP harness session ID */
-	findByHarnessSessionId(harnessSessionId: string): SessionRecord | undefined;
+	/** Find session by provider and continuation key */
+	findByContinuationKey(
+		provider: ProviderDomain,
+		continuationKey: string,
+	): SessionRecord | undefined;
 
 	// WorkItem-scoped queries
 	/** List all sessions associated with a WorkItem */
@@ -174,10 +179,28 @@ export interface ISessionRepository {
 	createSession(opts: CreateSessionOptions): SessionRecord;
 	updateSession(sessionId: SessionId, opts: UpdateSessionOptions): SessionRecord;
 	updateBackendRef(sessionId: SessionId, backend: SessionBackendRef): SessionRecord;
-	/** Update the ASP harness session ID after first successful turn */
-	updateHarnessSessionId(sessionId: SessionId, harnessSessionId: string): SessionRecord;
-	/** Clear the ASP harness session ID (for harness_session_not_found recovery) */
-	clearHarnessSessionId(sessionId: SessionId): SessionRecord;
+	/** Update the continuation key after first successful turn */
+	updateContinuationKey(
+		sessionId: SessionId,
+		provider: ProviderDomain,
+		continuationKey: string,
+	): SessionRecord;
+	/** Clear the continuation key (for harness_session_not_found recovery) */
+	clearContinuationKey(sessionId: SessionId): SessionRecord;
+	/** Update active harness process binding */
+	updateActiveHarnessProcess(
+		sessionId: SessionId,
+		harnessProcessId: HarnessProcessId | null,
+	): SessionRecord;
+	/** Update active tmux pane binding */
+	updateActiveTmuxPane(sessionId: SessionId, tmuxPane: TmuxPaneRef | null): SessionRecord;
+	/** Update active Ghostty surface binding */
+	updateActiveGhosttySurface(
+		sessionId: SessionId,
+		ghosttySurfaceId: GhosttySurfaceId | null,
+	): SessionRecord;
+	/** Clear all active runtime bindings */
+	clearActiveBindings(sessionId: SessionId): SessionRecord;
 	touchSession(sessionId: SessionId): void;
 	archiveSession(sessionId: SessionId): SessionRecord | undefined;
 	deleteSession(sessionId: SessionId): boolean;

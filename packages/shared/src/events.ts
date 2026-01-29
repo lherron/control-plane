@@ -9,9 +9,19 @@
  */
 
 import type {
+	ExecTargetRef,
+	GhosttySurfaceId,
+	HarnessFrontend,
+	HarnessProcessId,
+	InteractionMode,
+	IoMode,
+	ProcessStatus,
 	ProjectId,
+	ProviderDomain,
 	RunId,
 	RunKind,
+	SessionRuntimeBinding,
+	TmuxPaneRef,
 	UiHandle,
 	WorkItemId,
 	WorkItemLockRequest,
@@ -53,16 +63,12 @@ export interface AgentStartEvent {
 	type: 'agent_start';
 	/** Session identifier (correlates events within a session) */
 	sessionId?: string;
-	/** SDK session ID (can be used with `claude -r` to resume) */
-	sdkSessionId?: string;
 }
 
 /** Emitted when an agent session ends */
 export interface AgentEndEvent {
 	type: 'agent_end';
 	sessionId?: string;
-	/** SDK session ID (can be used with `claude -r` to resume) */
-	sdkSessionId?: string;
 	/** Reason for ending (e.g., 'completed', 'error', 'cancelled') */
 	reason?: string;
 }
@@ -201,8 +207,6 @@ export interface RunCompletedEvent {
 	completedAt: number;
 	/** Final assistant response (optional; may be in message_end instead) */
 	finalOutput?: string;
-	/** SDK session ID for resume capability */
-	sdkSessionId?: string;
 }
 
 /** Emitted when a run fails */
@@ -293,11 +297,109 @@ export interface NoticeEvent {
 export type UtilityEvent = NoticeEvent;
 
 // ============================================================================
+// Rex Extensions - Session Runtime Events (CP-owned)
+// ============================================================================
+
+/** Emitted when a continuation key is first observed for a session */
+export interface ContinuationKeyObservedEvent {
+	type: 'continuation_key_observed';
+	/** Provider domain for this continuation key */
+	provider: ProviderDomain;
+	/** The opaque continuation key (stored, but may be redacted in logs) */
+	continuationKey: string;
+}
+
+/** Emitted when a harness process starts */
+export interface HarnessProcessStartedEvent {
+	type: 'harness_process_started';
+	/** Harness process identifier */
+	harnessProcessId: HarnessProcessId;
+	/** Provider domain */
+	provider: ProviderDomain;
+	/** Harness frontend variant */
+	frontend: HarnessFrontend;
+	/** Interaction mode */
+	interactionMode: InteractionMode;
+	/** I/O mode */
+	ioMode: IoMode;
+	/** Execution target */
+	execTarget: ExecTargetRef;
+}
+
+/** Emitted when a harness process exits */
+export interface HarnessProcessExitedEvent {
+	type: 'harness_process_exited';
+	/** Harness process identifier */
+	harnessProcessId: HarnessProcessId;
+	/** Exit code (if available) */
+	exitCode?: number;
+}
+
+/** Emitted when a tmux pane is bound to a session */
+export interface TmuxPaneBoundEvent {
+	type: 'tmux_pane_bound';
+	/** Tmux pane reference */
+	tmuxPane: TmuxPaneRef;
+}
+
+/** Emitted when a tmux pane is unbound from a session */
+export interface TmuxPaneUnboundEvent {
+	type: 'tmux_pane_unbound';
+	/** Tmux pane reference that was unbound */
+	tmuxPane: TmuxPaneRef;
+}
+
+/** Emitted when a Ghostty surface is bound to a session */
+export interface GhosttySurfaceBoundEvent {
+	type: 'ghostty_surface_bound';
+	/** Ghostty surface identifier */
+	ghosttySurfaceId: GhosttySurfaceId;
+}
+
+/** Emitted when a Ghostty surface is unbound from a session */
+export interface GhosttySurfaceUnboundEvent {
+	type: 'ghostty_surface_unbound';
+	/** Ghostty surface identifier that was unbound */
+	ghosttySurfaceId: GhosttySurfaceId;
+}
+
+/**
+ * Session runtime events - session-scoped events for process lifecycle and attachments.
+ * These often have no runId as they are session-level, not run-level.
+ */
+export type SessionRuntimeEvent =
+	| ContinuationKeyObservedEvent
+	| HarnessProcessStartedEvent
+	| HarnessProcessExitedEvent
+	| TmuxPaneBoundEvent
+	| TmuxPaneUnboundEvent
+	| GhosttySurfaceBoundEvent
+	| GhosttySurfaceUnboundEvent;
+
+/** Type guard for session runtime events */
+export function isSessionRuntimeEvent(event: RexSessionEvent): event is SessionRuntimeEvent {
+	return [
+		'continuation_key_observed',
+		'harness_process_started',
+		'harness_process_exited',
+		'tmux_pane_bound',
+		'tmux_pane_unbound',
+		'ghostty_surface_bound',
+		'ghostty_surface_unbound',
+	].includes(event.type);
+}
+
+// ============================================================================
 // Combined Event Types
 // ============================================================================
 
 /** All Rex session events (pi-compatible core + Rex extensions) */
-export type RexSessionEvent = AgentEvent | RunLifecycleEvent | PermissionEvent | UtilityEvent;
+export type RexSessionEvent =
+	| AgentEvent
+	| RunLifecycleEvent
+	| PermissionEvent
+	| UtilityEvent
+	| SessionRuntimeEvent;
 
 /** Type guard helpers */
 export function isAgentEvent(event: RexSessionEvent): event is AgentEvent {
@@ -363,6 +465,25 @@ export interface ReplayInfo {
 	oldestSeq?: number;
 }
 
+/** Session runtime summary for snapshots */
+export interface SessionRuntimeSummary {
+	/** Provider domain */
+	provider: ProviderDomain;
+	/** Whether a continuation key is present (not the key itself) */
+	continuationKeyPresent: boolean;
+	/** Active runtime bindings */
+	active?: {
+		/** Active harness process ID */
+		harnessProcessId?: HarnessProcessId;
+		/** Active tmux pane */
+		tmuxPane?: TmuxPaneRef;
+		/** Active Ghostty surface */
+		ghosttySurfaceId?: GhosttySurfaceId;
+		/** Current process status */
+		status?: ProcessStatus;
+	};
+}
+
 /** Snapshot provided to late-joining subscribers */
 export interface SessionEventsSnapshot {
 	/** Latest emitted sequence number */
@@ -375,6 +496,8 @@ export interface SessionEventsSnapshot {
 	replay?: ReplayEntry[];
 	/** Metadata about replay contents */
 	replayInfo?: ReplayInfo;
+	/** Session runtime summary for late-joiners */
+	sessionRuntime?: SessionRuntimeSummary;
 }
 
 // ============================================================================
