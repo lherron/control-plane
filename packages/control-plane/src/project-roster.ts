@@ -240,7 +240,8 @@ export function buildProjectRosterView(
 		session: {
 			activeSessionId: string | null;
 			priorSessionIds?: string[];
-			harnessSessionId: string | null;
+			/** Harness continuation info (provider + whether key is present) */
+			harness?: { provider: string; continuationKeyPresent: boolean };
 			sessionStatus: string;
 			lastActivityAt?: number;
 		};
@@ -290,7 +291,12 @@ export function buildProjectRosterView(
 			session: {
 				activeSessionId: member.session.activeSessionId,
 				priorSessionIds: member.session.priorSessionIds,
-				harnessSessionId: sessionRecord?.harnessSessionId ?? null,
+				harness: sessionRecord?.harness
+					? {
+							provider: sessionRecord.harness.provider,
+							continuationKeyPresent: !!sessionRecord.harness.continuationKey,
+						}
+					: undefined,
 				sessionStatus: sessionRecord?.status ?? 'missing',
 				lastActivityAt: sessionRecord?.lastActivityAt,
 			},

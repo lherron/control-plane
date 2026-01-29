@@ -250,7 +250,6 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 				status: 'completed' | 'failed' | 'cancelled';
 				completedAt?: number;
 				finalOutput?: string;
-				sdkSessionId?: string;
 				error?: { code: string; message: string };
 			} = {
 				status: runDetail.status as 'completed' | 'failed' | 'cancelled',
@@ -259,12 +258,6 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 			if (runDetail.status === 'completed') {
 				if (runDetail.response?.content) {
 					response.finalOutput = runDetail.response.content;
-				}
-				if (runDetail.sessionId) {
-					const session = deps.sessionRepo?.getSession(runDetail.sessionId);
-					if (session?.backend?.sessionId) {
-						response.sdkSessionId = session.backend.sessionId;
-					}
 				}
 			}
 			if (runDetail.status === 'failed' && runDetail.error) {
@@ -291,7 +284,6 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 				status: 'completed' | 'failed' | 'cancelled' | 'timeout';
 				completedAt?: number;
 				finalOutput?: string;
-				sdkSessionId?: string;
 				error?: { code: string; message: string };
 			}>((resolve) => {
 				const timeoutHandle = setTimeout(() => {
@@ -315,7 +307,6 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 								status: 'completed',
 								completedAt: event.completedAt,
 								finalOutput: event.finalOutput,
-								sdkSessionId: event.sdkSessionId,
 							});
 						} else if (event.type === 'run_failed' && payload.runId === runId) {
 							clearTimeout(timeoutHandle);

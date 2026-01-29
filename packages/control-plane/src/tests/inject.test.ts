@@ -66,7 +66,7 @@ function createMockSessionRepo(
 		listActiveSessionsForProject: () => [],
 		getSession: (sessionId: string) => sessions.get(sessionId),
 		findByBackendSessionId: () => undefined,
-		findByHarnessSessionId: () => undefined,
+		findByContinuationKey: () => undefined,
 		listSessionsForWorkItem: () => [],
 		getSessionByWorkItemRoleName: () => undefined,
 		getLatestSessionForWorkItemRole: () => undefined,
@@ -82,10 +82,22 @@ function createMockSessionRepo(
 		updateBackendRef: () => {
 			throw new Error('Not implemented');
 		},
-		updateHarnessSessionId: () => {
+		updateContinuationKey: () => {
 			throw new Error('Not implemented');
 		},
-		clearHarnessSessionId: () => {
+		clearContinuationKey: () => {
+			throw new Error('Not implemented');
+		},
+		updateActiveHarnessProcess: () => {
+			throw new Error('Not implemented');
+		},
+		updateActiveTmuxPane: () => {
+			throw new Error('Not implemented');
+		},
+		updateActiveGhosttySurface: () => {
+			throw new Error('Not implemented');
+		},
+		clearActiveBindings: () => {
 			throw new Error('Not implemented');
 		},
 		touchSession: () => {},
@@ -196,6 +208,7 @@ function createMockSession(
 		status,
 		createdAt: Date.now(),
 		lastActivityAt: Date.now(),
+		harness: { provider: 'unknown' },
 	};
 }
 

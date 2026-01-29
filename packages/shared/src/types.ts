@@ -779,6 +779,8 @@ export interface RunDetail {
 	runId: RunId;
 	projectId: ProjectId;
 	sessionId?: SessionId;
+	/** Optional link to the harness process that executed this run */
+	harnessProcessId?: HarnessProcessId;
 	workItemId?: WorkItemId;
 	kind?: RunKind;
 	roleName?: WorkItemRoleName;

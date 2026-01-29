@@ -12,6 +12,7 @@
  */
 
 import type {
+	HarnessProcessId,
 	ProjectId,
 	RunDetail,
 	RunId,
@@ -58,6 +59,8 @@ interface RunRow {
 	workspace_id: string | null;
 	required_locks_json: string | null;
 	last_heartbeat_at: number | null;
+	// Harness process link (migration 029)
+	harness_process_id: string | null;
 }
 
 // =============================================================================
@@ -127,6 +130,11 @@ function runRowToDetail(row: RunRow): RunDetail {
 	}
 	if (row.last_heartbeat_at !== null) {
 		detail.lastHeartbeatAt = row.last_heartbeat_at;
+	}
+
+	// Harness process link (migration 029)
+	if (row.harness_process_id) {
+		detail.harnessProcessId = row.harness_process_id as HarnessProcessId;
 	}
 
 	return detail;
@@ -297,7 +305,7 @@ export class RunHistoryRepositoryDb implements IRunHistoryRepository {
 
 		const preview = detail.input.content.slice(0, 100);
 
-		// Upsert run (includes work-item fields from migration 017)
+		// Upsert run (includes work-item fields from migration 017, harness process from migration 029)
 		this.db
 			.prepare(
 				`
@@ -308,8 +316,9 @@ export class RunHistoryRepositoryDb implements IRunHistoryRepository {
 				progress_json, tool_history_json,
 				response_content, response_truncated, error_json,
 				work_item_id, kind, role_name, agent_id, parent_run_id,
-				workspace_id, required_locks_json, last_heartbeat_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				workspace_id, required_locks_json, last_heartbeat_at,
+				harness_process_id
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`,
 			)
 			.run(
@@ -337,6 +346,8 @@ export class RunHistoryRepositoryDb implements IRunHistoryRepository {
 				detail.workspaceId ?? null,
 				detail.requiredLocks ? JSON.stringify(detail.requiredLocks) : null,
 				detail.lastHeartbeatAt ?? null,
+				// Harness process link (migration 029)
+				detail.harnessProcessId ?? null,
 			);
 
 		// Update in-memory cache

@@ -1491,19 +1491,17 @@ export async function updateTaskFieldsWithRetry(options: {
 	}
 }
 
+/**
+ * @deprecated sdkSessionId has been removed from session status in favor of continuation keys.
+ * This function now always returns null. It will be removed in a future version.
+ */
 export async function fetchSdkSessionId(
-	sessionBackends: SessionBackendRouter | undefined,
-	projectId: string,
-	sessionId?: string,
+	_sessionBackends: SessionBackendRouter | undefined,
+	_projectId: string,
+	_sessionId?: string,
 ): Promise<string | null> {
-	if (!sessionBackends || !sessionId) return null;
-	try {
-		const status = await sessionBackends.status(projectId, sessionId);
-		return status.sdkSessionId ?? null;
-	} catch (err) {
-		console.warn('Failed to fetch sdk session id:', err);
-		return null;
-	}
+	// sdkSessionId is deprecated - continuation keys are now stored on session.harness
+	return null;
 }
 
 export function resolveRunDetail(

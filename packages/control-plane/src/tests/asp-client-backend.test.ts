@@ -15,20 +15,20 @@ import {
 	mapAspEventToRexEvent,
 } from '@lherron/session-agent-spaces';
 import type { ProjectConfig, RexSessionEvent, RunId, SessionRecord } from '@lherron/shared';
-import type { AgentSpacesClient, RunTurnRequest } from 'agent-spaces';
+import type { AgentSpacesClient, RunTurnNonInteractiveRequest } from 'agent-spaces';
 
 /** Helper to create base event fields required by all AgentEvent types */
 function baseEvent(): {
 	ts: string;
 	seq: number;
-	externalSessionId: string;
-	externalRunId: string;
+	cpSessionId: string;
+	runId: string;
 } {
 	return {
 		ts: new Date().toISOString(),
 		seq: 1,
-		externalSessionId: 'ext-session-1',
-		externalRunId: 'ext-run-1',
+		cpSessionId: 'session-1',
+		runId: 'run-1',
 	};
 }
 
@@ -454,26 +454,41 @@ describe('AspClientBackend', () => {
 		createdAt: Date.now(),
 		lastActivityAt: Date.now(),
 		backendKind: 'asp',
+		harness: { provider: 'anthropic' },
 	};
 
 	const makeClient = (overrides: Partial<AgentSpacesClient> = {}): AgentSpacesClient => ({
-		runTurn: async () => ({
-			harness: 'agent-sdk',
+		runTurnNonInteractive: async () => ({
+			provider: 'anthropic',
+			frontend: 'agent-sdk',
 			result: { success: true },
+		}),
+		buildProcessInvocationSpec: async () => ({
+			spec: {
+				provider: 'anthropic',
+				frontend: 'claude-code',
+				argv: [],
+				cwd: '',
+				env: {},
+				interactionMode: 'interactive',
+				ioMode: 'pty',
+			},
 		}),
 		resolve: async () => ({ ok: true }),
 		describe: async () => ({ hooks: [], skills: [], tools: [] }),
 		getHarnessCapabilities: async () => ({
-			harnesses: [{ id: 'agent-sdk', models: ['model-ok'] }],
+			harnesses: [
+				{ id: 'agent-sdk', provider: 'anthropic', frontends: ['agent-sdk'], models: ['model-ok'] },
+			],
 		}),
 		...overrides,
 	});
 
-	const buildEventBase = (request: RunTurnRequest) => ({
+	const buildEventBase = (request: RunTurnNonInteractiveRequest) => ({
 		ts: new Date().toISOString(),
 		seq: 1,
-		externalSessionId: request.externalSessionId,
-		externalRunId: request.externalRunId,
+		cpSessionId: request.cpSessionId,
+		runId: request.runId,
 	});
 
 	const createBackend = ({
@@ -481,15 +496,15 @@ describe('AspClientBackend', () => {
 		session = baseSession,
 		client,
 		events,
-		updateHarnessSessionId,
-		clearHarnessSessionId,
+		updateContinuationKey,
+		clearContinuationKey,
 	}: {
 		project?: ProjectConfig;
 		session?: SessionRecord;
 		client: AgentSpacesClient;
 		events: RexSessionEvent[];
-		updateHarnessSessionId?: (sessionId: string, harnessSessionId: string) => void;
-		clearHarnessSessionId?: (sessionId: string) => void;
+		updateContinuationKey?: (sessionId: string, provider: string, key: string) => void;
+		clearContinuationKey?: (sessionId: string) => void;
 	}) => {
 		const backend = new AspClientBackend({
 			getProject: () => project,
@@ -497,8 +512,8 @@ describe('AspClientBackend', () => {
 			emitRexEvent: (_projectId, event) => {
 				events.push(event);
 			},
-			updateHarnessSessionId,
-			clearHarnessSessionId,
+			updateContinuationKey,
+			clearContinuationKey,
 			config: {
 				aspHome: '/tmp/asp-home',
 				defaultHarness: 'agent-sdk',
@@ -511,20 +526,21 @@ describe('AspClientBackend', () => {
 		return backend;
 	};
 
-	test('persists harnessSessionId from event once', async () => {
+	test('persists continuation key from event once', async () => {
 		const events: RexSessionEvent[] = [];
-		const updates: string[] = [];
+		const updates: Array<{ provider: string; key: string }> = [];
 		const client = makeClient({
-			runTurn: async (request) => {
+			runTurnNonInteractive: async (request: RunTurnNonInteractiveRequest) => {
 				await request.callbacks.onEvent({
 					...buildEventBase(request),
 					type: 'state',
 					state: 'running',
-					harnessSessionId: 'hs-1',
+					continuation: { provider: 'anthropic', key: 'ck-1' },
 				});
 				return {
-					harness: 'agent-sdk',
-					harnessSessionId: 'hs-1',
+					provider: 'anthropic',
+					frontend: 'agent-sdk',
+					continuation: { provider: 'anthropic', key: 'ck-1' },
 					result: { success: true },
 				};
 			},
@@ -533,8 +549,8 @@ describe('AspClientBackend', () => {
 		const backend = createBackend({
 			client,
 			events,
-			updateHarnessSessionId: (_sessionId, harnessSessionId) => {
-				updates.push(harnessSessionId);
+			updateContinuationKey: (_sessionId, provider, key) => {
+				updates.push({ provider, key });
 			},
 		});
 
@@ -543,22 +559,23 @@ describe('AspClientBackend', () => {
 			sessionId: baseSession.sessionId,
 		});
 
-		assert.deepEqual(updates, ['hs-1']);
+		assert.deepEqual(updates, [{ provider: 'anthropic', key: 'ck-1' }]);
 	});
 
-	test('persists harnessSessionId from response when event has none', async () => {
+	test('persists continuation key from response when event has none', async () => {
 		const events: RexSessionEvent[] = [];
-		const updates: string[] = [];
+		const updates: Array<{ provider: string; key: string }> = [];
 		const client = makeClient({
-			runTurn: async (request) => {
+			runTurnNonInteractive: async (request: RunTurnNonInteractiveRequest) => {
 				await request.callbacks.onEvent({
 					...buildEventBase(request),
 					type: 'state',
 					state: 'running',
 				});
 				return {
-					harness: 'agent-sdk',
-					harnessSessionId: 'hs-2',
+					provider: 'anthropic',
+					frontend: 'agent-sdk',
+					continuation: { provider: 'anthropic', key: 'ck-2' },
 					result: { success: true },
 				};
 			},
@@ -567,8 +584,8 @@ describe('AspClientBackend', () => {
 		const backend = createBackend({
 			client,
 			events,
-			updateHarnessSessionId: (_sessionId, harnessSessionId) => {
-				updates.push(harnessSessionId);
+			updateContinuationKey: (_sessionId, provider, key) => {
+				updates.push({ provider, key });
 			},
 		});
 
@@ -577,22 +594,23 @@ describe('AspClientBackend', () => {
 			sessionId: baseSession.sessionId,
 		});
 
-		assert.deepEqual(updates, ['hs-2']);
+		assert.deepEqual(updates, [{ provider: 'anthropic', key: 'ck-2' }]);
 	});
 
-	test('uses existing harnessSessionId when resuming', async () => {
+	test('uses existing continuation key when resuming', async () => {
 		const events: RexSessionEvent[] = [];
 		const session: SessionRecord = {
 			...baseSession,
-			harnessSessionId: 'hs-existing',
+			harness: { provider: 'anthropic', continuationKey: 'ck-existing' },
 		};
-		let requestedSessionId: string | undefined;
+		let requestedContinuation: unknown;
 		const client = makeClient({
-			runTurn: async (request) => {
-				requestedSessionId = request.harnessSessionId;
+			runTurnNonInteractive: async (request: RunTurnNonInteractiveRequest) => {
+				requestedContinuation = request.continuation;
 				return {
-					harness: 'agent-sdk',
-					harnessSessionId: 'hs-existing',
+					provider: 'anthropic',
+					frontend: 'agent-sdk',
+					continuation: { provider: 'anthropic', key: 'ck-existing' },
 					result: { success: true },
 				};
 			},
@@ -605,28 +623,29 @@ describe('AspClientBackend', () => {
 			sessionId: session.sessionId,
 		});
 
-		assert.equal(requestedSessionId, 'hs-existing');
+		assert.deepEqual(requestedContinuation, { provider: 'anthropic', key: 'ck-existing' });
 	});
 
-	test('retries on harness_session_not_found and clears session', async () => {
+	test('retries on continuation_not_found and clears session', async () => {
 		const events: RexSessionEvent[] = [];
 		const session: SessionRecord = {
 			...baseSession,
-			harnessSessionId: 'hs-old',
+			harness: { provider: 'anthropic', continuationKey: 'ck-old' },
 		};
 		const cleared: string[] = [];
-		const requests: Array<string | undefined> = [];
+		const requests: Array<unknown> = [];
 		let callCount = 0;
 		const client = makeClient({
-			runTurn: async (request) => {
-				requests.push(request.harnessSessionId);
+			runTurnNonInteractive: async (request: RunTurnNonInteractiveRequest) => {
+				requests.push(request.continuation);
 				callCount += 1;
 				if (callCount === 1) {
-					throw { code: 'harness_session_not_found' };
+					throw { code: 'continuation_not_found' };
 				}
 				return {
-					harness: 'agent-sdk',
-					harnessSessionId: 'hs-new',
+					provider: 'anthropic',
+					frontend: 'agent-sdk',
+					continuation: { provider: 'anthropic', key: 'ck-new' },
 					result: { success: true },
 				};
 			},
@@ -636,7 +655,7 @@ describe('AspClientBackend', () => {
 			client,
 			events,
 			session,
-			clearHarnessSessionId: (sessionId) => {
+			clearContinuationKey: (sessionId) => {
 				cleared.push(sessionId);
 			},
 		});
@@ -648,13 +667,13 @@ describe('AspClientBackend', () => {
 
 		assert.equal(callCount, 2);
 		assert.deepEqual(cleared, [session.sessionId]);
-		assert.deepEqual(requests, ['hs-old', undefined]);
+		assert.deepEqual(requests, [{ provider: 'anthropic', key: 'ck-old' }, undefined]);
 		assert.ok(
 			events.some(
 				(event) =>
 					event.type === 'notice' &&
 					event.level === 'warn' &&
-					event.message === 'Harness session not found, creating new session',
+					event.message === 'Continuation not found, creating new session',
 			),
 		);
 	});
@@ -667,7 +686,14 @@ describe('AspClientBackend', () => {
 		};
 		const client = makeClient({
 			getHarnessCapabilities: async () => ({
-				harnesses: [{ id: 'agent-sdk', models: ['model-ok'] }],
+				harnesses: [
+					{
+						id: 'agent-sdk',
+						provider: 'anthropic',
+						frontends: ['agent-sdk'],
+						models: ['model-ok'],
+					},
+				],
 			}),
 		});
 

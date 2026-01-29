@@ -422,7 +422,6 @@ export class RunManager {
 			const hook = {
 				type: 'session_completed',
 				completedAt: event.completedAt,
-				sdkSessionId: event.sdkSessionId,
 			};
 			this.completeRun(projectId, run, hook).catch((e) => {
 				log.warn('run.session-event.complete-failed', {

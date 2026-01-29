@@ -96,11 +96,9 @@ interface SessionRow {
 	gateway_meta_json: string | null;
 	work_item_id: string | null;
 	role_name: string | null;
-	// Legacy field - migrated to harness_provider + harness_continuation_key
-	harness_session_id: string | null;
-	// New fields (post-migration 029)
-	harness_provider?: string | null;
-	harness_continuation_key?: string | null;
+	// Session runtime model fields (migration 029)
+	harness_provider: string | null;
+	harness_continuation_key: string | null;
 	active_harness_process_id?: string | null;
 	active_tmux_pane_json?: string | null;
 	active_ghostty_surface_id?: string | null;
@@ -112,11 +110,11 @@ interface SessionRow {
 // =============================================================================
 
 function sessionRowToRecord(row: SessionRow): SessionRecord {
-	// Determine provider - use new column if present, else default to 'unknown'
+	// Determine provider from column (defaults to 'unknown' if null)
 	const provider: ProviderDomain = (row.harness_provider as ProviderDomain) ?? 'unknown';
 
-	// Determine continuation key - use new column if present, else fall back to legacy harness_session_id
-	const continuationKey = row.harness_continuation_key ?? row.harness_session_id ?? undefined;
+	// Get continuation key from column
+	const continuationKey = row.harness_continuation_key ?? undefined;
 
 	// Build harness continuation ref (required field in new model)
 	const harness: HarnessContinuationRef = {
@@ -261,16 +259,15 @@ export class SessionRepositoryDb {
 			...(opts.roleName ? { roleName: opts.roleName } : {}),
 		};
 
-		// Insert into DB - use harness_session_id for backward compatibility until migration 029
-		// After migration, this will be harness_provider + harness_continuation_key
+		// Insert into DB - using new columns from migration 029
 		this.db
 			.prepare(
 				`
 			INSERT INTO sessions (
 				session_id, project_id, status, created_at, last_activity_at,
 				name, description, backend_kind, backend_json, source_json, gateway_meta_json,
-				work_item_id, role_name, harness_session_id
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				work_item_id, role_name, harness_provider, harness_continuation_key
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`,
 			)
 			.run(
@@ -287,7 +284,8 @@ export class SessionRepositoryDb {
 				session.gatewayMeta ? JSON.stringify(session.gatewayMeta) : null,
 				session.workItemId ?? null,
 				session.roleName ?? null,
-				null, // harness_session_id - set via updateContinuationKey after first turn
+				session.harness.provider,
+				session.harness.continuationKey ?? null,
 			);
 
 		this.sessions.set(sessionId, session);
@@ -475,17 +473,19 @@ export class SessionRepositoryDb {
 			runtimeUpdatedAt: now,
 		};
 
-		// Update in DB - use harness_session_id for backward compat until migration 029
+		// Update in DB - using new columns from migration 029
 		this.db
 			.prepare(
 				`
 			UPDATE sessions SET
 				last_activity_at = ?,
-				harness_session_id = ?
+				harness_provider = ?,
+				harness_continuation_key = ?,
+				runtime_updated_at = ?
 			WHERE session_id = ?
 		`,
 			)
-			.run(now, continuationKey, sessionId);
+			.run(now, provider, continuationKey, now, sessionId);
 
 		this.sessions.set(sessionId, updated);
 		return updated;
@@ -509,17 +509,18 @@ export class SessionRepositoryDb {
 			runtimeUpdatedAt: now,
 		};
 
-		// Update in DB
+		// Update in DB - using new columns from migration 029
 		this.db
 			.prepare(
 				`
 			UPDATE sessions SET
 				last_activity_at = ?,
-				harness_session_id = NULL
+				harness_continuation_key = NULL,
+				runtime_updated_at = ?
 			WHERE session_id = ?
 		`,
 			)
-			.run(now, sessionId);
+			.run(now, now, sessionId);
 
 		this.sessions.set(sessionId, updated);
 		return updated;

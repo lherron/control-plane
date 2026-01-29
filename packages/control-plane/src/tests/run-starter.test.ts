@@ -48,6 +48,7 @@ describe('RunStarter', () => {
 			createdAt: 1,
 			lastActivityAt: 1,
 			backendKind: 'asp',
+			harness: { provider: 'anthropic' },
 			backend: {
 				config: {
 					aspTargetName: 'override-target',

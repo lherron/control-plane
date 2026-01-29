@@ -19,19 +19,23 @@ const log = createLogger({ component: 'control-plane' });
  * ASP Client Backend - Uses the public createAgentSpacesClient API.
  *
  * This backend replaces the old internal routing through AgentSDKBackend/PiSessionBackend
- * with a single path through the ASP client's runTurn method.
+ * with a single path through the ASP client's runTurnNonInteractive method.
  *
  * Key responsibilities:
  * - Build SpaceSpec from project config (aspTarget or agentSpaces)
  * - Map AgentEvent from ASP client to RexSessionEvent
- * - Persist harnessSessionId after first turn for session continuity
- * - Pass harnessSessionId on subsequent turns
+ * - Persist continuation key after first turn for session continuity
+ * - Pass continuation on subsequent turns
  */
 import type {
 	AgentSpacesClient,
 	AgentEvent as AspAgentEvent,
 	HarnessCapabilities,
-	RunTurnRequest,
+	HarnessContinuationRef,
+	HarnessFrontend,
+	ProviderDomain,
+	RunTurnNonInteractiveRequest,
+	RunTurnNonInteractiveResponse,
 	SpaceSpec,
 } from 'agent-spaces';
 import { createAgentSpacesClient } from 'agent-spaces';
@@ -279,8 +283,12 @@ export type EmitRexEvent = (
 	sessionId?: SessionId,
 ) => void;
 
-/** Function to update harnessSessionId on a session record */
-export type UpdateHarnessSessionId = (sessionId: SessionId, harnessSessionId: string) => void;
+/** Function to update continuation key on a session record */
+export type UpdateContinuationKey = (
+	sessionId: SessionId,
+	provider: ProviderDomain,
+	continuationKey: string,
+) => void;
 
 /** Configuration for ASP client backend */
 export interface AspClientBackendConfig {
@@ -292,8 +300,8 @@ export interface AspClientBackendConfig {
 	defaultModel?: string;
 }
 
-/** Function to clear harnessSessionId on a session record (for harness_session_not_found recovery) */
-export type ClearHarnessSessionId = (sessionId: SessionId) => void;
+/** Function to clear continuation key on a session record (for continuation_not_found recovery) */
+export type ClearContinuationKey = (sessionId: SessionId) => void;
 
 /** Dependencies for ASP client backend */
 export interface AspClientBackendDeps {
@@ -303,10 +311,10 @@ export interface AspClientBackendDeps {
 	getSession?: (sessionId: SessionId) => SessionRecord | undefined;
 	/** Emit Rex session events to EventHub */
 	emitRexEvent: EmitRexEvent;
-	/** Update harnessSessionId on session record after first turn */
-	updateHarnessSessionId?: UpdateHarnessSessionId;
-	/** Clear harnessSessionId on session record (for harness_session_not_found recovery) */
-	clearHarnessSessionId?: ClearHarnessSessionId;
+	/** Update continuation key on session record after first turn */
+	updateContinuationKey?: UpdateContinuationKey;
+	/** Clear continuation key on session record (for continuation_not_found recovery) */
+	clearContinuationKey?: ClearContinuationKey;
 	/** Backend configuration */
 	config: AspClientBackendConfig;
 }
@@ -521,8 +529,14 @@ export class AspClientBackend implements SessionBackend {
 			throw new Error(validationError);
 		}
 
-		// Get harnessSessionId from session record for resume
-		const harnessSessionId = session?.harnessSessionId;
+		// Get continuation info from session record for resume
+		// Note: only use continuation if provider is known ('anthropic' or 'openai'), not 'unknown'
+		const sessionProvider = session?.harness?.provider;
+		const isKnownProvider = sessionProvider === 'anthropic' || sessionProvider === 'openai';
+		const continuation: HarnessContinuationRef | undefined =
+			isKnownProvider && session?.harness?.continuationKey
+				? { provider: sessionProvider, key: session.harness.continuationKey }
+				: undefined;
 
 		// Convert attachments to absolute file paths
 		// Per spec: attachments are absolute filesystem paths
@@ -531,8 +545,8 @@ export class AspClientBackend implements SessionBackend {
 			?.filter((a) => a.kind === 'file' && a.url)
 			.map((a) => a.url as string);
 
-		// Track the current harnessSessionId for the closure
-		let currentHarnessSessionId = harnessSessionId;
+		// Track the current continuation for the closure
+		let currentContinuation: HarnessContinuationRef | undefined = continuation;
 
 		// Build the event callback
 		const onEvent = (event: AspAgentEvent) => {
@@ -542,25 +556,29 @@ export class AspClientBackend implements SessionBackend {
 				this.deps.emitRexEvent(projectId, rexEvent, opts?.runId, opts?.sessionId);
 			}
 
-			// Capture harnessSessionId from events for persistence
-			if (event.harnessSessionId && opts?.sessionId && this.deps.updateHarnessSessionId) {
-				// Only update if we have a sessionId and the harnessSessionId is new
-				if (!currentHarnessSessionId || currentHarnessSessionId !== event.harnessSessionId) {
-					this.deps.updateHarnessSessionId(opts.sessionId, event.harnessSessionId);
-					currentHarnessSessionId = event.harnessSessionId;
+			// Capture continuation key from events for persistence
+			if (event.continuation?.key && opts?.sessionId && this.deps.updateContinuationKey) {
+				// Only update if we have a sessionId and the continuation key is new
+				if (!currentContinuation?.key || currentContinuation.key !== event.continuation.key) {
+					this.deps.updateContinuationKey(
+						opts.sessionId,
+						event.continuation.provider,
+						event.continuation.key,
+					);
+					currentContinuation = event.continuation;
 				}
 			}
 		};
 
-		// Build runTurn request
-		const buildRequest = (sessionId?: string): RunTurnRequest => ({
-			externalSessionId: opts?.sessionId ?? projectId, // Use sessionId or projectId as fallback
-			externalRunId: opts?.runId ?? `run-${Date.now()}`,
+		// Build runTurnNonInteractive request
+		const buildRequest = (cont?: HarnessContinuationRef): RunTurnNonInteractiveRequest => ({
+			cpSessionId: opts?.sessionId ?? projectId, // Use sessionId or projectId as fallback
+			runId: opts?.runId ?? `run-${Date.now()}`,
 			aspHome: this.deps.config.aspHome,
 			spec,
-			harness,
+			frontend: harness as 'agent-sdk' | 'pi-sdk',
 			model,
-			harnessSessionId: sessionId,
+			continuation: cont,
 			cwd: project.rootDir,
 			env: opts?.env,
 			prompt: text,
@@ -573,17 +591,21 @@ export class AspClientBackend implements SessionBackend {
 
 		// Execute turn through ASP client with error handling
 		const response = await this.executeWithRetry(
-			buildRequest(harnessSessionId),
+			buildRequest(continuation),
 			opts?.sessionId,
 			projectId,
 			opts?.runId,
 			buildRequest,
 		);
 
-		// Persist harnessSessionId after successful turn (if not already done via event)
-		if (response.harnessSessionId && opts?.sessionId && this.deps.updateHarnessSessionId) {
-			if (!currentHarnessSessionId) {
-				this.deps.updateHarnessSessionId(opts.sessionId, response.harnessSessionId);
+		// Persist continuation key after successful turn (if not already done via event)
+		if (response.continuation?.key && opts?.sessionId && this.deps.updateContinuationKey) {
+			if (!currentContinuation?.key) {
+				this.deps.updateContinuationKey(
+					opts.sessionId,
+					response.continuation.provider,
+					response.continuation.key,
+				);
 			}
 		}
 
@@ -591,24 +613,24 @@ export class AspClientBackend implements SessionBackend {
 	}
 
 	/**
-	 * Execute runTurn with retry logic for harness_session_not_found errors.
-	 * If the harness session is not found, clears the harnessSessionId and retries once.
+	 * Execute runTurnNonInteractive with retry logic for continuation_not_found errors.
+	 * If the continuation is not found, clears the continuation key and retries once.
 	 */
 	private async executeWithRetry(
-		request: RunTurnRequest,
+		request: RunTurnNonInteractiveRequest,
 		sessionId: SessionId | undefined,
 		projectId: ProjectId,
 		runId: string | undefined,
-		buildRequest: (harnessSessionId?: string) => RunTurnRequest,
-	): Promise<Awaited<ReturnType<AgentSpacesClient['runTurn']>>> {
+		buildRequest: (continuation?: HarnessContinuationRef) => RunTurnNonInteractiveRequest,
+	): Promise<RunTurnNonInteractiveResponse> {
 		try {
-			return await this.client.runTurn(request);
+			return await this.client.runTurnNonInteractive(request);
 		} catch (error) {
-			// Check if this is a harness_session_not_found error
-			if (this.isHarnessSessionNotFoundError(error)) {
-				// Clear the harnessSessionId and retry with a fresh session
-				if (sessionId && this.deps.clearHarnessSessionId) {
-					this.deps.clearHarnessSessionId(sessionId);
+			// Check if this is a continuation_not_found error
+			if (this.isContinuationNotFoundError(error)) {
+				// Clear the continuation key and retry with a fresh session
+				if (sessionId && this.deps.clearContinuationKey) {
+					this.deps.clearContinuationKey(sessionId);
 				}
 
 				// Emit a notice about the session recovery
@@ -617,7 +639,7 @@ export class AspClientBackend implements SessionBackend {
 					{
 						type: 'notice',
 						level: 'warn',
-						message: 'Harness session not found, creating new session',
+						message: 'Continuation not found, creating new session',
 						projectId,
 						runId,
 					},
@@ -625,9 +647,9 @@ export class AspClientBackend implements SessionBackend {
 					sessionId,
 				);
 
-				// Retry without harnessSessionId (creates new session)
+				// Retry without continuation (creates new session)
 				const retryRequest = buildRequest(undefined);
-				return await this.client.runTurn(retryRequest);
+				return await this.client.runTurnNonInteractive(retryRequest);
 			}
 
 			// Re-throw other errors
@@ -636,24 +658,24 @@ export class AspClientBackend implements SessionBackend {
 	}
 
 	/**
-	 * Check if an error is a harness_session_not_found error.
+	 * Check if an error is a continuation_not_found error.
 	 */
-	private isHarnessSessionNotFoundError(error: unknown): boolean {
+	private isContinuationNotFoundError(error: unknown): boolean {
 		if (error && typeof error === 'object') {
 			// Check for error code in the error object
-			if ('code' in error && error.code === 'harness_session_not_found') {
+			if ('code' in error && error.code === 'continuation_not_found') {
 				return true;
 			}
 			// Check for error code in nested error property
 			if ('error' in error && typeof error.error === 'object' && error.error !== null) {
 				const nestedError = error.error as Record<string, unknown>;
-				if (nestedError.code === 'harness_session_not_found') {
+				if (nestedError.code === 'continuation_not_found') {
 					return true;
 				}
 			}
 			// Check for error message containing the error type
 			if ('message' in error && typeof error.message === 'string') {
-				if (error.message.includes('harness_session_not_found')) {
+				if (error.message.includes('continuation_not_found')) {
 					return true;
 				}
 			}

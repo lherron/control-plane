@@ -3,7 +3,8 @@ export {
 	type AspClientBackendConfig,
 	type AspClientBackendDeps,
 	type EmitRexEvent,
-	type UpdateHarnessSessionId,
+	type UpdateContinuationKey,
+	type ClearContinuationKey,
 	mapAspEventToRexEvent,
 	buildSpaceSpec,
 } from './asp-client-backend.js';

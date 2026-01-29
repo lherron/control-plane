@@ -86,6 +86,7 @@ describe('SessionBackendRouter', () => {
 			createdAt: 1,
 			lastActivityAt: 1,
 			backendKind: 'mock',
+			harness: { provider: 'unknown' },
 		};
 		const router = new SessionBackendRouter(
 			(projectId) => (projectId === project.projectId ? project : undefined),

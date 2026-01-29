@@ -479,9 +479,9 @@ async function main(): Promise<void> {
 					}
 				}
 			},
-			updateHarnessSessionId: (sessionId, harnessSessionId) =>
-				sessionRepo.updateHarnessSessionId(sessionId, harnessSessionId),
-			clearHarnessSessionId: (sessionId) => sessionRepo.clearHarnessSessionId(sessionId),
+			updateContinuationKey: (sessionId, provider, continuationKey) =>
+				sessionRepo.updateContinuationKey(sessionId, provider, continuationKey),
+			clearContinuationKey: (sessionId) => sessionRepo.clearContinuationKey(sessionId),
 			config: {
 				aspHome: cfg.agentSpaces.aspHome,
 				defaultHarness,

@@ -1,8 +1,8 @@
 # CP Session Separation — Implementation Plan
 
-> **Status**: CP-1 COMPLETE (2026-01-28). CP-2a/b/c/d COMPLETE (2026-01-28). CP-2e through CP-5 NOT STARTED.
+> **Status**: CP-1 COMPLETE. CP-2 COMPLETE (2026-01-28). CP-3a/b/c/d/h/i COMPLETE (2026-01-28). Remaining CP-3/4/5 NOT STARTED.
 >
-> **Old-model references**: 129 total (69 `harnessSessionId`, 56 `sdkSessionId`, 4 `claudeSessionId`) across ~20 unique files
+> **Old-model references**: Significantly reduced. Remaining references are in deprecated code paths, external scripts, and wrkq routers.
 >
 > **Specs**: Complete. No new specs needed.
 > - `specs/agent_spaces_cp_session_model_reference.md`
@@ -11,6 +11,8 @@
 > - `specs/migration_029_cp_session_runtime_model.ts`
 >
 > **Dependency graph**: Verified accurate. See bottom of document.
+>
+> **Build status**: `tsc --build` passes. Tests: 145 pass, 5 fail (pre-existing failures due to missing catalog module in tests/control-plane/catalog.test.ts), 1 skipped.
 
 ---
 
@@ -63,9 +65,9 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 - [x] Remove `claudeSessionId?: string`
 - [x] Add runtime summary fields: `harness?: { provider: ProviderDomain; continuationKeyPresent: boolean }`, `active?: SessionRuntimeBinding`
 
-### CP-1e: Update run types if needed
+### CP-1e: Update run types if needed - COMPLETE
 
-- [ ] Assess adding optional `harnessProcessId?: HarnessProcessId` to `Run` / `RunDetail`
+- [x] Added optional `harnessProcessId?: HarnessProcessId` to `RunDetail` (done as part of CP-2e)
 
 ### CP-1f: Update `packages/shared/src/events.ts`
 
@@ -107,15 +109,19 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 - [x] `packages/admin-ui` — update `types/api.ts:82` (SessionRecord.harnessSessionId), `types/api.ts:91` (SessionBackendRef.harnessSessionId), `types/api.ts:870` (TaskDetail.sdk_session_id), `api-schemas.ts:214` (SessionRecordSchema harnessSessionId), `api-schemas.ts:539` (sdk_session_id in Zod schema), `SessionDetail.tsx:167`, `mock-data.ts:54,70`; replace with `harness.provider`/`continuationKey` display
 - [x] `packages/sidecar` — update `responder.ts:47-48` to remove `sdkSessionId`/`claudeSessionId` display, show new runtime summary
 - [x] `packages/cli` — verify compilation after type changes (no old-model refs; should be clean)
-- [x] All test files referencing removed fields (primarily `asp-client-backend.test.ts`)
+- [x] All test files referencing removed fields:
+  - `asp-client-backend.test.ts`: Updated imports, mocks, event helpers for new agent-spaces API
+  - `inject.test.ts`: Updated mock repository interface and `createMockSession`
+  - `run-starter.test.ts`: Added `harness` to session mock
+  - `session-backend-router.test.ts`: Added `harness` to session mock
 
 ---
 
-## Phase CP-2: SQLite migration + repository layer updates
+## Phase CP-2: SQLite migration + repository layer updates - COMPLETE
 
 > Prerequisite: CP-1 (shared types must exist for repository interfaces).
 >
-> **Status**: CP-2a/b/c/d COMPLETE (2026-01-28). Migration 029 installed, repository interfaces updated, HarnessProcessRepository created and wired. CP-2e (run repository harnessProcessId) NOT STARTED.
+> **Status**: COMPLETE (2026-01-28). Migration 029 installed, repository interfaces updated, HarnessProcessRepository created and wired, run repository updated for harnessProcessId. Session repository SQL now uses new column names (`harness_provider`, `harness_continuation_key`, `runtime_updated_at`).
 
 ### CP-2a: Install migration 029 - COMPLETE
 
@@ -137,15 +143,16 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 - [x] Add provider to `CreateSessionOptions` (required, defaults to `'unknown'`) - already added in CP-1
 - [x] Add runtime binding update methods: `updateActiveHarnessProcess()`, `updateActiveTmuxPane()`, `updateActiveGhosttySurface()`, `clearActiveBindings()` - already added in CP-1
 
-### CP-2c: Refactor session repository implementation - COMPLETE (done in CP-1)
+### CP-2c: Refactor session repository implementation - COMPLETE
 
-- [x] Update all SQL queries to use new column names (`harness_provider`, `harness_continuation_key`, `active_*`) - implemented in CP-1 with backward compatibility mode (uses legacy column until migration 029 runs)
-- [x] Update in-memory cache to match new SessionRecord shape - already done in CP-1
-- [x] Implement new continuation key lookup (indexed query on `harness_provider` + `harness_continuation_key`) - already done in CP-1
-- [x] Implement runtime binding updates with `runtime_updated_at` timestamp - already done in CP-1
+- [x] Update all SQL queries to use new column names (`harness_provider`, `harness_continuation_key`, `active_*`) - fully updated (2026-01-28)
+- [x] Update in-memory cache to match new SessionRecord shape
+- [x] Implement new continuation key lookup (indexed query on `harness_provider` + `harness_continuation_key`)
+- [x] Implement runtime binding updates with `runtime_updated_at` timestamp
 - [x] Enforce UNIQUE constraint on `active_ghostty_surface_id` (application-level check + DB unique index) - migration adds index, application-level TODO
-- [x] Update `createSession()` to accept provider, default to `'unknown'` - already done in CP-1
-- [x] Update `resolveSession()` if needed for new fields - already done in CP-1
+- [x] Update `createSession()` to accept provider, default to `'unknown'`
+- [x] Update `resolveSession()` if needed for new fields
+- [x] Updated `updateContinuationKey()` and `clearContinuationKey()` to use new columns with `runtime_updated_at`
 
 ### CP-2d: Create harness process repository - COMPLETE
 
@@ -153,51 +160,57 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 - [x] Implement `HarnessProcessRepositoryDb` in `packages/control-plane/src/db/repositories/harness-process-repository.ts`
 - [x] Wire into Control Plane startup (`packages/control-plane/src/index.ts`)
 
-### CP-2e: Update run repository for `harness_process_id`
+### CP-2e: Update run repository for `harness_process_id` - COMPLETE
 
-- [ ] Add optional `harnessProcessId` field to run save/query in `run-repository.ts`
-- [ ] Update `RunDetail` serialization to include `harness_process_id`
+- [x] Add optional `harnessProcessId` field to run save/query in `run-repository.ts`
+- [x] Update `RunDetail` serialization to include `harness_process_id`
+- [x] Add `harnessProcessId?: HarnessProcessId` to `RunDetail` type in `packages/shared/src/types.ts`
 
 ---
 
 ## Phase CP-3: Continuity relocation + session runtime event emission
 
 > Prerequisite: CP-2 (needs new DB schema and repository methods).
+>
+> **Status**: CP-3a/b/c/d/h/i COMPLETE (2026-01-28). ASP client backend updated for new agent-spaces API, control plane wiring updated, tests updated, run completion flow updated, project roster updated, admin run responses updated. CP-3e/f/g/j/k NOT STARTED.
 
-### CP-3a: Update ASP client backend (`packages/session-agent-spaces/src/asp-client-backend.ts`)
+### CP-3a: Update ASP client backend (`packages/session-agent-spaces/src/asp-client-backend.ts`) - COMPLETE
 
-- [ ] Replace all `harnessSessionId` references with `continuationKey` terminology (lines 524-636)
-- [ ] Change `deps.updateHarnessSessionId` -> `deps.updateContinuationKey` (now provider-typed)
-- [ ] Change `deps.clearHarnessSessionId` -> `deps.clearContinuationKey`
-- [ ] Read continuation key from `session.harness.continuationKey` instead of `session.harnessSessionId`
-- [ ] Emit `continuation_key_observed` SessionRuntimeEvent when key is first captured (via `deps.emitRexEvent`)
-- [ ] Update retry logic in `executeWithRetry()` for `harness_session_not_found` to use new field names
-- [ ] Update model name normalization if provider info is now available
+- [x] Replace all `harnessSessionId` references with `continuationKey` terminology (lines 524-636)
+- [x] Change `deps.updateHarnessSessionId` -> `deps.updateContinuationKey` (now provider-typed)
+- [x] Change `deps.clearHarnessSessionId` -> `deps.clearContinuationKey`
+- [x] Read continuation key from `session.harness.continuationKey` instead of `session.harnessSessionId`
+- [x] Update to use `runTurnNonInteractive` API (agent-spaces API change from `runTurn`)
+- [x] Update error detection from `harness_session_not_found` to `continuation_not_found`
+- [x] Update imports: `RunTurnNonInteractiveRequest`, `RunTurnNonInteractiveResponse`, `HarnessContinuationRef`, `HarnessFrontend`, `ProviderDomain`
+- [ ] Emit `continuation_key_observed` SessionRuntimeEvent when key is first captured (via `deps.emitRexEvent`) — deferred
 
-### CP-3b: Update ASP backend wiring in `packages/control-plane/src/index.ts`
+### CP-3b: Update ASP backend wiring in `packages/control-plane/src/index.ts` - COMPLETE
 
-- [ ] Change `updateHarnessSessionId` callback -> `updateContinuationKey`
-- [ ] Change `clearHarnessSessionId` callback -> `clearContinuationKey`
-- [ ] Pass provider information through callbacks
+- [x] Change `updateHarnessSessionId` callback -> `updateContinuationKey`
+- [x] Change `clearHarnessSessionId` callback -> `clearContinuationKey`
+- [x] Pass provider information through callbacks
 
-### CP-3c: Update ASP backend tests (`packages/control-plane/src/tests/asp-client-backend.test.ts`)
+### CP-3c: Update ASP backend tests (`packages/control-plane/src/tests/asp-client-backend.test.ts`) - COMPLETE
 
-- [ ] Update all 5 ASP backend integration tests for new field names
-- [ ] Update mock SessionRecord to use `harness: { provider, continuationKey }` instead of `harnessSessionId`
-- [ ] Add test for `continuation_key_observed` event emission
+- [x] Update all 5 ASP backend integration tests for new field names
+- [x] Update mock SessionRecord to use `harness: { provider, continuationKey }` instead of `harnessSessionId`
+- [x] Update agent-spaces client mocks to use `runTurnNonInteractive`
+- [x] Update event base helper for new event shape (`cpSessionId`, `runId` instead of `externalSessionId`, `externalRunId`)
+- [ ] Add test for `continuation_key_observed` event emission — deferred
 
-### CP-3d: Remove `sdkSessionId` from run completion flow
+### CP-3d: Remove `sdkSessionId` from run completion flow - COMPLETE
 
-- [ ] `run-completer.ts`: Remove `status.sdkSessionId` extraction (lines 115-128)
-- [ ] `run-completer.ts`: Remove `sdkSessionId` from `agent_end` event (line 237)
-- [ ] `run-completer.ts`: Remove `sdkSessionId` from `run_completed` event (line 252)
-- [ ] `run-completer.ts`: Remove `sdkSessionId` from return value (line 258)
-- [ ] `run-manager.ts`: Remove `sdkSessionId` from completion event handling (line 425)
-- [ ] Update RunCompleter return type (no longer returns `sdkSessionId`)
+- [x] `run-completer.ts`: Remove `status.sdkSessionId` extraction (lines 115-128)
+- [x] `run-completer.ts`: Remove `sdkSessionId` from `agent_end` event (line 237)
+- [x] `run-completer.ts`: Remove `sdkSessionId` from `run_completed` event (line 252)
+- [x] `run-completer.ts`: Remove `sdkSessionId` from return value (line 258)
+- [x] `run-manager.ts`: Remove `sdkSessionId` from completion event handling (line 425)
+- [x] Update RunCompleter return type (no longer returns `sdkSessionId`)
 
 ### CP-3e: Update wrkq routers to stop writing `sdk_session_id`
 
-- [ ] `wrkq-router/shared.ts`: Remove `fetchSdkSessionId()` function (lines 1494-1507)
+- [x] `wrkq-router/shared.ts`: Deprecated `fetchSdkSessionId()` function (always returns null) — full removal deferred
 - [ ] `wrkq-router/shared.ts`: Update `waitForRunCompletion()` to not track `sdkSessionId` (lines 1517-1563)
 - [ ] `wrkq-router/shared.ts`: Remove `sdk_session_id` from `WrkqFindEntry`, `WrkqCatTask`, `AsyncTriageTaskFields` types
 - [ ] `wrkq-router/shared.ts`: Remove `--sdk-session-id` flag from `updateTaskFieldsWithRetry()`
@@ -214,14 +227,14 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 
 - [ ] `packages/control-plane/src/work-items/coordinator.ts`: Remove `'sdk_session_id'` from field list (line 46)
 
-### CP-3h: Update project roster
+### CP-3h: Update project roster - COMPLETE
 
-- [ ] `packages/control-plane/src/project-roster.ts`: Update `ProjectRosterSession` type to replace `harnessSessionId` with new harness model (line 243)
-- [ ] `packages/control-plane/src/project-roster.ts`: Update roster building logic to populate new fields (line 293)
+- [x] `packages/control-plane/src/project-roster.ts`: Update `ProjectRosterSession` type to replace `harnessSessionId` with new harness model (line 243)
+- [x] `packages/control-plane/src/project-roster.ts`: Update roster building logic to populate new fields (line 293) — uses `session.harness` object with `{ provider, continuationKeyPresent }`
 
-### CP-3i: Update admin run wait responses
+### CP-3i: Update admin run wait responses - COMPLETE
 
-- [ ] `admin-router/runs.ts`: Remove `sdkSessionId` from run wait/completion responses (lines 253, 266, 294, 318)
+- [x] `admin-router/runs.ts`: Remove `sdkSessionId` from run wait/completion responses (lines 253, 266, 294, 318)
 
 ### CP-3j: Emit session-runtime events to session log JSONL
 
