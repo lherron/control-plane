@@ -344,10 +344,10 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 
 ### EXT-3: `wrkq` / CLI / `webwrkq`
 
-- [ ] Update resume flows to use `cp_session_id` instead of `sdk_session_id`
+- [ ] Update resume flows to use `session_id` (or `agent_session_id`) instead of `sdk_session_id` — CP is an implementation detail, not exposed to wrkq
 - [ ] Remove `--sdk-session-id` flag from `wrkq set` command
 - [ ] Add `--continuation-key` and `--provider` flags if direct wrkq task metadata is still needed
-- [ ] Rely on CP lookups for session continuation data
+- [ ] Rely on control plane lookups for session continuation data
 
 ---
 
