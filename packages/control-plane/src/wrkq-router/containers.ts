@@ -457,18 +457,15 @@ export function registerWrkqContainerRoutes(router: Router, deps: WrkqRouterDeps
 
 				void (async () => {
 					try {
-						const { detail: runDetail, sdkSessionId } = await waitForRunCompletion({
+						const { detail: runDetail } = await waitForRunCompletion({
 							runs,
 							runHistory,
-							sessionBackends,
-							projectId: project.projectId,
-							sessionId: sessionRecord.sessionId,
 							runId: run.runId,
 						});
 
 						const finalStatus = mapRunStatus(runDetail?.status);
 						const finalTriageStatus = normalizeTriageStatus(runDetail?.status);
-						if (finalStatus || sdkSessionId || finalTriageStatus) {
+						if (finalStatus || finalTriageStatus) {
 							try {
 								const triagedAt =
 									finalTriageStatus === 'completed' ? new Date().toISOString() : undefined;
@@ -481,7 +478,6 @@ export function registerWrkqContainerRoutes(router: Router, deps: WrkqRouterDeps
 									taskId: fullTask.id,
 									fields: {
 										...(finalStatus ? { run_status: finalStatus } : {}),
-										...(sdkSessionId ? { sdk_session_id: sdkSessionId } : {}),
 									},
 									etag: fullTask.etag,
 									metaBuilder: finalTriageStatus

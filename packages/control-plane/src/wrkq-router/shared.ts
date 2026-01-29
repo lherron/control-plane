@@ -1420,7 +1420,6 @@ export type AsyncTriageTaskFields = {
 	cp_run_id?: string | null;
 	cp_session_id?: string | null;
 	cp_work_item_id?: string | null;
-	sdk_session_id?: string | null;
 	run_status?: TaskRunStatus | null;
 	meta?: Record<string, unknown> | null;
 };
@@ -1451,9 +1450,6 @@ export async function updateTaskFieldsWithRetry(options: {
 				: []),
 			...(fields.cp_work_item_id !== undefined
 				? ['--cp-work-item-id', fields.cp_work_item_id ?? '']
-				: []),
-			...(fields.sdk_session_id !== undefined
-				? ['--sdk-session-id', fields.sdk_session_id ?? '']
 				: []),
 			...(fields.run_status !== undefined ? ['--run-status', fields.run_status ?? ''] : []),
 			...(metaValue !== undefined
@@ -1491,19 +1487,6 @@ export async function updateTaskFieldsWithRetry(options: {
 	}
 }
 
-/**
- * @deprecated sdkSessionId has been removed from session status in favor of continuation keys.
- * This function now always returns null. It will be removed in a future version.
- */
-export async function fetchSdkSessionId(
-	_sessionBackends: SessionBackendRouter | undefined,
-	_projectId: string,
-	_sessionId?: string,
-): Promise<string | null> {
-	// sdkSessionId is deprecated - continuation keys are now stored on session.harness
-	return null;
-}
-
 export function resolveRunDetail(
 	runs: RunManager | undefined,
 	runHistory: IRunHistoryRepository | undefined,
@@ -1515,31 +1498,22 @@ export function resolveRunDetail(
 export async function waitForRunCompletion(options: {
 	runs?: RunManager;
 	runHistory?: IRunHistoryRepository;
-	sessionBackends?: SessionBackendRouter;
-	projectId: string;
-	sessionId?: string;
 	runId: string;
-	onUpdate?: (detail: RunDetail, sdkSessionId: string | null) => Promise<void> | void;
-}): Promise<{ detail: RunDetail | undefined; sdkSessionId: string | null }> {
-	const { runs, runHistory, sessionBackends, projectId, sessionId, runId, onUpdate } = options;
+	onUpdate?: (detail: RunDetail) => Promise<void> | void;
+}): Promise<{ detail: RunDetail | undefined }> {
+	const { runs, runHistory, runId, onUpdate } = options;
 	const start = Date.now();
 	let intervalMs = ASYNC_TRIAGE_POLL_MS;
 	let lastStatus: string | undefined;
-	let lastSdkSessionId: string | null = null;
 	let detail: RunDetail | undefined;
 
 	while (true) {
 		detail = resolveRunDetail(runs, runHistory, runId);
-		const sdkSessionId = await fetchSdkSessionId(sessionBackends, projectId, sessionId);
 		const statusChanged = detail?.status && detail.status !== lastStatus;
-		const sdkChanged = sdkSessionId && sdkSessionId !== lastSdkSessionId;
-		if (statusChanged || sdkChanged) {
+		if (statusChanged) {
 			lastStatus = detail?.status;
-			if (sdkSessionId) {
-				lastSdkSessionId = sdkSessionId;
-			}
 			if (detail) {
-				await onUpdate?.(detail, sdkSessionId);
+				await onUpdate?.(detail);
 			}
 		}
 		// Wait for terminal states - continue polling for in-progress states
@@ -1550,10 +1524,10 @@ export async function waitForRunCompletion(options: {
 			detail.status === 'injecting' ||
 			detail.status === 'awaiting_permission';
 		if (!isInProgress) {
-			return { detail, sdkSessionId };
+			return { detail };
 		}
 		if (Date.now() - start > ASYNC_TRIAGE_MAX_WAIT_MS) {
-			return { detail, sdkSessionId };
+			return { detail };
 		}
 		await sleep(intervalMs);
 		intervalMs = Math.min(Math.floor(intervalMs * 1.5), 5000);

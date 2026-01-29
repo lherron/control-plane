@@ -762,7 +762,7 @@ export class WrkqIndexServiceDb {
 							task.cp_project_id,
 							task.cp_run_id,
 							task.cp_session_id,
-							task.sdk_session_id,
+							null, // sdk_session_id deprecated - always null
 							task.run_status,
 							task.blocked_by.length > 0 ? JSON.stringify(task.blocked_by) : null,
 							JSON.stringify(task.project),
@@ -892,7 +892,7 @@ export class WrkqIndexServiceDb {
 				cp_project_id: detail?.cp_project_id ?? task.cp_project_id ?? null,
 				cp_run_id: detail?.cp_run_id ?? task.cp_run_id ?? null,
 				cp_session_id: detail?.cp_session_id ?? task.cp_session_id ?? null,
-				sdk_session_id: detail?.sdk_session_id ?? task.sdk_session_id ?? null,
+				sdk_session_id: null, // deprecated - always null
 				run_status: normalizeRunStatus(detail?.run_status ?? task.run_status),
 				blocked_by: blockedBy,
 				project: {

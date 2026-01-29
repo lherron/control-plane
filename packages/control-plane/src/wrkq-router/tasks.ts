@@ -422,9 +422,6 @@ export function registerWrkqTaskRoutes(router: Router, deps: WrkqRouterDeps): vo
 					...(data.cp_session_id !== undefined
 						? ['--cp-session-id', data.cp_session_id ?? '']
 						: []),
-					...(data.sdk_session_id !== undefined
-						? ['--sdk-session-id', data.sdk_session_id ?? '']
-						: []),
 					...(data.run_status !== undefined ? ['--run-status', data.run_status ?? ''] : []),
 					...(ifMatch ? ['--if-match', ifMatch] : []),
 				];

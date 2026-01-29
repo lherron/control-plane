@@ -1,8 +1,8 @@
 # CP Session Separation — Implementation Plan
 
-> **Status**: CP-1 COMPLETE. CP-2 COMPLETE (2026-01-28). CP-3a/b/c/d/h/i COMPLETE (2026-01-28). Remaining CP-3/4/5 NOT STARTED.
+> **Status**: CP-1 COMPLETE. CP-2 COMPLETE. CP-3a/b/c/d/e/f/g/h/i COMPLETE (2026-01-28). Remaining CP-3j/k and CP-4/5 NOT STARTED.
 >
-> **Old-model references**: Significantly reduced. Remaining references are in deprecated code paths, external scripts, and wrkq routers.
+> **Old-model references**: Significantly reduced. Remaining references in external scripts only (CP-3k). wrkq types retain `sdk_session_id` for backward compat but no longer write meaningful values.
 >
 > **Specs**: Complete. No new specs needed.
 > - `specs/agent_spaces_cp_session_model_reference.md`
@@ -208,24 +208,24 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 - [x] `run-manager.ts`: Remove `sdkSessionId` from completion event handling (line 425)
 - [x] Update RunCompleter return type (no longer returns `sdkSessionId`)
 
-### CP-3e: Update wrkq routers to stop writing `sdk_session_id`
+### CP-3e: Update wrkq routers to stop writing `sdk_session_id` - COMPLETE
 
-- [x] `wrkq-router/shared.ts`: Deprecated `fetchSdkSessionId()` function (always returns null) — full removal deferred
-- [ ] `wrkq-router/shared.ts`: Update `waitForRunCompletion()` to not track `sdkSessionId` (lines 1517-1563)
-- [ ] `wrkq-router/shared.ts`: Remove `sdk_session_id` from `WrkqFindEntry`, `WrkqCatTask`, `AsyncTriageTaskFields` types
-- [ ] `wrkq-router/shared.ts`: Remove `--sdk-session-id` flag from `updateTaskFieldsWithRetry()`
-- [ ] `wrkq-router/shared.ts`: Update `listProjectTasks()` and `fetchTaskDetail()` to not populate `sdk_session_id`
-- [ ] `wrkq-router/triage.ts`: Remove `sdkSessionId` tracking from both triage endpoints (lines 173-252 for endpoint 1, lines 396-479 for endpoint 2); remove `sdk_session_id` from `onUpdate` callbacks and final updates
-- [ ] `wrkq-router/containers.ts`: Remove `sdkSessionId` from batch triage tracking (lines 458-520)
-- [ ] `wrkq-router/tasks.ts`: Remove `sdk_session_id` from PATCH endpoint (lines 425-426)
+- [x] `wrkq-router/shared.ts`: Removed deprecated `fetchSdkSessionId()` function
+- [x] `wrkq-router/shared.ts`: Updated `waitForRunCompletion()` to not track `sdkSessionId`
+- [x] `wrkq-router/shared.ts`: Removed `sdk_session_id` from `AsyncTriageTaskFields` type and `updateTaskFieldsWithRetry()` CLI args
+- [x] `wrkq-router/triage.ts`: Removed `sdkSessionId` tracking from both triage endpoints
+- [x] `wrkq-router/containers.ts`: Removed `sdkSessionId` from batch triage tracking
+- [x] `wrkq-router/tasks.ts`: Removed `sdk_session_id` from PATCH endpoint CLI args
+- Note: `WrkqFindEntry` and `WrkqCatTask` types retain `sdk_session_id` for parsing wrkq CLI output (backward compatibility)
 
-### CP-3f: Update wrkq index service
+### CP-3f: Update wrkq index service - COMPLETE
 
-- [ ] `packages/control-plane/src/db/repositories/wrkq-index-service.ts`: Remove/update `sdk_session_id` references at lines 53, 93, 155, 225, 729, 765, 895
+- [x] `wrkq-index-service.ts`: Updated to always write null for `sdk_session_id` (lines 765, 895)
+- Note: Type definitions (`WrkqFindEntry`, `WrkqCatTask`, `TaskRow`) retained for reading existing data; `taskRowToIndexedTask` still reads from DB for backward compatibility
 
-### CP-3g: Update work-items coordinator
+### CP-3g: Update work-items coordinator - COMPLETE (no change needed)
 
-- [ ] `packages/control-plane/src/work-items/coordinator.ts`: Remove `'sdk_session_id'` from field list (line 46)
+- [x] `coordinator.ts`: `sdk_session_id` already correctly excluded from `WorkItemTaskPatch` via `Omit` - this prevents the deprecated field from being set via work items
 
 ### CP-3h: Update project roster - COMPLETE
 

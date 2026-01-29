@@ -170,17 +170,14 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 
 			void (async () => {
 				try {
-					const { detail, sdkSessionId } = await waitForRunCompletion({
+					const { detail } = await waitForRunCompletion({
 						runs,
 						runHistory,
-						sessionBackends,
-						projectId: project.projectId,
-						sessionId: sessionRecord.sessionId,
 						runId: run.runId,
-						onUpdate: async (detailUpdate, sdkId) => {
+						onUpdate: async (detailUpdate) => {
 							const mappedStatus = mapRunStatus(detailUpdate.status);
 							const triageStatus = normalizeTriageStatus(detailUpdate.status);
-							if (!mappedStatus && !sdkId) return;
+							if (!mappedStatus) return;
 							try {
 								const updatedEtag = await updateTaskFieldsWithRetry({
 									wrkqCli,
@@ -191,7 +188,6 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 									taskId: task.id,
 									fields: {
 										...(mappedStatus ? { run_status: mappedStatus } : {}),
-										...(sdkId ? { sdk_session_id: sdkId } : {}),
 									},
 									etag: currentEtag,
 									metaBuilder: triageStatus
@@ -216,7 +212,7 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 
 					const finalStatus = mapRunStatus(detail?.status);
 					const finalTriageStatus = normalizeTriageStatus(detail?.status);
-					if (finalStatus || sdkSessionId || finalTriageStatus) {
+					if (finalStatus || finalTriageStatus) {
 						try {
 							const triagedAt =
 								finalTriageStatus === 'completed' ? new Date().toISOString() : undefined;
@@ -229,7 +225,6 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 								taskId: task.id,
 								fields: {
 									...(finalStatus ? { run_status: finalStatus } : {}),
-									...(sdkSessionId ? { sdk_session_id: sdkSessionId } : {}),
 								},
 								etag: currentEtag,
 								metaBuilder: finalTriageStatus
@@ -417,17 +412,14 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 
 			void (async () => {
 				try {
-					const { detail, sdkSessionId } = await waitForRunCompletion({
+					const { detail } = await waitForRunCompletion({
 						runs,
 						runHistory,
-						sessionBackends,
-						projectId: project.projectId,
-						sessionId: sessionRecord.sessionId,
 						runId: run.runId,
-						onUpdate: async (detailUpdate, sdkId) => {
+						onUpdate: async (detailUpdate) => {
 							const mappedStatus = mapRunStatus(detailUpdate.status);
 							const triageStatus = normalizeTriageStatus(detailUpdate.status);
-							if (!mappedStatus && !sdkId) return;
+							if (!mappedStatus) return;
 							try {
 								const updatedEtag = await updateTaskFieldsWithRetry({
 									wrkqCli,
@@ -438,7 +430,6 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 									taskId: task.id,
 									fields: {
 										...(mappedStatus ? { run_status: mappedStatus } : {}),
-										...(sdkId ? { sdk_session_id: sdkId } : {}),
 									},
 									etag: currentEtag,
 									metaBuilder: triageStatus
@@ -463,7 +454,7 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 
 					const finalStatus = mapRunStatus(detail?.status);
 					const finalTriageStatus = normalizeTriageStatus(detail?.status);
-					if (finalStatus || sdkSessionId || finalTriageStatus) {
+					if (finalStatus || finalTriageStatus) {
 						try {
 							const triagedAt =
 								finalTriageStatus === 'completed' ? new Date().toISOString() : undefined;
@@ -476,7 +467,6 @@ export function registerWrkqTriageRoutes(router: Router, deps: WrkqRouterDeps): 
 								taskId: task.id,
 								fields: {
 									...(finalStatus ? { run_status: finalStatus } : {}),
-									...(sdkSessionId ? { sdk_session_id: sdkSessionId } : {}),
 								},
 								etag: currentEtag,
 								metaBuilder: finalTriageStatus
