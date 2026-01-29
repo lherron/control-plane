@@ -10,7 +10,9 @@ import {
 	Activity,
 	ArrowLeft,
 	Clock,
+	Cpu,
 	Hash,
+	Monitor,
 	Radio,
 	RefreshCw,
 	Terminal,
@@ -170,6 +172,48 @@ export function SessionDetail() {
 						)}
 					</div>
 				</div>
+
+				{/* Runtime Bindings (CP-5e) */}
+				{session.active && (
+					<div className="rounded-lg border border-border bg-card p-4">
+						<div className="flex items-center gap-2 text-muted-foreground mb-2">
+							<Cpu className="w-4 h-4" />
+							<span className="text-xs uppercase tracking-wider">Runtime</span>
+						</div>
+						<div className="space-y-1.5 text-xs">
+							{session.active.harnessProcessId && (
+								<div className="flex items-center gap-2">
+									<Activity className="w-3 h-3 text-green-400" />
+									<span className="text-muted-foreground">Process:</span>
+									<span className="font-mono text-green-400">
+										{session.active.harnessProcessId.slice(0, 8)}
+									</span>
+								</div>
+							)}
+							{session.active.tmuxPane && (
+								<div className="flex items-center gap-2">
+									<Terminal className="w-3 h-3 text-blue-400" />
+									<span className="text-muted-foreground">Tmux:</span>
+									<span className="font-mono text-blue-400">{session.active.tmuxPane.paneId}</span>
+								</div>
+							)}
+							{session.active.ghosttySurfaceId && (
+								<div className="flex items-center gap-2">
+									<Monitor className="w-3 h-3 text-purple-400" />
+									<span className="text-muted-foreground">Surface:</span>
+									<span className="font-mono text-purple-400">
+										{session.active.ghosttySurfaceId.slice(0, 8)}
+									</span>
+								</div>
+							)}
+							{!session.active.harnessProcessId &&
+								!session.active.tmuxPane &&
+								!session.active.ghosttySurfaceId && (
+									<span className="text-muted-foreground italic">No active bindings</span>
+								)}
+						</div>
+					</div>
+				)}
 
 				<div className="rounded-lg border border-border bg-card p-4">
 					<div className="flex items-center gap-2 text-muted-foreground mb-2">

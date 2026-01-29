@@ -6,11 +6,13 @@
  */
 
 import { isAbsolute, join } from 'node:path';
+import type { GhosttySurfaceId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 import express from 'express';
 import { z } from 'zod';
+import type { HarnessProcessManager } from './harness-process-manager.js';
 import { requireAuth } from './middleware/auth.js';
-import type { IProjectRepository } from './repository-interfaces.js';
+import type { IProjectRepository, ISessionRepository } from './repository-interfaces.js';
 import type {
 	CreateTerminalRequest,
 	GhosttyClient,
@@ -59,7 +61,8 @@ const ToolSchema = z.object({
 	resume: z
 		.object({
 			policy: z.enum(['auto', 'force', 'never']).optional(),
-			sdkSessionId: z.string().optional(),
+			/** CP session ID for resume - continuation key resolved via session repository */
+			sessionId: z.string().optional(),
 		})
 		.optional(),
 });
@@ -102,6 +105,10 @@ export interface TerminalRouterDeps {
 	ghosttyClient: GhosttyClient;
 	registry: IProjectRepository;
 	wrkqCli: WrkqCli;
+	/** Session repository for CP session lookup (resume by sessionId) */
+	sessionRepository?: ISessionRepository;
+	/** Harness process manager for ghostty surface binding */
+	harnessProcessManager?: HarnessProcessManager;
 	runManager?: {
 		createTerminalRun: (
 			projectId: string,
@@ -132,7 +139,6 @@ type WrkqTaskSummary = {
 	slug?: string;
 	title?: string;
 	meta?: Record<string, unknown> | null;
-	sdk_session_id?: string | null;
 };
 
 type StatusBarInput = z.infer<typeof StatusBarSchema>;
@@ -225,9 +231,19 @@ function resolveWorkingDirectory(rootDir: string, cwd?: string): string | undefi
 	return isAbsolute(cwd) ? cwd : join(rootDir, cwd);
 }
 
-function shouldResumeAuto(task: WrkqTaskSummary | null | undefined): boolean {
-	if (!task?.meta || !task.sdk_session_id) return false;
-	return task.meta.triage_agent === 'agent-sdk';
+/**
+ * Determine if auto-resume should be attempted.
+ *
+ * Note: Auto-resume by task metadata is currently disabled pending EXT-3
+ * (wrkq CLI update to use cp_session_id instead of sdk_session_id).
+ * For now, auto-resume always returns false. Users can still force resume
+ * by explicitly providing a sessionId in tool.resume.sessionId.
+ */
+function shouldResumeAuto(_task: WrkqTaskSummary | null | undefined): boolean {
+	// TODO: Re-enable when EXT-3 provides cp_session_id on tasks
+	// if (!task?.meta?.cp_session_id) return false;
+	// return task.meta.triage_agent === 'agent-sdk';
+	return false;
 }
 
 function buildCommand(options: {
@@ -237,8 +253,8 @@ function buildCommand(options: {
 	keepOpen: boolean;
 	titleValue?: string | null;
 	resumePolicy: ResumePolicy;
-	resumeSessionId?: string;
-	autoResumeSessionId?: string;
+	/** Continuation key to pass to --resume flag (resolved from CP session) */
+	resumeContinuationKey?: string;
 }): string | null {
 	const setTitleCmd = options.titleValue
 		? `echo -ne '\\\\033]0;${escapeSingleQuotes(options.titleValue)}\\\\007'`
@@ -252,10 +268,9 @@ function buildCommand(options: {
 		const prompt = options.prompt ? escapeDoubleQuotes(options.prompt) : '';
 		let resumeFlag = '';
 		if (options.toolKind === 'clod') {
-			if (options.resumePolicy === 'force' && options.resumeSessionId) {
-				resumeFlag = `--resume ${options.resumeSessionId} `;
-			} else if (options.resumePolicy === 'auto' && options.autoResumeSessionId) {
-				resumeFlag = `--resume ${options.autoResumeSessionId} `;
+			// Pass continuation key to --resume if available (for force or auto policy)
+			if (options.resumeContinuationKey && options.resumePolicy !== 'never') {
+				resumeFlag = `--resume ${options.resumeContinuationKey} `;
 			}
 		}
 		baseCommand = prompt
@@ -311,13 +326,20 @@ async function fetchWrkqTask(
 		slug: typeof row.slug === 'string' ? row.slug : undefined,
 		title: typeof row.title === 'string' ? row.title : undefined,
 		meta,
-		sdk_session_id: typeof row.sdk_session_id === 'string' ? row.sdk_session_id : undefined,
 	};
 }
 
 export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 	const router = express.Router();
-	const { authToken, ghosttyClient, registry, wrkqCli, runManager } = deps;
+	const {
+		authToken,
+		ghosttyClient,
+		registry,
+		wrkqCli,
+		sessionRepository,
+		harnessProcessManager,
+		runManager,
+	} = deps;
 
 	router.use(requireAuth(authToken));
 
@@ -468,10 +490,8 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 		if (toolKind === 'shell' && !data.tool?.command) {
 			return res.status(400).json({ error: 'tool.command is required when tool.kind=shell' });
 		}
-		if (resumePolicy === 'force' && !data.tool?.resume?.sdkSessionId) {
-			return res
-				.status(400)
-				.json({ error: 'tool.resume.sdkSessionId is required when policy=force' });
+		if (resumePolicy === 'force' && !data.tool?.resume?.sessionId) {
+			return res.status(400).json({ error: 'tool.resume.sessionId is required when policy=force' });
 		}
 
 		let preset = data.preset as LaunchPreset | undefined;
@@ -574,6 +594,47 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 			toolKind,
 		});
 
+		// Resolve continuation key from CP session if resume is requested
+		let resumeContinuationKey: string | undefined;
+		const resumeSessionId = data.tool?.resume?.sessionId;
+		if (resumeSessionId && resumePolicy !== 'never') {
+			if (!sessionRepository) {
+				log.warn('terminal.resume-no-session-repo', {
+					message: 'Resume requested but sessionRepository not available',
+					data: { sessionId: resumeSessionId },
+				});
+			} else {
+				const session = sessionRepository.getSession(resumeSessionId);
+				if (!session) {
+					return res.status(404).json({ error: `Session not found: ${resumeSessionId}` });
+				}
+				if (session.harness.continuationKey) {
+					resumeContinuationKey = session.harness.continuationKey;
+					log.info('terminal.resume-resolved', {
+						message: 'Resolved continuation key for resume',
+						data: {
+							sessionId: resumeSessionId,
+							provider: session.harness.provider,
+							hasContinuationKey: true,
+						},
+					});
+				} else {
+					log.warn('terminal.resume-no-continuation-key', {
+						message: 'Session exists but has no continuation key',
+						data: {
+							sessionId: resumeSessionId,
+							provider: session.harness.provider,
+						},
+					});
+					if (resumePolicy === 'force') {
+						return res.status(400).json({
+							error: `Session ${resumeSessionId} has no continuation key for resume`,
+						});
+					}
+				}
+			}
+		}
+
 		const command = buildCommand({
 			toolKind,
 			prompt: data.prompt ?? presetDefaults.prompt,
@@ -581,10 +642,7 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 			keepOpen: data.keepOpen ?? true,
 			titleValue,
 			resumePolicy,
-			resumeSessionId: data.tool?.resume?.sdkSessionId,
-			autoResumeSessionId: shouldResumeAuto(taskSummary)
-				? (taskSummary?.sdk_session_id ?? undefined)
-				: undefined,
+			resumeContinuationKey,
 		});
 
 		if (!command) {
@@ -668,6 +726,43 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 						err: {
 							message: outputError instanceof Error ? outputError.message : 'Unknown error',
 						},
+					});
+				}
+			}
+
+			// CP-5b: Bind ghostty surface to session if resuming
+			// The terminal.id is the ghostty surface UUID (GHOSTTY_SURFACE_UUID)
+			if (resumeSessionId && harnessProcessManager) {
+				try {
+					const bindResult = harnessProcessManager.bindGhosttySurface({
+						sessionId: resumeSessionId,
+						projectId: data.projectId,
+						ghosttySurfaceId: terminal.id as GhosttySurfaceId,
+					});
+					if (bindResult.success) {
+						log.info('terminal.ghostty-surface-bound', {
+							message: 'Ghostty surface bound to session',
+							data: {
+								terminalId: terminal.id,
+								sessionId: resumeSessionId,
+								previousSessionId: bindResult.previousSessionId,
+							},
+						});
+					} else {
+						log.warn('terminal.ghostty-surface-bind-failed', {
+							message: 'Failed to bind ghostty surface to session',
+							data: {
+								terminalId: terminal.id,
+								sessionId: resumeSessionId,
+								error: bindResult.error,
+							},
+						});
+					}
+				} catch (bindError) {
+					log.warn('terminal.ghostty-surface-bind-error', {
+						message: 'Error binding ghostty surface to session',
+						data: { terminalId: terminal.id, sessionId: resumeSessionId },
+						err: { message: bindError instanceof Error ? bindError.message : 'Unknown error' },
 					});
 				}
 			}

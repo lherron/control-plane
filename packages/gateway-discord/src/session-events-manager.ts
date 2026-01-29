@@ -300,6 +300,19 @@ function processEvent(
 			break;
 		}
 
+		// CP-5d: Session runtime events - session-scoped, no specific run
+		// These events describe harness process lifecycle and terminal bindings
+		// No run-level state to update; they're tolerated but not rendered
+		case 'continuation_key_observed':
+		case 'harness_process_started':
+		case 'harness_process_exited':
+		case 'tmux_pane_bound':
+		case 'tmux_pane_unbound':
+		case 'ghostty_surface_bound':
+		case 'ghostty_surface_unbound':
+			// No-op: session runtime events are session-scoped metadata
+			break;
+
 		default:
 			break;
 	}

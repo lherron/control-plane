@@ -576,6 +576,16 @@ async function main(): Promise<void> {
 					});
 				}
 			},
+			// CP-5c: Session lookup for sessionRuntime in snapshots
+			getSession: (sessionId) => sessionRepo.getSession(sessionId),
+			getActiveProcessStatus: (sessionId) => {
+				const session = sessionRepo.getSession(sessionId);
+				if (session?.active?.harnessProcessId) {
+					const process = harnessProcessRepo.getProcess(session.active.harnessProcessId);
+					return process?.status;
+				}
+				return undefined;
+			},
 		},
 	);
 	// Set the lazy reference for session backends
@@ -1016,6 +1026,8 @@ async function main(): Promise<void> {
 			ghosttyClient,
 			registry,
 			wrkqCli,
+			sessionRepository: sessionRepo,
+			harnessProcessManager,
 			runManager: runs,
 		}),
 	);

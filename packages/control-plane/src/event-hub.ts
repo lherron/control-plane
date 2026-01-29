@@ -17,6 +17,7 @@ import type {
 	Envelope,
 	GatewayId,
 	GatewaySessionSubscribe,
+	ProcessStatus,
 	ProjectId,
 	ReplayEntry,
 	ReplayInfo,
@@ -26,6 +27,8 @@ import type {
 	RunSummary,
 	SessionEventsSnapshot,
 	SessionId,
+	SessionRecord,
+	SessionRuntimeSummary,
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 
@@ -59,6 +62,8 @@ interface EventCacheEntry {
 type SendToGateway = (gatewayId: GatewayId, env: Envelope) => void;
 type GetRunSummaries = (projectId: ProjectId) => RunSummary[];
 type GetLastCompletedRunId = (projectId: ProjectId) => RunId | undefined;
+type GetSession = (sessionId: SessionId) => SessionRecord | undefined;
+type GetActiveProcessStatus = (sessionId: SessionId) => ProcessStatus | undefined;
 type OnRexEvent = (
 	projectId: ProjectId,
 	event: RexSessionEvent,
@@ -82,6 +87,10 @@ export interface EventHubOptions {
 	maxEventsPerSpace?: number;
 	maxEventAgeMs?: number;
 	onPersistEvent?: OnPersistEvent;
+	/** Callback to get session record by ID (for sessionRuntime in snapshots) */
+	getSession?: GetSession;
+	/** Callback to get active process status (for sessionRuntime in snapshots) */
+	getActiveProcessStatus?: GetActiveProcessStatus;
 }
 
 export class EventHub {
@@ -92,6 +101,8 @@ export class EventHub {
 	private readonly maxEventsPerSpace: number;
 	private readonly maxEventAgeMs: number;
 	private readonly onPersistEvent?: OnPersistEvent;
+	private readonly getSession?: GetSession;
+	private readonly getActiveProcessStatus?: GetActiveProcessStatus;
 
 	constructor(
 		private readonly sendToGateway: SendToGateway,
@@ -103,6 +114,8 @@ export class EventHub {
 		this.maxEventsPerSpace = options?.maxEventsPerSpace ?? DEFAULT_MAX_EVENTS_PER_SPACE;
 		this.maxEventAgeMs = options?.maxEventAgeMs ?? DEFAULT_MAX_EVENT_AGE_MS;
 		this.onPersistEvent = options?.onPersistEvent;
+		this.getSession = options?.getSession;
+		this.getActiveProcessStatus = options?.getActiveProcessStatus;
 	}
 
 	private seqKey(projectId: ProjectId, streamId: string): string {
@@ -504,12 +517,48 @@ export class EventHub {
 			}
 		}
 
+		// Build sessionRuntime for session-specific streams (streamId is sessionId, not 'main')
+		let sessionRuntime: SessionRuntimeSummary | undefined;
+		if (streamId !== 'main' && this.getSession) {
+			const session = this.getSession(streamId as SessionId);
+			if (session) {
+				sessionRuntime = {
+					provider: session.harness.provider,
+					continuationKeyPresent: !!session.harness.continuationKey,
+				};
+
+				// Add active bindings if present
+				if (session.active) {
+					const activeProcessStatus = session.active.harnessProcessId
+						? this.getActiveProcessStatus?.(streamId as SessionId)
+						: undefined;
+
+					sessionRuntime.active = {
+						...(session.active.harnessProcessId && {
+							harnessProcessId: session.active.harnessProcessId,
+						}),
+						...(session.active.tmuxPane && { tmuxPane: session.active.tmuxPane }),
+						...(session.active.ghosttySurfaceId && {
+							ghosttySurfaceId: session.active.ghosttySurfaceId,
+						}),
+						...(activeProcessStatus && { status: activeProcessStatus }),
+					};
+
+					// Only include active if it has any properties
+					if (Object.keys(sessionRuntime.active).length === 0) {
+						sessionRuntime.active = undefined;
+					}
+				}
+			}
+		}
+
 		return {
 			seq: currentSeq,
 			focusedRunId,
 			runs,
 			replay,
 			replayInfo,
+			sessionRuntime,
 		};
 	}
 
