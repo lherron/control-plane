@@ -140,7 +140,16 @@ export class SessionLogManager {
 			return undefined;
 		}
 
-		const meta = writer.finalize(session.createdAt);
+		// Collect runtime info from session record for meta.json (CP-4e)
+		const runtimeInfo = session.harness
+			? {
+					provider: session.harness.provider,
+					continuationKeyPresent: !!session.harness.continuationKey,
+					active: session.active,
+					runtimeUpdatedAt: session.runtimeUpdatedAt,
+				}
+			: undefined;
+		const meta = writer.finalize(session.createdAt, runtimeInfo);
 		this.writers.delete(session.sessionId);
 
 		// Update session_log output with final size, and register meta.json

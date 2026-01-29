@@ -8,7 +8,15 @@
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ProjectId, RunId, SessionId } from '@lherron/shared';
+import type {
+	GhosttySurfaceId,
+	HarnessProcessId,
+	ProjectId,
+	ProviderDomain,
+	RunId,
+	SessionId,
+	TmuxPaneRef,
+} from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
 import { AsyncLineWriter } from './async-line-writer.js';
 import { atomicWriteJson, ensureDir } from './fs.js';
@@ -41,6 +49,21 @@ export interface SessionLogMetaV1 {
 	eventCount: number;
 	runCount: number;
 	eventCounts: Record<string, number>;
+	/** Runtime info captured at finalization (CP-4e) */
+	runtime?: {
+		/** Provider domain for harness continuation */
+		provider?: ProviderDomain;
+		/** Whether a continuation key was present */
+		continuationKeyPresent?: boolean;
+		/** Last active runtime bindings at finalization */
+		lastActiveBindings?: {
+			harnessProcessId?: HarnessProcessId;
+			tmuxPane?: TmuxPaneRef;
+			ghosttySurfaceId?: GhosttySurfaceId;
+		};
+		/** Timestamp of last runtime binding update */
+		runtimeUpdatedAt?: number;
+	};
 }
 
 // =============================================================================
@@ -124,8 +147,23 @@ export class SessionLogWriter {
 	/**
 	 * Finalize the session log by writing metadata.
 	 * Returns the metadata for registration in session_outputs.
+	 *
+	 * @param startedAt - When the session was created
+	 * @param runtimeInfo - Optional runtime binding info from session record (CP-4e)
 	 */
-	finalize(startedAt: number): SessionLogMetaV1 {
+	finalize(
+		startedAt: number,
+		runtimeInfo?: {
+			provider?: ProviderDomain;
+			continuationKeyPresent?: boolean;
+			active?: {
+				harnessProcessId?: HarnessProcessId;
+				tmuxPane?: TmuxPaneRef;
+				ghosttySurfaceId?: GhosttySurfaceId;
+			};
+			runtimeUpdatedAt?: number;
+		},
+	): SessionLogMetaV1 {
 		this.ensureInitialized();
 
 		const meta: SessionLogMetaV1 = {
@@ -138,6 +176,22 @@ export class SessionLogWriter {
 			runCount: this.runIds.size,
 			eventCounts: { ...this.eventCounts },
 		};
+
+		// Add runtime info if provided (CP-4e)
+		if (runtimeInfo) {
+			meta.runtime = {
+				provider: runtimeInfo.provider,
+				continuationKeyPresent: runtimeInfo.continuationKeyPresent,
+				runtimeUpdatedAt: runtimeInfo.runtimeUpdatedAt,
+			};
+			if (runtimeInfo.active) {
+				meta.runtime.lastActiveBindings = {
+					harnessProcessId: runtimeInfo.active.harnessProcessId,
+					tmuxPane: runtimeInfo.active.tmuxPane,
+					ghosttySurfaceId: runtimeInfo.active.ghosttySurfaceId,
+				};
+			}
+		}
 
 		atomicWriteJson(this.metaPath(), meta);
 		this.writer?.close();

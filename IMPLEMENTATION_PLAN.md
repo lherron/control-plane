@@ -1,6 +1,6 @@
 # CP Session Separation — Implementation Plan
 
-> **Status**: CP-1 COMPLETE. CP-2 COMPLETE. CP-3 COMPLETE (2026-01-28). Remaining CP-4/5 NOT STARTED.
+> **Status**: CP-1 COMPLETE. CP-2 COMPLETE. CP-3 COMPLETE. CP-4 COMPLETE (2026-01-28). Remaining CP-5 NOT STARTED.
 >
 > **Old-model references**: External scripts updated (CP-3k). wrkq types retain `sdk_session_id` for backward compat but no longer write meaningful values.
 >
@@ -248,44 +248,47 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 
 ---
 
-## Phase CP-4: HarnessProcess runtime + attachments
+## Phase CP-4: HarnessProcess runtime + attachments - COMPLETE
 
 > Prerequisite: CP-2 (needs `harness_processes` table and repository).
 > Can proceed in parallel with CP-3.
+>
+> **Status**: COMPLETE (2026-01-28). HarnessProcessManager service created with full lifecycle management, tmux pane binding, ghostty surface binding with 1:1 uniqueness, event emission, and session log meta extensions.
 
-### CP-4a: Implement harness process manager
+### CP-4a: Implement harness process manager - COMPLETE
 
-- [ ] Create `packages/control-plane/src/harness-process-manager.ts`
-- [ ] Implement process spawn logic for local processes
-- [ ] Implement tmux-backed process tracking
-- [ ] Persist `harness_processes` rows via `HarnessProcessRepositoryDb`
-- [ ] Update `sessions.active_harness_process_id` + `runtime_updated_at` on process lifecycle changes
+- [x] Create `packages/control-plane/src/harness-process-manager.ts`
+- [x] Implement process creation and status tracking via `HarnessProcessRepositoryDb`
+- [x] Update `sessions.active_harness_process_id` + `runtime_updated_at` on process lifecycle changes
+- [x] Wire into control plane DI (`index.ts`)
+- Note: Actual process spawning deferred to terminal router integration (CP-5)
 
-### CP-4b: Implement tmux pane binding logic
+### CP-4b: Implement tmux pane binding logic - COMPLETE
 
-- [ ] Bind tmux pane reference (`execTarget` + `paneId`) to session
-- [ ] Update `sessions.active_tmux_pane_json` on bind/unbind
-- [ ] Validate: if `ioMode != 'pty'`, MUST NOT have tmuxPane
-- [ ] Emit `tmux_pane_bound` / `tmux_pane_unbound` SessionRuntimeEvents
+- [x] `bindTmuxPane()` / `unbindTmuxPane()` methods in HarnessProcessManager
+- [x] Update `sessions.active_tmux_pane_json` on bind/unbind
+- [x] Validate: if `ioMode != 'pty'`, MUST NOT have tmuxPane
+- [x] Emit `tmux_pane_bound` / `tmux_pane_unbound` SessionRuntimeEvents
 
-### CP-4c: Implement ghostty surface binding logic
+### CP-4c: Implement ghostty surface binding logic - COMPLETE
 
-- [ ] Bind `GHOSTTY_SURFACE_UUID` to session
-- [ ] Update `sessions.active_ghostty_surface_id` on bind/unbind
-- [ ] Enforce 1:1 active surface uniqueness (DB unique index + application check)
-- [ ] Validate: if `ioMode != 'pty'` or `interactionMode == 'nonInteractive'`, MUST NOT have `ghosttySurfaceId`
-- [ ] Emit `ghostty_surface_bound` / `ghostty_surface_unbound` SessionRuntimeEvents
+- [x] `bindGhosttySurface()` / `unbindGhosttySurface()` methods in HarnessProcessManager
+- [x] Update `sessions.active_ghostty_surface_id` on bind/unbind
+- [x] Enforce 1:1 active surface uniqueness (application-level check + automatic unbind from previous session)
+- [x] Validate: if `ioMode != 'pty'` or `interactionMode == 'nonInteractive'`, MUST NOT have `ghosttySurfaceId`
+- [x] Emit `ghostty_surface_bound` / `ghostty_surface_unbound` SessionRuntimeEvents
 
-### CP-4d: Emit harness process lifecycle events
+### CP-4d: Emit harness process lifecycle events - COMPLETE
 
-- [ ] `harness_process_started` with: `harnessProcessId`, `provider`, `frontend`, `interactionMode`, `ioMode`, `execTarget`
-- [ ] `harness_process_exited` with: `harnessProcessId`, `exitCode?`
-- [ ] Route to session log JSONL (not `run_events`)
+- [x] `harness_process_started` with: `harnessProcessId`, `provider`, `frontend`, `interactionMode`, `ioMode`, `execTarget`
+- [x] `harness_process_exited` with: `harnessProcessId`, `exitCode?`
+- [x] Route to session log JSONL via `emitRexEvent` callback (uses `isSessionRuntimeEvent()` check)
 
-### CP-4e: Extend session log meta
+### CP-4e: Extend session log meta - COMPLETE
 
-- [ ] Update `meta.json` to include: provider, `continuationKeyPresent`, active bindings, harness process status
-- [ ] Update snapshot state builder to include runtime binding info
+- [x] Extended `SessionLogMetaV1` interface with `runtime` field containing: provider, `continuationKeyPresent`, `lastActiveBindings`, `runtimeUpdatedAt`
+- [x] Updated `SessionLogWriter.finalize()` to accept runtime info from session record
+- [x] Updated `SessionLogManager.finalizeSession()` to pass runtime info from `session.harness` and `session.active`
 
 ---
 

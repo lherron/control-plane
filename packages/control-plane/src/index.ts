@@ -59,6 +59,7 @@ import {
 import { createDebugRouter } from './debug-router.js';
 import { EventHub } from './event-hub.js';
 import { GatewayServer } from './gateway-server.js';
+import { HarnessProcessManager } from './harness-process-manager.js';
 import { HookEventBus } from './hook-event-bus.js';
 import { createHooksRouter } from './hooks-router.js';
 import { InputRouter } from './input-router.js';
@@ -441,6 +442,15 @@ async function main(): Promise<void> {
 		return eventHubRef;
 	};
 
+	// Lazy harnessProcessManager reference (set after EventHub is created)
+	let harnessProcessManagerRef: HarnessProcessManager | null = null;
+	const getHarnessProcessManager = (): HarnessProcessManager => {
+		if (!harnessProcessManagerRef) {
+			throw new Error('HarnessProcessManager not initialized yet');
+		}
+		return harnessProcessManagerRef;
+	};
+
 	// Determine default backend from environment
 	// CP_SESSION_BACKEND can be 'asp', 'mock', or 'playback'
 	// Legacy values 'agent-sdk', 'agent-sdk-session', 'pi' are mapped to 'asp'
@@ -570,6 +580,23 @@ async function main(): Promise<void> {
 	);
 	// Set the lazy reference for session backends
 	eventHubRef = eventHub;
+
+	// Create harness process manager (CP-4: process lifecycle + runtime bindings)
+	const harnessProcessManager = new HarnessProcessManager({
+		harnessProcessRepo,
+		sessionRepo,
+		emitRexEvent: (projectId, event, runId, sessionId) => {
+			eventHub.emit(projectId, event, runId, sessionId);
+			// Log session runtime events to session log
+			if (sessionId && sessionLogManagerRef && isSessionRuntimeEvent(event)) {
+				sessionLogManagerRef.appendEvent(sessionId, event.type, runId, event);
+			}
+		},
+	});
+	harnessProcessManagerRef = harnessProcessManager;
+	log.info('cp.harness_process_manager.init', {
+		message: 'Harness process manager initialized',
+	});
 
 	const runs = new RunManager({
 		session: sessionBackend,
