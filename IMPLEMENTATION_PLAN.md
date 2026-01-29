@@ -87,10 +87,10 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 - [x] Mirror all events.ts changes in Zod validation schemas
 - [x] Add schemas for new `SessionRuntimeEvent` types
 
-### CP-1i: Update Zod schemas in `packages/shared/src/schemas/ws.ts`
+### CP-1i: Update Zod schemas in `packages/shared/src/schemas/ws.ts` - COMPLETE (no changes needed)
 
-- [ ] Update `SessionBackendConfigSchema` if shape changes
-- [ ] Update `BindingSchema` if affected
+- [x] `SessionBackendConfigSchema` - no change needed (defines backend config, not session runtime state)
+- [x] `BindingSchema` - no change needed (defines routing rules, not session runtime state)
 
 ### CP-1j: Update Zod schemas in `packages/shared/src/schemas/wrkq.ts`
 
@@ -183,7 +183,7 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 - [x] Update to use `runTurnNonInteractive` API (agent-spaces API change from `runTurn`)
 - [x] Update error detection from `harness_session_not_found` to `continuation_not_found`
 - [x] Update imports: `RunTurnNonInteractiveRequest`, `RunTurnNonInteractiveResponse`, `HarnessContinuationRef`, `HarnessFrontend`, `ProviderDomain`
-- [ ] Emit `continuation_key_observed` SessionRuntimeEvent when key is first captured (via `deps.emitRexEvent`) — deferred
+- [x] Emit `continuation_key_observed` SessionRuntimeEvent when key is first captured (via `deps.emitRexEvent`)
 
 ### CP-3b: Update ASP backend wiring in `packages/control-plane/src/index.ts` - COMPLETE
 
@@ -197,7 +197,7 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 - [x] Update mock SessionRecord to use `harness: { provider, continuationKey }` instead of `harnessSessionId`
 - [x] Update agent-spaces client mocks to use `runTurnNonInteractive`
 - [x] Update event base helper for new event shape (`cpSessionId`, `runId` instead of `externalSessionId`, `externalRunId`)
-- [ ] Add test for `continuation_key_observed` event emission — deferred
+- [x] Add test for `continuation_key_observed` event emission
 
 ### CP-3d: Remove `sdkSessionId` from run completion flow - COMPLETE
 

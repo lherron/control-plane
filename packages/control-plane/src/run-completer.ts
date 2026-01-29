@@ -104,7 +104,7 @@ export class RunCompleter {
 		hook: Record<string, unknown>;
 		sessionId?: SessionId;
 		turnId?: string;
-	}): Promise<{ output: string; sdkSessionId?: string }> {
+	}): Promise<{ output: string }> {
 		const { projectId, run, hook, sessionId, turnId } = options;
 		const transcriptPath =
 			typeof hook.transcript_path === 'string' ? hook.transcript_path : undefined;

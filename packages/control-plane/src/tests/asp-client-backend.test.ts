@@ -562,6 +562,95 @@ describe('AspClientBackend', () => {
 		assert.deepEqual(updates, [{ provider: 'anthropic', key: 'ck-1' }]);
 	});
 
+	test('emits continuation_key_observed event when key is first captured from event', async () => {
+		const events: RexSessionEvent[] = [];
+		const client = makeClient({
+			runTurnNonInteractive: async (request: RunTurnNonInteractiveRequest) => {
+				await request.callbacks.onEvent({
+					...buildEventBase(request),
+					type: 'state',
+					state: 'running',
+					continuation: { provider: 'anthropic', key: 'ck-observed-1' },
+				});
+				return {
+					provider: 'anthropic',
+					frontend: 'agent-sdk',
+					continuation: { provider: 'anthropic', key: 'ck-observed-1' },
+					result: { success: true },
+				};
+			},
+		});
+
+		const backend = createBackend({
+			client,
+			events,
+			updateContinuationKey: () => {},
+		});
+
+		await backend.sendUserPrompt(baseProject.projectId, 'hello', {
+			runId: 'run-key-obs-1',
+			sessionId: baseSession.sessionId,
+		});
+
+		const keyObservedEvent = events.find((e) => e.type === 'continuation_key_observed');
+		assert.ok(keyObservedEvent, 'continuation_key_observed event should be emitted');
+		assert.equal(
+			(keyObservedEvent as { provider: string }).provider,
+			'anthropic',
+			'event should have correct provider',
+		);
+		assert.equal(
+			(keyObservedEvent as { continuationKey: string }).continuationKey,
+			'ck-observed-1',
+			'event should have correct continuation key',
+		);
+	});
+
+	test('emits continuation_key_observed event when key is captured from response', async () => {
+		const events: RexSessionEvent[] = [];
+		const client = makeClient({
+			runTurnNonInteractive: async (request: RunTurnNonInteractiveRequest) => {
+				// Event without continuation key
+				await request.callbacks.onEvent({
+					...buildEventBase(request),
+					type: 'state',
+					state: 'running',
+				});
+				// Response with continuation key
+				return {
+					provider: 'openai',
+					frontend: 'agent-sdk',
+					continuation: { provider: 'openai', key: 'ck-observed-2' },
+					result: { success: true },
+				};
+			},
+		});
+
+		const backend = createBackend({
+			client,
+			events,
+			updateContinuationKey: () => {},
+		});
+
+		await backend.sendUserPrompt(baseProject.projectId, 'hello', {
+			runId: 'run-key-obs-2',
+			sessionId: baseSession.sessionId,
+		});
+
+		const keyObservedEvent = events.find((e) => e.type === 'continuation_key_observed');
+		assert.ok(keyObservedEvent, 'continuation_key_observed event should be emitted');
+		assert.equal(
+			(keyObservedEvent as { provider: string }).provider,
+			'openai',
+			'event should have correct provider',
+		);
+		assert.equal(
+			(keyObservedEvent as { continuationKey: string }).continuationKey,
+			'ck-observed-2',
+			'event should have correct continuation key',
+		);
+	});
+
 	test('persists continuation key from response when event has none', async () => {
 		const events: RexSessionEvent[] = [];
 		const updates: Array<{ provider: string; key: string }> = [];

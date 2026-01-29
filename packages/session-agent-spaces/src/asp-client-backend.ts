@@ -418,10 +418,10 @@ export class AspClientBackend implements SessionBackend {
 	}
 
 	async restart(projectId: ProjectId, reason?: string, sessionId?: SessionId): Promise<void> {
-		// ASP handles session state internally. A restart means clearing the harnessSessionId
+		// ASP handles session state internally. A restart means clearing the continuation key
 		// so the next turn creates a new harness session. This is handled by the caller
 		// updating the session record.
-		// Nothing to do here - the CP caller should clear harnessSessionId if needed.
+		// Nothing to do here - the CP caller should clear the continuation key if needed.
 	}
 
 	async status(projectId: ProjectId, sessionId?: SessionId): Promise<SessionStatus> {
@@ -560,6 +560,17 @@ export class AspClientBackend implements SessionBackend {
 			if (event.continuation?.key && opts?.sessionId && this.deps.updateContinuationKey) {
 				// Only update if we have a sessionId and the continuation key is new
 				if (!currentContinuation?.key || currentContinuation.key !== event.continuation.key) {
+					// Emit continuation_key_observed event for session runtime tracking
+					this.deps.emitRexEvent(
+						projectId,
+						{
+							type: 'continuation_key_observed',
+							provider: event.continuation.provider,
+							continuationKey: event.continuation.key,
+						},
+						opts?.runId,
+						opts.sessionId,
+					);
 					this.deps.updateContinuationKey(
 						opts.sessionId,
 						event.continuation.provider,
@@ -601,6 +612,17 @@ export class AspClientBackend implements SessionBackend {
 		// Persist continuation key after successful turn (if not already done via event)
 		if (response.continuation?.key && opts?.sessionId && this.deps.updateContinuationKey) {
 			if (!currentContinuation?.key) {
+				// Emit continuation_key_observed event for session runtime tracking
+				this.deps.emitRexEvent(
+					projectId,
+					{
+						type: 'continuation_key_observed',
+						provider: response.continuation.provider,
+						continuationKey: response.continuation.key,
+					},
+					opts?.runId,
+					opts.sessionId,
+				);
 				this.deps.updateContinuationKey(
 					opts.sessionId,
 					response.continuation.provider,
