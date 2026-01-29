@@ -330,12 +330,12 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 > agent-spaces exposing provider + continuationKey in responses/events. CP-4 depends on
 > ghostty/ghostmux for surface UUID stability.
 
-### EXT-1: `agent-spaces` repo
+### EXT-1: `agent-spaces` repo - COMPLETE (verified in ../asp-session-separation)
 
-- [ ] Expose `runTurnNonInteractive` for headless/nonInteractive turn execution
-- [ ] Expose `buildProcessInvocationSpec` to produce `ProcessInvocationSpec` for CLI harness spawning
-- [ ] Include `provider` (ProviderDomain) in turn responses and events
-- [ ] Include `continuationKey` in turn responses and events (replacing or alongside `harnessSessionId`)
+- [x] Expose `runTurnNonInteractive` for headless/nonInteractive turn execution (client.ts:930-1174)
+- [x] Expose `buildProcessInvocationSpec` to produce `ProcessInvocationSpec` for CLI harness spawning (client.ts:832-928)
+- [x] Include `provider` (ProviderDomain) in turn responses and events (types.ts:8, all responses include provider)
+- [x] Include `continuationKey` in turn responses and events via `HarnessContinuationRef` (types.ts:10-20)
 
 ### EXT-2: Ghostty/ghostmux tooling
 
