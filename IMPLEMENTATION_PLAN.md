@@ -337,10 +337,10 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 - [x] Include `provider` (ProviderDomain) in turn responses and events (types.ts:8, all responses include provider)
 - [x] Include `continuationKey` in turn responses and events via `HarnessContinuationRef` (types.ts:10-20)
 
-### EXT-2: Ghostty/ghostmux tooling
+### EXT-2: Ghostty/ghostmux tooling - COMPLETE
 
-- [ ] Confirm stable `GHOSTTY_SURFACE_UUID` env var exposed to child processes
-- [ ] Provide API hooks needed for bind/reattach flows (if any beyond current GhosttyClient)
+- [x] Confirm stable `GHOSTTY_SURFACE_UUID` env var exposed to child processes
+- [x] Provide API hooks needed for bind/reattach flows (if any beyond current GhosttyClient)
 
 ### EXT-3: `wrkq` / CLI / `webwrkq`
 
