@@ -342,12 +342,16 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 - [x] Confirm stable `GHOSTTY_SURFACE_UUID` env var exposed to child processes
 - [x] Provide API hooks needed for bind/reattach flows (if any beyond current GhosttyClient)
 
-### EXT-3: `wrkq` / CLI / `webwrkq`
+### EXT-3: `wrkq` / CLI / `webwrkq` - IN PROGRESS (coordinated with vast-moon)
 
-- [ ] Update resume flows to use `session_id` (or `agent_session_id`) instead of `sdk_session_id` — CP is an implementation detail, not exposed to wrkq
+> **Agreed plan (2026-01-29):** wrkq uses `session_id` in external API, CP handles continuation lookup.
+> Internal DB keeps `cp_session_id` for backward compat. No --continuation-key/--provider flags needed.
+
 - [ ] Remove `--sdk-session-id` flag from `wrkq set` command
-- [ ] Add `--continuation-key` and `--provider` flags if direct wrkq task metadata is still needed
-- [ ] Rely on control plane lookups for session continuation data
+- [ ] Rename `--cp-session-id` to `--session-id` in CLI (hide CP implementation detail)
+- [ ] Update JSON output fields from `cp_session_id` to `session_id`
+- [x] Skip `--continuation-key` and `--provider` flags (CP handles continuation storage/lookup)
+- [x] Rely on control plane lookups for session continuation data
 
 ---
 
