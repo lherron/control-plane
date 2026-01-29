@@ -126,11 +126,7 @@ function sessionRowToRecord(row: SessionRow): SessionRecord {
 
 	// Build active runtime binding if any fields present
 	let active: SessionRuntimeBinding | undefined;
-	if (
-		row.active_harness_process_id ||
-		row.active_tmux_pane_json ||
-		row.active_ghostty_surface_id
-	) {
+	if (row.active_harness_process_id || row.active_tmux_pane_json || row.active_ghostty_surface_id) {
 		active = {};
 		if (row.active_harness_process_id) {
 			active.harnessProcessId = row.active_harness_process_id;
@@ -546,7 +542,7 @@ export class SessionRepositoryDb {
 		if (harnessProcessId) {
 			active.harnessProcessId = harnessProcessId;
 		} else {
-			delete active.harnessProcessId;
+			active.harnessProcessId = undefined;
 		}
 
 		const updated: SessionRecord = {
@@ -573,7 +569,7 @@ export class SessionRepositoryDb {
 		if (tmuxPane) {
 			active.tmuxPane = tmuxPane;
 		} else {
-			delete active.tmuxPane;
+			active.tmuxPane = undefined;
 		}
 
 		const updated: SessionRecord = {
@@ -603,7 +599,7 @@ export class SessionRepositoryDb {
 		if (ghosttySurfaceId) {
 			active.ghosttySurfaceId = ghosttySurfaceId;
 		} else {
-			delete active.ghosttySurfaceId;
+			active.ghosttySurfaceId = undefined;
 		}
 
 		const updated: SessionRecord = {

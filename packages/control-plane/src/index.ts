@@ -29,6 +29,7 @@ import { CatalogIntegrityChecker } from './catalog-integrity.js';
 import { type ControlPlaneConfig, loadConfig } from './config.js';
 import {
 	AgentchatRepositoryDb,
+	HarnessProcessRepositoryDb,
 	HookCatalogStoreDb,
 	MediaRepositoryDb,
 	PreferenceStoreDb,
@@ -72,6 +73,7 @@ import { RecordingsManager } from './recordings/manager.js';
 import type {
 	Catalogs,
 	IAgentchatRepository,
+	IHarnessProcessRepository,
 	IMediaRepository,
 	IPreferenceStore,
 	IProjectRepository,
@@ -380,6 +382,12 @@ async function main(): Promise<void> {
 		{ onAppend: (event) => workItemEventHub.emit(event) },
 	);
 	const runEventsRepo: IRunEventsRepository = new RunEventsRepositoryDb(sqliteState.db);
+
+	// Harness process repository (CP-2: tracks in-flight harness process executions)
+	const harnessProcessRepo: IHarnessProcessRepository = new HarnessProcessRepositoryDb(
+		sqliteState.db,
+	);
+
 	const workItemLockManager = new WorkItemLockManager({ locks: workItemLocksRepo });
 
 	// Lazy runs reference for WorkItemCoordinator concurrency checks

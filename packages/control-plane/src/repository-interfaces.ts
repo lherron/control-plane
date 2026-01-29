@@ -8,10 +8,16 @@
 import type {
 	Binding,
 	ConversationRef,
+	ExecTargetRef,
 	GatewayId,
 	GhosttySurfaceId,
+	HarnessFrontend,
+	HarnessProcess,
 	HarnessProcessId,
 	HookCatalogMeta,
+	InteractionMode,
+	IoMode,
+	ProcessStatus,
 	ProjectConfig,
 	ProjectId,
 	ProjectSkillResource,
@@ -472,6 +478,82 @@ export interface IRunEventsRepository {
 
 	/** Count events for a run */
 	countEvents(runId: RunId): number;
+}
+
+// =============================================================================
+// Harness Process Repository Types
+// =============================================================================
+
+/**
+ * Options for creating a harness process record.
+ */
+export interface CreateHarnessProcessOptions {
+	processId?: HarnessProcessId;
+	sessionId: SessionId;
+	projectId: ProjectId;
+	provider: ProviderDomain;
+	frontend: HarnessFrontend;
+	continuationKey?: string;
+	interactionMode: InteractionMode;
+	ioMode: IoMode;
+	execTarget: ExecTargetRef;
+	nativeHandle?: string;
+	status?: ProcessStatus;
+	startedAt?: number;
+	tmuxPane?: TmuxPaneRef;
+	ghosttySurfaceId?: GhosttySurfaceId;
+}
+
+/**
+ * Options for updating a harness process record.
+ */
+export interface UpdateHarnessProcessOptions {
+	continuationKey?: string | null;
+	nativeHandle?: string | null;
+	status?: ProcessStatus;
+	exitedAt?: number | null;
+	exitCode?: number | null;
+	tmuxPane?: TmuxPaneRef | null;
+	ghosttySurfaceId?: GhosttySurfaceId | null;
+}
+
+/**
+ * Interface for harness process storage.
+ *
+ * Tracks in-flight harness process executions (CLI or SDK).
+ * Process records include provider, frontend, interaction mode, I/O mode,
+ * lifecycle status, and optional tmux/ghostty bindings.
+ */
+export interface IHarnessProcessRepository {
+	// Query
+	/** Get a process by its ID */
+	getProcess(processId: HarnessProcessId): HarnessProcess | undefined;
+	/** List processes for a session (ordered by startedAt DESC) */
+	listProcessesForSession(
+		sessionId: SessionId,
+		options?: { status?: ProcessStatus; limit?: number },
+	): HarnessProcess[];
+	/** List processes for a project (ordered by startedAt DESC) */
+	listProcessesForProject(
+		projectId: ProjectId,
+		options?: { status?: ProcessStatus; limit?: number },
+	): HarnessProcess[];
+	/** Find process by Ghostty surface ID */
+	findByGhosttySurface(ghosttySurfaceId: GhosttySurfaceId): HarnessProcess | undefined;
+
+	// Mutations
+	/** Create a new harness process record */
+	createProcess(options: CreateHarnessProcessOptions): HarnessProcess;
+	/** Update a harness process record */
+	updateProcess(processId: HarnessProcessId, patch: UpdateHarnessProcessOptions): HarnessProcess;
+	/** Mark a process as exited */
+	updateProcessExited(
+		processId: HarnessProcessId,
+		exitCode?: number,
+		exitedAt?: number,
+	): HarnessProcess;
+	/** Update process status only */
+	updateProcessStatus(processId: HarnessProcessId, status: ProcessStatus): HarnessProcess;
 }
 
 export interface CreateRunOutputOptions {

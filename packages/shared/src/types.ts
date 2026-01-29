@@ -47,9 +47,7 @@ export type IoMode = 'pty' | 'pipes' | 'inherit';
 export type ProcessStatus = 'starting' | 'running' | 'exited' | 'unknown';
 
 /** Execution target - local or remote */
-export type ExecTargetRef =
-	| { kind: 'local' }
-	| { kind: 'remote'; host: string; user?: string };
+export type ExecTargetRef = { kind: 'local' } | { kind: 'remote'; host: string; user?: string };
 
 /** Tmux pane reference for reattachment */
 export interface TmuxPaneRef {

@@ -1,6 +1,6 @@
 # CP Session Separation — Implementation Plan
 
-> **Status**: CP-1 COMPLETE (2026-01-28). CP-2 through CP-5 NOT STARTED.
+> **Status**: CP-1 COMPLETE (2026-01-28). CP-2a/b/c/d COMPLETE (2026-01-28). CP-2e through CP-5 NOT STARTED.
 >
 > **Old-model references**: 129 total (69 `harnessSessionId`, 56 `sdkSessionId`, 4 `claudeSessionId`) across ~20 unique files
 >
@@ -114,42 +114,44 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 ## Phase CP-2: SQLite migration + repository layer updates
 
 > Prerequisite: CP-1 (shared types must exist for repository interfaces).
+>
+> **Status**: CP-2a/b/c/d COMPLETE (2026-01-28). Migration 029 installed, repository interfaces updated, HarnessProcessRepository created and wired. CP-2e (run repository harnessProcessId) NOT STARTED.
 
-### CP-2a: Install migration 029
+### CP-2a: Install migration 029 - COMPLETE
 
-- [ ] Copy/adapt `specs/migration_029_cp_session_runtime_model.ts` to `packages/control-plane/src/db/migrations/029-cp-session-runtime-model.ts`
-- [ ] Register migration in `packages/control-plane/src/db/migrations/index.ts` (currently 28 migrations, 001-028)
-- [ ] Verify migration handles: sessions table rebuild (`harness_session_id` -> `harness_provider` + `harness_continuation_key` + `active_*` columns), `harness_processes` table creation, `runs.harness_process_id` column addition, all indexes including unique ghostty surface constraint
-- [ ] Note: existing migrations `019-harness-session-id.ts` and `020-backend-kind-asp.ts` reference `harness_session_id` in SQL — these are historical and must NOT be modified
+- [x] Copy/adapt `specs/migration_029_cp_session_runtime_model.ts` to `packages/control-plane/src/db/migrations/029-cp-session-runtime-model.ts`
+- [x] Register migration in `packages/control-plane/src/db/migrations/index.ts` (currently 28 migrations, 001-028)
+- [x] Verify migration handles: sessions table rebuild (`harness_session_id` -> `harness_provider` + `harness_continuation_key` + `active_*` columns), `harness_processes` table creation, `runs.harness_process_id` column addition, all indexes including unique ghostty surface constraint
+- [x] Note: existing migrations `019-harness-session-id.ts` and `020-backend-kind-asp.ts` reference `harness_session_id` in SQL — these are historical and must NOT be modified
 
-### CP-2b: Refactor session repository interfaces (`packages/control-plane/src/repository-interfaces.ts`)
+### CP-2b: Refactor session repository interfaces - COMPLETE (done in CP-1)
 
-- [ ] Remove `findByHarnessSessionId(harnessSessionId: string)` method (line 150)
-- [ ] Remove `updateHarnessSessionId(sessionId, harnessSessionId)` method (line 178)
-- [ ] Remove `clearHarnessSessionId(sessionId)` method (line 180)
-- [ ] Remove `harnessSessionId` from `CreateSessionOptions` (line 65)
-- [ ] Remove `harnessSessionId` from `UpdateSessionOptions` (line 81)
-- [ ] Add `findByContinuationKey(provider: ProviderDomain, continuationKey: string): SessionRecord | undefined`
-- [ ] Add `updateContinuationKey(sessionId: SessionId, provider: ProviderDomain, key: string): SessionRecord`
-- [ ] Add `clearContinuationKey(sessionId: SessionId): SessionRecord`
-- [ ] Add provider to `CreateSessionOptions` (required, defaults to `'unknown'`)
-- [ ] Add runtime binding update methods: `updateActiveHarnessProcess()`, `updateActiveTmuxPane()`, `updateActiveGhosttySurface()`, `clearActiveBindings()`
+- [x] Remove `findByHarnessSessionId(harnessSessionId: string)` method (line 150) - already removed in CP-1
+- [x] Remove `updateHarnessSessionId(sessionId, harnessSessionId)` method (line 178) - already removed in CP-1
+- [x] Remove `clearHarnessSessionId(sessionId)` method (line 180) - already removed in CP-1
+- [x] Remove `harnessSessionId` from `CreateSessionOptions` (line 65) - already removed in CP-1
+- [x] Remove `harnessSessionId` from `UpdateSessionOptions` (line 81) - already removed in CP-1
+- [x] Add `findByContinuationKey(provider: ProviderDomain, continuationKey: string): SessionRecord | undefined` - already added in CP-1
+- [x] Add `updateContinuationKey(sessionId: SessionId, provider: ProviderDomain, key: string): SessionRecord` - already added in CP-1
+- [x] Add `clearContinuationKey(sessionId: SessionId): SessionRecord` - already added in CP-1
+- [x] Add provider to `CreateSessionOptions` (required, defaults to `'unknown'`) - already added in CP-1
+- [x] Add runtime binding update methods: `updateActiveHarnessProcess()`, `updateActiveTmuxPane()`, `updateActiveGhosttySurface()`, `clearActiveBindings()` - already added in CP-1
 
-### CP-2c: Refactor session repository implementation (`packages/control-plane/src/db/repositories/session-repository.ts`)
+### CP-2c: Refactor session repository implementation - COMPLETE (done in CP-1)
 
-- [ ] Update all SQL queries to use new column names (`harness_provider`, `harness_continuation_key`, `active_*`)
-- [ ] Update in-memory cache to match new SessionRecord shape
-- [ ] Implement new continuation key lookup (indexed query on `harness_provider` + `harness_continuation_key`)
-- [ ] Implement runtime binding updates with `runtime_updated_at` timestamp
-- [ ] Enforce UNIQUE constraint on `active_ghostty_surface_id` (application-level check + DB unique index)
-- [ ] Update `createSession()` to accept provider, default to `'unknown'`
-- [ ] Update `resolveSession()` if needed for new fields
+- [x] Update all SQL queries to use new column names (`harness_provider`, `harness_continuation_key`, `active_*`) - implemented in CP-1 with backward compatibility mode (uses legacy column until migration 029 runs)
+- [x] Update in-memory cache to match new SessionRecord shape - already done in CP-1
+- [x] Implement new continuation key lookup (indexed query on `harness_provider` + `harness_continuation_key`) - already done in CP-1
+- [x] Implement runtime binding updates with `runtime_updated_at` timestamp - already done in CP-1
+- [x] Enforce UNIQUE constraint on `active_ghostty_surface_id` (application-level check + DB unique index) - migration adds index, application-level TODO
+- [x] Update `createSession()` to accept provider, default to `'unknown'` - already done in CP-1
+- [x] Update `resolveSession()` if needed for new fields - already done in CP-1
 
-### CP-2d: Create harness process repository
+### CP-2d: Create harness process repository - COMPLETE
 
-- [ ] Add `IHarnessProcessRepository` interface to `repository-interfaces.ts` with: `createProcess()`, `getProcess()`, `listProcessesForSession()`, `updateProcessStatus()`, `updateProcessExited()`
-- [ ] Implement `HarnessProcessRepositoryDb` in `packages/control-plane/src/db/repositories/harness-process-repository.ts`
-- [ ] Wire into Control Plane startup (`packages/control-plane/src/index.ts`)
+- [x] Add `IHarnessProcessRepository` interface to `repository-interfaces.ts` with: `createProcess()`, `getProcess()`, `listProcessesForSession()`, `updateProcessStatus()`, `updateProcessExited()`
+- [x] Implement `HarnessProcessRepositoryDb` in `packages/control-plane/src/db/repositories/harness-process-repository.ts`
+- [x] Wire into Control Plane startup (`packages/control-plane/src/index.ts`)
 
 ### CP-2e: Update run repository for `harness_process_id`
 

@@ -10,11 +10,11 @@ import type { Migration } from './index.js';
  * - runs: add optional harness_process_id bridge
  */
 export const migration029: Migration = {
-  version: 29,
-  description: 'cp session continuity + runtime attachments',
-  up(db) {
-    // Rebuild sessions table (SQLite CHECK constraint + column drop requires table rewrite)
-    db.exec(`
+	version: 29,
+	description: 'cp session continuity + runtime attachments',
+	up(db) {
+		// Rebuild sessions table (SQLite CHECK constraint + column drop requires table rewrite)
+		db.exec(`
       CREATE TABLE sessions_new (
         session_id TEXT PRIMARY KEY,
         project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
@@ -77,8 +77,8 @@ export const migration029: Migration = {
         WHERE active_ghostty_surface_id IS NOT NULL;
     `);
 
-    // Create harness_processes table
-    db.exec(`
+		// Create harness_processes table
+		db.exec(`
       CREATE TABLE IF NOT EXISTS harness_processes (
         process_id TEXT PRIMARY KEY,
         session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
@@ -120,16 +120,16 @@ export const migration029: Migration = {
         WHERE ghostty_surface_id IS NOT NULL;
     `);
 
-    // Add runs.harness_process_id if missing
-    const runCols = db.prepare("PRAGMA table_info('runs')").all() as Array<{ name: string }>;
-    const hasHarnessProcessId = runCols.some((c) => c.name === 'harness_process_id');
-    if (!hasHarnessProcessId) {
-      db.exec(`ALTER TABLE runs ADD COLUMN harness_process_id TEXT;`);
-      db.exec(`
+		// Add runs.harness_process_id if missing
+		const runCols = db.prepare("PRAGMA table_info('runs')").all() as Array<{ name: string }>;
+		const hasHarnessProcessId = runCols.some((c) => c.name === 'harness_process_id');
+		if (!hasHarnessProcessId) {
+			db.exec('ALTER TABLE runs ADD COLUMN harness_process_id TEXT;');
+			db.exec(`
         CREATE INDEX IF NOT EXISTS runs_harness_process
           ON runs(harness_process_id)
           WHERE harness_process_id IS NOT NULL;
       `);
-    }
-  },
+		}
+	},
 };

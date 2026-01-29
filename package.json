@@ -38,6 +38,11 @@
 	"overrides": {
 		"agent-spaces": "file:../agent-spaces/packages/agent-spaces",
 		"spaces-config": "file:../agent-spaces/packages/config",
-		"spaces-execution": "file:../agent-spaces/packages/execution"
+		"spaces-execution": "file:../agent-spaces/packages/execution",
+		"spaces-runtime": "file:../agent-spaces/packages/runtime",
+		"spaces-harness-claude": "file:../agent-spaces/packages/harness-claude",
+		"spaces-harness-codex": "file:../agent-spaces/packages/harness-codex",
+		"spaces-harness-pi": "file:../agent-spaces/packages/harness-pi",
+		"spaces-harness-pi-sdk": "file:../agent-spaces/packages/harness-pi-sdk"
 	}
 }

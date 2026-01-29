@@ -47,7 +47,7 @@ function formatStatus(status: SessionStatus): string {
 	if (status.harness) {
 		lines.push(`Provider: ${status.harness.provider}`);
 		if (status.harness.continuationKeyPresent) {
-			lines.push(`Continuation: active`);
+			lines.push('Continuation: active');
 		}
 	}
 	if (status.active) {

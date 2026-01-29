@@ -22,6 +22,7 @@ export { WorkItemLocksRepositoryDb } from './work-item-locks-repository.js';
 export { WorkItemEventsRepositoryDb } from './work-item-events-repository.js';
 export { RunOutputsRepositoryDb } from './run-outputs-repository.js';
 export { RunEventsRepositoryDb } from './run-events-repository.js';
+export { HarnessProcessRepositoryDb } from './harness-process-repository.js';
 
 // Ralph (agentic spec loop)
 export {

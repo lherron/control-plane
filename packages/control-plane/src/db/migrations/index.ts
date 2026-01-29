@@ -28,6 +28,7 @@ import { migration025 } from './025-specs.js';
 import { migration026 } from './026-agentchat.js';
 import { migration027 } from './027-run-events.js';
 import { migration028 } from './028-ralph.js';
+import { migration029 } from './029-cp-session-runtime-model.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;
 
@@ -66,6 +67,7 @@ export const migrations: Migration[] = [
 	migration026,
 	migration027,
 	migration028,
+	migration029,
 ];
 
 function hasMigrationsTable(db: SqliteDatabase): boolean {
