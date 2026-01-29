@@ -3,71 +3,52 @@ import type { Migration } from './index.js';
 /**
  * Migration 029: CP session continuity + runtime attachments
  *
- * Breaking-change migration:
- * - sessions: replace harness_session_id with (harness_provider, harness_continuation_key)
- * - sessions: add active runtime binding columns (active_harness_process_id, active_tmux_pane_json, active_ghostty_surface_id)
- * - new harness_processes table
- * - runs: add optional harness_process_id bridge
+ * Adds new columns to sessions table via ALTER TABLE (preserves FK relationships):
+ * - harness_provider: provider type (anthropic, openai, unknown) - enforced at app level
+ * - harness_continuation_key: replaces harness_session_id semantically (old column retained)
+ * - active_harness_process_id: currently attached process
+ * - active_tmux_pane_json: tmux pane binding
+ * - active_ghostty_surface_id: ghostty surface binding
+ * - runtime_updated_at: timestamp for runtime state changes
+ *
+ * Also creates harness_processes table and adds runs.harness_process_id.
  */
 export const migration029: Migration = {
 	version: 29,
 	description: 'cp session continuity + runtime attachments',
 	up(db) {
-		// Rebuild sessions table (SQLite CHECK constraint + column drop requires table rewrite)
+		// Check which columns already exist on sessions
+		const sessionCols = db.prepare("PRAGMA table_info('sessions')").all() as Array<{
+			name: string;
+		}>;
+		const hasCol = (name: string) => sessionCols.some((c) => c.name === name);
+
+		// Add new columns via ALTER TABLE (SQLite-safe, preserves FK relationships)
+		if (!hasCol('harness_provider')) {
+			db.exec("ALTER TABLE sessions ADD COLUMN harness_provider TEXT NOT NULL DEFAULT 'unknown';");
+		}
+		if (!hasCol('harness_continuation_key')) {
+			db.exec('ALTER TABLE sessions ADD COLUMN harness_continuation_key TEXT;');
+			// Copy existing harness_session_id values to new column
+			db.exec(
+				'UPDATE sessions SET harness_continuation_key = harness_session_id WHERE harness_session_id IS NOT NULL;',
+			);
+		}
+		if (!hasCol('active_harness_process_id')) {
+			db.exec('ALTER TABLE sessions ADD COLUMN active_harness_process_id TEXT;');
+		}
+		if (!hasCol('active_tmux_pane_json')) {
+			db.exec('ALTER TABLE sessions ADD COLUMN active_tmux_pane_json TEXT;');
+		}
+		if (!hasCol('active_ghostty_surface_id')) {
+			db.exec('ALTER TABLE sessions ADD COLUMN active_ghostty_surface_id TEXT;');
+		}
+		if (!hasCol('runtime_updated_at')) {
+			db.exec('ALTER TABLE sessions ADD COLUMN runtime_updated_at INTEGER;');
+		}
+
+		// Create indexes for the new columns
 		db.exec(`
-      CREATE TABLE sessions_new (
-        session_id TEXT PRIMARY KEY,
-        project_id TEXT NOT NULL REFERENCES projects(project_id) ON DELETE CASCADE,
-        status TEXT NOT NULL CHECK (status IN ('active', 'archived')),
-        created_at INTEGER NOT NULL,
-        last_activity_at INTEGER NOT NULL,
-        name TEXT,
-        description TEXT,
-
-        backend_kind TEXT NOT NULL CHECK (backend_kind IN ('asp', 'mock', 'playback')),
-        backend_json TEXT,
-        source_json TEXT,
-        gateway_meta_json TEXT,
-
-        work_item_id TEXT REFERENCES work_items(work_item_id) ON DELETE SET NULL,
-        role_name TEXT,
-
-        harness_provider TEXT NOT NULL CHECK (harness_provider IN ('anthropic', 'openai', 'unknown')),
-        harness_continuation_key TEXT,
-
-        active_harness_process_id TEXT,
-        active_tmux_pane_json TEXT,
-        active_ghostty_surface_id TEXT,
-        runtime_updated_at INTEGER
-      );
-
-      INSERT INTO sessions_new (
-        session_id, project_id, status, created_at, last_activity_at,
-        name, description,
-        backend_kind, backend_json, source_json, gateway_meta_json,
-        work_item_id, role_name,
-        harness_provider, harness_continuation_key,
-        active_harness_process_id, active_tmux_pane_json, active_ghostty_surface_id, runtime_updated_at
-      )
-      SELECT
-        session_id, project_id, status, created_at, last_activity_at,
-        name, description,
-        backend_kind, backend_json, source_json, gateway_meta_json,
-        work_item_id, role_name,
-        'unknown' as harness_provider,
-        harness_session_id as harness_continuation_key,
-        NULL, NULL, NULL, NULL
-      FROM sessions;
-
-      DROP TABLE sessions;
-      ALTER TABLE sessions_new RENAME TO sessions;
-
-      CREATE INDEX IF NOT EXISTS sessions_project_id ON sessions(project_id);
-      CREATE INDEX IF NOT EXISTS sessions_last_activity ON sessions(last_activity_at);
-      CREATE INDEX IF NOT EXISTS sessions_work_item ON sessions(work_item_id) WHERE work_item_id IS NOT NULL;
-      CREATE INDEX IF NOT EXISTS sessions_work_item_role ON sessions(work_item_id, role_name)
-        WHERE work_item_id IS NOT NULL AND role_name IS NOT NULL;
-
       CREATE INDEX IF NOT EXISTS sessions_continuation_key
         ON sessions(harness_provider, harness_continuation_key)
         WHERE harness_continuation_key IS NOT NULL;

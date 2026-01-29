@@ -44,7 +44,8 @@ curl -s -X POST "$BASE/admin/runs" \
     \"prompt\": \"What is 2+2? Answer with just the number.\",
     \"session\": {
       \"policy\": \"new\",
-      \"name\": \"Smoke Test Session\"
+      \"name\": \"Smoke Test Session\",
+      \"aspTargetName\": \"smokey\"
     }
   }" | jq .
 ```

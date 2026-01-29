@@ -390,6 +390,7 @@ export const StartWorkItemRunSchema = z.object({
 			backendKind: z.string().optional(),
 			model: z.string().optional(),
 			name: z.string().optional(),
+			aspTargetName: z.string().optional(),
 		})
 		.optional(),
 	maxTurns: z.number().int().positive().optional(),

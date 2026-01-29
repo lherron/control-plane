@@ -191,7 +191,8 @@ curl -s -X POST "$BASE/admin/work-items/$WORK_ITEM_ID/runs" \
     "kind": "triage",
     "prompt": "Say hello. Under 10 words.",
     "session": {
-      "policy": "new"
+      "policy": "new",
+      "aspTargetName": "triager"
     }
   }' | jq .
 ```

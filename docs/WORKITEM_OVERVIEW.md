@@ -364,7 +364,7 @@ curl -X POST 'http://127.0.0.1:18420/admin/work-items/<workItemId>/runs' \
     "roleName": "triager",
     "kind": "triage",
     "prompt": "Analyze and shape this task",
-    "session": {"policy": "new", "model": "sonnet"}
+    "session": {"policy": "new", "model": "sonnet", "aspTargetName": "triager"}
   }'
 
 # 3. Apply state transition (draft → open)
@@ -384,7 +384,7 @@ curl -X POST 'http://127.0.0.1:18420/admin/work-items/<workItemId>/runs' \
     "roleName": "implementer",
     "kind": "implement",
     "prompt": "Implement the feature",
-    "session": {"policy": "new", "model": "opus"}
+    "session": {"policy": "new", "model": "opus", "aspTargetName": "implementer"}
   }'
 
 # 5. Monitor events

@@ -374,21 +374,28 @@ export class AspClientBackend implements SessionBackend {
 	}
 
 	/**
-	 * Validate that the harness and model combination is supported.
+	 * Validate that the frontend and model combination is supported.
 	 * Returns an error message if invalid, null if valid.
+	 *
+	 * Note: 'harness' parameter is actually a HarnessFrontend ('agent-sdk', 'pi-sdk'),
+	 * not a ProviderDomain ('anthropic', 'openai'). We find the harness that supports
+	 * the given frontend, then validate the model.
 	 */
 	async validateHarnessModel(harness: string, model?: string): Promise<string | null> {
 		const caps = await this.getCapabilities();
-		const harnessInfo = caps.harnesses.find((h) => h.id === harness);
+		// Find harness by checking if frontend is in the harness's frontends array
+		const harnessInfo = caps.harnesses.find((h) =>
+			h.frontends.includes(harness as HarnessFrontend),
+		);
 
 		if (!harnessInfo) {
-			const availableHarnesses = caps.harnesses.map((h) => h.id).join(', ');
-			return `Unknown harness '${harness}'. Available harnesses: ${availableHarnesses}`;
+			const availableFrontends = caps.harnesses.flatMap((h) => h.frontends).join(', ');
+			return `Unsupported frontend '${harness}'. Available frontends: ${availableFrontends}`;
 		}
 
 		if (model && !harnessInfo.models.includes(model)) {
 			const availableModels = harnessInfo.models.join(', ');
-			return `Model '${model}' is not supported by harness '${harness}'. Available models: ${availableModels}`;
+			return `Model '${model}' is not supported by frontend '${harness}'. Available models: ${availableModels}`;
 		}
 
 		return null;

@@ -1,19 +1,35 @@
 {
   "lockfileVersion": 1,
   "resolverVersion": 1,
-  "generatedAt": "2026-01-29T03:30:14.161Z",
+  "generatedAt": "2026-01-29T15:07:38.212Z",
   "registry": {
     "type": "git",
     "url": "/Users/lherron/praesidium/var/spaces-repo/repo"
   },
   "spaces": {
-    "ralph-build-loop@dev": {
-      "id": "ralph-build-loop",
+    "defaults@dev": {
+      "id": "defaults",
       "commit": "dev",
-      "path": "spaces/ralph-build-loop",
+      "path": "spaces/defaults",
       "integrity": "sha256:dev",
       "plugin": {
-        "name": "ralph-build-loop",
+        "name": "defaults",
+        "version": "1.0.0"
+      },
+      "deps": {
+        "spaces": []
+      },
+      "resolvedFrom": {
+        "selector": "dev"
+      }
+    },
+    "praesidium-defaults@dev": {
+      "id": "praesidium-defaults",
+      "commit": "dev",
+      "path": "spaces/praesidium-defaults",
+      "integrity": "sha256:dev",
+      "plugin": {
+        "name": "praesidium-defaults",
         "version": "0.1.0"
       },
       "deps": {
@@ -25,20 +41,23 @@
     }
   },
   "targets": {
-    "ralph-build": {
+    "clod": {
       "compose": [
-        "space:ralph-build-loop@dev"
+        "space:defaults@dev",
+        "space:praesidium-defaults@dev"
       ],
       "roots": [
-        "ralph-build-loop@dev"
+        "defaults@dev",
+        "praesidium-defaults@dev"
       ],
       "loadOrder": [
-        "ralph-build-loop@dev"
+        "defaults@dev",
+        "praesidium-defaults@dev"
       ],
-      "envHash": "sha256:c3a78a896069bd1b162ccab4260c37722a3bb0dec0d38528addf53f313cca0e4",
+      "envHash": "sha256:61cb0bb1eaed7dcbcf2f67cf04983784e1a7298c043ab165123b01c9a0986f80",
       "harnesses": {
         "claude": {
-          "envHash": "sha256:53b1085b243256ec1a8e0a45450b588fbfe1117b3372cfc099d36c07da4cb36c"
+          "envHash": "sha256:b9d5e624ab36f067939be2f1308301acb29a81c880fd164ba32c436b80970bb5"
         }
       }
     }
