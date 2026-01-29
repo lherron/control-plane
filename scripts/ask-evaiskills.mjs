@@ -104,11 +104,7 @@ async function main() {
 						}
 						break;
 					case 'agent_end':
-						if (event.sdkSessionId) {
-							console.log(
-								`[sdkSessionId: ${event.sdkSessionId}] (use: claude -r ${event.sdkSessionId})`,
-							);
-						}
+						// sdkSessionId removed - continuation now tracked via CP session
 						break;
 					case 'message_start':
 						// agent-sdk sends full content in message_start

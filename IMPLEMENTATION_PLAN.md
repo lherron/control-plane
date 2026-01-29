@@ -1,8 +1,8 @@
 # CP Session Separation — Implementation Plan
 
-> **Status**: CP-1 COMPLETE. CP-2 COMPLETE. CP-3a/b/c/d/e/f/g/h/i COMPLETE (2026-01-28). Remaining CP-3j/k and CP-4/5 NOT STARTED.
+> **Status**: CP-1 COMPLETE. CP-2 COMPLETE. CP-3 COMPLETE (2026-01-28). Remaining CP-4/5 NOT STARTED.
 >
-> **Old-model references**: Significantly reduced. Remaining references in external scripts only (CP-3k). wrkq types retain `sdk_session_id` for backward compat but no longer write meaningful values.
+> **Old-model references**: External scripts updated (CP-3k). wrkq types retain `sdk_session_id` for backward compat but no longer write meaningful values.
 >
 > **Specs**: Complete. No new specs needed.
 > - `specs/agent_spaces_cp_session_model_reference.md`
@@ -172,7 +172,7 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 
 > Prerequisite: CP-2 (needs new DB schema and repository methods).
 >
-> **Status**: CP-3a/b/c/d/h/i COMPLETE (2026-01-28). ASP client backend updated for new agent-spaces API, control plane wiring updated, tests updated, run completion flow updated, project roster updated, admin run responses updated. CP-3e/f/g/j/k NOT STARTED.
+> **Status**: COMPLETE (2026-01-28). All CP-3 subtasks done. ASP client backend updated, control plane wiring updated, tests updated, run completion flow updated, project roster updated, admin run responses updated, wrkq routers/index service updated, external scripts updated, session runtime events routed to session log.
 
 ### CP-3a: Update ASP client backend (`packages/session-agent-spaces/src/asp-client-backend.ts`) - COMPLETE
 
@@ -236,15 +236,15 @@ The following files use `sessionId` to mean **CP session ID** and require no mod
 
 - [x] `admin-router/runs.ts`: Remove `sdkSessionId` from run wait/completion responses (lines 253, 266, 294, 318)
 
-### CP-3j: Emit session-runtime events to session log JSONL
+### CP-3j: Emit session-runtime events to session log JSONL - COMPLETE
 
-- [ ] Route `SessionRuntimeEvent` events to session log (not `run_events` table)
-- [ ] Update session log manager to handle events without `runId`
+- [x] Route `SessionRuntimeEvent` events to session log (not `run_events` table) — added `isSessionRuntimeEvent()` check to both ASP backend and RunManager event handlers in `index.ts`
+- [x] Session log manager already handles events without `runId` — no changes needed
 
-### CP-3k: Update external scripts
+### CP-3k: Update external scripts - COMPLETE
 
-- [ ] `scripts/ask-evaiskills.mjs`: Remove/update `sdkSessionId` handling in event processing (lines 107-109)
-- [ ] `scripts/webwrkq_async_triage.ts`: Remove/update `sdkSessionId` extraction and field setting (lines 242-244)
+- [x] `scripts/ask-evaiskills.mjs`: Removed `sdkSessionId` handling in `agent_end` event processing
+- [x] `scripts/webwrkq_async_triage.ts`: Removed `sdkSessionId` extraction and `sdk_session_id` field setting
 
 ---
 

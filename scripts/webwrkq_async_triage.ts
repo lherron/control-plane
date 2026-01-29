@@ -238,11 +238,8 @@ async function main(): Promise<void> {
 
 	const finalStatus = mapRunStatus(ensureString(detail.status));
 	if (finalStatus) {
+		// sdk_session_id removed - continuation now tracked via CP session
 		const fields: Json = { run_status: finalStatus };
-		const sdkSessionId = ensureString(detail.sdkSessionId);
-		if (sdkSessionId) {
-			fields.sdk_session_id = sdkSessionId;
-		}
 		const finalTask = await patchTask(baseUrl, token, workspace, taskId, etag, fields);
 		if (finalTask && typeof finalTask.etag === 'number') {
 			etag = finalTask.etag;

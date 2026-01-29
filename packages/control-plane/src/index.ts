@@ -13,7 +13,7 @@ import type {
 	NormalizedInput,
 	SessionBackendKind,
 } from '@lherron/shared';
-import { type Logger, createLogger } from '@lherron/shared';
+import { type Logger, createLogger, isSessionRuntimeEvent } from '@lherron/shared';
 import { BasicSidecarResponder } from '@lherron/sidecar';
 import express from 'express';
 
@@ -471,10 +471,13 @@ async function main(): Promise<void> {
 			getSession: (sessionId) => sessionRepo.getSession(sessionId),
 			emitRexEvent: (projectId, event, runId, sessionId) => {
 				getEventHub().emit(projectId, event, runId, sessionId);
-				// Log events to session log (tool execution, messages, permissions)
+				// Log events to session log (tool execution, messages, permissions, session runtime)
 				if (sessionId && sessionLogManagerRef) {
 					const loggableTypes = ['tool_execution_', 'message_', 'permission_', 'notice'];
-					if (loggableTypes.some((prefix) => event.type.startsWith(prefix))) {
+					const isLoggable =
+						loggableTypes.some((prefix) => event.type.startsWith(prefix)) ||
+						isSessionRuntimeEvent(event);
+					if (isLoggable) {
 						sessionLogManagerRef.appendEvent(sessionId, event.type, runId, event);
 					}
 				}
@@ -582,10 +585,13 @@ async function main(): Promise<void> {
 		getSession: (sessionId) => sessionRepo.getSession(sessionId),
 		emitEvent: (projectId, event, runId, sessionId) => {
 			eventHub.emit(projectId, event, runId, sessionId);
-			// Log events to session log (run lifecycle, tool execution, messages)
+			// Log events to session log (run lifecycle, tool execution, messages, session runtime)
 			if (sessionId && sessionLogManagerRef) {
 				const loggableTypes = ['run_', 'tool_execution_', 'message_', 'permission_'];
-				if (loggableTypes.some((prefix) => event.type.startsWith(prefix))) {
+				const isLoggable =
+					loggableTypes.some((prefix) => event.type.startsWith(prefix)) ||
+					isSessionRuntimeEvent(event);
+				if (isLoggable) {
 					sessionLogManagerRef.appendEvent(sessionId, event.type, runId, event);
 				}
 			}
