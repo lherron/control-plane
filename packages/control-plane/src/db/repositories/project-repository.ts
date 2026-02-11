@@ -21,7 +21,18 @@ import type {
 	ProjectConfig,
 	ProjectId,
 } from '@lherron/shared';
+import {
+	AspTargetSchema,
+	PermissionPolicySchema,
+	PersonaConfigSchema,
+	SessionBackendConfigSchema,
+	SidecarConfigSchema,
+	createLogger,
+} from '@lherron/shared';
 import type Database from 'better-sqlite3';
+import { z } from 'zod';
+
+const log = createLogger({ component: 'control-plane' });
 
 type SqliteDatabase = InstanceType<typeof Database>;
 
@@ -119,6 +130,42 @@ interface BindingRow {
 // Conversion Functions
 // =============================================================================
 
+/**
+ * Parse a JSON column with a Zod schema, logging a warning on validation failure.
+ * Returns undefined if the column is null or validation fails.
+ */
+function parseJsonColumn<T>(
+	column: string | null,
+	schema: {
+		safeParse(
+			data: unknown,
+		): { success: true; data: T } | { success: false; error: { message: string } };
+	},
+	columnName: string,
+	projectId: string,
+): T | undefined {
+	if (!column) return undefined;
+	let raw: unknown;
+	try {
+		raw = JSON.parse(column);
+	} catch {
+		log.warn('project.json_parse_error', {
+			trace: { projectId },
+			data: { column: columnName },
+		});
+		return undefined;
+	}
+	const result = schema.safeParse(raw);
+	if (!result.success) {
+		log.warn('project.json_schema_invalid', {
+			trace: { projectId },
+			data: { column: columnName, error: result.error.message },
+		});
+		return undefined;
+	}
+	return result.data;
+}
+
 function projectRowToConfig(row: ProjectRow): ProjectConfig {
 	const config: ProjectConfig = {
 		projectId: row.project_id,
@@ -127,24 +174,43 @@ function projectRowToConfig(row: ProjectRow): ProjectConfig {
 		code: { skills: [], hooks: [], tools: [] },
 	};
 
-	if (row.permission_policy_json) {
-		config.permissionPolicy = JSON.parse(row.permission_policy_json);
-	}
-	if (row.session_backend_json) {
-		config.sessionBackend = JSON.parse(row.session_backend_json);
-	}
-	if (row.personas_json) {
-		config.personas = JSON.parse(row.personas_json);
-	}
-	if (row.sidecar_json) {
-		config.sidecar = JSON.parse(row.sidecar_json);
-	}
-	if (row.agent_spaces_json) {
-		config.agentSpaces = JSON.parse(row.agent_spaces_json);
-	}
-	if (row.asp_target_json) {
-		config.aspTarget = JSON.parse(row.asp_target_json);
-	}
+	config.permissionPolicy = parseJsonColumn(
+		row.permission_policy_json,
+		PermissionPolicySchema,
+		'permission_policy_json',
+		row.project_id,
+	);
+	config.sessionBackend = parseJsonColumn(
+		row.session_backend_json,
+		SessionBackendConfigSchema,
+		'session_backend_json',
+		row.project_id,
+	);
+	config.personas = parseJsonColumn(
+		row.personas_json,
+		PersonaConfigSchema,
+		'personas_json',
+		row.project_id,
+	);
+	config.sidecar = parseJsonColumn(
+		row.sidecar_json,
+		SidecarConfigSchema,
+		'sidecar_json',
+		row.project_id,
+	);
+	config.agentSpaces = parseJsonColumn(
+		row.agent_spaces_json,
+		z.array(z.string()),
+		'agent_spaces_json',
+		row.project_id,
+	);
+	config.aspTarget = parseJsonColumn(
+		row.asp_target_json,
+		AspTargetSchema,
+		'asp_target_json',
+		row.project_id,
+	);
+
 	if (row.wrkq_db_path) {
 		config.wrkqDbPath = row.wrkq_db_path;
 	}
@@ -253,16 +319,29 @@ export class ProjectRepositoryDb {
 			code: normalizeProjectCode(input.code),
 		};
 
-		// Insert or replace in DB
+		// Upsert in DB — use ON CONFLICT to avoid DELETE+INSERT which would
+		// cascade-delete bindings via the foreign key constraint
 		this.db
 			.prepare(
 				`
-			INSERT OR REPLACE INTO projects (
+			INSERT INTO projects (
 				project_id, root_dir, created_at,
 				permission_policy_json, session_backend_json, personas_json,
 				sidecar_json, agent_spaces_json, asp_target_json,
 				wrkq_db_path, wrkq_enabled, wrkq_display_name
 			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT(project_id) DO UPDATE SET
+				root_dir = excluded.root_dir,
+				created_at = excluded.created_at,
+				permission_policy_json = excluded.permission_policy_json,
+				session_backend_json = excluded.session_backend_json,
+				personas_json = excluded.personas_json,
+				sidecar_json = excluded.sidecar_json,
+				agent_spaces_json = excluded.agent_spaces_json,
+				asp_target_json = excluded.asp_target_json,
+				wrkq_db_path = excluded.wrkq_db_path,
+				wrkq_enabled = excluded.wrkq_enabled,
+				wrkq_display_name = excluded.wrkq_display_name
 		`,
 			)
 			.run(

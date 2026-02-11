@@ -15,4 +15,5 @@ export * from './schemas/session-events.js';
 export * from './schemas/admin.js';
 export * from './schemas/wrkq.js';
 export * from './schemas/specs.js';
+export * from './schemas/project.js';
 export * from './spec-mutations.js';
