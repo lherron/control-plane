@@ -59,7 +59,13 @@ async function ensureBrowser(cdpUrl: string): Promise<BrowserContext> {
 
 	browser = await chromium.connectOverCDP(cdpUrl);
 	const contexts = browser.contexts();
-	context = contexts[0] ?? (await browser.newContext());
+
+	// When connecting via CDP, we must use existing contexts (cannot create new ones)
+	if (contexts.length === 0) {
+		throw new Error('No browser contexts found. Chrome must have at least one context available.');
+	}
+
+	context = contexts[0];
 
 	return context;
 }
@@ -84,7 +90,9 @@ export async function isConnected(): Promise<boolean> {
 export async function listTabs(opts: BrowserClientOptions = {}): Promise<TabInfo[]> {
 	const cdpUrl = opts.cdpUrl ?? DEFAULT_CDP_URL;
 	const ctx = await ensureBrowser(cdpUrl);
-	const pages = ctx.pages();
+
+	// Get all pages from the browser (not just the context)
+	const pages = browser?.contexts().flatMap((c) => c.pages()) ?? [];
 
 	return pages.map((page) => ({
 		targetId: pageToTargetId(page),
@@ -100,9 +108,14 @@ export async function navigate(
 	const cdpUrl = opts.cdpUrl ?? DEFAULT_CDP_URL;
 	const ctx = await ensureBrowser(cdpUrl);
 
-	let page = ctx.pages()[0];
+	const pages = ctx.pages();
+	const page = pages[0];
+
+	// When connecting via CDP, we must use existing pages (cannot create new ones)
 	if (!page) {
-		page = await ctx.newPage();
+		throw new Error(
+			'No pages available in browser. Please open a tab in Chrome before navigating.',
+		);
 	}
 
 	await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -266,8 +279,15 @@ async function getPage(opts: BrowserClientOptions & { targetId?: string }): Prom
 		return page;
 	}
 
+	// When there are no pages, try to get them again or use the first available page
 	if (pages.length === 0) {
-		return await ctx.newPage();
+		// When connecting via CDP, we should use existing pages from the browser
+		// Refresh the page list as Chrome might have pages that weren't visible initially
+		const updatedPages = ctx.pages();
+		if (updatedPages.length === 0) {
+			throw new Error('No pages available. Navigate to a URL first or open a page in Chrome.');
+		}
+		return updatedPages[0];
 	}
 
 	return pages[0];

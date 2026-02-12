@@ -176,6 +176,21 @@ stop-admin:
         echo "$session not running"
     fi
 
+# Start Chrome with CDP for browser automation
+[group('infra')]
+start-browser:
+    @bash scripts/start-chrome-cdp.sh
+
+# Stop dev browser (Chrome with CDP)
+[group('infra')]
+stop-browser:
+    #!/usr/bin/env bash
+    if pkill -9 -f "remote-debugging-port=9222" 2>/dev/null; then
+        echo "Stopped dev-browser"
+    else
+        echo "dev-browser not running"
+    fi
+
 # Stop all infrastructure
 [group('infra')]
 down: stop-admin stop-gateway stop-cp
