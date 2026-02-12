@@ -5,9 +5,5 @@
 		"rootDir": "./src"
 	},
 	"include": ["src/**/*"],
-	"references": [
-		{ "path": "../shared" },
-		{ "path": "../session-agent-spaces" },
-		{ "path": "../sidecar" }
-	]
+	"references": [{ "path": "../shared" }, { "path": "../session-agent-spaces" }]
 }

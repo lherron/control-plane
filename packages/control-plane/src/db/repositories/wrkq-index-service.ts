@@ -302,11 +302,17 @@ export class WrkqIndexServiceDb {
 
 	async upsertProject(projectId: string): Promise<void> {
 		const project = this.registry.getProject(projectId);
-		if (!project?.wrkqDbPath || !project.wrkqEnabled) {
+		if (!project || project.wrkqEnabled === false) {
 			this.removeProject(projectId);
 			return;
 		}
-		const dbPath = resolveWrkqDbPath(project);
+		let dbPath: string;
+		try {
+			dbPath = resolveWrkqDbPath(project);
+		} catch {
+			this.removeProject(projectId);
+			return;
+		}
 		// Get all projects using this dbPath and sync them together
 		const projectIds = this.projectsByDb.get(dbPath);
 		if (projectIds) {
@@ -497,11 +503,17 @@ export class WrkqIndexServiceDb {
 
 	private startWatcher(projectId: string): void {
 		const project = this.registry.getProject(projectId);
-		if (!project?.wrkqDbPath || !project.wrkqEnabled) {
+		if (!project || project.wrkqEnabled === false) {
 			this.stopWatcherForProject(projectId);
 			return;
 		}
-		const dbPath = resolveWrkqDbPath(project);
+		let dbPath: string;
+		try {
+			dbPath = resolveWrkqDbPath(project);
+		} catch {
+			this.stopWatcherForProject(projectId);
+			return;
+		}
 
 		// Register this project with its dbPath
 		let projectsForDb = this.projectsByDb.get(dbPath);
@@ -670,7 +682,7 @@ export class WrkqIndexServiceDb {
 			try {
 				for (const projectId of projectIds) {
 					const project = this.registry.getProject(projectId);
-					if (!project?.wrkqDbPath || !project.wrkqEnabled) continue;
+					if (!project || project.wrkqEnabled === false) continue;
 					const projectName = project.wrkqDisplayName || project.projectId;
 
 					// Upsert project index

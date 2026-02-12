@@ -27,7 +27,6 @@ export type LogComponent =
 	| 'hooks-bin'
 	| 'hooks-runtime'
 	| 'session-agent-spaces'
-	| 'sidecar'
 	| 'cli';
 
 export interface LogTrace {

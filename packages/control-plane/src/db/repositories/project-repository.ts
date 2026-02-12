@@ -22,15 +22,12 @@ import type {
 	ProjectId,
 } from '@lherron/shared';
 import {
-	AspTargetSchema,
 	PermissionPolicySchema,
-	PersonaConfigSchema,
+	PersonaSchema,
 	SessionBackendConfigSchema,
-	SidecarConfigSchema,
 	createLogger,
 } from '@lherron/shared';
 import type Database from 'better-sqlite3';
-import { z } from 'zod';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -69,14 +66,6 @@ function canonicalPath(input: string): string {
 	}
 }
 
-function normalizeProjectCode(code?: ProjectConfig['code']): ProjectConfig['code'] {
-	return {
-		skills: code?.skills ?? [],
-		hooks: code?.hooks ?? [],
-		tools: code?.tools ?? [],
-	};
-}
-
 const DEFAULT_ALWAYS_ALLOW_TOOLS = ['*'] as const;
 const DEFAULT_PERMISSION_POLICY: ProjectConfig['permissionPolicy'] = {
 	alwaysAllowTools: [...DEFAULT_ALWAYS_ALLOW_TOOLS],
@@ -102,11 +91,7 @@ interface ProjectRow {
 	created_at: number;
 	permission_policy_json: string | null;
 	session_backend_json: string | null;
-	personas_json: string | null;
-	sidecar_json: string | null;
-	agent_spaces_json: string | null;
-	asp_target_json: string | null;
-	wrkq_db_path: string | null;
+	persona_json: string | null;
 	wrkq_enabled: number | null;
 	wrkq_display_name: string | null;
 }
@@ -123,6 +108,7 @@ interface BindingRow {
 	conversation_thread_id: string | null;
 	conversation_user_id: string | null;
 	conversation_key: string;
+	verbose: number | null;
 	created_at: number;
 }
 
@@ -171,7 +157,6 @@ function projectRowToConfig(row: ProjectRow): ProjectConfig {
 		projectId: row.project_id,
 		rootDir: row.root_dir,
 		createdAt: row.created_at,
-		code: { skills: [], hooks: [], tools: [] },
 	};
 
 	config.permissionPolicy = parseJsonColumn(
@@ -186,34 +171,8 @@ function projectRowToConfig(row: ProjectRow): ProjectConfig {
 		'session_backend_json',
 		row.project_id,
 	);
-	config.personas = parseJsonColumn(
-		row.personas_json,
-		PersonaConfigSchema,
-		'personas_json',
-		row.project_id,
-	);
-	config.sidecar = parseJsonColumn(
-		row.sidecar_json,
-		SidecarConfigSchema,
-		'sidecar_json',
-		row.project_id,
-	);
-	config.agentSpaces = parseJsonColumn(
-		row.agent_spaces_json,
-		z.array(z.string()),
-		'agent_spaces_json',
-		row.project_id,
-	);
-	config.aspTarget = parseJsonColumn(
-		row.asp_target_json,
-		AspTargetSchema,
-		'asp_target_json',
-		row.project_id,
-	);
 
-	if (row.wrkq_db_path) {
-		config.wrkqDbPath = row.wrkq_db_path;
-	}
+	config.persona = parseJsonColumn(row.persona_json, PersonaSchema, 'persona_json', row.project_id);
 	if (row.wrkq_enabled !== null) {
 		config.wrkqEnabled = row.wrkq_enabled === 1;
 	}
@@ -223,7 +182,6 @@ function projectRowToConfig(row: ProjectRow): ProjectConfig {
 
 	// Normalize
 	config.permissionPolicy = normalizePermissionPolicy(config.permissionPolicy);
-	config.code = normalizeProjectCode(config.code);
 
 	return config;
 }
@@ -248,6 +206,9 @@ function bindingRowToBinding(row: BindingRow): Binding {
 	}
 	if (row.session_backend_json) {
 		binding.sessionBackend = JSON.parse(row.session_backend_json);
+	}
+	if (row.verbose !== null) {
+		binding.verbose = row.verbose === 1;
 	}
 
 	return binding;
@@ -309,14 +270,10 @@ export class ProjectRepositoryDb {
 			rootDir,
 			createdAt: Date.now(),
 			...(input.sessionBackend ? { sessionBackend: input.sessionBackend } : {}),
-			...(input.personas ? { personas: input.personas } : {}),
-			...(input.sidecar ? { sidecar: input.sidecar } : {}),
-			...(input.agentSpaces ? { agentSpaces: input.agentSpaces } : {}),
-			...(input.wrkqDbPath ? { wrkqDbPath: input.wrkqDbPath } : {}),
+			...(input.persona ? { persona: input.persona } : {}),
 			...(input.wrkqEnabled !== undefined ? { wrkqEnabled: input.wrkqEnabled } : {}),
 			...(input.wrkqDisplayName ? { wrkqDisplayName: input.wrkqDisplayName } : {}),
 			permissionPolicy: normalizePermissionPolicy(input.permissionPolicy),
-			code: normalizeProjectCode(input.code),
 		};
 
 		// Upsert in DB — use ON CONFLICT to avoid DELETE+INSERT which would
@@ -324,25 +281,20 @@ export class ProjectRepositoryDb {
 		this.db
 			.prepare(
 				`
-			INSERT INTO projects (
-				project_id, root_dir, created_at,
-				permission_policy_json, session_backend_json, personas_json,
-				sidecar_json, agent_spaces_json, asp_target_json,
-				wrkq_db_path, wrkq_enabled, wrkq_display_name
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(project_id) DO UPDATE SET
-				root_dir = excluded.root_dir,
-				created_at = excluded.created_at,
-				permission_policy_json = excluded.permission_policy_json,
-				session_backend_json = excluded.session_backend_json,
-				personas_json = excluded.personas_json,
-				sidecar_json = excluded.sidecar_json,
-				agent_spaces_json = excluded.agent_spaces_json,
-				asp_target_json = excluded.asp_target_json,
-				wrkq_db_path = excluded.wrkq_db_path,
-				wrkq_enabled = excluded.wrkq_enabled,
-				wrkq_display_name = excluded.wrkq_display_name
-		`,
+				INSERT INTO projects (
+					project_id, root_dir, created_at,
+					permission_policy_json, session_backend_json,
+					persona_json, wrkq_enabled, wrkq_display_name
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT(project_id) DO UPDATE SET
+					root_dir = excluded.root_dir,
+					created_at = excluded.created_at,
+					permission_policy_json = excluded.permission_policy_json,
+					session_backend_json = excluded.session_backend_json,
+					persona_json = excluded.persona_json,
+					wrkq_enabled = excluded.wrkq_enabled,
+					wrkq_display_name = excluded.wrkq_display_name
+			`,
 			)
 			.run(
 				project.projectId,
@@ -350,11 +302,7 @@ export class ProjectRepositoryDb {
 				project.createdAt,
 				project.permissionPolicy ? JSON.stringify(project.permissionPolicy) : null,
 				project.sessionBackend ? JSON.stringify(project.sessionBackend) : null,
-				project.personas ? JSON.stringify(project.personas) : null,
-				project.sidecar ? JSON.stringify(project.sidecar) : null,
-				project.agentSpaces ? JSON.stringify(project.agentSpaces) : null,
-				project.aspTarget ? JSON.stringify(project.aspTarget) : null,
-				project.wrkqDbPath ?? null,
+				project.persona ? JSON.stringify(project.persona) : null,
 				project.wrkqEnabled !== undefined ? (project.wrkqEnabled ? 1 : 0) : null,
 				project.wrkqDisplayName ?? null,
 			);
@@ -367,21 +315,12 @@ export class ProjectRepositoryDb {
 		const existing = this.projects.get(projectId);
 		if (!existing) throw new Error(`Unknown projectId: ${projectId}`);
 
-		const nextCode = patch.code
-			? {
-					skills: patch.code.skills ?? existing.code.skills,
-					hooks: patch.code.hooks ?? existing.code.hooks,
-					tools: patch.code.tools ?? existing.code.tools,
-				}
-			: existing.code;
-
 		const normalizedPatch: Partial<ProjectConfig> = {
 			...patch,
 			...(patch.rootDir ? { rootDir: canonicalPath(patch.rootDir) } : {}),
 			...(patch.permissionPolicy
 				? { permissionPolicy: normalizePermissionPolicy(patch.permissionPolicy) }
 				: {}),
-			code: nextCode,
 		};
 
 		const updated: ProjectConfig = { ...existing, ...normalizedPatch };
@@ -390,29 +329,21 @@ export class ProjectRepositoryDb {
 		this.db
 			.prepare(
 				`
-			UPDATE projects SET
-				root_dir = ?,
-				permission_policy_json = ?,
-				session_backend_json = ?,
-				personas_json = ?,
-				sidecar_json = ?,
-				agent_spaces_json = ?,
-				asp_target_json = ?,
-				wrkq_db_path = ?,
-				wrkq_enabled = ?,
-				wrkq_display_name = ?
-			WHERE project_id = ?
-		`,
+				UPDATE projects SET
+					root_dir = ?,
+					permission_policy_json = ?,
+					session_backend_json = ?,
+					persona_json = ?,
+					wrkq_enabled = ?,
+					wrkq_display_name = ?
+				WHERE project_id = ?
+			`,
 			)
 			.run(
 				updated.rootDir,
 				updated.permissionPolicy ? JSON.stringify(updated.permissionPolicy) : null,
 				updated.sessionBackend ? JSON.stringify(updated.sessionBackend) : null,
-				updated.personas ? JSON.stringify(updated.personas) : null,
-				updated.sidecar ? JSON.stringify(updated.sidecar) : null,
-				updated.agentSpaces ? JSON.stringify(updated.agentSpaces) : null,
-				updated.aspTarget ? JSON.stringify(updated.aspTarget) : null,
-				updated.wrkqDbPath ?? null,
+				updated.persona ? JSON.stringify(updated.persona) : null,
 				updated.wrkqEnabled !== undefined ? (updated.wrkqEnabled ? 1 : 0) : null,
 				updated.wrkqDisplayName ?? null,
 				projectId,
@@ -480,8 +411,8 @@ export class ProjectRepositoryDb {
 				session_backend_json, conversation_kind,
 				conversation_workspace_id, conversation_channel_id,
 				conversation_thread_id, conversation_user_id,
-				conversation_key, created_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				conversation_key, verbose, created_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`,
 			)
 			.run(
@@ -496,6 +427,7 @@ export class ProjectRepositoryDb {
 				canonical.conversation.threadId ?? null,
 				canonical.conversation.userId ?? null,
 				key,
+				canonical.verbose === undefined ? null : canonical.verbose ? 1 : 0,
 				canonical.createdAt,
 			);
 

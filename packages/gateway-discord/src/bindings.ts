@@ -22,16 +22,24 @@ export class BindingIndex {
 		channelId?: string;
 		threadId?: string;
 	}): string | undefined {
-		const binding = this.byKey.get(conversationKey(conversation));
-		if (binding) return binding.projectId;
+		return this.getBindingFor(conversation)?.projectId;
+	}
+
+	getBindingFor(conversation: {
+		kind: string;
+		workspaceId?: string;
+		channelId?: string;
+		threadId?: string;
+	}): Binding | undefined {
+		const exact = this.byKey.get(conversationKey(conversation));
+		if (exact) return exact;
 		if (!conversation.threadId) return undefined;
-		const channelBinding = this.byKey.get(
+		return this.byKey.get(
 			conversationKey({
 				...conversation,
 				threadId: undefined,
 			}),
 		);
-		return channelBinding?.projectId;
 	}
 
 	getBoundChannelIds(): Set<string> {

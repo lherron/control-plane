@@ -349,7 +349,10 @@ export function registerAdminRunRoutes(router: Router, deps: AdminRouterDeps): v
 			return res.status(400).json({ error: `Cannot cancel run with status: ${run.status}` });
 		}
 
-		deps.runs.setStatus(run.projectId, run.runId, 'cancelled');
+		const result = deps.runs.cancelRun(run.projectId, run.runId);
+		if (!result.success) {
+			return res.status(409).json({ error: result.message });
+		}
 
 		return res.json({ ok: true, runId: run.runId, status: 'cancelled' });
 	});

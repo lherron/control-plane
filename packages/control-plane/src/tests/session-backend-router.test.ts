@@ -44,8 +44,7 @@ function createProject(): ProjectConfig {
 		projectId: 'project-1',
 		rootDir: '/repo/project-1',
 		createdAt: 1,
-		code: { skills: [], hooks: [], tools: [] },
-		sessionBackend: { kind: 'asp', harness: 'agent-sdk' },
+		sessionBackend: { kind: 'asp', harness: 'agent-sdk', aspTarget: 'dev' },
 	};
 }
 

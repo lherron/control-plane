@@ -34,14 +34,11 @@ test('gateway-discord renderer maps RenderFrame → message content', () => {
 });
 
 test('gateway-discord renderer maps actions to stable customIds', () => {
-	const actions = renderActionsToCustomIds(
-		'proj1',
-		'run1',
-		[{ id: 'perm:req:allow', kind: 'approve', label: 'Approve', style: 'primary' }],
-		{ prefix: 'blaster' },
-	);
+	const actions = renderActionsToCustomIds('proj1', 'run1', [
+		{ id: 'perm:req:allow', kind: 'approve', label: 'Approve', style: 'primary' },
+	]);
 	assert.equal(actions.length, 1);
-	assert.equal(actions[0].customId, 'blaster:proj1:run1:perm:req:allow');
+	assert.equal(actions[0].customId, 'run:proj1:run1:perm:req:allow');
 });
 
 test('splitIntoChunks wraps prose in code blocks by default', () => {

@@ -594,7 +594,7 @@ export interface GatewaySessionAction {
 	projectId: ProjectId;
 	runId?: RunId;
 	actionId: string;
-	source?: 'agent' | 'sidecar';
+	source?: 'agent';
 	/** Actor who performed the action */
 	actor?: {
 		userId?: string;

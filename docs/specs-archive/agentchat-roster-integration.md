@@ -202,7 +202,7 @@ interface WorkItemRosterMember {
   roleName: string;           // e.g., "coordinator"
   persona: string;            // Display name, e.g., "Coordinator Agent"
   agentTarget: string;        // ASP target name
-  model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5';
+  model?: 'haiku' | 'sonnet' | 'opus';
   backendKind?: 'asp' | 'mock' | 'playback';
   session: {
     activeSessionId: string | null;

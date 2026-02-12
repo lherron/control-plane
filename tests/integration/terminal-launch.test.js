@@ -55,6 +55,30 @@ function findContainer(nodes, slug) {
 	return null;
 }
 
+async function createTestProject({ projectId, rootDir, wrkqDisplayName, baseUrl, token }) {
+	await fs.mkdir(rootDir, { recursive: true });
+	const addProjectRes = await fetch(`${baseUrl}/admin/projects`, {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			'x-cp-token': token,
+		},
+		body: JSON.stringify({
+			projectId,
+			rootDir,
+			wrkqEnabled: true,
+			wrkqDisplayName,
+		}),
+	});
+	assert.equal(addProjectRes.status, 200);
+}
+
+async function readJsonOrThrow(res, expectedStatus) {
+	const text = await res.text();
+	assert.equal(res.status, expectedStatus, text);
+	return text ? JSON.parse(text) : null;
+}
+
 function startGhosttyMock(port) {
 	const requests = { creates: [], statusbars: [], outputs: [] };
 	const server = http.createServer((req, res) => {
@@ -199,24 +223,14 @@ after(async () => {
 test('POST /api/terminal/launch builds command and statusbar for wrkq triage', async () => {
 	const projectId = 'wrkq-term';
 	const rootDir = path.join(projectBase, projectId);
-	await fs.mkdir(rootDir, { recursive: true });
-	const canonicalRoot = await fs.realpath(rootDir);
-
-	const addProjectRes = await fetch(`${baseUrl}/admin/projects`, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/json',
-			'x-cp-token': token,
-		},
-		body: JSON.stringify({
-			projectId,
-			rootDir,
-			wrkqDbPath: canonicalDbPath,
-			wrkqEnabled: true,
-			wrkqDisplayName: 'Term Project',
-		}),
+	await createTestProject({
+		projectId,
+		rootDir,
+		wrkqDisplayName: 'Term Project',
+		baseUrl,
+		token,
 	});
-	assert.equal(addProjectRes.status, 200);
+	const canonicalRoot = await fs.realpath(rootDir);
 
 	const treeRes = await fetch(`${baseUrl}/admin/wrkq/${projectId}/containers/tree`, {
 		headers: { 'x-cp-token': token },
@@ -261,8 +275,7 @@ test('POST /api/terminal/launch builds command and statusbar for wrkq triage', a
 			backgroundColor: '#112233',
 		}),
 	});
-	assert.equal(launchRes.status, 200);
-	const launchJson = await launchRes.json();
+	const launchJson = await readJsonOrThrow(launchRes, 200);
 	assert.equal(launchJson.success, true);
 	assert.equal(launchJson.terminalId, 'term-1');
 	// Verify runId is returned and is a valid UUID
@@ -284,7 +297,7 @@ test('POST /api/terminal/launch builds command and statusbar for wrkq triage', a
 		launchJson.runId,
 		'CP_RUN_ID should equal returned runId',
 	);
-	assert.ok(createdTerminal.body.command.includes('clod'));
+	assert.ok(createdTerminal.body.command.includes('claude'));
 	assert.ok(createdTerminal.body.command.includes(`Task ${task.id}: Run /triage-shaping on:`));
 	assert.ok(createdTerminal.body.command.includes(`$(wrkq cat ${task.id})`));
 	assert.ok(createdTerminal.body.command.includes('exec $SHELL -l'));
@@ -313,23 +326,13 @@ test('terminal run lifecycle: hook with cp_run_id activates launched run', async
 
 	const projectId = 'lifecycle-term';
 	const rootDir = path.join(projectBase, projectId);
-	await fs.mkdir(rootDir, { recursive: true });
-
-	const addProjectRes = await fetch(`${baseUrl}/admin/projects`, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/json',
-			'x-cp-token': token,
-		},
-		body: JSON.stringify({
-			projectId,
-			rootDir,
-			wrkqDbPath: canonicalDbPath,
-			wrkqEnabled: true,
-			wrkqDisplayName: 'Lifecycle Project',
-		}),
+	await createTestProject({
+		projectId,
+		rootDir,
+		wrkqDisplayName: 'Lifecycle Project',
+		baseUrl,
+		token,
 	});
-	assert.equal(addProjectRes.status, 200);
 
 	// Create a task for the terminal launch
 	const treeRes = await fetch(`${baseUrl}/admin/wrkq/${projectId}/containers/tree`, {
@@ -372,8 +375,7 @@ test('terminal run lifecycle: hook with cp_run_id activates launched run', async
 			task: { id: task.id },
 		}),
 	});
-	assert.equal(launchRes.status, 200);
-	const launchJson = await launchRes.json();
+	const launchJson = await readJsonOrThrow(launchRes, 200);
 	assert.equal(launchJson.success, true);
 	const runId = launchJson.runId;
 	assert.ok(runId, 'expected runId in response');
@@ -483,23 +485,13 @@ test('terminal run wait endpoint: waits for launched run to complete', async () 
 
 	const projectId = 'wait-term';
 	const rootDir = path.join(projectBase, projectId);
-	await fs.mkdir(rootDir, { recursive: true });
-
-	const addProjectRes = await fetch(`${baseUrl}/admin/projects`, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/json',
-			'x-cp-token': token,
-		},
-		body: JSON.stringify({
-			projectId,
-			rootDir,
-			wrkqDbPath: canonicalDbPath,
-			wrkqEnabled: true,
-			wrkqDisplayName: 'Wait Project',
-		}),
+	await createTestProject({
+		projectId,
+		rootDir,
+		wrkqDisplayName: 'Wait Project',
+		baseUrl,
+		token,
 	});
-	assert.equal(addProjectRes.status, 200);
 
 	// Create a task for the terminal launch
 	const treeRes = await fetch(`${baseUrl}/admin/wrkq/${projectId}/containers/tree`, {
@@ -542,8 +534,7 @@ test('terminal run wait endpoint: waits for launched run to complete', async () 
 			task: { id: task.id },
 		}),
 	});
-	assert.equal(launchRes.status, 200);
-	const launchJson = await launchRes.json();
+	const launchJson = await readJsonOrThrow(launchRes, 200);
 	assert.equal(launchJson.success, true);
 	const runId = launchJson.runId;
 	assert.ok(runId, 'expected runId in response');
@@ -628,23 +619,13 @@ test('terminal run wait endpoint: returns immediately for already completed run'
 
 	const projectId = 'wait-complete';
 	const rootDir = path.join(projectBase, projectId);
-	await fs.mkdir(rootDir, { recursive: true });
-
-	const addProjectRes = await fetch(`${baseUrl}/admin/projects`, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/json',
-			'x-cp-token': token,
-		},
-		body: JSON.stringify({
-			projectId,
-			rootDir,
-			wrkqDbPath: canonicalDbPath,
-			wrkqEnabled: true,
-			wrkqDisplayName: 'Complete Project',
-		}),
+	await createTestProject({
+		projectId,
+		rootDir,
+		wrkqDisplayName: 'Complete Project',
+		baseUrl,
+		token,
 	});
-	assert.equal(addProjectRes.status, 200);
 
 	// Create a task
 	const treeRes = await fetch(`${baseUrl}/admin/wrkq/${projectId}/containers/tree`, {
@@ -684,7 +665,7 @@ test('terminal run wait endpoint: returns immediately for already completed run'
 			task: { id: task.id },
 		}),
 	});
-	const launchJson = await launchRes.json();
+	const launchJson = await readJsonOrThrow(launchRes, 200);
 	const runId = launchJson.runId;
 
 	// Activate and complete the run before calling wait
@@ -753,23 +734,13 @@ test('terminal run wait endpoint: times out for launched run that never complete
 
 	const projectId = 'wait-timeout';
 	const rootDir = path.join(projectBase, projectId);
-	await fs.mkdir(rootDir, { recursive: true });
-
-	const addProjectRes = await fetch(`${baseUrl}/admin/projects`, {
-		method: 'POST',
-		headers: {
-			'content-type': 'application/json',
-			'x-cp-token': token,
-		},
-		body: JSON.stringify({
-			projectId,
-			rootDir,
-			wrkqDbPath: canonicalDbPath,
-			wrkqEnabled: true,
-			wrkqDisplayName: 'Timeout Project',
-		}),
+	await createTestProject({
+		projectId,
+		rootDir,
+		wrkqDisplayName: 'Timeout Project',
+		baseUrl,
+		token,
 	});
-	assert.equal(addProjectRes.status, 200);
 
 	// Create a task
 	const treeRes = await fetch(`${baseUrl}/admin/wrkq/${projectId}/containers/tree`, {
@@ -809,7 +780,7 @@ test('terminal run wait endpoint: times out for launched run that never complete
 			task: { id: task.id },
 		}),
 	});
-	const launchJson = await launchRes.json();
+	const launchJson = await readJsonOrThrow(launchRes, 200);
 	const runId = launchJson.runId;
 
 	// Call wait with short timeout - run is in 'launched' state and will never complete

@@ -1,5 +1,6 @@
 import type {
 	AttachmentRef,
+	ContentBlock,
 	ProjectConfig,
 	ProjectId,
 	RexSessionEvent,
@@ -39,6 +40,68 @@ import type {
 	SpaceSpec,
 } from 'agent-spaces';
 import { createAgentSpacesClient } from 'agent-spaces';
+
+/**
+ * Check if a value looks like a content block (has type property with known value).
+ */
+function isContentBlockLike(value: unknown): boolean {
+	if (typeof value !== 'object' || value === null || !('type' in value)) {
+		return false;
+	}
+	const type = (value as { type: unknown }).type;
+	return (
+		type === 'text' ||
+		type === 'image' ||
+		type === 'media_ref' ||
+		type === 'tool_use' ||
+		type === 'tool_result'
+	);
+}
+
+/**
+ * Check if a value is an array of content blocks.
+ */
+function isContentBlockArray(value: unknown): boolean {
+	return Array.isArray(value) && value.length > 0 && value.every(isContentBlockLike);
+}
+
+/**
+ * Normalize tool output to content block array format.
+ * Handles various input formats:
+ * - string: wrap in text block
+ * - content block array: use directly
+ * - object with .content array: extract content
+ * - other: JSON.stringify and wrap in text block
+ * Exported for testing.
+ */
+export function normalizeToolOutput(output: unknown): ContentBlock[] {
+	// Handle null/undefined explicitly
+	if (output === null || output === undefined) {
+		return [{ type: 'text', text: '' }];
+	}
+
+	// String output: wrap as text block
+	if (typeof output === 'string') {
+		return [{ type: 'text', text: output }];
+	}
+
+	// Already a content block array: use directly
+	if (isContentBlockArray(output)) {
+		return output as ContentBlock[];
+	}
+
+	// Object with .content property that is a content block array: extract it
+	if (
+		typeof output === 'object' &&
+		'content' in output &&
+		isContentBlockArray((output as { content: unknown }).content)
+	) {
+		return (output as { content: ContentBlock[] }).content;
+	}
+
+	// Fallback: JSON.stringify and wrap as text block
+	return [{ type: 'text', text: JSON.stringify(output) }];
+}
 
 /**
  * Maps ASP's AgentEvent to Rex's RexSessionEvent.
@@ -143,12 +206,7 @@ export function mapAspEventToRexEvent(
 				toolUseId: event.toolUseId,
 				toolName: event.toolName,
 				result: {
-					content: [
-						{
-							type: 'text',
-							text: typeof event.output === 'string' ? event.output : JSON.stringify(event.output),
-						},
-					],
+					content: normalizeToolOutput(event.output),
 				},
 				isError: event.isError,
 				payload: event.payload,
@@ -197,14 +255,17 @@ export function mapAspEventToRexEvent(
 
 /**
  * Builds a SpaceSpec from project configuration.
- * Per spec: If aspTarget is set, use target format; otherwise use spaces array.
+ * Per spec: use ASP target format.
  * Exported for testing.
  */
 export function buildSpaceSpec(
 	project: ProjectConfig,
 	overrideTargetName?: string,
 ): SpaceSpec | null {
-	const targetName = overrideTargetName ?? project.aspTarget?.targetName;
+	// Resolve aspTarget: override > sessionBackend.aspTarget
+	const backendAspTarget =
+		project.sessionBackend?.kind === 'asp' ? project.sessionBackend.aspTarget : undefined;
+	const targetName = overrideTargetName ?? backendAspTarget;
 	if (targetName) {
 		// Target-based spec: targetDir is derived from project.rootDir
 		const spec: SpaceSpec = {
@@ -219,22 +280,11 @@ export function buildSpaceSpec(
 				projectId: project.projectId,
 				targetName,
 				targetDir: project.rootDir,
-				source: overrideTargetName ? 'override' : 'project.aspTarget',
-			},
-		});
-		return spec;
-	}
-
-	if (project.agentSpaces && project.agentSpaces.length > 0) {
-		// Spaces array spec
-		const spec: SpaceSpec = {
-			spaces: project.agentSpaces,
-		};
-		log.debug('asp.buildSpaceSpec.spaces', {
-			message: 'Built spaces-based SpaceSpec',
-			data: {
-				projectId: project.projectId,
-				spaces: project.agentSpaces,
+				source: overrideTargetName
+					? 'override'
+					: backendAspTarget
+						? 'sessionBackend.aspTarget'
+						: 'none',
 			},
 		});
 		return spec;
@@ -245,8 +295,7 @@ export function buildSpaceSpec(
 		message: 'No ASP configuration found for project',
 		data: {
 			projectId: project.projectId,
-			aspTarget: project.aspTarget ?? null,
-			agentSpaces: project.agentSpaces ?? null,
+			backendKind: project.sessionBackend?.kind ?? null,
 		},
 	});
 	return null;
@@ -260,8 +309,6 @@ const MODEL_NAME_ALIASES: Record<string, string> = {
 	opus: 'claude/opus',
 	sonnet: 'claude/sonnet',
 	haiku: 'claude/haiku',
-	'opus-4-5': 'claude/claude-opus-4-5',
-	'claude-opus-4-5': 'claude/claude-opus-4-5',
 };
 
 /**
@@ -491,8 +538,11 @@ export class AspClientBackend implements SessionBackend {
 			message: 'Building SpaceSpec for run',
 			trace: { projectId, runId: opts?.runId, sessionId: opts?.sessionId },
 			data: {
-				projectAspTarget: project.aspTarget?.targetName ?? null,
-				projectAgentSpaces: project.agentSpaces ?? null,
+				backendKind: project.sessionBackend?.kind ?? null,
+				backendAspTarget:
+					project.sessionBackend?.kind === 'asp'
+						? (project.sessionBackend.aspTarget ?? null)
+						: null,
 				sessionTargetName: sessionTargetName ?? null,
 				overrideTargetName: overrideTargetName ?? null,
 			},
@@ -500,7 +550,9 @@ export class AspClientBackend implements SessionBackend {
 
 		const spec = buildSpaceSpec(project, overrideTargetName);
 		if (!spec) {
-			const errorMsg = `Project "${projectId}" has no ASP configuration. Set aspTarget.targetName or agentSpaces in project config. Current config: aspTarget=${JSON.stringify(project.aspTarget)}, agentSpaces=${JSON.stringify(project.agentSpaces)}`;
+			const backendAspTarget =
+				project.sessionBackend?.kind === 'asp' ? project.sessionBackend.aspTarget : undefined;
+			const errorMsg = `Project "${projectId}" has no ASP configuration. Set aspTarget on sessionBackend (kind=asp) in project config. Current backend: ${JSON.stringify(project.sessionBackend)}, aspTarget=${backendAspTarget ?? 'null'}`;
 			log.error('asp.sendUserPrompt.noSpaceConfig', {
 				message: errorMsg,
 				trace: { projectId, runId: opts?.runId, sessionId: opts?.sessionId },

@@ -36,7 +36,6 @@ const baseProject: ProjectConfig = {
 	projectId: 'test-project',
 	rootDir: '/home/user/myproject',
 	createdAt: Date.now(),
-	code: { skills: [], hooks: [], tools: [] },
 };
 
 describe('mapAspEventToRexEvent', () => {
@@ -366,10 +365,10 @@ describe('mapAspEventToRexEvent', () => {
 });
 
 describe('buildSpaceSpec', () => {
-	test('returns target spec when aspTarget is configured', () => {
+	test('returns target spec when session backend aspTarget is configured', () => {
 		const project: ProjectConfig = {
 			...baseProject,
-			aspTarget: { targetName: 'dev' },
+			sessionBackend: { kind: 'asp', harness: 'agent-sdk', aspTarget: 'dev' },
 		};
 
 		const spec = buildSpaceSpec(project);
@@ -382,62 +381,9 @@ describe('buildSpaceSpec', () => {
 		});
 	});
 
-	test('returns spaces spec when agentSpaces is configured', () => {
-		const project: ProjectConfig = {
-			...baseProject,
-			agentSpaces: ['space:my-space@v1', 'space:other@latest'],
-		};
-
-		const spec = buildSpaceSpec(project);
-
-		assert.deepEqual(spec, {
-			spaces: ['space:my-space@v1', 'space:other@latest'],
-		});
-	});
-
-	test('prefers aspTarget over agentSpaces when both are configured', () => {
-		const project: ProjectConfig = {
-			...baseProject,
-			aspTarget: { targetName: 'prod' },
-			agentSpaces: ['space:my-space@v1'],
-		};
-
-		const spec = buildSpaceSpec(project);
-
-		assert.deepEqual(spec, {
-			target: {
-				targetName: 'prod',
-				targetDir: '/home/user/myproject',
-			},
-		});
-	});
-
-	test('returns null when neither aspTarget nor agentSpaces is configured', () => {
+	test('returns null when aspTarget is not configured', () => {
 		const spec = buildSpaceSpec(baseProject);
 
-		assert.equal(spec, null);
-	});
-
-	test('returns null when agentSpaces is empty array', () => {
-		const project: ProjectConfig = {
-			...baseProject,
-			agentSpaces: [],
-		};
-
-		const spec = buildSpaceSpec(project);
-
-		assert.equal(spec, null);
-	});
-
-	test('returns null when aspTarget has no targetName', () => {
-		const project: ProjectConfig = {
-			...baseProject,
-			aspTarget: { targetName: '' },
-		};
-
-		const spec = buildSpaceSpec(project);
-
-		// Empty string is falsy, so falls through to agentSpaces check
 		assert.equal(spec, null);
 	});
 });
@@ -445,7 +391,7 @@ describe('buildSpaceSpec', () => {
 describe('AspClientBackend', () => {
 	const projectWithTarget: ProjectConfig = {
 		...baseProject,
-		aspTarget: { targetName: 'dev' },
+		sessionBackend: { kind: 'asp', harness: 'agent-sdk', aspTarget: 'dev' },
 	};
 	const baseSession: SessionRecord = {
 		sessionId: 'session-1',
@@ -771,7 +717,12 @@ describe('AspClientBackend', () => {
 		const events: RexSessionEvent[] = [];
 		const project: ProjectConfig = {
 			...projectWithTarget,
-			sessionBackend: { kind: 'asp', harness: 'agent-sdk', model: 'model-bad' },
+			sessionBackend: {
+				kind: 'asp',
+				harness: 'agent-sdk',
+				model: 'model-bad',
+				aspTarget: 'dev',
+			},
 		};
 		const client = makeClient({
 			getHarnessCapabilities: async () => ({

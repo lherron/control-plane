@@ -14,7 +14,6 @@ import type {
 	SessionBackendKind,
 } from '@lherron/shared';
 import { type Logger, createLogger, isSessionRuntimeEvent } from '@lherron/shared';
-import { BasicSidecarResponder } from '@lherron/sidecar';
 import express from 'express';
 
 const log = createLogger({ component: 'control-plane' });
@@ -25,12 +24,10 @@ import { createInjectFunction } from './agentchat/inject.js';
 import { TurnTrigger } from './agentchat/trigger.js';
 import { AsyncLineWriter } from './async-line-writer.js';
 import { createBrowserRouter } from './browser/index.js';
-import { CatalogIntegrityChecker } from './catalog-integrity.js';
 import { type ControlPlaneConfig, loadConfig } from './config.js';
 import {
 	AgentchatRepositoryDb,
 	HarnessProcessRepositoryDb,
-	HookCatalogStoreDb,
 	MediaRepositoryDb,
 	PreferenceStoreDb,
 	ProjectRepositoryDb,
@@ -44,10 +41,8 @@ import {
 	RunOutputsRepositoryDb,
 	SessionOutputsRepositoryDb,
 	SessionRepositoryDb,
-	SkillCatalogStoreDb,
 	SpecsRepositoryDb,
 	SqliteState,
-	ToolCatalogStoreDb,
 	WorkItemEventsRepositoryDb,
 	WorkItemLocksRepositoryDb,
 	WorkItemRepositoryDb,
@@ -62,17 +57,12 @@ import { GatewayServer } from './gateway-server.js';
 import { HarnessProcessManager } from './harness-process-manager.js';
 import { HookEventBus } from './hook-event-bus.js';
 import { createHooksRouter } from './hooks-router.js';
-import { InputRouter } from './input-router.js';
 import { Ledger } from './ledger.js';
-import { MasterRouter } from './master-router.js';
 import { createMediaRouter } from './media-router.js';
 import { PermissionManager } from './permission-manager.js';
-import { ProjectCodeMaterializer } from './project-code-materializer.js';
-import { ProjectCodeStore } from './project-code-store.js';
 import { HannibalRalphCoordinator } from './ralph/hannibal.js';
 import { RecordingsManager } from './recordings/manager.js';
 import type {
-	Catalogs,
 	IAgentchatRepository,
 	IHarnessProcessRepository,
 	IMediaRepository,
@@ -193,20 +183,7 @@ async function main(): Promise<void> {
 		message: 'Using SQLite-backed project registry',
 		data: { projectCount: registry.listProjects().length },
 	});
-	// Initialize catalog stores (SQLite-only)
-	const catalogs: Catalogs = {
-		skills: new SkillCatalogStoreDb(sqliteState.db, cfg.stateDir),
-		hooks: new HookCatalogStoreDb(sqliteState.db, cfg.stateDir),
-		tools: new ToolCatalogStoreDb(sqliteState.db, cfg.stateDir),
-	};
-	log.info('cp.catalogs.sqlite', {
-		message: 'Using SQLite-backed catalog stores',
-	});
-	const projectCodeStore = new ProjectCodeStore(registry, catalogs);
-	const projectMaterializer = new ProjectCodeMaterializer(registry, projectCodeStore, catalogs);
 	const runtimePatches = new RuntimePatchStore();
-	const integrityChecker = new CatalogIntegrityChecker(registry, catalogs);
-	await integrityChecker.logWarnings();
 
 	// Load model registry from harness adapters
 	const modelRegistry = loadModelRegistry();
@@ -469,8 +446,7 @@ async function main(): Promise<void> {
 	backendFactories.set('mock', () => new MockSessionBackend());
 
 	const agentSdkDefaults = {
-		defaultModel:
-			(process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus' | 'opus-4-5') ?? 'opus',
+		defaultModel: (process.env.CP_AGENT_SDK_MODEL as 'haiku' | 'sonnet' | 'opus') ?? 'opus',
 		defaultAllowedTools: process.env.CP_AGENT_SDK_ALLOWED_TOOLS?.split(','),
 	};
 
@@ -718,54 +694,6 @@ async function main(): Promise<void> {
 		message: 'Using SQLite-backed media repository',
 	});
 
-	// Basic responder for command fast-path
-	const commandResponder = new BasicSidecarResponder({
-		getSessionStatus: (projectId, sessionId) => sessionBackend.status(projectId, sessionId),
-		restartSession: (projectId, sessionId, reason) =>
-			sessionBackend.restart(projectId, reason, sessionId),
-	});
-
-	const masterRouter = new MasterRouter(
-		{ stateDir: cfg.stateDir },
-		{
-			getProjectCwd: (projectId) => registry.getProject(projectId)?.rootDir,
-			getMasterConfig: (projectId) => registry.getProject(projectId)?.sidecar?.master,
-			// Status & context tools
-			getBlasterStatus: async (projectId) => runs.getBlasterStatus(projectId),
-			getProjectInfo: async (projectId) => {
-				const project = registry.getProject(projectId);
-				const bindings = registry.listBindingsForProject(projectId);
-				return {
-					projectId,
-					name: projectId, // Project name is the projectId
-					rootDir: project?.rootDir,
-					backend: project?.sessionBackend?.kind,
-					sidecarEnabled: project?.sidecar?.enabled ?? false,
-					bindings: bindings.map((b) => ({
-						gatewayId: b.gatewayId,
-						channelId: b.conversation?.channelId,
-					})),
-				};
-			},
-			// Control tools
-			cancelRun: async (projectId, runId) => runs.cancelRun(projectId, runId),
-			// Preference tools
-			getPreference: async (projectId, key) => preferences.get(projectId, key),
-			setPreference: async (projectId, key, value) => preferences.set(projectId, key, value),
-			listPreferences: async (projectId) => preferences.list(projectId),
-		},
-	);
-
-	const inputRouter = new InputRouter({
-		commandResponder,
-		master: masterRouter,
-		runs,
-		registry,
-		ledger,
-		sendToGateway: (gatewayId, env) => gatewayServer.sendToGateway(gatewayId, env),
-	});
-	runs.setOnRunCompleted((projectId) => inputRouter.onRunCompleted(projectId));
-
 	const perms = new PermissionManager({
 		registry,
 		ledger,
@@ -895,26 +823,10 @@ async function main(): Promise<void> {
 			inputKind: input.inputKind,
 			command: input.command,
 		};
-		void inputRouter.routeInput(gatewayId, normalizedInput).catch((error) => {
-			log.error('cp.sidecar.route_failed', {
-				message: 'Input routing failed, falling back to agent run',
-				trace: { projectId: input.projectId, gatewayId },
-				err: { message: error instanceof Error ? error.message : String(error) },
-			});
-			runs.enqueue(normalizedInput);
-		});
+		runs.enqueue(normalizedInput);
 	};
 
 	gatewayHandlers.onSessionAction = (gatewayId, action) => {
-		if (action.source === 'sidecar') {
-			log.info('cp.sidecar.action', {
-				message: 'Received sidecar action (no-op)',
-				trace: { projectId: action.projectId, gatewayId },
-				data: { actionId: action.actionId },
-			});
-			return;
-		}
-
 		if (!action.runId) {
 			log.warn('cp.session.action.missing_run', {
 				message: 'Session action missing runId',
@@ -943,7 +855,6 @@ async function main(): Promise<void> {
 		'/admin',
 		createAdminRouter({
 			registry,
-			projectCodeStore,
 			runs,
 			runHistory: runHistory ?? undefined,
 			recordingsRepo,
@@ -958,8 +869,6 @@ async function main(): Promise<void> {
 			getConnectedGateways: () => gatewayServer.getConnectedGateways(),
 			sessionBackends: sessionBackend,
 			runtimePatches,
-			projectMaterializer,
-			integrityChecker,
 			wrkqIndex: undefined,
 			projectRosters: projectRosterRepo,
 			specsRepo,

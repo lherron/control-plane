@@ -438,6 +438,7 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 	const [backend, setBackend] = useState<SessionBackendKind>('asp');
 	const [harness, setHarness] = useState('');
 	const [model, setModel] = useState('');
+	const [aspTarget, setAspTarget] = useState('dev');
 	const [policyMode, setPolicyMode] = useState<'allow-all' | 'ask' | 'custom'>('allow-all');
 	const [allowTools, setAllowTools] = useState('');
 	const [playbackRecordingId, setPlaybackRecordingId] = useState('');
@@ -471,6 +472,10 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 				toast.error('Harness is required for ASP sessions');
 				return;
 			}
+			if (backend === 'asp' && !aspTarget.trim()) {
+				toast.error('ASP target is required for ASP sessions');
+				return;
+			}
 			if (backend === 'playback' && !playbackRecordingId) {
 				toast.error('Recording ID is required for playback sessions');
 				return;
@@ -498,7 +503,12 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 
 			const sessionBackend =
 				backend === 'asp'
-					? { kind: 'asp' as const, harness, model: model || undefined }
+					? {
+							kind: 'asp' as const,
+							harness,
+							model: model || undefined,
+							aspTarget: aspTarget.trim(),
+						}
 					: backend === 'mock'
 						? { kind: 'mock' as const }
 						: { kind: 'playback' as const, recordingId: playbackRecordingId };
@@ -627,13 +637,23 @@ function CreateProjectModal({ onClose, onSuccess }: CreateProjectModalProps) {
 											)}
 									</div>
 									<div>
+										<label className="block text-sm font-medium mb-2">ASP Target</label>
+										<input
+											type="text"
+											value={aspTarget}
+											onChange={(e) => setAspTarget(e.target.value)}
+											placeholder="dev"
+											className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+										/>
+									</div>
+									<div>
 										<label className="block text-sm font-medium mb-2">Model</label>
 										<input
 											type="text"
 											list="asp-model-create"
 											value={model}
 											onChange={(e) => setModel(e.target.value)}
-											placeholder="api/opus-4-5"
+											placeholder="opus"
 											className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
 										/>
 										{capabilities?.harnesses ? (

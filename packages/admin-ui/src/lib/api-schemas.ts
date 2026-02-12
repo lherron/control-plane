@@ -7,6 +7,7 @@ export const SessionBackendConfigSchema = z.discriminatedUnion('kind', [
 		kind: z.literal('asp'),
 		harness: z.string(),
 		model: z.string().optional(),
+		aspTarget: z.string(),
 	}),
 	z.object({ kind: z.literal('mock') }),
 	z.object({
@@ -42,10 +43,11 @@ export const ProjectConfigSchema = z
 		createdAt: TimestampSchema,
 		sessionBackend: SessionBackendConfigSchema.optional(),
 		permissionPolicy: PermissionPolicySchema.optional(),
-		agentSpaces: z.array(z.string()).optional(),
-		aspTarget: z
+		persona: z
 			.object({
-				targetName: z.string(),
+				id: z.string(),
+				displayName: z.string(),
+				avatarUrl: z.string().optional(),
 			})
 			.optional(),
 	})
@@ -56,7 +58,7 @@ export const ProjectListResponseSchema = z.union([
 	z.object({ projects: z.array(ProjectConfigSchema) }).passthrough(),
 ]);
 
-const RosterMemberModelSchema = z.enum(['haiku', 'sonnet', 'opus', 'opus-4-5']);
+const RosterMemberModelSchema = z.enum(['haiku', 'sonnet', 'opus']);
 
 const RosterMemberBackendKindSchema = z.enum(['asp', 'mock', 'playback']);
 
@@ -189,6 +191,7 @@ export const BindingSchema = z
 		conversation: ConversationRefSchema,
 		sessionBackend: SessionBackendConfigSchema.optional(),
 		sessionId: z.string().optional(),
+		verbose: z.boolean().optional(),
 		createdAt: TimestampSchema,
 	})
 	.passthrough();

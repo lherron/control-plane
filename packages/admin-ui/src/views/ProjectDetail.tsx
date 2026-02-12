@@ -8,7 +8,6 @@ import { cn } from '@/lib/utils';
 import {
 	Activity,
 	ArrowLeft,
-	Code2,
 	FolderKanban,
 	Link2,
 	Loader2,
@@ -21,7 +20,6 @@ import {
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ProjectBindingsTab } from './project-detail/ProjectBindingsTab';
-import { ProjectCodeTab } from './project-detail/ProjectCodeTab';
 import { ProjectSessionsTab } from './project-detail/ProjectSessionsTab';
 import { ProjectSettingsTab } from './project-detail/ProjectSettingsTab';
 import { formatRelativeTime, formatTime } from './project-detail/utils';
@@ -33,9 +31,7 @@ export function ProjectDetail() {
 	const navigate = useNavigate();
 	const toast = useToast();
 
-	const [activeTab, setActiveTab] = useState<'sessions' | 'bindings' | 'settings' | 'code'>(
-		'sessions',
-	);
+	const [activeTab, setActiveTab] = useState<'sessions' | 'bindings' | 'settings'>('sessions');
 	const [showDeleteModal, setShowDeleteModal] = useState(false);
 
 	const {
@@ -91,11 +87,6 @@ export function ProjectDetail() {
 	if (!space) {
 		return null;
 	}
-
-	const totalCodeEntries =
-		(space.code?.skills?.length ?? 0) +
-		(space.code?.hooks?.length ?? 0) +
-		(space.code?.tools?.length ?? 0);
 
 	const handleDelete = async () => {
 		try {
@@ -228,21 +219,6 @@ export function ProjectDetail() {
 						</span>
 					</button>
 					<button
-						onClick={() => setActiveTab('code')}
-						className={cn(
-							'px-4 py-2 text-sm font-medium border-b-2 transition-colors',
-							activeTab === 'code'
-								? 'border-primary text-foreground'
-								: 'border-transparent text-muted-foreground hover:text-foreground',
-						)}
-					>
-						<Code2 className="w-4 h-4 inline mr-1" />
-						Code
-						<span className="ml-2 px-1.5 py-0.5 text-xs rounded-full bg-muted text-muted-foreground">
-							{totalCodeEntries}
-						</span>
-					</button>
-					<button
 						onClick={() => setActiveTab('settings')}
 						className={cn(
 							'px-4 py-2 text-sm font-medium border-b-2 transition-colors',
@@ -269,8 +245,6 @@ export function ProjectDetail() {
 					onUpdated={() => refetch()}
 				/>
 			)}
-
-			{activeTab === 'code' && <ProjectCodeTab projectId={space.projectId} />}
 
 			{activeTab === 'settings' && (
 				<ProjectSettingsTab project={space} onUpdated={() => refetch()} autoEdit />

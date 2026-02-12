@@ -198,12 +198,6 @@ export interface Persona {
 	avatarUrl?: string;
 }
 
-export interface TriageResult {
-	handler: 'sidecar' | 'agent';
-	reason?: string;
-	confidence?: number;
-}
-
 /**
  * RenderFrame is used for UI state representation in gateways.
  * This is a gateway-side type derived from session events.
@@ -254,15 +248,6 @@ export type RenderAction = {
 	style?: 'primary' | 'danger';
 };
 
-export interface SidecarResponse {
-	projectId: ProjectId;
-	ui: UiHandle;
-	content: string;
-	persona: Persona;
-	actions?: RenderAction[];
-	inReplyTo?: string;
-}
-
 export interface GatewayHello {
 	gatewayId: GatewayId;
 	kind: 'discord' | 'slack' | 'terminal' | 'macos';
@@ -284,7 +269,7 @@ export interface GatewayAction {
 export interface ControlPlaneHello {
 	serverId: string;
 	protocolVersion: 2;
-	features: { hooksHttp: boolean; sidecar: boolean };
+	features: { hooksHttp: boolean };
 }
 
 export interface ControlPlaneSend {
@@ -500,8 +485,10 @@ export type SessionBackendConfig =
 			kind: 'asp';
 			/** Harness to use (e.g., 'agent-sdk', 'pi-sdk'). Required for ASP. */
 			harness: AspHarnessId;
-			/** Model identifier (free-form string, e.g., 'api/opus-4-5', 'claude/sonnet-4-5'). */
+			/** Model identifier (e.g., 'opus', 'sonnet', 'haiku'). */
 			model?: string;
+			/** ASP target name from asp-targets.toml (e.g., 'dev', 'production'). */
+			aspTarget: string;
 	  }
 	| { kind: 'mock' }
 	| {
@@ -514,52 +501,13 @@ export type SessionBackendConfig =
 			loop?: boolean;
 	  };
 
-export interface MasterConfig {
-	/** Model for Master pi-session. Default: claude-3-haiku-20240307 */
-	model?: string;
-	/** Provider for Master model. Default: anthropic */
-	provider?: string;
-	/** Max tokens for Master responses. Default: 1024 */
-	maxTokens?: number;
-	/** Custom system prompt for Master */
-	systemPrompt?: string;
-}
-
-export type MasterAction = 'respond' | 'escalate' | 'mixed';
-
-export interface MasterDecision {
-	action: MasterAction;
-	message: string;
-	escalation?: {
-		prompt: string;
-		conversationContext?: string;
-	};
-	handledIndices?: number[];
-}
-
-export interface SidecarConfig {
-	enabled: boolean;
-	mode: 'rules' | 'llm' | 'hybrid';
-	triageModel?: string;
-	alwaysHandlePatterns?: string[];
-	neverHandlePatterns?: string[];
-	/** Configuration for Master pi-session (Phase 1+) */
-	master?: MasterConfig;
-}
-
-export interface PersonaConfig {
-	master?: Persona;
-	blaster?: Persona;
-}
-
 /**
  * Project configuration.
  *
  * Projects own:
  * - rootDir: working directory for sessions
- * - agentSpaces: composable expertise modules to merge at runtime
- * - sessionBackend: default backend configuration
- * - code: inline skills/hooks/tools (for advanced use cases)
+ * - sessionBackend: default backend configuration (includes aspTarget)
+ * - persona: single project persona
  */
 export interface ProjectConfig {
 	projectId: ProjectId;
@@ -567,33 +515,8 @@ export interface ProjectConfig {
 	createdAt: number;
 	permissionPolicy?: PermissionPolicy;
 	sessionBackend?: SessionBackendConfig;
-	personas?: PersonaConfig;
-	sidecar?: SidecarConfig;
-	/**
-	 * Composable space references. When multiple spaces are specified, they are
-	 * merged at runtime with later spaces taking precedence for conflicts.
-	 * Example: ["space:rex@stable", "space:tools@^1.0.0"]
-	 */
-	agentSpaces?: string[];
-	/**
-	 * Passthrough to an asp-targets.toml target. When set, loads space refs
-	 * from the specified target instead of using agentSpaces directly.
-	 * If both aspTarget and agentSpaces are set, aspTarget takes precedence.
-	 */
-	aspTarget?: {
-		/** Target name from asp-targets.toml (e.g., "dev", "production") */
-		targetName: string;
-	};
-	/** Inline code: skills, hooks, and tools embedded in the project. */
-	code: {
-		skills: ProjectSkillCode[];
-		hooks: ProjectHookCode[];
-		tools: ProjectToolCode[];
-	};
-
-	// WRKQ workspace fields (optional)
-	/** Path to wrkq SQLite database (e.g., /path/to/project/.wrkq/wrkq.db) */
-	wrkqDbPath?: string;
+	/** Single persona for the project. */
+	persona?: Persona;
 	/** Whether this workspace is enabled for wrkq operations (default: true) */
 	wrkqEnabled?: boolean;
 	/** Display name for wrkq UI (defaults to projectId if not set) */
@@ -604,7 +527,7 @@ export interface ProjectConfig {
  * Binding links a gateway conversation to a project.
  *
  * Bindings are simple routing rules - they just point to a projectId.
- * All session configuration (agentSpaces, rootDir, sessionBackend) lives on the Project.
+ * All session configuration (rootDir, sessionBackend) lives on the Project.
  */
 export interface Binding {
 	bindingId: string;
@@ -619,6 +542,9 @@ export interface Binding {
 	sessionBackend?: SessionBackendConfig;
 	/** Optional sessionId for threaded sessions. When present, binds conversation to specific session. */
 	sessionId?: SessionId;
+	/** Controls rendering verbosity. When false, only the final assistant response text is shown.
+	 *  Default (undefined/true): show tool calls, streaming progress, status lines. */
+	verbose?: boolean;
 	createdAt: number;
 }
 
@@ -981,42 +907,6 @@ export interface SessionStatus {
 	active?: SessionRuntimeBinding;
 }
 
-/**
- * Status of Blaster (the full agent) for Master's awareness.
- * Used by Master to answer "what are you working on?" questions.
- */
-export interface BlasterStatus {
-	/** Session health info */
-	session: {
-		healthy: boolean;
-		projectId: ProjectId;
-	};
-	/** Active run info (if any) */
-	activeRun?: {
-		runId: RunId;
-		state: RunStatus;
-		/** Original user prompt that started this run */
-		prompt: string;
-		startedAt: number;
-		/** How long the run has been active */
-		durationMs: number;
-		/** Tools used so far in this run */
-		toolsUsed: string[];
-		/** Latest assistant message preview */
-		lastMessage?: string;
-	};
-	/** Recent completed runs (last 5) */
-	recentRuns: Array<{
-		runId: RunId;
-		/** Original prompt */
-		prompt: string;
-		/** Final outcome */
-		outcome: 'completed' | 'failed' | 'cancelled';
-		completedAt: number;
-		durationMs: number;
-	}>;
-}
-
 export interface SessionBackend {
 	/**
 	 * Ensure the backend is started for a project.
@@ -1150,23 +1040,4 @@ export type LedgerEvent =
 			projectId: ProjectId;
 			action: 'create' | 'update' | 'delete' | 'enable' | 'disable';
 			codeId: string;
-	  }
-	| {
-			t: number;
-			k: 'master.decision';
-			projectId: ProjectId;
-			action: MasterAction;
-			inputLength: number;
-			hasEscalation: boolean;
-			batchMode?: boolean;
-			batchSize?: number;
-			latencyMs?: number;
-	  }
-	| { t: number; k: 'master.hold'; projectId: ProjectId; queueLength: number }
-	| {
-			t: number;
-			k: 'master.batch';
-			projectId: ProjectId;
-			batchSize: number;
-			combinedEscalation: boolean;
 	  };

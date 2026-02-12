@@ -22,6 +22,7 @@ export function ProjectSettingsTab({ project, onUpdated, autoEdit }: ProjectSett
 		backendKind: 'asp' as SessionBackendKind,
 		harness: '',
 		model: '',
+		aspTarget: '',
 		playbackRecordingId: '',
 		playbackSpeed: '',
 		playbackMaxDelayMs: '',
@@ -42,6 +43,8 @@ export function ProjectSettingsTab({ project, onUpdated, autoEdit }: ProjectSett
 			backendKind: project.sessionBackend?.kind || 'asp',
 			harness: project.sessionBackend?.kind === 'asp' ? project.sessionBackend.harness : '',
 			model: project.sessionBackend?.kind === 'asp' ? project.sessionBackend.model || '' : '',
+			aspTarget:
+				project.sessionBackend?.kind === 'asp' ? project.sessionBackend.aspTarget || '' : '',
 			playbackRecordingId:
 				project.sessionBackend?.kind === 'playback' ? project.sessionBackend.recordingId : '',
 			playbackSpeed:
@@ -93,6 +96,10 @@ export function ProjectSettingsTab({ project, onUpdated, autoEdit }: ProjectSett
 				toast.error('Harness is required for ASP sessions');
 				return;
 			}
+			if (editForm.backendKind === 'asp' && !editForm.aspTarget.trim()) {
+				toast.error('ASP target is required for ASP sessions');
+				return;
+			}
 			if (editForm.backendKind === 'playback' && !editForm.playbackRecordingId) {
 				toast.error('Recording ID is required for playback sessions');
 				return;
@@ -130,6 +137,7 @@ export function ProjectSettingsTab({ project, onUpdated, autoEdit }: ProjectSett
 							kind: 'asp' as const,
 							harness: editForm.harness,
 							model: editForm.model || undefined,
+							aspTarget: editForm.aspTarget.trim(),
 						}
 					: editForm.backendKind === 'playback'
 						? {
@@ -215,13 +223,24 @@ export function ProjectSettingsTab({ project, onUpdated, autoEdit }: ProjectSett
 								)}
 						</div>
 						<div>
+							<label className="block text-sm font-medium mb-2">ASP Target</label>
+							<input
+								type="text"
+								value={editForm.aspTarget}
+								onChange={(e) => setEditForm({ ...editForm, aspTarget: e.target.value })}
+								placeholder="dev"
+								className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
+								disabled={!isEditing}
+							/>
+						</div>
+						<div>
 							<label className="block text-sm font-medium mb-2">Model</label>
 							<input
 								type="text"
 								list="asp-model-options"
 								value={editForm.model}
 								onChange={(e) => setEditForm({ ...editForm, model: e.target.value })}
-								placeholder="api/opus-4-5"
+								placeholder="opus"
 								className="w-full px-3 py-2 text-sm bg-input border border-border rounded-md focus:outline-none focus:ring-2 focus:ring-ring font-mono"
 								disabled={!isEditing}
 							/>

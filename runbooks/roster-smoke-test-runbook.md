@@ -38,7 +38,7 @@ curl -s "$BASE/admin/projects/$PROJECT" -H "$TOKEN" | jq '.sessionBackend'
 {
   "kind": "asp",
   "harness": "agent-sdk",
-  "model": "opus-4-5"
+  "model": "opus"
 }
 ```
 
@@ -47,7 +47,7 @@ If using legacy `kind: "agent-sdk"`, update the project:
 curl -s -X PATCH "$BASE/admin/projects/$PROJECT" \
   -H "$TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"sessionBackend":{"kind":"asp","harness":"agent-sdk","model":"opus-4-5"}}'
+  -d '{"sessionBackend":{"kind":"asp","harness":"agent-sdk","model":"opus"}}'
 ```
 
 2. Verify ASP targets exist in project directory:
@@ -89,7 +89,7 @@ Each role has a default `aspTarget` that determines which skills are loaded:
 Roster members can override defaults via:
 - `persona` - Agent persona identifier (e.g., "hannibal", "faceman")
 - `agentTarget` - ASP target name that loads specific skills
-- `model` - Model to use (haiku, sonnet, opus, opus-4-5)
+- `model` - Model to use (haiku, sonnet, opus)
 - `backendKind` - Backend type (asp, mock, playback)
 
 ### Session Binding
@@ -303,7 +303,7 @@ curl -s -X POST "$BASE/admin/work-items/$WORK_ITEM_ID/roster/members" \
     "roleName": "implementer",
     "persona": "faceman",
     "agentTarget": "implementer",
-    "model": "opus-4-5"
+    "model": "opus"
   }' | jq .
 ```
 
@@ -319,7 +319,7 @@ curl -s -X POST "$BASE/admin/work-items/$WORK_ITEM_ID/roster/members" \
         "roleName": "implementer",
         "persona": "faceman",
         "agentTarget": "implementer",
-        "model": "opus-4-5",
+        "model": "opus",
         "session": { "activeSessionId": null },
         "state": "active"
       }
@@ -819,7 +819,7 @@ Project has legacy `kind: "agent-sdk"` instead of `kind: "asp"`. Update the proj
 curl -s -X PATCH "$BASE/admin/projects/$PROJECT" \
   -H "$TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"sessionBackend":{"kind":"asp","harness":"agent-sdk","model":"opus-4-5"}}'
+  -d '{"sessionBackend":{"kind":"asp","harness":"agent-sdk","model":"opus"}}'
 ```
 
 ### "Work item or roster not found"

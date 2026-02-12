@@ -139,7 +139,7 @@ export class GatewayServer {
 		const payload: ControlPlaneHello = {
 			serverId: this.serverId,
 			protocolVersion: 2,
-			features: { hooksHttp: true, sidecar: true },
+			features: { hooksHttp: true },
 		};
 		this.sendToGateway(gatewayId, {
 			v: 1,

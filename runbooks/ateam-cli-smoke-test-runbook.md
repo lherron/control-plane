@@ -607,7 +607,7 @@ The `SMOKE_ID` pattern (`SMOKE-<timestamp>`) works well for:
 
 1. **Claims 500 error**: The `claim acquire` command returns internal server errors even after `chat sync`. This appears to be a backend issue, not a CLI issue. Investigation needed in control-plane server code.
 
-2. **Model used**: Tests ran against `claude-opus-4-5-20251101` (the project's configured model). Simpler models like `sonnet` may be faster for smoke testing.
+2. **Model used**: Tests ran against the project's configured model (`opus`). Simpler models like `sonnet` may be faster for smoke testing.
 
 ### What the Tests Actually Verified
 

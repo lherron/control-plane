@@ -4,9 +4,7 @@ import { registerAdminAgentchatRoutes } from './admin-router/agentchat.js';
 import { registerAdminAspRoutes } from './admin-router/asp.js';
 import { registerAdminBindingRoutes } from './admin-router/bindings.js';
 import { registerAdminGatewayRoutes } from './admin-router/gateways.js';
-import { registerAdminMaterializerRoutes } from './admin-router/materializer.js';
 import { registerAdminMediaRoutes } from './admin-router/media.js';
-import { registerAdminProjectCodeRoutes } from './admin-router/project-code.js';
 import { registerAdminProjectRosterRoutes } from './admin-router/project-rosters.js';
 import { registerAdminProjectRoutes } from './admin-router/projects.js';
 import { registerAdminRalphRoutes } from './admin-router/ralph.js';
@@ -31,8 +29,6 @@ export function createAdminRouter(deps: AdminRouterDeps): Router {
 	registerAdminProjectRosterRoutes(router, deps);
 	registerAdminSpecsRoutes(router, deps);
 	registerAdminRalphRoutes(router, deps);
-	registerAdminProjectCodeRoutes(router, deps);
-	registerAdminMaterializerRoutes(router, deps);
 	registerAdminBindingRoutes(router, deps);
 	registerAdminAspRoutes(router, deps);
 	registerAdminSessionRoutes(router, deps);

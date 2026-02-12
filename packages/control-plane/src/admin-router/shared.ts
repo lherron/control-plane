@@ -1,16 +1,18 @@
-import { BindingSchema, SessionBackendConfigSchema, createLogger } from '@lherron/shared';
+import {
+	BindingSchema,
+	PersonaSchema,
+	SessionBackendConfigSchema,
+	createLogger,
+} from '@lherron/shared';
 import type { SessionBackendKind, SessionRecord } from '@lherron/shared';
 import type { Response } from 'express';
 import type { ZodError } from 'zod';
 import { z } from 'zod';
 import type { AgentchatBridge } from '../agentchat/bridge.js';
-import type { CatalogIntegrityChecker } from '../catalog-integrity.js';
 import type { WrkqIndexServiceDb } from '../db/repositories/wrkq-index-service.js';
 import type { EventHub } from '../event-hub.js';
 import type { GatewayConnection, GatewayServer } from '../gateway-server.js';
 import type { Ledger } from '../ledger.js';
-import type { ProjectCodeMaterializer } from '../project-code-materializer.js';
-import type { ProjectCodeStore } from '../project-code-store.js';
 import type { IRecordingsRepository } from '../recordings/types.js';
 import type {
 	IMediaRepository,
@@ -52,11 +54,8 @@ export interface AdminRouterDeps {
 	sessionRepo: ISessionRepository;
 	eventHub: EventHub;
 	getConnectedGateways: () => GatewayConnection[];
-	projectCodeStore: ProjectCodeStore;
 	sessionBackends: SessionBackendRouter;
 	runtimePatches: RuntimePatchStore;
-	projectMaterializer: ProjectCodeMaterializer;
-	integrityChecker: CatalogIntegrityChecker;
 	wrkqIndex?: WrkqIndexServiceDb;
 	projectRosters?: IProjectRosterRepository;
 	specsRepo?: ISpecsRepository;
@@ -100,68 +99,8 @@ export const normalizeSpaceBody = (body: Record<string, unknown>) => {
 	return projectId ? { ...body, projectId } : body;
 };
 
-const LegacyPermissionPolicySchema = z.discriminatedUnion('mode', [
-	z.object({ mode: z.literal('ask') }),
-	z.object({ mode: z.literal('auto-allow') }),
-	z.object({ mode: z.literal('acceptlist'), allow: z.array(z.string()) }),
-]);
-
 const PermissionPolicySchema = z
-	.union([
-		z.object({ alwaysAllowTools: z.array(z.string()).optional() }),
-		LegacyPermissionPolicySchema,
-	])
-	.transform((value) => {
-		if ('mode' in value) {
-			if (value.mode === 'auto-allow') {
-				return { alwaysAllowTools: ['*'] };
-			}
-			if (value.mode === 'acceptlist') {
-				return { alwaysAllowTools: value.allow };
-			}
-			return { alwaysAllowTools: [] };
-		}
-		return value;
-	})
-	.optional();
-
-const PersonaSchema = z.object({
-	id: z.string(),
-	displayName: z.string(),
-	avatarUrl: z.string().optional(),
-});
-
-const PersonaConfigSchema = z
-	.object({
-		master: PersonaSchema.optional(),
-		blaster: PersonaSchema.optional(),
-	})
-	.optional();
-
-const MasterConfigSchema = z
-	.object({
-		model: z.string().optional(),
-		provider: z.string().optional(),
-		maxTokens: z.number().optional(),
-		systemPrompt: z.string().optional(),
-	})
-	.optional();
-
-const SidecarConfigSchema = z
-	.object({
-		enabled: z.boolean(),
-		mode: z.enum(['rules', 'llm', 'hybrid']),
-		triageModel: z.string().optional(),
-		alwaysHandlePatterns: z.array(z.string()).optional(),
-		neverHandlePatterns: z.array(z.string()).optional(),
-		master: MasterConfigSchema.optional(),
-	})
-	.optional();
-
-const AspTargetSchema = z
-	.object({
-		targetName: z.string(),
-	})
+	.object({ alwaysAllowTools: z.array(z.string()).optional() })
 	.optional();
 
 export const CreateSpaceSchema = z.object({
@@ -169,12 +108,8 @@ export const CreateSpaceSchema = z.object({
 	rootDir: z.string({ required_error: 'rootDir is required' }),
 	sessionBackend: SessionBackendConfigSchema.optional(),
 	permissionPolicy: PermissionPolicySchema,
-	agentSpaces: z.array(z.string()).optional(),
-	aspTarget: AspTargetSchema,
-	personas: PersonaConfigSchema,
-	sidecar: SidecarConfigSchema,
+	persona: PersonaSchema.optional(),
 	// WRKQ workspace fields
-	wrkqDbPath: z.string().optional(),
 	wrkqEnabled: z.boolean().optional(),
 	wrkqDisplayName: z.string().optional(),
 });
@@ -183,12 +118,8 @@ export const UpdateSpaceSchema = z.object({
 	rootDir: z.string().optional(),
 	sessionBackend: SessionBackendConfigSchema.optional(),
 	permissionPolicy: PermissionPolicySchema,
-	agentSpaces: z.array(z.string()).optional(),
-	aspTarget: AspTargetSchema,
-	personas: PersonaConfigSchema,
-	sidecar: SidecarConfigSchema,
+	persona: PersonaSchema.optional(),
 	// WRKQ workspace fields
-	wrkqDbPath: z.string().optional(),
 	wrkqEnabled: z.boolean().optional(),
 	wrkqDisplayName: z.string().optional(),
 });
@@ -211,16 +142,6 @@ export const CreateBindingSchema = z.object({
 			message: 'projectId required (spaceId deprecated)',
 			path: ['projectId'],
 		}),
-});
-
-export const MaterializeSchema = z.object({
-	outputDir: z.string().optional(),
-});
-
-export const DematerializeSchema = z.object({
-	inputDir: z.string().optional(),
-	deleteMissing: z.boolean().optional(),
-	actor: z.string().optional(),
 });
 
 export const SendMessageSchema = z.object({
@@ -287,23 +208,27 @@ export async function resolveRunSession(
 			return { ok: false, status: 400, error: `Unsupported backendKind: ${backendKind}` };
 		}
 
+		const project = deps.registry.getProject(options.projectId);
+		const defaultAspTargetName =
+			project?.sessionBackend?.kind === 'asp' ? project.sessionBackend.aspTarget : undefined;
+		const aspTargetName = sessionReq?.aspTargetName ?? defaultAspTargetName;
+
 		// Require aspTargetName for ASP backend
-		if (backendKind === 'asp' && !sessionReq?.aspTargetName) {
+		if (backendKind === 'asp' && !aspTargetName) {
 			return {
 				ok: false,
 				status: 400,
-				error:
-					'aspTargetName is required for ASP backend sessions. Specify session.aspTargetName in the request.',
+				error: 'aspTargetName is required for ASP backend sessions.',
 			};
 		}
 
 		const backendConfig: SessionRecord['backend'] | undefined =
-			options.maxTurns || sessionReq?.model || sessionReq?.aspTargetName
+			options.maxTurns || sessionReq?.model || aspTargetName
 				? {
 						config: {
 							...(options.maxTurns ? { maxTurns: options.maxTurns } : {}),
 							...(sessionReq?.model ? { model: sessionReq.model } : {}),
-							...(sessionReq?.aspTargetName ? { aspTargetName: sessionReq.aspTargetName } : {}),
+							...(aspTargetName ? { aspTargetName } : {}),
 						},
 					}
 				: undefined;
@@ -361,7 +286,8 @@ export async function resolveRunSession(
 
 		const sorted = [...latestRuns.values()].sort((a, b) => b.createdAt - a.createdAt);
 		const latest = sorted[0];
-		if (!latest || latest.status !== 'completed') {
+		const terminalStatuses = new Set(['completed', 'cancelled', 'failed']);
+		if (!latest || !terminalStatuses.has(latest.status)) {
 			return {
 				ok: false,
 				status: 409,

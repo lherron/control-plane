@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type {
-	BlasterStatus,
 	GatewayId,
 	LedgerEvent,
 	Message,
@@ -103,7 +102,6 @@ export class RunManager {
 	// Track current turn ID per run for event correlation
 	private readonly turnIds = new Map<RunId, string>();
 	private readonly assistantDrafts = new Map<RunId, string>();
-	private onRunCompletedCallback?: (projectId: ProjectId) => Promise<void>;
 	private readonly promptComposer: PromptComposer;
 	private readonly runStarter: RunStarter;
 	private readonly hookEventHandler: HookEventHandler;
@@ -196,86 +194,6 @@ export class RunManager {
 		return this.store.getRunDetail(runId);
 	}
 
-	setOnRunCompleted(callback: (projectId: ProjectId) => Promise<void>): void {
-		this.onRunCompletedCallback = callback;
-	}
-
-	/**
-	 * Get Blaster status for a project, including active run and recent history.
-	 * Used by Master to answer "what are you working on?" questions.
-	 */
-	async getBlasterStatus(projectId: ProjectId): Promise<BlasterStatus> {
-		const now = Date.now();
-		const activeRun = this.getActiveRun(projectId);
-
-		// Build active run info
-		let activeRunInfo: BlasterStatus['activeRun'];
-		if (activeRun) {
-			activeRunInfo = {
-				runId: activeRun.runId,
-				state: activeRun.status,
-				prompt: activeRun.input.content.slice(0, 200),
-				startedAt: activeRun.createdAt,
-				durationMs: now - activeRun.createdAt,
-				toolsUsed: (activeRun.toolHistory ?? []).map((t) => t.toolName),
-				lastMessage: activeRun.progress?.lastMessage,
-			};
-		}
-
-		// Collect recent completed runs across all sessions for this project
-		const recentRuns: BlasterStatus['recentRuns'] = [];
-		for (const [, completed] of this.store.completedEntries()) {
-			for (const run of completed) {
-				if (run.projectId === projectId && run.status !== 'running') {
-					recentRuns.push({
-						runId: run.runId,
-						prompt: run.input.content.slice(0, 200),
-						outcome: run.status as 'completed' | 'failed' | 'cancelled',
-						completedAt: run.completedAt ?? run.createdAt,
-						durationMs: (run.completedAt ?? now) - run.createdAt,
-					});
-				}
-			}
-		}
-
-		// Sort by completedAt descending and take top 5
-		recentRuns.sort((a, b) => b.completedAt - a.completedAt);
-		const topRecent = recentRuns.slice(0, 5);
-
-		// Query session backend for health status with timeout and error handling
-		let sessionHealthy = false;
-		try {
-			const statusPromise = this.deps.session.status(projectId);
-			const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000));
-			const sessionStatus = await Promise.race([statusPromise, timeoutPromise]);
-			if (sessionStatus === null) {
-				log.warn('session.health-check.timeout', {
-					message: 'Session backend health check timed out after 5s',
-					trace: { projectId },
-				});
-				sessionHealthy = false;
-			} else {
-				sessionHealthy = sessionStatus.healthy;
-			}
-		} catch (error) {
-			log.warn('session.health-check.failed', {
-				message: 'Session backend health check failed',
-				trace: { projectId },
-				err: { message: error instanceof Error ? error.message : String(error) },
-			});
-			sessionHealthy = false;
-		}
-
-		return {
-			session: {
-				healthy: sessionHealthy,
-				projectId,
-			},
-			activeRun: activeRunInfo,
-			recentRuns: topRecent,
-		};
-	}
-
 	/**
 	 * Cancel an active or queued run.
 	 * If no runId is provided, cancels the currently active run for the project.
@@ -357,7 +275,6 @@ export class RunManager {
 
 		// Start next queued run if any
 		this.maybeStartNext(projectId, resolvedSessionId);
-		this.notifyRunCompleted(projectId);
 
 		return {
 			success: true,
@@ -460,7 +377,7 @@ export class RunManager {
 				error: run.error,
 			});
 			this.maybeStartNext(projectId, resolvedSessionId);
-			this.notifyRunCompleted(projectId);
+
 			log.error('run.session-event.failed', {
 				message: 'Run failed from session event',
 				trace: { projectId, runId },
@@ -895,7 +812,7 @@ export class RunManager {
 							this.store.clearActive(key);
 							this.store.addCompleted(key, activeRun, MAX_COMPLETED_RUNS_PER_SESSION);
 							this.store.persistRun(activeRun);
-							this.notifyRunCompleted(projectId);
+
 							log.warn('run.terminal-activated.preempted-active', {
 								message: 'Preempted active run to enforce session serialization',
 								trace: { projectId, runId: activeRun.runId, sessionId: activeSessionId },
@@ -1070,7 +987,6 @@ export class RunManager {
 			);
 			this.store.clearActive(key);
 			this.maybeStartNext(projectId, sessionId);
-			this.notifyRunCompleted(projectId);
 		});
 	}
 
@@ -1105,7 +1021,6 @@ export class RunManager {
 			);
 			this.store.clearActive(key);
 			this.maybeStartNext(run.projectId, sessionId);
-			this.notifyRunCompleted(run.projectId);
 			return;
 		}
 		// Note: For blocking backends (ASP), run completion is handled by onSessionEvent
@@ -1180,17 +1095,6 @@ export class RunManager {
 		);
 	}
 
-	private notifyRunCompleted(projectId: ProjectId): void {
-		if (!this.onRunCompletedCallback) return;
-		this.onRunCompletedCallback(projectId).catch((error) => {
-			log.warn('run.onRunCompleted.failed', {
-				message: 'Run completion callback failed',
-				trace: { projectId },
-				err: { message: error instanceof Error ? error.message : String(error) },
-			});
-		});
-	}
-
 	private async completeRun(
 		projectId: ProjectId,
 		run: Run,
@@ -1231,7 +1135,6 @@ export class RunManager {
 			finalOutputPreview: run.finalOutput ? truncateText(run.finalOutput, 512).value : undefined,
 		});
 		this.maybeStartNext(projectId, sessionId);
-		this.notifyRunCompleted(projectId);
 	}
 
 	private appendWorkItemRunEvent(run: Run, type: string, payload: Record<string, unknown>): void {

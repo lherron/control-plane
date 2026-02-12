@@ -41,9 +41,7 @@ export async function renderToDiscord(
 		// Message doesn't exist - we'll send new messages instead
 	}
 
-	const actions = renderActionsToCustomIds(frame.projectId, frame.runId, frame.actions, {
-		prefix: 'blaster',
-	});
+	const actions = renderActionsToCustomIds(frame.projectId, frame.runId, frame.actions);
 
 	const buildComponents = () =>
 		actions.length > 0

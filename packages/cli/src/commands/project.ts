@@ -16,7 +16,6 @@ interface Project {
 		model?: string;
 		recordingId?: string;
 	};
-	agentSpaces?: string[];
 	createdAt?: number;
 	[key: string]: unknown; // Allow additional fields
 }

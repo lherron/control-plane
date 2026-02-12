@@ -51,3 +51,7 @@ compose = ["space:ui-concierge@dev", "space:defaults@dev"]
 description = "Spec writing architect for workboard"
 compose = ["space:defaults@dev", "space:praesidium-defaults@dev", "space:praesidium-architect@dev" ]
 yolo = true
+
+[targets.oracle]
+description = "Oracle for project Q&A"
+compose = ["space:defaults@stable"]

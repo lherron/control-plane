@@ -928,6 +928,7 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 
 		let command: string | null = null;
 		let invocationEnv: Record<string, string> | undefined;
+		const sessionBackendKind = sessionRecord?.backendKind ?? 'asp';
 
 		if (toolKind === 'shell') {
 			command = buildCommand({
@@ -943,79 +944,94 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 				return res.status(400).json({ error: 'Unable to build command for terminal launch' });
 			}
 		} else {
-			const spec = buildSpaceSpec(project, cpSessionInput?.aspTargetName);
-			if (!spec) {
-				return res
-					.status(400)
-					.json({ error: 'Project has no ASP target or agentSpaces configured' });
-			}
-			const frontend = toolKind === 'claude' ? 'claude-code' : 'codex-cli';
-			const interactionMode = 'interactive';
-			const continuation: AspContinuationRef | undefined =
-				resumeContinuationKey && aspProvider
-					? { provider: aspProvider, key: resumeContinuationKey }
-					: undefined;
-			const rawModelOverride =
-				cpSessionInput?.model ??
-				(project.sessionBackend?.kind === 'asp' ? project.sessionBackend.model : undefined);
-			const modelSource: ModelSource = cpSessionInput?.model
-				? 'explicit'
-				: project.sessionBackend?.kind === 'asp' && project.sessionBackend.model
-					? 'project'
-					: 'none';
-			const modelOverride = rawModelOverride
-				? normalizeCliModel(frontend, rawModelOverride)
-				: undefined;
-			const agentSpacesClient = createAgentSpacesClient();
-			const buildInvocationSpec = async (model?: string) => {
-				const result = await agentSpacesClient.buildProcessInvocationSpec({
-					cpSessionId: sessionRecord?.sessionId ?? '',
-					aspHome,
-					spec,
-					provider: aspProvider ?? 'anthropic',
-					frontend,
-					model,
-					interactionMode,
-					ioMode: 'pty',
-					continuation,
-					cwd: workingDirectory ?? project.rootDir,
-					env: finalEnv,
+			if (sessionBackendKind !== 'asp') {
+				command = buildCommand({
+					toolKind,
+					prompt: promptValue,
+					command: data.tool?.command,
+					keepOpen: data.keepOpen ?? true,
+					titleValue,
+					resumePolicy,
+					resumeContinuationKey,
 				});
-				return result.spec;
-			};
-
-			let invocationSpec;
-			try {
-				invocationSpec = await buildInvocationSpec(modelOverride);
-			} catch (error) {
-				if (modelOverride && modelSource !== 'explicit' && isModelNotSupportedError(error)) {
-					log.warn('terminal.launch-model-fallback', {
-						trace: { projectId: data.projectId },
-						data: { toolKind, modelOverride },
+				if (!command) {
+					return res.status(400).json({ error: 'Unable to build command for terminal launch' });
+				}
+			} else {
+				const spec = buildSpaceSpec(project, cpSessionInput?.aspTargetName);
+				if (!spec) {
+					return res
+						.status(400)
+						.json({ error: 'Project has no ASP target configured in sessionBackend' });
+				}
+				const frontend = toolKind === 'claude' ? 'claude-code' : 'codex-cli';
+				const interactionMode = 'interactive';
+				const continuation: AspContinuationRef | undefined =
+					resumeContinuationKey && aspProvider
+						? { provider: aspProvider, key: resumeContinuationKey }
+						: undefined;
+				const rawModelOverride =
+					cpSessionInput?.model ??
+					(project.sessionBackend?.kind === 'asp' ? project.sessionBackend.model : undefined);
+				const modelSource: ModelSource = cpSessionInput?.model
+					? 'explicit'
+					: project.sessionBackend?.kind === 'asp' && project.sessionBackend.model
+						? 'project'
+						: 'none';
+				const modelOverride = rawModelOverride
+					? normalizeCliModel(frontend, rawModelOverride)
+					: undefined;
+				const agentSpacesClient = createAgentSpacesClient();
+				const buildInvocationSpec = async (model?: string) => {
+					const result = await agentSpacesClient.buildProcessInvocationSpec({
+						cpSessionId: sessionRecord?.sessionId ?? '',
+						aspHome,
+						spec,
+						provider: aspProvider ?? 'anthropic',
+						frontend,
+						model,
+						interactionMode,
+						ioMode: 'pty',
+						continuation,
+						cwd: workingDirectory ?? project.rootDir,
+						env: finalEnv,
 					});
-					try {
-						invocationSpec = await buildInvocationSpec(undefined);
-					} catch (fallbackError) {
+					return result.spec;
+				};
+
+				let invocationSpec;
+				try {
+					invocationSpec = await buildInvocationSpec(modelOverride);
+				} catch (error) {
+					if (modelOverride && modelSource !== 'explicit' && isModelNotSupportedError(error)) {
+						log.warn('terminal.launch-model-fallback', {
+							trace: { projectId: data.projectId },
+							data: { toolKind, modelOverride },
+						});
+						try {
+							invocationSpec = await buildInvocationSpec(undefined);
+						} catch (fallbackError) {
+							const message =
+								fallbackError instanceof Error
+									? fallbackError.message
+									: 'Failed to build invocation spec';
+							return res.status(400).json({ error: message });
+						}
+					} else {
 						const message =
-							fallbackError instanceof Error
-								? fallbackError.message
-								: 'Failed to build invocation spec';
+							error instanceof Error ? error.message : 'Failed to build invocation spec';
 						return res.status(400).json({ error: message });
 					}
-				} else {
-					const message =
-						error instanceof Error ? error.message : 'Failed to build invocation spec';
-					return res.status(400).json({ error: message });
 				}
-			}
 
-			const baseCommand = invocationSpec.argv.map(shellQuote).join(' ');
-			command = buildCommandFromBase({
-				baseCommand,
-				keepOpen: data.keepOpen ?? true,
-				titleValue,
-			});
-			invocationEnv = invocationSpec.env;
+				const baseCommand = invocationSpec.argv.map(shellQuote).join(' ');
+				command = buildCommandFromBase({
+					baseCommand,
+					keepOpen: data.keepOpen ?? true,
+					titleValue,
+				});
+				invocationEnv = invocationSpec.env;
+			}
 		}
 
 		if (!command) {

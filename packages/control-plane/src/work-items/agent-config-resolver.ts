@@ -22,7 +22,10 @@ export function resolveAgentConfig(
 ): ResolvedAgentConfig {
 	const result: ResolvedAgentConfig = {};
 
-	const targetName = role?.agentConfig?.aspTarget ?? project.aspTarget?.targetName;
+	// Resolve aspTarget: role override > sessionBackend.aspTarget
+	const backendAspTarget =
+		project.sessionBackend?.kind === 'asp' ? project.sessionBackend.aspTarget : undefined;
+	const targetName = role?.agentConfig?.aspTarget ?? backendAspTarget;
 	if (targetName) {
 		result.aspTarget = {
 			targetName: targetName,

@@ -6,15 +6,11 @@ export interface ProjectConfig {
 	createdAt: string | number;
 	sessionBackend?: SessionBackendConfig;
 	permissionPolicy?: PermissionPolicy;
-	/**
-	 * Composable space names. When multiple spaces are specified, they are
-	 * merged at runtime with later spaces taking precedence for conflicts.
-	 */
-	agentSpaces?: string[];
-	aspTarget?: {
-		targetName: string;
+	persona?: {
+		id: string;
+		displayName: string;
+		avatarUrl?: string;
 	};
-	code?: ProjectCodeRegistry;
 }
 
 export type SessionBackendKind = 'asp' | 'mock' | 'playback';
@@ -24,6 +20,7 @@ export type SessionBackendConfig =
 			kind: 'asp';
 			harness: string;
 			model?: string;
+			aspTarget: string;
 	  }
 	| {
 			kind: 'mock';
@@ -44,7 +41,7 @@ export interface PermissionPolicy {
  * Binding links a gateway conversation to a project.
  *
  * Bindings are simple routing rules - they just point to a projectId.
- * All session configuration (agentSpaces, rootDir, sessionBackend) lives on the Project.
+ * All session configuration (rootDir, sessionBackend) lives on the Project.
  */
 export interface Binding {
 	bindingId: string;
@@ -56,6 +53,8 @@ export interface Binding {
 	sessionBackend?: SessionBackendConfig;
 	/** Optional sessionId for threaded sessions. */
 	sessionId?: string;
+	/** Whether this binding should render verbose streaming/tool output (default: true). */
+	verbose?: boolean;
 	createdAt: string | number;
 }
 
@@ -290,7 +289,7 @@ export interface ProjectDetail extends ProjectConfig {
 // Project Roster + Ask
 // =============================================================================
 
-export type RosterMemberModel = 'haiku' | 'sonnet' | 'opus' | 'opus-4-5';
+export type RosterMemberModel = 'haiku' | 'sonnet' | 'opus';
 
 export type RosterMemberBackendKind = 'asp' | 'mock' | 'playback';
 

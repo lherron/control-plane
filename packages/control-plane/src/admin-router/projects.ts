@@ -1,5 +1,4 @@
 import type { Router } from 'express';
-import { validateTarget } from 'spaces-config';
 import { getCanonicalWrkqDbPath } from '../services/wrkq-utils.js';
 import {
 	type AdminRouterDeps,
@@ -10,25 +9,6 @@ import {
 	withSpaceId,
 } from './shared.js';
 
-class AspTargetValidationError extends Error {
-	availableTargets?: string[];
-	constructor(message: string, availableTargets?: string[]) {
-		super(message);
-		this.name = 'AspTargetValidationError';
-		this.availableTargets = availableTargets;
-	}
-}
-
-async function validateAspTarget(rootDir: string, targetName: string): Promise<void> {
-	const result = await validateTarget(rootDir, targetName);
-	if (!result.valid) {
-		throw new AspTargetValidationError(
-			result.error ?? `Invalid ASP target: ${targetName}`,
-			result.availableTargets,
-		);
-	}
-}
-
 export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps): void {
 	router.get('/projects', (_req, res) => {
 		return res.json(deps.registry.listProjects().map(withSpaceId));
@@ -36,14 +16,15 @@ export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps
 
 	router.get('/projects/wrkq', (_req, res) => {
 		const canonicalDbPath = getCanonicalWrkqDbPath();
-		const wrkqProjects = deps.registry
-			.listProjects()
-			.filter((p) => p.wrkqEnabled !== false && (canonicalDbPath || p.wrkqDbPath));
+		if (!canonicalDbPath) {
+			return res.json({ workspaces: [] });
+		}
+		const wrkqProjects = deps.registry.listProjects().filter((p) => p.wrkqEnabled !== false);
 		const workspaces = wrkqProjects.map((p) => ({
 			id: p.projectId,
 			name: p.wrkqDisplayName || p.projectId,
 			root: p.rootDir,
-			dbPath: canonicalDbPath ?? p.wrkqDbPath ?? '',
+			dbPath: canonicalDbPath,
 			enabled: p.wrkqEnabled ?? true,
 		}));
 		return res.json({ workspaces });
@@ -59,40 +40,17 @@ export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps
 			rootDir,
 			sessionBackend,
 			permissionPolicy,
-			agentSpaces,
-			aspTarget,
-			personas,
-			sidecar,
-			wrkqDbPath,
+			persona,
 			wrkqEnabled,
 			wrkqDisplayName,
 		} = parseResult.data;
-
-		// Validate ASP target if provided
-		if (aspTarget?.targetName) {
-			try {
-				await validateAspTarget(rootDir, aspTarget.targetName);
-			} catch (error) {
-				if (error instanceof AspTargetValidationError) {
-					return res.status(400).json({
-						error: error.message,
-						availableTargets: error.availableTargets,
-					});
-				}
-				throw error;
-			}
-		}
 
 		const space = deps.registry.upsertProject({
 			projectId,
 			rootDir,
 			sessionBackend,
 			permissionPolicy,
-			agentSpaces,
-			aspTarget,
-			personas,
-			sidecar,
-			wrkqDbPath,
+			persona,
 			wrkqEnabled,
 			wrkqDisplayName,
 		});
@@ -135,40 +93,17 @@ export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps
 			rootDir,
 			sessionBackend,
 			permissionPolicy,
-			agentSpaces,
-			aspTarget,
-			personas,
-			sidecar,
-			wrkqDbPath,
+			persona,
 			wrkqEnabled,
 			wrkqDisplayName,
 		} = parseResult.data;
-
-		// Validate ASP target if provided
-		if (aspTarget?.targetName) {
-			try {
-				await validateAspTarget(rootDir, aspTarget.targetName);
-			} catch (error) {
-				if (error instanceof AspTargetValidationError) {
-					return res.status(400).json({
-						error: error.message,
-						availableTargets: error.availableTargets,
-					});
-				}
-				throw error;
-			}
-		}
 
 		const space = deps.registry.upsertProject({
 			projectId,
 			rootDir,
 			sessionBackend,
 			permissionPolicy,
-			agentSpaces,
-			aspTarget,
-			personas,
-			sidecar,
-			wrkqDbPath,
+			persona,
 			wrkqEnabled,
 			wrkqDisplayName,
 		});
@@ -197,45 +132,15 @@ export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps
 		if (!parseResult.success) {
 			return handleValidationError(res, parseResult.error);
 		}
-		const {
-			rootDir,
-			sessionBackend,
-			permissionPolicy,
-			agentSpaces,
-			aspTarget,
-			personas,
-			sidecar,
-			wrkqDbPath,
-			wrkqEnabled,
-			wrkqDisplayName,
-		} = parseResult.data;
-
-		// Validate ASP target if provided
-		if (aspTarget?.targetName) {
-			const effectiveRootDir = rootDir ?? existing.rootDir;
-			try {
-				await validateAspTarget(effectiveRootDir, aspTarget.targetName);
-			} catch (error) {
-				if (error instanceof AspTargetValidationError) {
-					return res.status(400).json({
-						error: error.message,
-						availableTargets: error.availableTargets,
-					});
-				}
-				throw error;
-			}
-		}
+		const { rootDir, sessionBackend, permissionPolicy, persona, wrkqEnabled, wrkqDisplayName } =
+			parseResult.data;
 
 		try {
 			const updated = deps.registry.updateProject(spaceId, {
 				...(rootDir ? { rootDir } : {}),
 				...(sessionBackend ? { sessionBackend } : {}),
 				...(permissionPolicy ? { permissionPolicy } : {}),
-				...(agentSpaces ? { agentSpaces } : {}),
-				...(aspTarget ? { aspTarget } : {}),
-				...(personas ? { personas } : {}),
-				...(sidecar ? { sidecar } : {}),
-				...(wrkqDbPath !== undefined ? { wrkqDbPath } : {}),
+				...(persona ? { persona } : {}),
 				...(wrkqEnabled !== undefined ? { wrkqEnabled } : {}),
 				...(wrkqDisplayName !== undefined ? { wrkqDisplayName } : {}),
 			});
@@ -262,16 +167,6 @@ export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps
 		return res.status(ok ? 204 : 404).end();
 	});
 
-	router.get('/projects/:projectId/integrity', async (req, res) => {
-		try {
-			const result = await deps.integrityChecker.checkProject(req.params.projectId);
-			return res.json(result);
-		} catch (error) {
-			const message = error instanceof Error ? error.message : 'Failed to check integrity';
-			return res.status(400).json({ error: message });
-		}
-	});
-
 	router.patch('/projects/:projectId', async (req, res) => {
 		const { projectId } = req.params;
 		const existing = deps.registry.getProject(projectId);
@@ -281,45 +176,15 @@ export function registerAdminProjectRoutes(router: Router, deps: AdminRouterDeps
 		if (!parseResult.success) {
 			return handleValidationError(res, parseResult.error);
 		}
-		const {
-			rootDir,
-			sessionBackend,
-			permissionPolicy,
-			agentSpaces,
-			aspTarget,
-			personas,
-			sidecar,
-			wrkqDbPath,
-			wrkqEnabled,
-			wrkqDisplayName,
-		} = parseResult.data;
-
-		// Validate ASP target if provided
-		if (aspTarget?.targetName) {
-			const effectiveRootDir = rootDir ?? existing.rootDir;
-			try {
-				await validateAspTarget(effectiveRootDir, aspTarget.targetName);
-			} catch (error) {
-				if (error instanceof AspTargetValidationError) {
-					return res.status(400).json({
-						error: error.message,
-						availableTargets: error.availableTargets,
-					});
-				}
-				throw error;
-			}
-		}
+		const { rootDir, sessionBackend, permissionPolicy, persona, wrkqEnabled, wrkqDisplayName } =
+			parseResult.data;
 
 		try {
 			const updated = deps.registry.updateProject(projectId, {
 				...(rootDir ? { rootDir } : {}),
 				...(sessionBackend ? { sessionBackend } : {}),
 				...(permissionPolicy ? { permissionPolicy } : {}),
-				...(agentSpaces ? { agentSpaces } : {}),
-				...(aspTarget ? { aspTarget } : {}),
-				...(personas ? { personas } : {}),
-				...(sidecar ? { sidecar } : {}),
-				...(wrkqDbPath !== undefined ? { wrkqDbPath } : {}),
+				...(persona ? { persona } : {}),
 				...(wrkqEnabled !== undefined ? { wrkqEnabled } : {}),
 				...(wrkqDisplayName !== undefined ? { wrkqDisplayName } : {}),
 			});

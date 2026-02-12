@@ -85,6 +85,7 @@ function buildSessionBackend(
 	model: string | undefined,
 	recordingId: string | undefined,
 	harness: string | undefined,
+	aspTarget: string | undefined,
 ): SessionBackendConfig | undefined {
 	if (!backend) {
 		return undefined;
@@ -103,13 +104,19 @@ function buildSessionBackend(
 		if (!harness) {
 			throw new Error("asp backend requires --harness <harness> (e.g., 'agent-sdk', 'pi-sdk')");
 		}
-		const config: SessionBackendConfig = { kind: 'asp', harness };
+		if (!aspTarget) {
+			throw new Error("asp backend requires --asp-target <target> (e.g., 'dev')");
+		}
+		const config: SessionBackendConfig = { kind: 'asp', harness, aspTarget };
 		if (model) config.model = model;
 		return config;
 	}
 
 	// Treat any other value as a harness ID for asp backend
-	const config: SessionBackendConfig = { kind: 'asp', harness: backend };
+	if (!aspTarget) {
+		throw new Error("asp harness backends require --asp-target <target> (e.g., 'dev')");
+	}
+	const config: SessionBackendConfig = { kind: 'asp', harness: backend, aspTarget };
 	if (model) config.model = model;
 	return config;
 }
@@ -122,21 +129,16 @@ space
 		'Session backend: mock, playback, or harness id (e.g., agent-sdk, pi-sdk)',
 	)
 	.option('--harness <harness>', "Harness for --backend asp (e.g., 'agent-sdk', 'pi-sdk')")
-	.option(
-		'--model <model>',
-		"Model identifier (free-form, e.g., 'api/opus-4-5', 'claude/sonnet-4-5')",
-	)
+	.option('--model <model>', "Model identifier (e.g., 'opus', 'sonnet', 'haiku')")
+	.option('--asp-target <target>', "ASP target (required for asp/harness backends, e.g., 'dev')")
 	.option('--recording <recordingId>', 'Recording id for playback backend')
-	.option(
-		'--agent-spaces <spaces>',
-		'Comma-separated list of agent spaces to compose (e.g., space:rex@stable,space:tools@^1.0.0)',
-	)
 	.action(async (rootDir, options) => {
 		const sessionBackend = buildSessionBackend(
 			options.backend,
 			options.model,
 			options.recording,
 			options.harness,
+			options.aspTarget,
 		);
 
 		const body: Record<string, unknown> = {
@@ -145,9 +147,6 @@ space
 		};
 
 		if (sessionBackend) body.sessionBackend = sessionBackend;
-		if (options.agentSpaces) {
-			body.agentSpaces = options.agentSpaces.split(',').map((s: string) => s.trim());
-		}
 
 		const created = await rexFetchJson<ProjectConfig>('/admin/projects', {
 			method: 'POST',
@@ -176,6 +175,7 @@ bind
 	.command('discord <guildId> <channelId> <projectId>')
 	.option('--thread <threadId>', 'Thread id')
 	.option('--gateway <gatewayId>', 'Gateway id (default: discord-main)', 'discord-main')
+	.option('--no-verbose', 'Only show final response (hide tool calls and progress)')
 	.action(async (guildId, channelId, projectId, options) => {
 		const binding: Binding = {
 			bindingId: randomUUID(),
@@ -187,6 +187,7 @@ bind
 				threadId: options.thread || undefined,
 			},
 			projectId,
+			...(options.verbose === false ? { verbose: false } : {}),
 			createdAt: Date.now(),
 		};
 

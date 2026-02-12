@@ -18,7 +18,6 @@ function createProject(overrides: Partial<ProjectConfig> = {}): ProjectConfig {
 		projectId: 'project-1',
 		rootDir: '/repo/project-1',
 		createdAt: 1,
-		code: { skills: [], hooks: [], tools: [] },
 		...overrides,
 	};
 }
@@ -34,7 +33,7 @@ function createRole(overrides: Partial<RoleDefinition> = {}): RoleDefinition {
 describe('resolveAgentConfig', () => {
 	test('uses role aspTarget when available', () => {
 		const project = createProject({
-			aspTarget: { targetName: 'dev' },
+			sessionBackend: { kind: 'asp', harness: 'agent-sdk', aspTarget: 'dev' },
 		});
 		const role = createRole({
 			roleName: 'implementer',
@@ -46,9 +45,9 @@ describe('resolveAgentConfig', () => {
 		assert.deepEqual(result.aspTarget, { targetName: 'implementer' });
 	});
 
-	test('falls back to project aspTarget when role has none', () => {
+	test('falls back to project session backend aspTarget when role has none', () => {
 		const project = createProject({
-			aspTarget: { targetName: 'dev' },
+			sessionBackend: { kind: 'asp', harness: 'agent-sdk', aspTarget: 'dev' },
 		});
 		const role = createRole({ roleName: 'reviewer' });
 
@@ -72,7 +71,12 @@ describe('resolveAgentConfig', () => {
 
 	test('role model override wins over project model', () => {
 		const project = createProject({
-			sessionBackend: { kind: 'asp', harness: 'agent-sdk', model: 'sonnet' },
+			sessionBackend: {
+				kind: 'asp',
+				harness: 'agent-sdk',
+				model: 'sonnet',
+				aspTarget: 'dev',
+			},
 		});
 		const role = createRole({
 			agentConfig: { model: 'opus' },
@@ -85,17 +89,22 @@ describe('resolveAgentConfig', () => {
 
 	test('pi project model is used when role does not override', () => {
 		const project = createProject({
-			sessionBackend: { kind: 'asp', harness: 'pi-sdk', model: 'claude-sonnet-4-5' },
+			sessionBackend: {
+				kind: 'asp',
+				harness: 'pi-sdk',
+				model: 'sonnet',
+				aspTarget: 'dev',
+			},
 		});
 
 		const result = resolveAgentConfig(project);
 
-		assert.equal(result.model, 'claude-sonnet-4-5');
+		assert.equal(result.model, 'sonnet');
 	});
 
 	test('backendKind prefers role override', () => {
 		const project = createProject({
-			sessionBackend: { kind: 'asp', harness: 'pi-sdk' },
+			sessionBackend: { kind: 'asp', harness: 'pi-sdk', aspTarget: 'dev' },
 		});
 		const role = createRole({
 			agentConfig: { backendKind: 'asp' },

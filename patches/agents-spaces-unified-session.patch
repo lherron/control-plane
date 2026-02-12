@@ -1183,7 +1183,7 @@ diff -ruN a/packages/execution/src/session/factory.ts b/packages/execution/src/s
 +  sessionId: string
 +  cwd: string
 +
-+  model?: 'haiku' | 'sonnet' | 'opus' | 'opus-4-5'
++  model?: 'haiku' | 'sonnet' | 'opus'
 +  allowedTools?: string[]
 +  plugins?: Array<{ type: 'local'; path: string }>
 +  systemPrompt?: string

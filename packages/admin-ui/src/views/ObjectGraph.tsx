@@ -23,14 +23,7 @@ import type {
 import { RefreshCw, Search, Share2, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-type GraphNodeType =
-	| 'gateway'
-	| 'binding'
-	| 'project'
-	| 'agent-space'
-	| 'session'
-	| 'run'
-	| 'wrkq-task';
+type GraphNodeType = 'gateway' | 'binding' | 'project' | 'session' | 'run' | 'wrkq-task';
 
 type GraphStatus =
 	| 'online'
@@ -102,7 +95,6 @@ const TYPE_ORDER: GraphNodeType[] = [
 	'gateway',
 	'binding',
 	'project',
-	'agent-space',
 	'session',
 	'run',
 	'wrkq-task',
@@ -112,7 +104,6 @@ const TYPE_LABELS: Record<GraphNodeType, string> = {
 	gateway: 'Gateway',
 	binding: 'Binding',
 	project: 'Project',
-	'agent-space': 'Agent Space',
 	session: 'Session',
 	run: 'Run',
 	'wrkq-task': 'WRKQ Task',
@@ -133,11 +124,6 @@ const TYPE_STYLES: Record<GraphNodeType, { border: string; bg: string; accent: s
 		border: 'border-primary/40',
 		bg: 'bg-primary/10',
 		accent: 'text-primary',
-	},
-	'agent-space': {
-		border: 'border-amber-500/40',
-		bg: 'bg-amber-500/10',
-		accent: 'text-amber-500',
 	},
 	session: {
 		border: 'border-emerald-500/40',
@@ -229,7 +215,6 @@ export function ObjectGraph() {
 		gateway: true,
 		binding: true,
 		project: true,
-		'agent-space': true,
 		session: true,
 		run: true,
 		'wrkq-task': true,
@@ -313,11 +298,6 @@ export function ObjectGraph() {
 						bindings.some((binding) => binding.gatewayId === gateway.gatewayId),
 					);
 
-		const agentSpaces = new Set<string>();
-		for (const project of selectedProjects) {
-			project.agentSpaces?.forEach((space) => agentSpaces.add(space));
-		}
-
 		let tasks = data.wrkq?.tasks ?? [];
 		if (linkedTasksOnly) {
 			tasks = tasks.filter((task) => task.cp_project_id || task.cp_run_id || task.cp_session_id);
@@ -343,7 +323,6 @@ export function ObjectGraph() {
 		const gatewayId = (id: string) => `gateway:${id}`;
 		const bindingId = (id: string) => `binding:${id}`;
 		const projectId = (id: string) => `project:${id}`;
-		const agentSpaceId = (name: string) => `agent-space:${name}`;
 		const sessionId = (id: string) => `session:${id}`;
 		const runId = (id: string) => `run:${id}`;
 		const taskId = (id: string) => `wrkq-task:${id}`;
@@ -379,22 +358,6 @@ export function ObjectGraph() {
 				type: 'project',
 				label: project.projectId,
 				subtitle: project.rootDir,
-				meta: project.agentSpaces?.length ? `${project.agentSpaces.length} spaces` : undefined,
-			});
-		}
-
-		for (const space of agentSpaces) {
-			nodes.push({
-				id: agentSpaceId(space),
-				type: 'agent-space',
-				label: space,
-				subtitle: 'agent-space',
-			});
-		}
-
-		for (const project of selectedProjects) {
-			project.agentSpaces?.forEach((space) => {
-				addEdge(projectId(project.projectId), agentSpaceId(space), 'composes');
 			});
 		}
 

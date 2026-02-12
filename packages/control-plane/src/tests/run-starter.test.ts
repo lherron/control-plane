@@ -37,8 +37,12 @@ describe('RunStarter', () => {
 			projectId: 'project-model-override',
 			rootDir: '/tmp/project-model-override',
 			createdAt: 1,
-			code: { skills: [], hooks: [], tools: [] },
-			sessionBackend: { kind: 'asp', harness: 'agent-sdk', model: 'sonnet' },
+			sessionBackend: {
+				kind: 'asp',
+				harness: 'agent-sdk',
+				model: 'sonnet',
+				aspTarget: 'dev',
+			},
 		};
 
 		const session: SessionRecord = {

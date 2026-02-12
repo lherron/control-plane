@@ -20,7 +20,7 @@ STATE_DIR="$HOME/praesidium/var/state/control-plane"  # Session logs location
 Verify project uses ASP backend:
 ```bash
 curl -s "$BASE/admin/projects/$PROJECT" -H "$TOKEN" | jq '.sessionBackend'
-# Should show: { "kind": "asp", "harness": "agent-sdk", "model": "opus-4-5" }
+# Should show: { "kind": "asp", "harness": "agent-sdk", "model": "opus" }
 ```
 
 ---

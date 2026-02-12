@@ -64,8 +64,10 @@ export const SessionBackendConfigSchema = z.discriminatedUnion('kind', [
 		kind: z.literal('asp'),
 		/** Harness to use (e.g., 'agent-sdk', 'pi-sdk'). Required for ASP. */
 		harness: z.string(),
-		/** Model identifier (free-form string, e.g., 'api/opus-4-5', 'claude/sonnet-4-5'). */
+		/** Model identifier (e.g., 'opus', 'sonnet', 'haiku'). */
 		model: z.string().optional(),
+		/** ASP target name from asp-targets.toml. */
+		aspTarget: z.string(),
 	}),
 	z.object({ kind: z.literal('mock') }),
 	z.object({
@@ -87,6 +89,8 @@ export const BindingSchema = z.object({
 	sessionBackend: SessionBackendConfigSchema.optional(),
 	/** Optional sessionId for threaded sessions. */
 	sessionId: z.string().optional(),
+	/** Controls rendering verbosity. When false, only final response is shown. */
+	verbose: z.boolean().optional(),
 	createdAt: z.number(),
 });
 
@@ -119,7 +123,7 @@ export const BindingListSchema = z.object({}).strict();
 export const ControlPlaneHelloSchema = z.object({
 	serverId: z.string(),
 	protocolVersion: z.literal(2),
-	features: z.object({ hooksHttp: z.boolean(), sidecar: z.boolean() }),
+	features: z.object({ hooksHttp: z.boolean() }),
 });
 
 export const ControlPlaneSendSchema = z.object({
@@ -131,15 +135,6 @@ export const ControlPlaneSendSchema = z.object({
 
 export const ControlPlaneDeleteSchema = z.object({
 	ui: UiHandleSchema,
-});
-
-export const ControlPlaneSidecarResponseSchema = z.object({
-	projectId: z.string(),
-	ui: UiHandleSchema,
-	content: z.string(),
-	persona: PersonaSchema,
-	actions: z.array(RenderActionSchema).optional(),
-	inReplyTo: z.string().optional(),
 });
 
 export const ControlPlaneToastSchema = z.object({

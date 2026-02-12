@@ -545,7 +545,7 @@ export const GatewaySessionActionSchema = z.object({
 	projectId: z.string(),
 	runId: z.string().optional(),
 	actionId: z.string(),
-	source: z.enum(['agent', 'sidecar']).optional(),
+	source: z.literal('agent').optional(),
 	actor: z
 		.object({
 			userId: z.string().optional(),

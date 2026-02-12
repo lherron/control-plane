@@ -433,7 +433,7 @@ Written once per session file:
 Example:
 
 ```json
-{"type":"session","id":"<uuid>","timestamp":"2025-12-19T12:34:56.789Z","cwd":"/abs/path/to/space","provider":"anthropic","modelId":"claude-sonnet-4-5","thinkingLevel":"medium"}
+{"type":"session","id":"<uuid>","timestamp":"2025-12-19T12:34:56.789Z","cwd":"/abs/path/to/space","provider":"anthropic","modelId":"sonnet","thinkingLevel":"medium"}
 ```
 
 #### Message entries (`type: "message"`)
@@ -458,7 +458,7 @@ Examples (abridged):
 
 ```json
 {"type":"message","timestamp":"2025-12-19T12:35:01.000Z","message":{"role":"user","content":[{"type":"text","text":"Hello"}],"timestamp":1730000000000}}
-{"type":"message","timestamp":"2025-12-19T12:35:02.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Hi!"}],"api":"anthropic-messages","provider":"anthropic","model":"claude-sonnet-4-5","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1730000000123}}
+{"type":"message","timestamp":"2025-12-19T12:35:02.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Hi!"}],"api":"anthropic-messages","provider":"anthropic","model":"sonnet","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1730000000123}}
 {"type":"message","timestamp":"2025-12-19T12:35:03.000Z","message":{"role":"toolResult","toolCallId":"call_123","toolName":"bash","content":[{"type":"text","text":"..."}],"isError":false,"timestamp":1730000000456}}
 ```
 

@@ -36,10 +36,10 @@ export function getCanonicalWrkqDbPath(): string | null {
 export function resolveWrkqDbPath(project: ProjectConfig): string {
 	const canonical = getCanonicalWrkqDbPath();
 	if (canonical) return canonical;
-	if (project.wrkqEnabled === false || !project.wrkqDbPath) {
+	if (project.wrkqEnabled === false) {
 		throw new WrkqDbUnavailableError(`Project ${project.projectId} does not have WRKQ enabled`);
 	}
-	return project.wrkqDbPath;
+	throw new WrkqDbUnavailableError('WRKQ database is not configured (set CP_WRKQ_DB_PATH)');
 }
 
 export function getWrkqProject(registry: IProjectRepository, projectId: string): ProjectConfig {
@@ -52,9 +52,10 @@ export function getWrkqProject(registry: IProjectRepository, projectId: string):
 
 export function getWrkqEnabledProjects(registry: IProjectRepository): ProjectConfig[] {
 	const canonical = getCanonicalWrkqDbPath();
-	return registry
-		.listProjects()
-		.filter((p) => p.wrkqEnabled !== false && (canonical || p.wrkqDbPath));
+	if (!canonical) {
+		return [];
+	}
+	return registry.listProjects().filter((p) => p.wrkqEnabled !== false);
 }
 
 export function parseLabels(raw: unknown): string[] {
