@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import type {
 	AttachmentRef,
 	ContentBlock,
@@ -14,6 +15,7 @@ import type {
 	WorkItemRoleName,
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
+import { readTargetsToml } from 'spaces-config';
 
 const log = createLogger({ component: 'control-plane' });
 /**
@@ -323,6 +325,14 @@ function normalizeModelName(model: string | undefined): string | undefined {
 	return MODEL_NAME_ALIASES[model] ?? model;
 }
 
+function mergePrompts(primingPrompt: string | undefined, prompt: string): string {
+	const priming = typeof primingPrompt === 'string' ? primingPrompt.trim() : '';
+	const hasPrompt = prompt.trim().length > 0;
+	if (!priming) return prompt;
+	if (!hasPrompt) return priming;
+	return `${priming}\n\n${prompt}`;
+}
+
 /** Event emitter function type */
 export type EmitRexEvent = (
 	projectId: ProjectId,
@@ -538,6 +548,14 @@ export class AspClientBackend implements SessionBackend {
 		if (harness !== 'agent-sdk') {
 			throw new Error(`In-flight input is not supported for harness "${harness}"`);
 		}
+		const targetName = this.resolveAspTargetName(project, session);
+		const effectivePrompt = await this.applyTargetPrimingPrompt(
+			project,
+			targetName,
+			text,
+			opts.runId,
+			opts.sessionId,
+		);
 
 		const attachmentPaths = opts.attachments
 			?.filter((attachment) => attachment.kind === 'file' && attachment.url)
@@ -546,7 +564,7 @@ export class AspClientBackend implements SessionBackend {
 		await this.client.queueInFlightInput({
 			cpSessionId: opts.sessionId,
 			runId: opts.runId,
-			prompt: text,
+			prompt: effectivePrompt,
 			attachments: attachmentPaths,
 		});
 	}
@@ -598,13 +616,13 @@ export class AspClientBackend implements SessionBackend {
 
 		const session =
 			opts?.sessionId && this.deps.getSession ? this.deps.getSession(opts.sessionId) : undefined;
-
-		// Build SpaceSpec from project config
 		const sessionTargetName =
 			typeof session?.backend?.config?.aspTargetName === 'string'
 				? session.backend.config.aspTargetName
 				: undefined;
-		const overrideTargetName = opts?.aspTargetName ?? sessionTargetName;
+
+		// Build SpaceSpec from project config
+		const overrideTargetName = this.resolveAspTargetName(project, session, opts?.aspTargetName);
 
 		log.debug('asp.sendUserPrompt.buildSpec', {
 			message: 'Building SpaceSpec for run',
@@ -634,6 +652,16 @@ export class AspClientBackend implements SessionBackend {
 
 		// Resolve harness from options or project config
 		const harness = opts?.harness ?? this.resolveHarness(project, session);
+		const effectivePrompt =
+			harness === 'agent-sdk'
+				? await this.applyTargetPrimingPrompt(
+						project,
+						overrideTargetName,
+						text,
+						opts?.runId,
+						opts?.sessionId,
+					)
+				: text;
 
 		// Resolve model from options or project config, normalizing short names
 		const model = normalizeModelName(opts?.model) ?? this.resolveModel(project);
@@ -723,7 +751,7 @@ export class AspClientBackend implements SessionBackend {
 			continuation: cont,
 			cwd: project.rootDir,
 			env: opts?.env,
-			prompt: text,
+			prompt: effectivePrompt,
 			attachments: attachmentPaths,
 			callbacks: { onEvent },
 		});
@@ -861,6 +889,52 @@ export class AspClientBackend implements SessionBackend {
 			return config.harness;
 		}
 		return this.deps.config.defaultHarness ?? 'agent-sdk';
+	}
+
+	private resolveAspTargetName(
+		project: ProjectConfig,
+		session?: SessionRecord,
+		overrideTargetName?: string,
+	): string | undefined {
+		const sessionTargetName =
+			typeof session?.backend?.config?.aspTargetName === 'string'
+				? session.backend.config.aspTargetName
+				: undefined;
+		const projectTargetName =
+			project.sessionBackend?.kind === 'asp' ? project.sessionBackend.aspTarget : undefined;
+		return overrideTargetName ?? sessionTargetName ?? projectTargetName;
+	}
+
+	private async applyTargetPrimingPrompt(
+		project: ProjectConfig,
+		targetName: string | undefined,
+		prompt: string,
+		runId?: string,
+		sessionId?: SessionId,
+	): Promise<string> {
+		if (!targetName) return prompt;
+		const targetsPath = join(project.rootDir, 'asp-targets.toml');
+		try {
+			const manifest = await readTargetsToml(targetsPath);
+			const primingPrompt = manifest.targets[targetName]?.priming_prompt;
+			const mergedPrompt = mergePrompts(primingPrompt, prompt);
+			if (mergedPrompt !== prompt && primingPrompt?.trim()) {
+				log.debug('asp.priming_prompt.applied', {
+					message: 'Applied target priming prompt to user input',
+					trace: { projectId: project.projectId, runId, sessionId },
+					data: { targetName, targetsPath },
+				});
+			}
+			return mergedPrompt;
+		} catch (error) {
+			log.debug('asp.priming_prompt.unavailable', {
+				message: 'Failed to load target priming prompt; continuing with user input only',
+				trace: { projectId: project.projectId, runId, sessionId },
+				data: { targetName, targetsPath },
+				err: { message: error instanceof Error ? error.message : String(error) },
+			});
+			return prompt;
+		}
 	}
 
 	/**

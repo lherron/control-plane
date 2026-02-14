@@ -6,6 +6,9 @@
  */
 
 import assert from 'node:assert/strict';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import {
 	type AspAgentEvent,
@@ -15,7 +18,11 @@ import {
 	mapAspEventToRexEvent,
 } from '@lherron/session-agent-spaces';
 import type { ProjectConfig, RexSessionEvent, RunId, SessionRecord } from '@lherron/shared';
-import type { AgentSpacesClient, RunTurnNonInteractiveRequest } from 'agent-spaces';
+import type {
+	AgentSpacesClient,
+	RunTurnInFlightRequest,
+	RunTurnNonInteractiveRequest,
+} from 'agent-spaces';
 
 /** Helper to create base event fields required by all AgentEvent types */
 function baseEvent(): {
@@ -37,6 +44,24 @@ const baseProject: ProjectConfig = {
 	rootDir: '/home/user/myproject',
 	createdAt: Date.now(),
 };
+
+async function createProjectTargetsFile(opts?: {
+	targetName?: string;
+	primingPrompt?: string;
+}): Promise<string> {
+	const projectDir = await mkdtemp(join(tmpdir(), 'asp-priming-project-'));
+	const targetName = opts?.targetName ?? 'dev';
+	const primingPrompt = opts?.primingPrompt ?? 'Register with facilitator and send READY';
+	const toml = `schema = 1
+
+[targets.${targetName}]
+description = "test target"
+priming_prompt = """${primingPrompt}"""
+compose = ["space:agent-spaces-manager@dev"]
+`;
+	await writeFile(join(projectDir, 'asp-targets.toml'), toml, 'utf8');
+	return projectDir;
+}
 
 describe('mapAspEventToRexEvent', () => {
 	const projectId = 'test-project';
@@ -437,7 +462,7 @@ describe('AspClientBackend', () => {
 		...overrides,
 	});
 
-	const buildEventBase = (request: RunTurnNonInteractiveRequest) => ({
+	const buildEventBase = (request: { cpSessionId: string; runId: string }) => ({
 		ts: new Date().toISOString(),
 		seq: 1,
 		cpSessionId: request.cpSessionId,
@@ -483,7 +508,7 @@ describe('AspClientBackend', () => {
 		const events: RexSessionEvent[] = [];
 		const updates: Array<{ provider: string; key: string }> = [];
 		const client = makeClient({
-			runTurnNonInteractive: async (request: RunTurnNonInteractiveRequest) => {
+			runTurnInFlight: async (request: RunTurnInFlightRequest) => {
 				await request.callbacks.onEvent({
 					...buildEventBase(request),
 					type: 'state',
@@ -548,6 +573,40 @@ describe('AspClientBackend', () => {
 		assert.equal(nonInteractiveCalls, 0);
 	});
 
+	test('merges target priming_prompt into agent-sdk turn prompt', async () => {
+		const events: RexSessionEvent[] = [];
+		const projectDir = await createProjectTargetsFile({
+			targetName: 'dev',
+			primingPrompt: 'Register and send READY',
+		});
+		let capturedPrompt: string | undefined;
+		const client = makeClient({
+			runTurnInFlight: async (request) => {
+				capturedPrompt = request.prompt;
+				return {
+					provider: 'anthropic',
+					frontend: 'agent-sdk',
+					result: { success: true },
+				};
+			},
+		});
+		const project: ProjectConfig = {
+			...projectWithTarget,
+			rootDir: projectDir,
+		};
+
+		try {
+			const backend = createBackend({ client, events, project });
+			await backend.sendUserPrompt(baseProject.projectId, 'hello world', {
+				runId: 'run-priming-1',
+				sessionId: baseSession.sessionId,
+			});
+			assert.equal(capturedPrompt, 'Register and send READY\n\nhello world');
+		} finally {
+			await rm(projectDir, { recursive: true, force: true });
+		}
+	});
+
 	test('sendInFlightInput forwards queued prompt to ASP client', async () => {
 		const events: RexSessionEvent[] = [];
 		let queued:
@@ -576,6 +635,37 @@ describe('AspClientBackend', () => {
 		});
 	});
 
+	test('sendInFlightInput merges target priming_prompt before queueing', async () => {
+		const events: RexSessionEvent[] = [];
+		const projectDir = await createProjectTargetsFile({
+			targetName: 'dev',
+			primingPrompt: 'Facilitator bootstrap',
+		});
+		let queuedPrompt: string | undefined;
+		const client = makeClient({
+			queueInFlightInput: async (request) => {
+				queuedPrompt = request.prompt;
+				return { accepted: true, pendingTurns: 1 };
+			},
+		});
+		const project: ProjectConfig = {
+			...projectWithTarget,
+			rootDir: projectDir,
+		};
+
+		try {
+			const backend = createBackend({ client, events, project });
+			await backend.sendInFlightInput(baseProject.projectId, 'follow-up', {
+				sessionId: baseSession.sessionId,
+				runId: 'run-in-flight-priming',
+				deliveryMode: 'interrupt',
+			});
+			assert.equal(queuedPrompt, 'Facilitator bootstrap\n\nfollow-up');
+		} finally {
+			await rm(projectDir, { recursive: true, force: true });
+		}
+	});
+
 	test('interruptInFlight forwards interrupt request to ASP client', async () => {
 		const events: RexSessionEvent[] = [];
 		let interrupted: { cpSessionId: string; runId?: string; reason?: string } | undefined;
@@ -602,7 +692,7 @@ describe('AspClientBackend', () => {
 	test('emits continuation_key_observed event when key is first captured from event', async () => {
 		const events: RexSessionEvent[] = [];
 		const client = makeClient({
-			runTurnNonInteractive: async (request: RunTurnNonInteractiveRequest) => {
+			runTurnInFlight: async (request: RunTurnInFlightRequest) => {
 				await request.callbacks.onEvent({
 					...buildEventBase(request),
 					type: 'state',
@@ -646,7 +736,7 @@ describe('AspClientBackend', () => {
 	test('emits continuation_key_observed event when key is captured from response', async () => {
 		const events: RexSessionEvent[] = [];
 		const client = makeClient({
-			runTurnNonInteractive: async (request: RunTurnNonInteractiveRequest) => {
+			runTurnInFlight: async (request: RunTurnInFlightRequest) => {
 				// Event without continuation key
 				await request.callbacks.onEvent({
 					...buildEventBase(request),
@@ -692,7 +782,7 @@ describe('AspClientBackend', () => {
 		const events: RexSessionEvent[] = [];
 		const updates: Array<{ provider: string; key: string }> = [];
 		const client = makeClient({
-			runTurnNonInteractive: async (request: RunTurnNonInteractiveRequest) => {
+			runTurnInFlight: async (request: RunTurnInFlightRequest) => {
 				await request.callbacks.onEvent({
 					...buildEventBase(request),
 					type: 'state',
@@ -731,7 +821,7 @@ describe('AspClientBackend', () => {
 		};
 		let requestedContinuation: unknown;
 		const client = makeClient({
-			runTurnNonInteractive: async (request: RunTurnNonInteractiveRequest) => {
+			runTurnInFlight: async (request: RunTurnInFlightRequest) => {
 				requestedContinuation = request.continuation;
 				return {
 					provider: 'anthropic',
@@ -762,7 +852,7 @@ describe('AspClientBackend', () => {
 		const requests: Array<unknown> = [];
 		let callCount = 0;
 		const client = makeClient({
-			runTurnNonInteractive: async (request: RunTurnNonInteractiveRequest) => {
+			runTurnInFlight: async (request: RunTurnInFlightRequest) => {
 				requests.push(request.continuation);
 				callCount += 1;
 				if (callCount === 1) {

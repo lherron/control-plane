@@ -16,6 +16,7 @@
 	},
 	"dependencies": {
 		"@lherron/shared": "*",
-		"agent-spaces": "*"
+		"agent-spaces": "*",
+		"spaces-config": "*"
 	}
 }
