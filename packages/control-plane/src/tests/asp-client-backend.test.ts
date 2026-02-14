@@ -404,11 +404,18 @@ describe('AspClientBackend', () => {
 	};
 
 	const makeClient = (overrides: Partial<AgentSpacesClient> = {}): AgentSpacesClient => ({
+		runTurnInFlight: async () => ({
+			provider: 'anthropic',
+			frontend: 'agent-sdk',
+			result: { success: true },
+		}),
 		runTurnNonInteractive: async () => ({
 			provider: 'anthropic',
 			frontend: 'agent-sdk',
 			result: { success: true },
 		}),
+		queueInFlightInput: async () => ({ accepted: true, pendingTurns: 1 }),
+		interruptInFlightTurn: async () => {},
 		buildProcessInvocationSpec: async () => ({
 			spec: {
 				provider: 'anthropic',
@@ -506,6 +513,90 @@ describe('AspClientBackend', () => {
 		});
 
 		assert.deepEqual(updates, [{ provider: 'anthropic', key: 'ck-1' }]);
+	});
+
+	test('uses runTurnInFlight for agent-sdk harness', async () => {
+		const events: RexSessionEvent[] = [];
+		let inFlightCalls = 0;
+		let nonInteractiveCalls = 0;
+		const client = makeClient({
+			runTurnInFlight: async () => {
+				inFlightCalls += 1;
+				return {
+					provider: 'anthropic',
+					frontend: 'agent-sdk',
+					result: { success: true },
+				};
+			},
+			runTurnNonInteractive: async () => {
+				nonInteractiveCalls += 1;
+				return {
+					provider: 'anthropic',
+					frontend: 'pi-sdk',
+					result: { success: true },
+				};
+			},
+		});
+		const backend = createBackend({ client, events });
+
+		await backend.sendUserPrompt(baseProject.projectId, 'hello', {
+			runId: 'run-in-flight-1',
+			sessionId: baseSession.sessionId,
+		});
+
+		assert.equal(inFlightCalls, 1);
+		assert.equal(nonInteractiveCalls, 0);
+	});
+
+	test('sendInFlightInput forwards queued prompt to ASP client', async () => {
+		const events: RexSessionEvent[] = [];
+		let queued:
+			| { cpSessionId: string; runId: string; prompt: string; attachments?: string[] }
+			| undefined;
+		const client = makeClient({
+			queueInFlightInput: async (request) => {
+				queued = request;
+				return { accepted: true, pendingTurns: 1 };
+			},
+		});
+		const backend = createBackend({ client, events });
+
+		await backend.sendInFlightInput(baseProject.projectId, 'follow-up', {
+			sessionId: baseSession.sessionId,
+			runId: 'run-in-flight-2',
+			deliveryMode: 'interrupt',
+			attachments: [{ kind: 'file', url: '/tmp/input.txt' }],
+		});
+
+		assert.deepEqual(queued, {
+			cpSessionId: baseSession.sessionId,
+			runId: 'run-in-flight-2',
+			prompt: 'follow-up',
+			attachments: ['/tmp/input.txt'],
+		});
+	});
+
+	test('interruptInFlight forwards interrupt request to ASP client', async () => {
+		const events: RexSessionEvent[] = [];
+		let interrupted: { cpSessionId: string; runId?: string; reason?: string } | undefined;
+		const client = makeClient({
+			interruptInFlightTurn: async (request) => {
+				interrupted = request;
+			},
+		});
+		const backend = createBackend({ client, events });
+
+		await backend.interruptInFlight(baseProject.projectId, {
+			sessionId: baseSession.sessionId,
+			runId: 'run-in-flight-3',
+			reason: 'user_input',
+		});
+
+		assert.deepEqual(interrupted, {
+			cpSessionId: baseSession.sessionId,
+			runId: 'run-in-flight-3',
+			reason: 'user_input',
+		});
 	});
 
 	test('emits continuation_key_observed event when key is first captured from event', async () => {

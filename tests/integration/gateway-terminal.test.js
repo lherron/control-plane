@@ -26,6 +26,20 @@ async function waitForHealth(url, timeoutMs) {
 	}
 }
 
+async function waitForSessionEventType(client, type, timeoutMs = 5000) {
+	const start = Date.now();
+	for (;;) {
+		const elapsed = Date.now() - start;
+		if (elapsed > timeoutMs) {
+			throw new Error(`Timed out waiting for cp.session.event type=${type}`);
+		}
+		const [eventEnv] = await once(client, 'cp.session.event');
+		if (eventEnv.payload?.event?.type === type) {
+			return eventEnv;
+		}
+	}
+}
+
 let cpProc;
 let wsUrl;
 let baseUrl;
@@ -185,7 +199,8 @@ test('terminal gateway can send input to start a run', { timeout: 15_000 }, asyn
 			content: 'test prompt from terminal',
 		});
 
-		const [eventEnv] = await eventP;
+		void eventP;
+		const eventEnv = await waitForSessionEventType(client, 'run_queued');
 		assert.ok(eventEnv.payload.event, 'Should receive session event');
 		assert.equal(eventEnv.payload.event.type, 'run_queued');
 		assert.ok(eventEnv.payload.event.runId, 'Event should have runId');
@@ -235,7 +250,8 @@ test('terminal gateway can send action for permission approval', { timeout: 20_0
 			content: 'run something that needs permission',
 		});
 
-		const [eventEnv] = await eventP;
+		void eventP;
+		const eventEnv = await waitForSessionEventType(client, 'run_queued');
 		const runId = eventEnv.payload.event?.runId;
 		assert.ok(runId, 'Should have runId in event');
 

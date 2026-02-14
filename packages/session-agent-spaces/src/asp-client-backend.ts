@@ -35,6 +35,7 @@ import type {
 	HarnessContinuationRef,
 	HarnessFrontend,
 	ProviderDomain,
+	RunTurnInFlightRequest,
 	RunTurnNonInteractiveRequest,
 	RunTurnNonInteractiveResponse,
 	SpaceSpec,
@@ -502,6 +503,77 @@ export class AspClientBackend implements SessionBackend {
 		}
 	}
 
+	async supportsInFlightInput(projectId: ProjectId, sessionId?: SessionId): Promise<boolean> {
+		const project = this.deps.getProject(projectId);
+		if (!project) return false;
+		const session = sessionId && this.deps.getSession ? this.deps.getSession(sessionId) : undefined;
+		const harness = this.resolveHarness(project, session);
+		return harness === 'agent-sdk';
+	}
+
+	async sendInFlightInput(
+		projectId: ProjectId,
+		text: string,
+		opts?: {
+			sessionId?: SessionId;
+			runId?: RunId;
+			deliveryMode?: 'in_flight_queue' | 'interrupt';
+			attachments?: AttachmentRef[];
+			env?: Record<string, string>;
+		},
+	): Promise<void> {
+		const project = this.deps.getProject(projectId);
+		if (!project) {
+			throw new Error(`Unknown projectId: ${projectId}`);
+		}
+		if (!opts?.sessionId) {
+			throw new Error('sessionId is required for in-flight input');
+		}
+		if (!opts?.runId) {
+			throw new Error('runId is required for in-flight input');
+		}
+
+		const session = this.deps.getSession ? this.deps.getSession(opts.sessionId) : undefined;
+		const harness = this.resolveHarness(project, session);
+		if (harness !== 'agent-sdk') {
+			throw new Error(`In-flight input is not supported for harness "${harness}"`);
+		}
+
+		const attachmentPaths = opts.attachments
+			?.filter((attachment) => attachment.kind === 'file' && attachment.url)
+			.map((attachment) => attachment.url as string);
+
+		await this.client.queueInFlightInput({
+			cpSessionId: opts.sessionId,
+			runId: opts.runId,
+			prompt: text,
+			attachments: attachmentPaths,
+		});
+	}
+
+	async interruptInFlight(
+		projectId: ProjectId,
+		opts?: {
+			sessionId?: SessionId;
+			runId?: RunId;
+			reason?: string;
+		},
+	): Promise<void> {
+		const project = this.deps.getProject(projectId);
+		if (!project) {
+			throw new Error(`Unknown projectId: ${projectId}`);
+		}
+		if (!opts?.sessionId) {
+			throw new Error('sessionId is required for in-flight interrupt');
+		}
+
+		await this.client.interruptInFlightTurn({
+			cpSessionId: opts.sessionId,
+			runId: opts.runId,
+			reason: opts.reason,
+		});
+	}
+
 	async sendUserPrompt(
 		projectId: ProjectId,
 		text: string,
@@ -561,7 +633,7 @@ export class AspClientBackend implements SessionBackend {
 		}
 
 		// Resolve harness from options or project config
-		const harness = opts?.harness ?? this.resolveHarness(project);
+		const harness = opts?.harness ?? this.resolveHarness(project, session);
 
 		// Resolve model from options or project config, normalizing short names
 		const model = normalizeModelName(opts?.model) ?? this.resolveModel(project);
@@ -640,7 +712,7 @@ export class AspClientBackend implements SessionBackend {
 			}
 		};
 
-		// Build runTurnNonInteractive request
+		// Build runTurn request payload
 		const buildRequest = (cont?: HarnessContinuationRef): RunTurnNonInteractiveRequest => ({
 			cpSessionId: opts?.sessionId ?? projectId, // Use sessionId or projectId as fallback
 			runId: opts?.runId ?? `run-${Date.now()}`,
@@ -656,6 +728,13 @@ export class AspClientBackend implements SessionBackend {
 			callbacks: { onEvent },
 		});
 
+		const executeTurn = (request: RunTurnNonInteractiveRequest) => {
+			if (harness === 'agent-sdk') {
+				return this.client.runTurnInFlight(request as RunTurnInFlightRequest);
+			}
+			return this.client.runTurnNonInteractive(request);
+		};
+
 		// Note: run_started event is emitted by RunManager before calling start().
 		// This method blocks until the turn completes, so we don't emit here.
 
@@ -666,6 +745,7 @@ export class AspClientBackend implements SessionBackend {
 			projectId,
 			opts?.runId,
 			buildRequest,
+			executeTurn,
 		);
 
 		// Persist continuation key after successful turn (if not already done via event)
@@ -697,15 +777,16 @@ export class AspClientBackend implements SessionBackend {
 	 * Execute runTurnNonInteractive with retry logic for continuation_not_found errors.
 	 * If the continuation is not found, clears the continuation key and retries once.
 	 */
-	private async executeWithRetry(
-		request: RunTurnNonInteractiveRequest,
+	private async executeWithRetry<TRequest extends { continuation?: HarnessContinuationRef }>(
+		request: TRequest,
 		sessionId: SessionId | undefined,
 		projectId: ProjectId,
 		runId: string | undefined,
-		buildRequest: (continuation?: HarnessContinuationRef) => RunTurnNonInteractiveRequest,
+		buildRequest: (continuation?: HarnessContinuationRef) => TRequest,
+		executeTurn: (request: TRequest) => Promise<RunTurnNonInteractiveResponse>,
 	): Promise<RunTurnNonInteractiveResponse> {
 		try {
-			return await this.client.runTurnNonInteractive(request);
+			return await executeTurn(request);
 		} catch (error) {
 			// Check if this is a continuation_not_found error
 			if (this.isContinuationNotFoundError(error)) {
@@ -730,7 +811,7 @@ export class AspClientBackend implements SessionBackend {
 
 				// Retry without continuation (creates new session)
 				const retryRequest = buildRequest(undefined);
-				return await this.client.runTurnNonInteractive(retryRequest);
+				return await executeTurn(retryRequest);
 			}
 
 			// Re-throw other errors
@@ -767,7 +848,14 @@ export class AspClientBackend implements SessionBackend {
 	/**
 	 * Resolve the harness to use from project config.
 	 */
-	private resolveHarness(project: ProjectConfig): string {
+	private resolveHarness(project: ProjectConfig, session?: SessionRecord): string {
+		const sessionHarness =
+			typeof session?.backend?.config?.harness === 'string'
+				? session.backend.config.harness
+				: undefined;
+		if (sessionHarness) {
+			return sessionHarness;
+		}
 		const config = project.sessionBackend;
 		if (config?.kind === 'asp' && config.harness) {
 			return config.harness;

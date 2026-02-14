@@ -22,9 +22,16 @@ import { SessionBackendRouter } from '../session-backend-router.js';
 type BackendCalls = {
 	ensureStarted: number;
 	sendUserPrompt: number;
+	supportsInFlightInput: number;
+	sendInFlightInput: number;
+	interruptInFlight: number;
 };
 
-function createBackend(kind: SessionBackendKind, calls: BackendCalls): SessionBackend {
+function createBackend(
+	kind: SessionBackendKind,
+	calls: BackendCalls,
+	supportsInFlightInput = false,
+): SessionBackend {
 	return {
 		async ensureStarted(_project) {
 			calls.ensureStarted += 1;
@@ -35,6 +42,16 @@ function createBackend(kind: SessionBackendKind, calls: BackendCalls): SessionBa
 		},
 		async sendUserPrompt() {
 			calls.sendUserPrompt += 1;
+		},
+		async supportsInFlightInput() {
+			calls.supportsInFlightInput += 1;
+			return supportsInFlightInput;
+		},
+		async sendInFlightInput() {
+			calls.sendInFlightInput += 1;
+		},
+		async interruptInFlight() {
+			calls.interruptInFlight += 1;
 		},
 	};
 }
@@ -51,8 +68,20 @@ function createProject(): ProjectConfig {
 describe('SessionBackendRouter', () => {
 	test('routes prompts to backend override and ensures it is started', async () => {
 		const project = createProject();
-		const aspCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
-		const mockCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
+		const aspCalls: BackendCalls = {
+			ensureStarted: 0,
+			sendUserPrompt: 0,
+			supportsInFlightInput: 0,
+			sendInFlightInput: 0,
+			interruptInFlight: 0,
+		};
+		const mockCalls: BackendCalls = {
+			ensureStarted: 0,
+			sendUserPrompt: 0,
+			supportsInFlightInput: 0,
+			sendInFlightInput: 0,
+			interruptInFlight: 0,
+		};
 		const factories = new Map<SessionBackendKind, () => SessionBackend>([
 			['asp', () => createBackend('asp', aspCalls)],
 			['mock', () => createBackend('mock', mockCalls)],
@@ -72,8 +101,20 @@ describe('SessionBackendRouter', () => {
 
 	test('routes prompts to backend kind from session record', async () => {
 		const project = createProject();
-		const aspCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
-		const mockCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
+		const aspCalls: BackendCalls = {
+			ensureStarted: 0,
+			sendUserPrompt: 0,
+			supportsInFlightInput: 0,
+			sendInFlightInput: 0,
+			interruptInFlight: 0,
+		};
+		const mockCalls: BackendCalls = {
+			ensureStarted: 0,
+			sendUserPrompt: 0,
+			supportsInFlightInput: 0,
+			sendInFlightInput: 0,
+			interruptInFlight: 0,
+		};
 		const factories = new Map<SessionBackendKind, () => SessionBackend>([
 			['asp', () => createBackend('asp', aspCalls)],
 			['mock', () => createBackend('mock', mockCalls)],
@@ -107,8 +148,20 @@ describe('SessionBackendRouter', () => {
 			...createProject(),
 			sessionBackend: { kind: 'mock' },
 		};
-		const aspCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
-		const mockCalls: BackendCalls = { ensureStarted: 0, sendUserPrompt: 0 };
+		const aspCalls: BackendCalls = {
+			ensureStarted: 0,
+			sendUserPrompt: 0,
+			supportsInFlightInput: 0,
+			sendInFlightInput: 0,
+			interruptInFlight: 0,
+		};
+		const mockCalls: BackendCalls = {
+			ensureStarted: 0,
+			sendUserPrompt: 0,
+			supportsInFlightInput: 0,
+			sendInFlightInput: 0,
+			interruptInFlight: 0,
+		};
 		const factories = new Map<SessionBackendKind, () => SessionBackend>([
 			['asp', () => createBackend('asp', aspCalls)],
 			['mock', () => createBackend('mock', mockCalls)],
@@ -123,5 +176,62 @@ describe('SessionBackendRouter', () => {
 
 		assert.equal(aspCalls.ensureStarted, 0);
 		assert.equal(mockCalls.ensureStarted, 1);
+	});
+
+	test('routes in-flight methods to backend kind from session record', async () => {
+		const project = createProject();
+		const aspCalls: BackendCalls = {
+			ensureStarted: 0,
+			sendUserPrompt: 0,
+			supportsInFlightInput: 0,
+			sendInFlightInput: 0,
+			interruptInFlight: 0,
+		};
+		const mockCalls: BackendCalls = {
+			ensureStarted: 0,
+			sendUserPrompt: 0,
+			supportsInFlightInput: 0,
+			sendInFlightInput: 0,
+			interruptInFlight: 0,
+		};
+		const factories = new Map<SessionBackendKind, () => SessionBackend>([
+			['asp', () => createBackend('asp', aspCalls, true)],
+			['mock', () => createBackend('mock', mockCalls, false)],
+		]);
+		const sessionRecord: SessionRecord = {
+			sessionId: 'session-2',
+			projectId: project.projectId,
+			status: 'active',
+			createdAt: 1,
+			lastActivityAt: 1,
+			backendKind: 'mock',
+			harness: { provider: 'unknown' },
+		};
+		const router = new SessionBackendRouter(
+			(projectId) => (projectId === project.projectId ? project : undefined),
+			factories,
+			'asp',
+			(sessionId) => (sessionId === sessionRecord.sessionId ? sessionRecord : undefined),
+		);
+
+		const supported = await router.supportsInFlightInput(
+			project.projectId,
+			sessionRecord.sessionId,
+		);
+		await router.sendInFlightInput(project.projectId, 'follow-up', {
+			sessionId: sessionRecord.sessionId,
+			runId: 'run-1',
+			deliveryMode: 'interrupt',
+		});
+		await router.interruptInFlight(project.projectId, {
+			sessionId: sessionRecord.sessionId,
+			runId: 'run-1',
+		});
+
+		assert.equal(supported, false);
+		assert.equal(aspCalls.supportsInFlightInput, 0);
+		assert.equal(mockCalls.supportsInFlightInput, 1);
+		assert.equal(mockCalls.sendInFlightInput, 1);
+		assert.equal(mockCalls.interruptInFlight, 1);
 	});
 });

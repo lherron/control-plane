@@ -308,6 +308,56 @@ export const ContinuationKeyObservedEventSchema = z.object({
 	continuationKey: z.string(),
 });
 
+export const UserInputDeliveryModeSchema = z.enum([
+	'auto',
+	'queue_run',
+	'in_flight_queue',
+	'interrupt',
+]);
+
+/** User input received event */
+export const UserInputReceivedEventSchema = z.object({
+	type: z.literal('user_input_received'),
+	deliveryMode: UserInputDeliveryModeSchema,
+	inputPreview: z.string(),
+});
+
+/** User input queued in-flight event */
+export const UserInputQueuedInFlightEventSchema = z.object({
+	type: z.literal('user_input_queued_in_flight'),
+	deliveryMode: z.enum(['in_flight_queue', 'interrupt']),
+	inputPreview: z.string(),
+});
+
+/** User input applied in-flight event */
+export const UserInputAppliedInFlightEventSchema = z.object({
+	type: z.literal('user_input_applied_in_flight'),
+	deliveryMode: z.enum(['in_flight_queue', 'interrupt']),
+	inputPreview: z.string(),
+});
+
+/** User input interrupt requested event */
+export const UserInputInterruptRequestedEventSchema = z.object({
+	type: z.literal('user_input_interrupt_requested'),
+	deliveryMode: z.literal('interrupt'),
+	reason: z.string().optional(),
+});
+
+/** User input interrupt applied event */
+export const UserInputInterruptAppliedEventSchema = z.object({
+	type: z.literal('user_input_interrupt_applied'),
+	deliveryMode: z.literal('interrupt'),
+	reason: z.string().optional(),
+});
+
+/** User input rejected event */
+export const UserInputRejectedEventSchema = z.object({
+	type: z.literal('user_input_rejected'),
+	deliveryMode: UserInputDeliveryModeSchema,
+	reason: z.string(),
+	inputPreview: z.string().optional(),
+});
+
 /** Harness process started event */
 export const HarnessProcessStartedEventSchema = z.object({
 	type: z.literal('harness_process_started'),
@@ -353,6 +403,12 @@ export const GhosttySurfaceUnboundEventSchema = z.object({
 /** Session runtime event union */
 export const SessionRuntimeEventSchema = z.discriminatedUnion('type', [
 	ContinuationKeyObservedEventSchema,
+	UserInputReceivedEventSchema,
+	UserInputQueuedInFlightEventSchema,
+	UserInputAppliedInFlightEventSchema,
+	UserInputInterruptRequestedEventSchema,
+	UserInputInterruptAppliedEventSchema,
+	UserInputRejectedEventSchema,
 	HarnessProcessStartedEventSchema,
 	HarnessProcessExitedEventSchema,
 	TmuxPaneBoundEventSchema,
@@ -503,6 +559,7 @@ export const GatewaySessionInputSchema = z.object({
 			args: z.string().optional(),
 		})
 		.optional(),
+	deliveryMode: UserInputDeliveryModeSchema.optional(),
 	content: z.string(),
 	attachments: z
 		.array(

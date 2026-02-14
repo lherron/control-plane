@@ -82,6 +82,56 @@ export class SessionBackendRouter implements SessionBackend {
 		return backend.sendUserPrompt(projectId, text, opts);
 	}
 
+	async supportsInFlightInput(projectId: ProjectId, sessionId?: SessionId): Promise<boolean> {
+		const space = this.getProject(projectId);
+		if (!space) return false;
+		const sessionRecord = sessionId && this.getSession ? this.getSession(sessionId) : undefined;
+		const backend = this.getBackendForSpace(space, sessionRecord, sessionId);
+		if (!backend.supportsInFlightInput) return false;
+		return await backend.supportsInFlightInput(projectId, sessionId);
+	}
+
+	async sendInFlightInput(
+		projectId: ProjectId,
+		text: string,
+		opts?: {
+			sessionId?: SessionId;
+			runId?: RunId;
+			deliveryMode?: 'in_flight_queue' | 'interrupt';
+			attachments?: AttachmentRef[];
+			env?: Record<string, string>;
+		},
+	): Promise<void> {
+		const space = this.getProject(projectId);
+		if (!space) throw new Error(`Unknown projectId: ${projectId}`);
+		const sessionRecord =
+			opts?.sessionId && this.getSession ? this.getSession(opts.sessionId) : undefined;
+		const backend = this.getBackendForSpace(space, sessionRecord, opts?.sessionId);
+		if (!backend.sendInFlightInput) {
+			throw new Error('Session backend does not support in-flight input');
+		}
+		return backend.sendInFlightInput(projectId, text, opts);
+	}
+
+	async interruptInFlight(
+		projectId: ProjectId,
+		opts?: {
+			sessionId?: SessionId;
+			runId?: RunId;
+			reason?: string;
+		},
+	): Promise<void> {
+		const space = this.getProject(projectId);
+		if (!space) throw new Error(`Unknown projectId: ${projectId}`);
+		const sessionRecord =
+			opts?.sessionId && this.getSession ? this.getSession(opts.sessionId) : undefined;
+		const backend = this.getBackendForSpace(space, sessionRecord, opts?.sessionId);
+		if (!backend.interruptInFlight) {
+			throw new Error('Session backend does not support in-flight interrupt');
+		}
+		return backend.interruptInFlight(projectId, opts);
+	}
+
 	/**
 	 * Determine the backend kind for a project.
 	 * Returns sessionBackend.kind if set, otherwise the default kind.

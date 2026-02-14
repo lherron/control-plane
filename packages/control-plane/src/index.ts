@@ -733,97 +733,204 @@ async function main(): Promise<void> {
 	};
 
 	gatewayHandlers.onSessionInput = (gatewayId, input) => {
-		// Resolve conversation from input or default
-		const conversation = input.conversation ?? { kind: 'terminal' as const };
+		void (async () => {
+			// Resolve conversation from input or default
+			const conversation = input.conversation ?? { kind: 'terminal' as const };
 
-		// Get space to determine backend kind
-		const space = registry.getProject(input.projectId);
-		const backendKind = space?.sessionBackend?.kind ?? defaultBackend;
+			// Get space to determine backend kind
+			const space = registry.getProject(input.projectId);
+			const backendKind = space?.sessionBackend?.kind ?? defaultBackend;
 
-		// Handle commands before session resolution
-		if (input.inputKind === 'command' && input.command) {
-			const cmdName = input.command.name;
+			// Handle commands before session resolution
+			if (input.inputKind === 'command' && input.command) {
+				const cmdName = input.command.name;
 
-			// Handle /rex session clear - create new session and rebind
-			if (cmdName === 'session-clear' || cmdName === 'session clear') {
-				if (!space) {
-					log.warn('cp.command.no-space', {
-						message: 'Cannot clear session: space not found',
+				// Handle /rex session clear - create new session and rebind
+				if (cmdName === 'session-clear' || cmdName === 'session clear') {
+					if (!space) {
+						log.warn('cp.command.no-space', {
+							message: 'Cannot clear session: space not found',
+							trace: { projectId: input.projectId, gatewayId },
+						});
+						return;
+					}
+
+					// Get channelId from conversation for rebinding
+					const channelId = conversation.kind === 'discord' ? conversation.channelId : undefined;
+
+					// Create new session
+					const newSession = sessionRepo.createAndRebind(input.projectId, backendKind, channelId);
+
+					log.info('cp.session.clear', {
+						message: 'Created new session via /rex session clear',
 						trace: { projectId: input.projectId, gatewayId },
+						data: { newSessionId: newSession.sessionId, channelId },
 					});
-					return;
+
+					// Emit notice event about the new session
+					eventHub.emit(
+						input.projectId,
+						{
+							type: 'notice',
+							level: 'info',
+							message: `New session created: ${newSession.name ?? newSession.sessionId.slice(0, 8)}`,
+							projectId: input.projectId,
+						},
+						undefined,
+						newSession.sessionId,
+					);
+
+					return; // Command handled, don't enqueue as a run
 				}
 
-				// Get channelId from conversation for rebinding
-				const channelId = conversation.kind === 'discord' ? conversation.channelId : undefined;
-
-				// Create new session
-				const newSession = sessionRepo.createAndRebind(input.projectId, backendKind, channelId);
-
-				log.info('cp.session.clear', {
-					message: 'Created new session via /rex session clear',
+				// Unknown command - log and ignore
+				log.warn('cp.command.unknown', {
+					message: `Unknown command: ${cmdName}`,
 					trace: { projectId: input.projectId, gatewayId },
-					data: { newSessionId: newSession.sessionId, channelId },
 				});
+				return;
+			}
 
-				// Emit notice event about the new session
+			// Resolve session for this input
+			let sessionId = input.sessionId;
+			if (!sessionId && space) {
+				const bindings = registry.listBindingsForGateway(gatewayId);
+				const { session } = sessionRepo.resolveSession(
+					input.projectId,
+					conversation,
+					bindings,
+					backendKind,
+				);
+				sessionId = session.sessionId;
+				// Touch session activity
+				sessionRepo.touchSession(sessionId);
+			}
+
+			const requestedDeliveryMode = input.deliveryMode ?? 'auto';
+			const inputPreview =
+				input.content.length > 160 ? `${input.content.slice(0, 157)}...` : input.content;
+			const activeRun = sessionId
+				? runs.getActiveRunForSession(input.projectId, sessionId)
+				: undefined;
+
+			if (sessionId) {
 				eventHub.emit(
 					input.projectId,
 					{
-						type: 'notice',
-						level: 'info',
-						message: `New session created: ${newSession.name ?? newSession.sessionId.slice(0, 8)}`,
-						projectId: input.projectId,
+						type: 'user_input_received',
+						deliveryMode: requestedDeliveryMode,
+						inputPreview,
 					},
-					undefined,
-					newSession.sessionId,
+					activeRun?.runId,
+					sessionId,
 				);
-
-				return; // Command handled, don't enqueue as a run
 			}
 
-			// Unknown command - log and ignore
-			log.warn('cp.command.unknown', {
-				message: `Unknown command: ${cmdName}`,
-				trace: { projectId: input.projectId, gatewayId },
-			});
-			return;
-		}
+			// Interrupt-only in-flight behavior:
+			// - active run + backend supports in-flight + mode is not queue_run => interrupt + queue input in-flight
+			const wantsInFlight = requestedDeliveryMode !== 'queue_run';
+			if (activeRun && sessionId && wantsInFlight) {
+				const supportsInFlight = await sessionBackend.supportsInFlightInput(
+					input.projectId,
+					sessionId,
+				);
+				if (supportsInFlight) {
+					try {
+						eventHub.emit(
+							input.projectId,
+							{
+								type: 'user_input_interrupt_requested',
+								deliveryMode: 'interrupt',
+								reason: 'user_input',
+							},
+							activeRun.runId,
+							sessionId,
+						);
+						await sessionBackend.interruptInFlight(input.projectId, {
+							sessionId,
+							runId: activeRun.runId,
+							reason: 'user_input',
+						});
+						eventHub.emit(
+							input.projectId,
+							{
+								type: 'user_input_interrupt_applied',
+								deliveryMode: 'interrupt',
+								reason: 'user_input',
+							},
+							activeRun.runId,
+							sessionId,
+						);
+						eventHub.emit(
+							input.projectId,
+							{
+								type: 'user_input_queued_in_flight',
+								deliveryMode: 'interrupt',
+								inputPreview,
+							},
+							activeRun.runId,
+							sessionId,
+						);
+						await sessionBackend.sendInFlightInput(input.projectId, input.content, {
+							sessionId,
+							runId: activeRun.runId,
+							deliveryMode: 'interrupt',
+							attachments: input.attachments,
+							env: input.env,
+						});
+						eventHub.emit(
+							input.projectId,
+							{
+								type: 'user_input_applied_in_flight',
+								deliveryMode: 'interrupt',
+								inputPreview,
+							},
+							activeRun.runId,
+							sessionId,
+						);
+						return;
+					} catch (error) {
+						eventHub.emit(
+							input.projectId,
+							{
+								type: 'user_input_rejected',
+								deliveryMode: requestedDeliveryMode,
+								reason: error instanceof Error ? error.message : String(error),
+								inputPreview,
+							},
+							activeRun.runId,
+							sessionId,
+						);
+					}
+				}
+			}
 
-		// Resolve session for this input
-		let sessionId = input.sessionId;
-		if (!sessionId && space) {
-			const bindings = registry.listBindingsForGateway(gatewayId);
-			const { session } = sessionRepo.resolveSession(
-				input.projectId,
+			// Fallback/default behavior: enqueue a new run
+			const normalizedInput: NormalizedInput = {
+				gatewayId,
 				conversation,
-				bindings,
-				backendKind,
-			);
-			sessionId = session.sessionId;
-			// Touch session activity
-			sessionRepo.touchSession(sessionId);
-		}
-
-		// Convert session input to NormalizedInput and enqueue
-		const normalizedInput: NormalizedInput = {
-			gatewayId,
-			conversation,
-			projectId: input.projectId,
-			ui: input.ui ?? { gatewayId, kind: 'stream', id: 'main' },
-			content: input.content,
-			attachments: input.attachments,
-			env: input.env,
-			metadata: {
-				...input.metadata,
-				// Pass sessionId in metadata for downstream processing
-				...(sessionId ? { sessionId } : {}),
-			},
-			receivedAt: Date.now(),
-			inputKind: input.inputKind,
-			command: input.command,
-		};
-		runs.enqueue(normalizedInput);
+				projectId: input.projectId,
+				ui: input.ui ?? { gatewayId, kind: 'stream', id: 'main' },
+				content: input.content,
+				attachments: input.attachments,
+				env: input.env,
+				metadata: {
+					...input.metadata,
+					// Pass sessionId in metadata for downstream processing
+					...(sessionId ? { sessionId } : {}),
+				},
+				receivedAt: Date.now(),
+				inputKind: input.inputKind,
+				command: input.command,
+			};
+			runs.enqueue(normalizedInput);
+		})().catch((error) => {
+			log.error('cp.session.input.error', {
+				message: 'Failed to process session input',
+				trace: { projectId: input.projectId, gatewayId },
+				err: { message: error instanceof Error ? error.message : String(error) },
+			});
+		});
 	};
 
 	gatewayHandlers.onSessionAction = (gatewayId, action) => {

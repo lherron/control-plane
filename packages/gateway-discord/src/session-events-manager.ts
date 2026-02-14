@@ -304,6 +304,12 @@ function processEvent(
 		// These events describe harness process lifecycle and terminal bindings
 		// No run-level state to update; they're tolerated but not rendered
 		case 'continuation_key_observed':
+		case 'user_input_received':
+		case 'user_input_queued_in_flight':
+		case 'user_input_applied_in_flight':
+		case 'user_input_interrupt_requested':
+		case 'user_input_interrupt_applied':
+		case 'user_input_rejected':
 		case 'harness_process_started':
 		case 'harness_process_exited':
 		case 'tmux_pane_bound':

@@ -951,6 +951,35 @@ export interface SessionBackend {
 			traceId?: string;
 		},
 	): Promise<void>;
+	/**
+	 * Whether this backend supports in-flight user input for an active run.
+	 */
+	supportsInFlightInput?(projectId: ProjectId, sessionId?: SessionId): Promise<boolean> | boolean;
+	/**
+	 * Send user input to an already-active run in the same session.
+	 */
+	sendInFlightInput?(
+		projectId: ProjectId,
+		text: string,
+		opts?: {
+			sessionId?: SessionId;
+			runId?: RunId;
+			deliveryMode?: 'in_flight_queue' | 'interrupt';
+			attachments?: AttachmentRef[];
+			env?: Record<string, string>;
+		},
+	): Promise<void>;
+	/**
+	 * Interrupt the currently active in-flight turn in a session.
+	 */
+	interruptInFlight?(
+		projectId: ProjectId,
+		opts?: {
+			sessionId?: SessionId;
+			runId?: RunId;
+			reason?: string;
+		},
+	): Promise<void>;
 }
 
 export interface HookIngressMeta {

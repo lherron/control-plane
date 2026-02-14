@@ -309,6 +309,51 @@ export interface ContinuationKeyObservedEvent {
 	continuationKey: string;
 }
 
+export type UserInputDeliveryMode = 'auto' | 'queue_run' | 'in_flight_queue' | 'interrupt';
+
+/** Emitted when a gateway input is received for a session */
+export interface UserInputReceivedEvent {
+	type: 'user_input_received';
+	deliveryMode: UserInputDeliveryMode;
+	inputPreview: string;
+}
+
+/** Emitted when user input is queued to the active in-flight turn */
+export interface UserInputQueuedInFlightEvent {
+	type: 'user_input_queued_in_flight';
+	deliveryMode: 'in_flight_queue' | 'interrupt';
+	inputPreview: string;
+}
+
+/** Emitted when user input is accepted/applied to the active in-flight turn */
+export interface UserInputAppliedInFlightEvent {
+	type: 'user_input_applied_in_flight';
+	deliveryMode: 'in_flight_queue' | 'interrupt';
+	inputPreview: string;
+}
+
+/** Emitted when an interrupt request is sent to an active in-flight turn */
+export interface UserInputInterruptRequestedEvent {
+	type: 'user_input_interrupt_requested';
+	deliveryMode: 'interrupt';
+	reason?: string;
+}
+
+/** Emitted when an interrupt request is applied to an active in-flight turn */
+export interface UserInputInterruptAppliedEvent {
+	type: 'user_input_interrupt_applied';
+	deliveryMode: 'interrupt';
+	reason?: string;
+}
+
+/** Emitted when an in-flight input request is rejected */
+export interface UserInputRejectedEvent {
+	type: 'user_input_rejected';
+	deliveryMode: UserInputDeliveryMode;
+	reason: string;
+	inputPreview?: string;
+}
+
 /** Emitted when a harness process starts */
 export interface HarnessProcessStartedEvent {
 	type: 'harness_process_started';
@@ -369,6 +414,12 @@ export interface GhosttySurfaceUnboundEvent {
  */
 export type SessionRuntimeEvent =
 	| ContinuationKeyObservedEvent
+	| UserInputReceivedEvent
+	| UserInputQueuedInFlightEvent
+	| UserInputAppliedInFlightEvent
+	| UserInputInterruptRequestedEvent
+	| UserInputInterruptAppliedEvent
+	| UserInputRejectedEvent
 	| HarnessProcessStartedEvent
 	| HarnessProcessExitedEvent
 	| TmuxPaneBoundEvent
@@ -380,6 +431,12 @@ export type SessionRuntimeEvent =
 export function isSessionRuntimeEvent(event: RexSessionEvent): event is SessionRuntimeEvent {
 	return [
 		'continuation_key_observed',
+		'user_input_received',
+		'user_input_queued_in_flight',
+		'user_input_applied_in_flight',
+		'user_input_interrupt_requested',
+		'user_input_interrupt_applied',
+		'user_input_rejected',
 		'harness_process_started',
 		'harness_process_exited',
 		'tmux_pane_bound',
@@ -572,6 +629,8 @@ export interface GatewaySessionInput {
 	sessionId?: string;
 	/** Input kind for command routing */
 	inputKind?: 'message' | 'command';
+	/** Delivery policy for inputs sent while a run is active */
+	deliveryMode?: UserInputDeliveryMode;
 	/** Command info when inputKind is 'command' */
 	command?: { name: string; args?: string };
 	content: string;
