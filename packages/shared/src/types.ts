@@ -545,6 +545,8 @@ export interface Binding {
 	/** Controls rendering verbosity. When false, only the final assistant response text is shown.
 	 *  Default (undefined/true): show tool calls, streaming progress, status lines. */
 	verbose?: boolean;
+	/** Optional agentchat target agent ID for Discord mirroring. */
+	agentId?: string;
 	createdAt: number;
 }
 

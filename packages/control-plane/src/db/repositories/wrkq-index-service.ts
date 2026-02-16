@@ -10,6 +10,7 @@
  * - Batch writes wrapped in transactions for consistency
  */
 
+import type { Database } from 'bun:sqlite';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { ContainerNode, ProjectTaskListItem, TaskRunStatus } from '@lherron/shared';
 import {
@@ -18,7 +19,6 @@ import {
 	taskRunStatusSchema,
 	taskStateSchema,
 } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type { IProjectRepository } from '../../repository-interfaces.js';
 import type { WrkqCli } from '../../services/wrkq-cli.js';
 import { getWrkqEnabledProjects, resolveWrkqDbPath } from '../../services/wrkq-utils.js';
@@ -757,30 +757,30 @@ export class WrkqIndexServiceDb {
 							task.state,
 							task.priority,
 							task.kind,
-							task.parent_task_uuid,
+							task.parent_task_uuid ?? null,
 							task.assignee ? JSON.stringify(task.assignee) : null,
 							dueMs,
-							task.due_at,
+							task.due_at ?? null,
 							task.labels.length > 0 ? JSON.stringify(task.labels) : null,
 							Object.keys(task.meta).length > 0 ? JSON.stringify(task.meta) : null,
 							updatedMs,
 							task.updated_at,
-							task.etag,
-							task.requested_by_project_id,
-							task.assigned_project_id,
+							task.etag ?? null,
+							task.requested_by_project_id ?? null,
+							task.assigned_project_id ?? null,
 							ackMs,
-							task.acknowledged_at,
-							task.resolution,
-							task.cp_project_id,
-							task.cp_run_id,
-							task.cp_session_id,
+							task.acknowledged_at ?? null,
+							task.resolution ?? null,
+							task.cp_project_id ?? null,
+							task.cp_run_id ?? null,
+							task.cp_session_id ?? null,
 							null, // sdk_session_id deprecated - always null
-							task.run_status,
+							task.run_status ?? null,
 							task.blocked_by.length > 0 ? JSON.stringify(task.blocked_by) : null,
 							JSON.stringify(task.project),
 							task.project.id,
-							task.project.title,
-							task.global_task_id,
+							task.project.title ?? null,
+							task.global_task_id ?? null,
 							task.path,
 						);
 					}

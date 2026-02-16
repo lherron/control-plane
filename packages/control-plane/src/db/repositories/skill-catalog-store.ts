@@ -11,12 +11,12 @@
  * - syncFromDir imports filesystem content to DB
  */
 
+import type { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import type { Dirent } from 'node:fs';
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import type { ProjectSkillResource } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type { ISkillCatalogStore } from '../../repository-interfaces.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;

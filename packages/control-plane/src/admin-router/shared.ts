@@ -131,6 +131,7 @@ export const CreateBindingSchema = z.object({
 			gatewayId: z.string(),
 			projectId: z.string().optional(),
 			spaceId: z.string().optional(),
+			agentId: z.string().optional(),
 			conversation: z
 				.object({
 					kind: z.string(),

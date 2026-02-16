@@ -4,6 +4,7 @@
  * Work items bind WRKQ tasks to control-plane coordination state.
  */
 
+import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import type {
 	ProjectId,
@@ -15,7 +16,6 @@ import type {
 	WorkItemSourceRef,
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type {
 	CreateWorkItemOptions,
 	IWorkItemRepository,

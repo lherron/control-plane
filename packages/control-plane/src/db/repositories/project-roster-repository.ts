@@ -5,8 +5,8 @@
  * Supports lifecycle callbacks for roster changes (used by AgentchatBridge).
  */
 
+import type { Database } from 'bun:sqlite';
 import type { ProjectId, WorkItemRosterV1 } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import { createProjectRoster } from '../../project-roster.js';
 import type {
 	IProjectRosterRepository,

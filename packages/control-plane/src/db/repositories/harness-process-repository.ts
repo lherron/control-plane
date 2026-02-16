@@ -6,6 +6,7 @@
  * lifecycle status, and optional tmux/ghostty bindings.
  */
 
+import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import type {
 	ExecTargetRef,
@@ -22,7 +23,6 @@ import type {
 	TmuxPaneRef,
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type {
 	CreateHarnessProcessOptions,
 	IHarnessProcessRepository,

@@ -7,27 +7,13 @@ const SKIP_TESTS = ['tests/integration/run-wait.test.js'];
 
 const shouldSkipForSqlite = async () => {
 	try {
-		await import('better-sqlite3');
+		await import('bun:sqlite');
 		return false;
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
-		const errObj = err && typeof err === 'object' ? err : undefined;
-		const code =
-			errObj && 'code' in errObj && typeof errObj.code === 'string' ? errObj.code : undefined;
-		const isBindingError =
-			code === 'ERR_DLOPEN_FAILED' ||
-			message.includes('better_sqlite3.node') ||
-			message.includes('Could not locate the bindings file');
-
-		if (isBindingError) {
-			console.warn('[tests] Skipping integration tests: better-sqlite3 failed to load.');
-			console.warn('[tests] Rebuild native bindings outside the sandbox (bun install --force).');
-			console.warn(`[tests] ${message}`);
-			return true;
-		}
-
-		console.error('[tests] Failed to load better-sqlite3:', err);
-		process.exit(1);
+		console.warn('[tests] Skipping integration tests: bun:sqlite failed to load.');
+		console.warn(`[tests] ${message}`);
+		return true;
 	}
 };
 

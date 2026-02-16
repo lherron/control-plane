@@ -11,6 +11,7 @@
  * - In-memory cache for fast reads (write-through to DB)
  */
 
+import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve as resolvePath } from 'node:path';
@@ -27,7 +28,6 @@ import {
 	SessionBackendConfigSchema,
 	createLogger,
 } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 
 const log = createLogger({ component: 'control-plane' });
 
@@ -109,6 +109,7 @@ interface BindingRow {
 	conversation_user_id: string | null;
 	conversation_key: string;
 	verbose: number | null;
+	agent_id: string | null;
 	created_at: number;
 }
 
@@ -209,6 +210,9 @@ function bindingRowToBinding(row: BindingRow): Binding {
 	}
 	if (row.verbose !== null) {
 		binding.verbose = row.verbose === 1;
+	}
+	if (row.agent_id) {
+		binding.agentId = row.agent_id;
 	}
 
 	return binding;
@@ -411,8 +415,8 @@ export class ProjectRepositoryDb {
 				session_backend_json, conversation_kind,
 				conversation_workspace_id, conversation_channel_id,
 				conversation_thread_id, conversation_user_id,
-				conversation_key, verbose, created_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				conversation_key, verbose, agent_id, created_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		`,
 			)
 			.run(
@@ -428,6 +432,7 @@ export class ProjectRepositoryDb {
 				canonical.conversation.userId ?? null,
 				key,
 				canonical.verbose === undefined ? null : canonical.verbose ? 1 : 0,
+				canonical.agentId ?? null,
 				canonical.createdAt,
 			);
 

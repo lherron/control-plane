@@ -635,7 +635,7 @@ describe('AspClientBackend', () => {
 		});
 	});
 
-	test('sendInFlightInput merges target priming_prompt before queueing', async () => {
+	test('sendInFlightInput does NOT apply priming_prompt (not first turn)', async () => {
 		const events: RexSessionEvent[] = [];
 		const projectDir = await createProjectTargetsFile({
 			targetName: 'dev',
@@ -660,7 +660,48 @@ describe('AspClientBackend', () => {
 				runId: 'run-in-flight-priming',
 				deliveryMode: 'interrupt',
 			});
-			assert.equal(queuedPrompt, 'Facilitator bootstrap\n\nfollow-up');
+			assert.equal(queuedPrompt, 'follow-up');
+		} finally {
+			await rm(projectDir, { recursive: true, force: true });
+		}
+	});
+
+	test('priming_prompt is only applied on first turn of a session', async () => {
+		const events: RexSessionEvent[] = [];
+		const projectDir = await createProjectTargetsFile({
+			targetName: 'dev',
+			primingPrompt: 'Register and send READY',
+		});
+		const prompts: string[] = [];
+		const client = makeClient({
+			runTurnInFlight: async (request) => {
+				prompts.push(request.prompt);
+				return {
+					provider: 'anthropic',
+					frontend: 'agent-sdk',
+					result: { success: true },
+				};
+			},
+		});
+		const project: ProjectConfig = {
+			...projectWithTarget,
+			rootDir: projectDir,
+		};
+
+		try {
+			const backend = createBackend({ client, events, project });
+			// First turn: priming prompt should be applied
+			await backend.sendUserPrompt(baseProject.projectId, 'hello', {
+				runId: 'run-1',
+				sessionId: baseSession.sessionId,
+			});
+			// Second turn (same session): priming prompt should NOT be applied
+			await backend.sendUserPrompt(baseProject.projectId, 'world', {
+				runId: 'run-2',
+				sessionId: baseSession.sessionId,
+			});
+			assert.equal(prompts[0], 'Register and send READY\n\nhello');
+			assert.equal(prompts[1], 'world');
 		} finally {
 			await rm(projectDir, { recursive: true, force: true });
 		}

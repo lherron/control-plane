@@ -5,11 +5,11 @@
  * with a run. Paths are resolved against allowlisted storage roots.
  */
 
+import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { RunId, RunOutput, RunOutputId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type {
 	CreateRunOutputOptions,
 	IRunOutputsRepository,

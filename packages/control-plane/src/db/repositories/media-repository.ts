@@ -16,12 +16,12 @@
  * - Never store absolute paths for serving
  */
 
+import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ProjectId, RunId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type {
 	IMediaRepository,
 	MediaMeta,

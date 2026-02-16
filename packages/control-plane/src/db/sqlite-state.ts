@@ -1,7 +1,7 @@
+import { Database } from 'bun:sqlite';
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Logger } from '@lherron/shared';
-import Database from 'better-sqlite3';
 import { ensureDir } from '../fs.js';
 import { runMigrations } from './migrations/index.js';
 
@@ -79,10 +79,10 @@ export class SqliteState {
 		ensureDir(dirname(dbPath));
 
 		const db = new Database(dbPath);
-		db.pragma('journal_mode = WAL');
-		db.pragma('synchronous = NORMAL');
-		db.pragma('foreign_keys = ON');
-		db.pragma(`busy_timeout = ${DEFAULT_BUSY_TIMEOUT_MS}`);
+		db.exec('PRAGMA journal_mode = WAL');
+		db.exec('PRAGMA synchronous = NORMAL');
+		db.exec('PRAGMA foreign_keys = ON');
+		db.exec(`PRAGMA busy_timeout = ${DEFAULT_BUSY_TIMEOUT_MS}`);
 
 		options.logger?.info('cp.db.open', {
 			message: 'Opened SQLite control plane database',

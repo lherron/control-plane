@@ -390,6 +390,8 @@ export class AspClientBackend implements SessionBackend {
 	private capabilities: HarnessCapabilities | null = null;
 	/** Promise to prevent concurrent initialization */
 	private capabilitiesPromise: Promise<HarnessCapabilities> | null = null;
+	/** Sessions that have already received a priming prompt (first turn only) */
+	private readonly primedSessions = new Set<string>();
 
 	constructor(deps: AspClientBackendDeps) {
 		this.deps = deps;
@@ -548,15 +550,6 @@ export class AspClientBackend implements SessionBackend {
 		if (harness !== 'agent-sdk') {
 			throw new Error(`In-flight input is not supported for harness "${harness}"`);
 		}
-		const targetName = this.resolveAspTargetName(project, session);
-		const effectivePrompt = await this.applyTargetPrimingPrompt(
-			project,
-			targetName,
-			text,
-			opts.runId,
-			opts.sessionId,
-		);
-
 		const attachmentPaths = opts.attachments
 			?.filter((attachment) => attachment.kind === 'file' && attachment.url)
 			.map((attachment) => attachment.url as string);
@@ -564,7 +557,7 @@ export class AspClientBackend implements SessionBackend {
 		await this.client.queueInFlightInput({
 			cpSessionId: opts.sessionId,
 			runId: opts.runId,
-			prompt: effectivePrompt,
+			prompt: text,
 			attachments: attachmentPaths,
 		});
 	}
@@ -652,16 +645,20 @@ export class AspClientBackend implements SessionBackend {
 
 		// Resolve harness from options or project config
 		const harness = opts?.harness ?? this.resolveHarness(project, session);
-		const effectivePrompt =
-			harness === 'agent-sdk'
-				? await this.applyTargetPrimingPrompt(
-						project,
-						overrideTargetName,
-						text,
-						opts?.runId,
-						opts?.sessionId,
-					)
-				: text;
+		// Apply priming prompt only on the first turn of each session
+		const sessionKey = opts?.sessionId ?? projectId;
+		const isFirstTurn = !this.primedSessions.has(sessionKey);
+		let effectivePrompt = text;
+		if (harness === 'agent-sdk' && isFirstTurn) {
+			effectivePrompt = await this.applyTargetPrimingPrompt(
+				project,
+				overrideTargetName,
+				text,
+				opts?.runId,
+				opts?.sessionId,
+			);
+			this.primedSessions.add(sessionKey);
+		}
 
 		// Resolve model from options or project config, normalizing short names
 		const model = normalizeModelName(opts?.model) ?? this.resolveModel(project);

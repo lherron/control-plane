@@ -339,4 +339,183 @@ describe('agentchat/bridge', () => {
 			assert.strictEqual(meta.priority, 'high');
 		});
 	});
+
+	describe('discord mirror', () => {
+		it('mirrorInbound creates broadcast with human:discord:{userId} identity and triggerTurn=false', () => {
+			const agentchatRepo = createMockAgentchatRepo();
+			const rostersRepo = createMockProjectRostersRepo(new Map());
+
+			agentchatRepo.upsertAgent({
+				id: 'member-1',
+				channel: 'test-project',
+				transport: 'control-plane-session',
+				target: 'test-project/member-1',
+				active: true,
+				guardPrefix: '# [agentchat] ',
+				enterPolicy: 'never',
+				metadata: {},
+			});
+			agentchatRepo.upsertAgent({
+				id: 'member-2',
+				channel: 'test-project',
+				transport: 'control-plane-session',
+				target: 'test-project/member-2',
+				active: true,
+				guardPrefix: '# [agentchat] ',
+				enterPolicy: 'never',
+				metadata: {},
+			});
+
+			const bridge = new AgentchatBridge({
+				agentchatRepo,
+				projectRosters: rostersRepo,
+			});
+
+			const result = bridge.mirrorInbound({
+				projectId: 'test-project',
+				content: 'hello from discord',
+				source: { kind: 'discord', userId: '12345', channelId: 'discord-chan-1' },
+			});
+
+			assert.ok(result);
+			assert.strictEqual(result.message.fromAgent, 'human:discord:12345');
+			assert.strictEqual(result.message.toAgent, null);
+			assert.strictEqual(result.deliveryCount, 2);
+
+			const meta = result.message.meta as {
+				triggerTurn?: boolean;
+				source?: string;
+				discordChannelId?: string;
+			};
+			assert.strictEqual(meta.triggerTurn, false);
+			assert.strictEqual(meta.source, 'discord');
+			assert.strictEqual(meta.discordChannelId, 'discord-chan-1');
+		});
+
+		it('mirrorInbound with no userId uses human:discord:unknown', () => {
+			const agentchatRepo = createMockAgentchatRepo();
+			const rostersRepo = createMockProjectRostersRepo(new Map());
+
+			agentchatRepo.upsertAgent({
+				id: 'member-1',
+				channel: 'test-project',
+				transport: 'control-plane-session',
+				target: 'test-project/member-1',
+				active: true,
+				guardPrefix: '# [agentchat] ',
+				enterPolicy: 'never',
+				metadata: {},
+			});
+
+			const bridge = new AgentchatBridge({
+				agentchatRepo,
+				projectRosters: rostersRepo,
+			});
+
+			const result = bridge.mirrorInbound({
+				projectId: 'test-project',
+				content: 'hello from unknown discord user',
+				source: { kind: 'discord', channelId: 'discord-chan-1' },
+			});
+
+			assert.ok(result);
+			assert.strictEqual(result.message.fromAgent, 'human:discord:unknown');
+			const meta = result.message.meta as { triggerTurn?: boolean };
+			assert.strictEqual(meta.triggerTurn, false);
+		});
+
+		it('mirrorOutbound creates broadcast with agentId identity and excludes sender deliveries', () => {
+			const agentchatRepo = createMockAgentchatRepo();
+			const rostersRepo = createMockProjectRostersRepo(new Map());
+
+			agentchatRepo.upsertAgent({
+				id: 'member-1',
+				channel: 'test-project',
+				transport: 'control-plane-session',
+				target: 'test-project/member-1',
+				active: true,
+				guardPrefix: '# [agentchat] ',
+				enterPolicy: 'never',
+				metadata: {},
+			});
+			agentchatRepo.upsertAgent({
+				id: 'member-2',
+				channel: 'test-project',
+				transport: 'control-plane-session',
+				target: 'test-project/member-2',
+				active: true,
+				guardPrefix: '# [agentchat] ',
+				enterPolicy: 'never',
+				metadata: {},
+			});
+
+			const bridge = new AgentchatBridge({
+				agentchatRepo,
+				projectRosters: rostersRepo,
+			});
+
+			const result = bridge.mirrorOutbound({
+				projectId: 'test-project',
+				content: 'agent output',
+				runId: 'run-123',
+				agentId: 'member-1',
+			});
+
+			assert.ok(result);
+			assert.strictEqual(result.message.fromAgent, 'member-1');
+			assert.strictEqual(result.deliveryCount, 1);
+
+			const deliveries = agentchatRepo.getPendingDeliveries();
+			assert.strictEqual(deliveries.length, 1);
+			assert.strictEqual(deliveries[0].toAgent, 'member-2');
+		});
+
+		it('mirrorOutbound includes runId in metadata', () => {
+			const agentchatRepo = createMockAgentchatRepo();
+			const rostersRepo = createMockProjectRostersRepo(new Map());
+
+			agentchatRepo.upsertAgent({
+				id: 'member-1',
+				channel: 'test-project',
+				transport: 'control-plane-session',
+				target: 'test-project/member-1',
+				active: true,
+				guardPrefix: '# [agentchat] ',
+				enterPolicy: 'never',
+				metadata: {},
+			});
+			agentchatRepo.upsertAgent({
+				id: 'member-2',
+				channel: 'test-project',
+				transport: 'control-plane-session',
+				target: 'test-project/member-2',
+				active: true,
+				guardPrefix: '# [agentchat] ',
+				enterPolicy: 'never',
+				metadata: {},
+			});
+
+			const bridge = new AgentchatBridge({
+				agentchatRepo,
+				projectRosters: rostersRepo,
+			});
+
+			const result = bridge.mirrorOutbound({
+				projectId: 'test-project',
+				content: 'agent output',
+				runId: 'run-789',
+				agentId: 'member-1',
+			});
+
+			assert.ok(result);
+			const meta = result.message.meta as {
+				triggerTurn?: boolean;
+				source?: string;
+				runId?: string;
+			};
+			assert.strictEqual(meta.triggerTurn, false);
+			assert.strictEqual(meta.source, 'discord');
+			assert.strictEqual(meta.runId, 'run-789');
+		});
+	});
 });

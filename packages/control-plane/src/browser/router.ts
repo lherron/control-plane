@@ -16,7 +16,7 @@
 import { type Request, type Response, Router } from 'express';
 import * as browser from './client.js';
 
-export function createBrowserRouter() {
+export function createBrowserRouter(): import('express').Router {
 	const router = Router();
 
 	// Health check

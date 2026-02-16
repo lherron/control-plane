@@ -5,6 +5,7 @@
  * for conversation routing and session lifecycle callbacks.
  */
 
+import type { Database } from 'bun:sqlite';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -12,7 +13,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import type { Binding, ConversationRef } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import { SessionRepositoryDb } from '../db/repositories/session-repository.js';
 import { SqliteState } from '../db/sqlite-state.js';
 

@@ -2,10 +2,10 @@
  * WorkItemEventsRepositoryDb: SQLite-backed work item event storage.
  */
 
+import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import type { RunId, WorkItemEvent, WorkItemEventId, WorkItemId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type {
 	CreateWorkItemEventOptions,
 	IWorkItemEventsRepository,

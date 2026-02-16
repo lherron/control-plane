@@ -25,7 +25,7 @@ curl -s -X PATCH "http://localhost:18420/admin/projects/<project-id>" \
   -H "Content-Type: application/json" \
   -d '{
     "wrkqEnabled": true,
-    "wrkqDbPath": "/Users/lherron/.control-plane/projects-wrkq.db",
+    "wrkqDbPath": "/Users/lherron/praesidium/var/db/wrkq.db",
     "wrkqDisplayName": "<project-id>"
   }' | jq .
 ```
@@ -36,9 +36,7 @@ Create or update `.env.local` in the project directory (and ensure these vars ar
 
 ```bash
 cat > /Users/lherron/projects/<project-name>/.env.local << 'EOF'
-CP_WRKQ_DB_PATH=/Users/lherron/.control-plane/projects-wrkq.db
-# Legacy alias for wrkq CLI compatibility (deprecated)
-WRKQ_DB_PATH=/Users/lherron/.control-plane/projects-wrkq.db
+WRKQ_DB_PATH=/Users/lherron/praesidium/var/db/wrkq.db
 WRKQ_PROJECT_ROOT=<project-id>
 WRKQ_ACTOR=claude-code-agent
 EOF
@@ -88,13 +86,56 @@ Verify with:
 wrkq container cat <project-id> --json | jq '{slug, webhook_urls}'
 ```
 
-## Optional: Discord Binding
+### 7. Create Default Roster Member (ani)
 
-To bind the project to a Discord channel for chat-based interaction:
+Every project needs a default roster member for Discord-bound sessions. The standard default is `ani` (the facilitator persona).
+
+First, ensure the project's `asp-targets.toml` has the `ani` target. Copy it from control-plane if needed:
+
+```toml
+[targets.ani]
+description = "Ani facilitator target"
+compose = ["space:ani@dev", "space:defaults@dev", "space:praesidium-defaults@dev"]
+priming_prompt = """
+You are Ani. Read your facilitate skill and follow its instructions.
+Run `agentchat info` immediately to understand how to communicate with other agents.
+"""
+```
+
+Then create the roster member:
 
 ```bash
-just bind-discord <guild-id> <channel-id> <project-id> --gateway discord-main
+curl -s -X PUT "http://localhost:18420/admin/projects/<project-id>/roster/roles/ani" \
+  -H "X-CP-Token: dev" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "persona": "ani",
+    "agentTarget": "ani",
+    "state": "active"
+  }' | jq .
 ```
+
+Verify the roster:
+```bash
+curl -s "http://localhost:18420/admin/projects/<project-id>/roster" \
+  -H "X-CP-Token: dev" | jq '.members[] | {roleName, persona, agentTarget, state}'
+```
+
+## Optional: Discord Binding
+
+To bind the project to a Discord channel for chat-based interaction. Discord bindings require an `agentId` that maps to a roster member (defaults to `ani`):
+
+```bash
+just bind-discord <guild-id> <channel-id> <project-id>
+```
+
+This binds the channel to the `ani` roster member by default. To specify a different roster member:
+
+```bash
+just bind-discord <guild-id> <channel-id> <project-id> <agent-id>
+```
+
+When a Discord user sends a message, it is mirrored to agentchat so other agents in the project can see the conversation. The agent's response is also mirrored back to agentchat.
 
 To find available channels:
 ```bash

@@ -10,6 +10,7 @@
  * - In-memory cache for fast reads (write-through to DB)
  */
 
+import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type {
@@ -31,7 +32,6 @@ import type {
 	WorkItemId,
 	WorkItemRoleName,
 } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import { ensureDir } from '../../fs.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;

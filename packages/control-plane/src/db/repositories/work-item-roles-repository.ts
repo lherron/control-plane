@@ -2,9 +2,9 @@
  * WorkItemRoleBindingsRepositoryDb: SQLite-backed role bindings for work items.
  */
 
+import type { Database } from 'bun:sqlite';
 import type { WorkItemId, WorkItemRoleBinding, WorkItemRoleName } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type {
 	IWorkItemRoleBindingsRepository,
 	UpsertWorkItemRoleBindingOptions,

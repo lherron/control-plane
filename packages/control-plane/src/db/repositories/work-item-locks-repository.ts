@@ -2,6 +2,7 @@
  * WorkItemLocksRepositoryDb: SQLite-backed work item lock storage.
  */
 
+import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import type {
 	RunId,
@@ -13,7 +14,6 @@ import type {
 	WorkItemLockResource,
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type {
 	CreateWorkItemLockOptions,
 	IWorkItemLocksRepository,

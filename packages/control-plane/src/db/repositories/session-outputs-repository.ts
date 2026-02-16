@@ -17,11 +17,11 @@
  * - Never store absolute paths for serving
  */
 
+import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { SessionId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type {
 	CreateSessionOutputOptions,
 	ISessionOutputsRepository,

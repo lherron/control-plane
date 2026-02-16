@@ -121,6 +121,8 @@ export class RunManager {
 			getProject: (projectId: ProjectId) => ProjectConfig | undefined;
 			getSession: (sessionId: SessionId) => SessionRecord | undefined;
 			emitEvent: EmitEvent;
+			/** Optional callback when a run completes with output — used for agentchat mirroring */
+			onRunOutputReady?: (run: Run, output: string) => void;
 		},
 	) {
 		this.store = new RunStore({ runHistory: deps.runHistory });
@@ -1134,6 +1136,20 @@ export class RunManager {
 			completedAt: run.completedAt,
 			finalOutputPreview: run.finalOutput ? truncateText(run.finalOutput, 512).value : undefined,
 		});
+
+		// Notify callback for agentchat mirroring (Discord → agentchat outbound)
+		if (run.finalOutput && this.deps.onRunOutputReady) {
+			try {
+				this.deps.onRunOutputReady(run, run.finalOutput);
+			} catch (err) {
+				log.warn('run.output-ready-callback-error', {
+					message: 'onRunOutputReady callback failed',
+					trace: { projectId, runId: run.runId },
+					err: { message: err instanceof Error ? err.message : String(err) },
+				});
+			}
+		}
+
 		this.maybeStartNext(projectId, sessionId);
 	}
 

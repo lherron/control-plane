@@ -13,9 +13,9 @@
  * Resolves TODO at preference-store.ts:24: "Persist to disk for durability across restarts"
  */
 
+import type { Database } from 'bun:sqlite';
 import type { ProjectId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type {
 	IPreferenceStore,
 	PreferenceValue,

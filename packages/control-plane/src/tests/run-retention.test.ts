@@ -9,6 +9,7 @@
  * 4. Handle edge cases like maxRuns=0 (disabled)
  */
 
+import type { Database } from 'bun:sqlite';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -16,7 +17,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import type { RunDetail } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import { RunHistoryRepositoryDb } from '../db/repositories/run-repository.js';
 import { SqliteState } from '../db/sqlite-state.js';
 

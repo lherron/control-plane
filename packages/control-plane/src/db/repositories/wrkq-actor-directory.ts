@@ -9,8 +9,8 @@
  * - In-memory cache for fast reads (write-through to DB)
  */
 
+import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
-import type Database from 'better-sqlite3';
 import { WrkqConflictError, WrkqNotFoundError } from '../../services/wrkq-utils.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;

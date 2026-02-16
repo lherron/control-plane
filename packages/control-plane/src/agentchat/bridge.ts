@@ -379,6 +379,130 @@ export class AgentchatBridge {
 	}
 
 	// =========================================================================
+	// Discord Mirror Operations
+	// =========================================================================
+
+	/**
+	 * Mirror an inbound Discord user message to agentchat as a broadcast.
+	 *
+	 * Creates a message from a virtual human identity (e.g., "human:discord:12345")
+	 * so other agents in the channel can see the Discord conversation.
+	 * Uses triggerTurn=false — this is informational, not a request.
+	 *
+	 * @param opts - Mirror options
+	 * @returns The created message and delivery count, or undefined if no channel
+	 */
+	mirrorInbound(opts: {
+		projectId: string;
+		content: string;
+		source: { kind: 'discord'; userId?: string; channelId?: string };
+	}): SendResult | undefined {
+		const channel = canonicalProjectChannel(opts.projectId);
+		const fromAgent = opts.source.userId
+			? `human:discord:${opts.source.userId}`
+			: 'human:discord:unknown';
+
+		// Ensure virtual agent exists (FK constraint on agentchat_messages.from_agent)
+		this.agentchatRepo.upsertAgent({
+			id: fromAgent,
+			channel,
+			transport: 'noop',
+			target: `discord/${fromAgent}`,
+			active: false,
+			guardPrefix: DEFAULT_GUARD_PREFIX,
+			enterPolicy: DEFAULT_ENTER_POLICY,
+			metadata: { projectId: opts.projectId, persona: 'discord-user' },
+		});
+
+		const message = this.agentchatRepo.createMessage({
+			channel,
+			kind: 'chat',
+			fromAgent,
+			toAgent: null,
+			content: opts.content,
+			meta: {
+				triggerTurn: false,
+				source: 'discord',
+				discordChannelId: opts.source.channelId,
+			},
+		});
+
+		// Create delivery records for all active agents in the channel
+		const agents = this.agentchatRepo.getAgentsByChannel(channel);
+		let deliveryCount = 0;
+		for (const agent of agents) {
+			if (agent.active) {
+				this.agentchatRepo.createDelivery({
+					messageId: message.id,
+					toAgent: agent.id,
+				});
+				deliveryCount++;
+			}
+		}
+
+		return { message, deliveryCount };
+	}
+
+	/**
+	 * Mirror an agent's run output back to agentchat as a broadcast.
+	 *
+	 * Uses the binding's agentId (roster memberId) as the sender identity.
+	 * Uses triggerTurn=false — this is informational, not a request.
+	 *
+	 * @param opts - Mirror options
+	 * @returns The created message and delivery count, or undefined if no agentId
+	 */
+	mirrorOutbound(opts: {
+		projectId: string;
+		content: string;
+		runId: string;
+		agentId: string;
+		sessionId?: string;
+	}): SendResult | undefined {
+		const channel = canonicalProjectChannel(opts.projectId);
+
+		// Resolve agentId: if it looks like a role name (not a UUID), look up the memberId
+		let resolvedAgentId = opts.agentId;
+		if (!opts.agentId.includes('-')) {
+			// Likely a role name — resolve via roster
+			const roster = this.projectRosters.getRoster(opts.projectId);
+			const member = roster?.members.find((m) => m.roleName === opts.agentId);
+			if (member) {
+				resolvedAgentId = member.memberId;
+			}
+		}
+
+		const message = this.agentchatRepo.createMessage({
+			channel,
+			kind: 'chat',
+			fromAgent: resolvedAgentId,
+			toAgent: null,
+			content: opts.content,
+			meta: {
+				triggerTurn: false,
+				source: 'discord',
+				runId: opts.runId,
+				sessionId: opts.sessionId,
+			},
+		});
+
+		// Create delivery records for all active agents (except sender)
+		const agents = this.agentchatRepo.getAgentsByChannel(channel);
+		let deliveryCount = 0;
+		for (const agent of agents) {
+			if (agent.id !== resolvedAgentId && agent.active) {
+				this.agentchatRepo.createDelivery({
+					messageId: message.id,
+					toAgent: agent.id,
+				});
+				deliveryCount++;
+			}
+		}
+
+		return { message, deliveryCount };
+	}
+
+	// =========================================================================
 	// Utility Methods
 	// =========================================================================
 

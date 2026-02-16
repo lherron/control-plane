@@ -6,9 +6,9 @@
  * cache expiration.
  */
 
+import type { Database } from 'bun:sqlite';
 import type { ProjectId, RexSessionEvent, RunId, SessionId } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type {
 	CreateRunEventOptions,
 	IRunEventsRepository,

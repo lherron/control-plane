@@ -5,8 +5,8 @@
  * The control-plane provides a durable coordinator state machine + iteration tracking.
  */
 
+import type { Database } from 'bun:sqlite';
 import type { ProjectId, RunId, SessionId, WorkItemRoleName } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import { RalphConfigRevisionConflictError } from '../../repository-interfaces.js';
 import type {
 	IRalphConfigRepository,

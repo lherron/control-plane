@@ -64,6 +64,16 @@ fix:
 test:
     bun run test
 
+# Run mirror e2e test (requires control plane running)
+[group('dev')]
+test-e2e-mirror:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "Running mirror e2e test..."
+    CP_URL="http://{{cp_host}}:{{cp_port}}" \
+    CP_TOKEN={{token}} \
+    npx tsx tests/e2e-mirror.ts
+
 # ─────────────────────────────────────────────────────────────
 # Infrastructure
 # ─────────────────────────────────────────────────────────────
@@ -455,12 +465,12 @@ add-project path id:
 remove-project id:
     curl -s -X DELETE -H "X-CP-Token: {{token}}" "http://{{cp_host}}:{{cp_port}}/admin/projects/{{id}}" && echo "Removed project: {{id}}"
 
-# Bind Discord channel to project (usage: just bind-discord guildId channelId projectId)
+# Bind Discord channel to project (usage: just bind-discord guildId channelId projectId [agentId])
 [group('projects')]
-bind-discord guild channel project:
+bind-discord guild channel project agentId='ani':
     #!/usr/bin/env bash
     curl -s -X POST -H "X-CP-Token: {{token}}" -H "Content-Type: application/json" \
-        -d "{\"binding\": {\"gatewayId\": \"{{gateway_id}}\", \"projectId\": \"{{project}}\", \"conversation\": {\"kind\": \"discord\", \"workspaceId\": \"{{guild}}\", \"channelId\": \"{{channel}}\"}}}" \
+        -d "{\"binding\": {\"gatewayId\": \"{{gateway_id}}\", \"projectId\": \"{{project}}\", \"agentId\": \"{{agentId}}\", \"conversation\": {\"kind\": \"discord\", \"workspaceId\": \"{{guild}}\", \"channelId\": \"{{channel}}\"}}}" \
         "http://{{cp_host}}:{{cp_port}}/admin/bindings" | jq .
 
 # Remove a binding (usage: just remove-binding bindingId)

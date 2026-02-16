@@ -1,5 +1,5 @@
+import type { Database } from 'bun:sqlite';
 import type { Logger } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import { migration001 } from './001-core.js';
 import { migration002 } from './002-projects.js';
 import { migration003 } from './003-project-code.js';
@@ -32,6 +32,7 @@ import { migration029 } from './029-cp-session-runtime-model.js';
 import { migration030 } from './030-simplify-project-config.js';
 import { migration031 } from './031-drop-legacy-project-columns.js';
 import { migration032 } from './032-binding-verbose.js';
+import { migration033 } from './033-binding-agent-id.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;
 
@@ -74,6 +75,7 @@ export const migrations: Migration[] = [
 	migration030,
 	migration031,
 	migration032,
+	migration033,
 ];
 
 function hasMigrationsTable(db: SqliteDatabase): boolean {
@@ -92,7 +94,7 @@ function readAppliedVersions(db: SqliteDatabase): Set<number> {
 }
 
 function updateUserVersion(db: SqliteDatabase, version: number): void {
-	db.pragma(`user_version = ${version}`);
+	db.exec(`PRAGMA user_version = ${version}`);
 }
 
 export function runMigrations(db: SqliteDatabase, logger?: Logger): void {

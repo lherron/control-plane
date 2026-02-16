@@ -10,9 +10,9 @@
  * - Metadata (name, timestamps) stored in DB columns
  */
 
+import type { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import type { HookCatalogMeta } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type { IHookCatalogStore } from '../../repository-interfaces.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;

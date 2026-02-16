@@ -11,7 +11,8 @@
 		"declarationMap": true,
 		"sourceMap": true,
 		"composite": true,
-		"incremental": true
+		"incremental": true,
+		"types": ["@types/bun"]
 	},
 	"files": [],
 	"references": [

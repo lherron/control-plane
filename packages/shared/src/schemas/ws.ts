@@ -91,6 +91,7 @@ export const BindingSchema = z.object({
 	sessionId: z.string().optional(),
 	/** Controls rendering verbosity. When false, only final response is shown. */
 	verbose: z.boolean().optional(),
+	agentId: z.string().optional(),
 	createdAt: z.number(),
 });
 

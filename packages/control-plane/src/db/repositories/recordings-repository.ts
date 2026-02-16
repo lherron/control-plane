@@ -12,9 +12,9 @@
  * - Same interface as IRecordingsRepository for RecordingsManager compatibility
  */
 
+import type { Database } from 'bun:sqlite';
 import { join } from 'node:path';
 import type { ProjectId } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type {
 	IRecordingsRepository,
 	RecordingStatus,

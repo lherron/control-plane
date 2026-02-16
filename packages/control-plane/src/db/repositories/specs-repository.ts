@@ -1,6 +1,6 @@
+import type { Database } from 'bun:sqlite';
 import { randomUUID } from 'node:crypto';
 import type { ProjectId, SpecDocument, SpecManifest, SpecSection } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type {
 	CreateSpecOptions,
 	ISpecsRepository,

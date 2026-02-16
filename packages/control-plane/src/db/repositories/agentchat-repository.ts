@@ -11,7 +11,7 @@
  * See specs/agentchat-cp-integration.md for full specification.
  */
 
-import type Database from 'better-sqlite3';
+import type { Database } from 'bun:sqlite';
 import type {
 	AgentMetadata,
 	AgentRow,

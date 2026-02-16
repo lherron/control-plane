@@ -609,6 +609,37 @@ async function main(): Promise<void> {
 				}
 			}
 		},
+		onRunOutputReady: (run, output) => {
+			// Mirror outbound Discord agent responses to agentchat
+			const conversation = run.input.conversation;
+			if (conversation?.kind !== 'discord') return;
+
+			// Find the binding to get agentId
+			const bindings = registry.listBindingsForGateway(run.input.gatewayId);
+			const binding = bindings.find(
+				(b) =>
+					b.projectId === run.projectId &&
+					b.conversation.kind === 'discord' &&
+					b.conversation.channelId === conversation.channelId,
+			);
+			if (!binding?.agentId) return;
+
+			try {
+				agentchatBridge.mirrorOutbound({
+					projectId: run.projectId,
+					content: output,
+					runId: run.runId,
+					agentId: binding.agentId,
+					sessionId: run.sessionId,
+				});
+			} catch (err) {
+				log.warn('cp.agentchat.mirror-outbound-error', {
+					message: 'Failed to mirror outbound Discord response to agentchat',
+					trace: { projectId: run.projectId, runId: run.runId },
+					err: { message: err instanceof Error ? err.message : String(err) },
+				});
+			}
+		},
 	});
 	runsRef = runs;
 	workItemRunsRef = runs;
@@ -804,6 +835,27 @@ async function main(): Promise<void> {
 				sessionId = session.sessionId;
 				// Touch session activity
 				sessionRepo.touchSession(sessionId);
+			}
+
+			// Mirror inbound Discord messages to agentchat
+			if (conversation.kind === 'discord') {
+				try {
+					agentchatBridge.mirrorInbound({
+						projectId: input.projectId,
+						content: input.content,
+						source: {
+							kind: 'discord',
+							userId: conversation.userId,
+							channelId: conversation.channelId,
+						},
+					});
+				} catch (err) {
+					log.warn('cp.agentchat.mirror-inbound-error', {
+						message: 'Failed to mirror inbound Discord message to agentchat',
+						trace: { projectId: input.projectId, gatewayId },
+						err: { message: err instanceof Error ? err.message : String(err) },
+					});
+				}
 			}
 
 			const requestedDeliveryMode = input.deliveryMode ?? 'auto';
@@ -1033,6 +1085,7 @@ async function main(): Promise<void> {
 			authToken: cfg.authToken,
 			runs,
 			gatewayServer,
+			agentchatBridge,
 		}),
 	);
 	app.use(

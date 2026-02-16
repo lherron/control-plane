@@ -55,6 +55,7 @@ export interface Binding {
 	sessionId?: string;
 	/** Whether this binding should render verbose streaming/tool output (default: true). */
 	verbose?: boolean;
+	agentId?: string;
 	createdAt: string | number;
 }
 

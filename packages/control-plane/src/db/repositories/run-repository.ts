@@ -11,6 +11,7 @@
  * - In-memory cache for fast reads (write-through to DB)
  */
 
+import type { Database } from 'bun:sqlite';
 import type {
 	HarnessProcessId,
 	ProjectId,
@@ -25,7 +26,6 @@ import type {
 	WorkItemRoleName,
 	WorkspaceId,
 } from '@lherron/shared';
-import type Database from 'better-sqlite3';
 import type { IRunHistoryRepository, RunHistoryIndexEntry } from '../../repository-interfaces.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;
