@@ -22,7 +22,6 @@
 import type { Router } from 'express';
 import { z } from 'zod';
 import type { AgentchatBridge } from '../agentchat/bridge.js';
-import { canonicalProjectChannel } from '../agentchat/channel.js';
 import {
 	AGENTCHAT_TOOL_DEFINITIONS,
 	createAgentchatToolHandlers,
@@ -149,19 +148,26 @@ function findMemberBySession(
  */
 function resolvePersonaToAgentId(
 	agentchatRepo: IAgentchatRepository,
-	projectId: string,
+	channel: string,
 	persona: string,
 ): string | undefined {
-	const channel = canonicalProjectChannel(projectId);
 	const agents = agentchatRepo.getAgentsByChannel(channel);
 
-	// Find agent by persona in metadata
+	// Find agent by persona in metadata (agentchat stores metadata as JSON string)
 	const agent = agents.find((a) => {
-		const metadata = a.metadata as { persona?: string } | undefined;
-		return metadata?.persona === persona;
+		if (!a.metadata) return false;
+		const metadata: { persona?: string } = typeof a.metadata === 'string' ? JSON.parse(a.metadata) : a.metadata;
+		return metadata.persona === persona;
 	});
 
 	return agent?.id;
+}
+
+function resolveProjectChannel(deps: AdminRouterDeps, projectId: string): string {
+	if (!deps.agentchatBridge) {
+		throw new Error('Agentchat bridge not available');
+	}
+	return deps.agentchatBridge.resolveChannel(projectId);
 }
 
 // =============================================================================
@@ -214,7 +220,11 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 		// Resolve sender - persona takes precedence if both provided
 		let senderId: string;
 		if (fromPersona) {
-			const resolved = resolvePersonaToAgentId(agentchatRepo, projectId, fromPersona);
+			const resolved = resolvePersonaToAgentId(
+				agentchatRepo,
+				resolveProjectChannel(deps, projectId),
+				fromPersona,
+			);
 			if (!resolved) {
 				return res.status(400).json({ error: `Unknown persona: ${fromPersona}` });
 			}
@@ -226,7 +236,11 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 		// Resolve recipient for DMs - persona takes precedence if both provided
 		let recipientId: string | undefined;
 		if (toPersona) {
-			const resolved = resolvePersonaToAgentId(agentchatRepo, projectId, toPersona);
+			const resolved = resolvePersonaToAgentId(
+				agentchatRepo,
+				resolveProjectChannel(deps, projectId),
+				toPersona,
+			);
 			if (!resolved) {
 				return res.status(400).json({ error: `Unknown persona: ${toPersona}` });
 			}
@@ -304,8 +318,8 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 	// List messages for a project channel
 	// =========================================================================
 	router.get('/projects/:projectId/agentchat/messages', (req, res) => {
-		const { agentchatRepo } = deps;
-		if (!agentchatRepo) {
+		const { agentchatRepo, agentchatBridge } = deps;
+		if (!agentchatRepo || !agentchatBridge) {
 			return res.status(503).json({ error: 'Agentchat not available' });
 		}
 
@@ -321,7 +335,7 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 			kind?: string;
 		};
 
-		const channel = canonicalProjectChannel(projectId);
+		const channel = resolveProjectChannel(deps, projectId);
 		const messages = agentchatRepo.getMessages(channel, {
 			limit: limit ? Number.parseInt(limit, 10) : undefined,
 			after: after ? Number.parseInt(after, 10) : undefined,
@@ -342,8 +356,8 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 	// List agents for a project channel
 	// =========================================================================
 	router.get('/projects/:projectId/agentchat/agents', (req, res) => {
-		const { agentchatRepo } = deps;
-		if (!agentchatRepo) {
+		const { agentchatRepo, agentchatBridge } = deps;
+		if (!agentchatRepo || !agentchatBridge) {
 			return res.status(503).json({ error: 'Agentchat not available' });
 		}
 
@@ -353,7 +367,7 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 			return res.status(404).json({ error: 'Project not found' });
 		}
 
-		const channel = canonicalProjectChannel(projectId);
+		const channel = resolveProjectChannel(deps, projectId);
 		const agents = agentchatRepo.getAgentsByChannel(channel);
 
 		return res.json({
@@ -369,8 +383,8 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 	// List active claims for a project
 	// =========================================================================
 	router.get('/projects/:projectId/agentchat/claims', (req, res) => {
-		const { agentchatRepo } = deps;
-		if (!agentchatRepo) {
+		const { agentchatRepo, agentchatBridge } = deps;
+		if (!agentchatRepo || !agentchatBridge) {
 			return res.status(503).json({ error: 'Agentchat not available' });
 		}
 
@@ -380,12 +394,14 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 			return res.status(404).json({ error: 'Project not found' });
 		}
 
-		const channel = canonicalProjectChannel(projectId);
+		const channel = resolveProjectChannel(deps, projectId);
 		const claims = agentchatRepo.getClaims(channel);
 
-		// Filter expired claims
+		// Filter expired claims (agentchat stores expires_at as ISO8601 string)
 		const now = Date.now();
-		const activeClaims = claims.filter((claim) => !claim.expiresAt || claim.expiresAt > now);
+		const activeClaims = claims.filter(
+			(claim) => !claim.expires_at || new Date(claim.expires_at).getTime() > now,
+		);
 
 		return res.json({
 			claims: activeClaims,
@@ -488,7 +504,7 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 			return res.status(400).json({ error: 'path query parameter is required' });
 		}
 
-		const channel = canonicalProjectChannel(projectId);
+		const channel = resolveProjectChannel(deps, projectId);
 		const existingClaim = agentchatRepo.getClaim(channel, path);
 		if (!existingClaim) {
 			return res.status(404).json({ error: 'Claim not found' });
@@ -504,7 +520,7 @@ export function registerAdminAgentchatRoutes(router: Router, deps: AdminRouterDe
 		// Use the claim owner's context, or force release
 		const ctx: MemberContext = {
 			projectId,
-			memberId: agentId ?? existingClaim.agentId,
+			memberId: agentId ?? existingClaim.agent_id,
 		};
 
 		const result = agentchatBridge.release(ctx, path, {

@@ -20,7 +20,7 @@ import type { AgentchatBridge } from './bridge.js';
 import type {
 	ClaimResult,
 	ClaimRow,
-	ClaimScope,
+	CpClaimScope,
 	MemberContext,
 	MessageRow,
 	ReleaseResult,
@@ -113,11 +113,10 @@ export interface DmToolResult {
 export interface ClaimToolResult {
 	success: boolean;
 	claim?: {
-		id: number;
 		path: string;
-		scope: ClaimScope;
+		scope: CpClaimScope;
 		note?: string | null;
-		expiresAt?: number | null;
+		expiresAt?: string | null;
 	};
 	error?: string;
 	existingHolder?: string;
@@ -439,7 +438,7 @@ export function createAgentchatToolHandlers(deps: AgentchatToolHandlerDeps): Age
 			}
 
 			// Execute via bridge
-			const result = bridge.claim(ctx.memberContext, input.path, input.scope as ClaimScope, {
+			const result = bridge.claim(ctx.memberContext, input.path, input.scope as CpClaimScope, {
 				ttl: input.ttl,
 				note: input.note,
 				force: input.force ?? false,
@@ -457,11 +456,10 @@ export function createAgentchatToolHandlers(deps: AgentchatToolHandlerDeps): Age
 				success: true,
 				claim: result.claim
 					? {
-							id: result.claim.id,
 							path: result.claim.path,
-							scope: result.claim.scope,
+							scope: result.claim.scope === 'dir' ? 'directory' : result.claim.scope,
 							note: result.claim.note,
-							expiresAt: result.claim.expiresAt,
+							expiresAt: result.claim.expires_at,
 						}
 					: undefined,
 			};

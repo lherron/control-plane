@@ -14,37 +14,38 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { type Database, openDatabase } from '@agentchat/database';
 import type { WorkItemRosterMember, WorkItemRosterV1 } from '@lherron/shared';
+import { AgentchatDatabaseAdapter } from '../agentchat/agentchat-database-adapter.js';
 import { AgentchatBridge } from '../agentchat/bridge.js';
+import { canonicalProjectChannel } from '../agentchat/channel.js';
 import type { MemberContext } from '../agentchat/types.js';
-import { AgentchatRepositoryDb } from '../db/repositories/agentchat-repository.js';
-import { SqliteState } from '../db/sqlite-state.js';
 import type {
 	IProjectRosterRepository,
 	ProjectRosterUpdateResult,
 } from '../repository-interfaces.js';
 
 let stateDir: string;
-let sqliteState: SqliteState | null = null;
+let agentchatDb: Database | null = null;
 
 before(() => {
 	stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rex-agentchat-bridge-test-'));
 });
 
 after(() => {
-	sqliteState?.close();
+	agentchatDb?.close();
 	if (stateDir) {
 		fs.rmSync(stateDir, { recursive: true, force: true });
 	}
 });
 
 function cleanupDb() {
-	sqliteState?.close();
-	sqliteState = null;
-	const dbPath = path.join(stateDir, 'control-plane.db');
-	if (fs.existsSync(dbPath)) fs.rmSync(dbPath);
-	if (fs.existsSync(`${dbPath}-wal`)) fs.rmSync(`${dbPath}-wal`);
-	if (fs.existsSync(`${dbPath}-shm`)) fs.rmSync(`${dbPath}-shm`);
+	agentchatDb?.close();
+	agentchatDb = null;
+	const chatDbPath = path.join(stateDir, '.agentchat', 'chat.db');
+	if (fs.existsSync(chatDbPath)) fs.rmSync(chatDbPath);
+	if (fs.existsSync(`${chatDbPath}-wal`)) fs.rmSync(`${chatDbPath}-wal`);
+	if (fs.existsSync(`${chatDbPath}-shm`)) fs.rmSync(`${chatDbPath}-shm`);
 }
 
 /**
@@ -104,15 +105,22 @@ function createMockProjectRostersRepo(
 	};
 }
 
-function setupBridge(rosters: Map<string, WorkItemRosterV1> = new Map()): {
+function setupBridge(
+	rosters: Map<string, WorkItemRosterV1> = new Map(),
+	channelResolver?: (projectId: string) => string,
+): {
 	bridge: AgentchatBridge;
-	agentchatRepo: AgentchatRepositoryDb;
+	agentchatRepo: AgentchatDatabaseAdapter;
 } {
 	cleanupDb();
-	sqliteState = SqliteState.open({ stateDir });
-	const agentchatRepo = new AgentchatRepositoryDb(sqliteState.db);
+	agentchatDb = openDatabase(stateDir);
+	const agentchatRepo = new AgentchatDatabaseAdapter(agentchatDb.raw);
 	const projectRosters = createMockProjectRostersRepo(rosters);
-	const bridge = new AgentchatBridge({ agentchatRepo, projectRosters });
+	const bridge = new AgentchatBridge({
+		agentchatRepo,
+		projectRosters,
+		channelResolver: channelResolver ?? canonicalProjectChannel,
+	});
 	return { bridge, agentchatRepo };
 }
 
@@ -149,13 +157,14 @@ describe('AgentchatBridge', () => {
 			assert.equal(agent1.transport, 'control-plane-session');
 			assert.equal(agent1.target, 'test-project/member-001');
 			assert.equal(agent1.active, 1);
-			assert.equal(agent1.guardPrefix, '# [agentchat] ');
-			assert.equal(agent1.enterPolicy, 'never');
+			assert.equal(agent1.guard_prefix, '# [agentchat] ');
+			assert.equal(agent1.enter_policy, 'never');
 			// Verify metadata fields (sessionId not included when null/undefined)
 			assert.ok(agent1.metadata);
-			assert.equal(agent1.metadata.projectId, 'test-project');
-			assert.equal(agent1.metadata.roleName, 'coordinator');
-			assert.equal(agent1.metadata.persona, 'Coordinator');
+			const meta1 = JSON.parse(agent1.metadata);
+			assert.equal(meta1.projectId, 'test-project');
+			assert.equal(meta1.roleName, 'coordinator');
+			assert.equal(meta1.persona, 'Coordinator');
 
 			const agent2 = agentchatRepo.getAgent('member-002');
 			assert.ok(agent2);
@@ -202,7 +211,9 @@ describe('AgentchatBridge', () => {
 
 			const agent = agentchatRepo.getAgent('member-session');
 			assert.ok(agent);
-			assert.equal(agent.metadata?.sessionId, 'session-123');
+			assert.ok(agent.metadata);
+			const agentMeta = JSON.parse(agent.metadata);
+			assert.equal(agentMeta.sessionId, 'session-123');
 		});
 
 		test('canonicalizes project ID for channel', () => {
@@ -219,6 +230,20 @@ describe('AgentchatBridge', () => {
 			assert.ok(agent);
 			// Special characters replaced with underscores
 			assert.equal(agent.channel, 'my_project_name_123');
+		});
+
+		test('uses injected channel resolver when provided', () => {
+			const member = createMockMember({ memberId: 'member-001' });
+			const roster = createMockRoster([member]);
+			const rosters = new Map([['my/project:name@123', roster]]);
+
+			const { bridge, agentchatRepo } = setupBridge(rosters, () => 'main');
+
+			bridge.syncRosterToAgents('my/project:name@123');
+
+			const agent = agentchatRepo.getAgent('member-001');
+			assert.ok(agent);
+			assert.equal(agent.channel, 'main');
 		});
 	});
 
@@ -246,8 +271,8 @@ describe('AgentchatBridge', () => {
 
 			// Verify message
 			assert.ok(result.message);
-			assert.equal(result.message.fromAgent, 'sender-001'); // Derived from ctx.memberId
-			assert.equal(result.message.toAgent, null); // Broadcast
+			assert.equal(result.message.from_agent, 'sender-001'); // Derived from ctx.memberId
+			assert.equal(result.message.to_agent, null); // Broadcast
 			assert.equal(result.message.kind, 'chat');
 			assert.equal(result.message.content, 'Hello everyone!');
 			assert.equal(result.message.channel, 'test-project');
@@ -280,10 +305,10 @@ describe('AgentchatBridge', () => {
 			// Verify deliveries
 			const deliveries = agentchatRepo.getPendingDeliveries();
 			assert.equal(deliveries.length, 2);
-			assert.ok(deliveries.some((d) => d.toAgent === 'recipient-001'));
-			assert.ok(deliveries.some((d) => d.toAgent === 'recipient-002'));
-			assert.ok(!deliveries.some((d) => d.toAgent === 'sender-001'));
-			assert.ok(!deliveries.some((d) => d.toAgent === 'inactive-001'));
+			assert.ok(deliveries.some((d) => d.to_agent === 'recipient-001'));
+			assert.ok(deliveries.some((d) => d.to_agent === 'recipient-002'));
+			assert.ok(!deliveries.some((d) => d.to_agent === 'sender-001'));
+			assert.ok(!deliveries.some((d) => d.to_agent === 'inactive-001'));
 		});
 
 		test('supports status message kind', () => {
@@ -321,7 +346,11 @@ describe('AgentchatBridge', () => {
 				meta: { source: 'test', priority: 1 },
 			});
 
-			assert.deepEqual(result.message.meta, { source: 'test', priority: 1 });
+			// meta is stored as a JSON string in @agentchat/database
+			assert.ok(result.message.meta);
+			const parsedMeta = JSON.parse(result.message.meta);
+			assert.equal(parsedMeta.source, 'test');
+			assert.equal(parsedMeta.priority, 1);
 		});
 	});
 
@@ -347,8 +376,8 @@ describe('AgentchatBridge', () => {
 			const result = bridge.dm(ctx, 'recipient-001', 'Private message');
 
 			assert.ok(result.message);
-			assert.equal(result.message.fromAgent, 'sender-001'); // Derived from ctx
-			assert.equal(result.message.toAgent, 'recipient-001');
+			assert.equal(result.message.from_agent, 'sender-001'); // Derived from ctx
+			assert.equal(result.message.to_agent, 'recipient-001');
 			assert.equal(result.message.kind, 'dm');
 			assert.equal(result.message.content, 'Private message');
 			assert.equal(result.deliveryCount, 1);
@@ -356,7 +385,7 @@ describe('AgentchatBridge', () => {
 			// Verify delivery
 			const deliveries = agentchatRepo.getPendingDeliveries();
 			assert.equal(deliveries.length, 1);
-			assert.equal(deliveries[0].toAgent, 'recipient-001');
+			assert.equal(deliveries[0].to_agent, 'recipient-001');
 		});
 
 		test('throws error for non-existent recipient', () => {
@@ -395,7 +424,10 @@ describe('AgentchatBridge', () => {
 				meta: { urgent: true },
 			});
 
-			assert.deepEqual(result.message.meta, { urgent: true });
+			// meta is stored as a JSON string in @agentchat/database
+			assert.ok(result.message.meta);
+			const parsedDmMeta = JSON.parse(result.message.meta);
+			assert.equal(parsedDmMeta.urgent, true);
 		});
 	});
 
@@ -421,7 +453,7 @@ describe('AgentchatBridge', () => {
 
 			assert.equal(result.success, true);
 			assert.ok(result.claim);
-			assert.equal(result.claim.agentId, 'member-001');
+			assert.equal(result.claim.agent_id, 'member-001');
 			assert.equal(result.claim.path, 'src/utils.ts');
 			assert.equal(result.claim.scope, 'file');
 			assert.equal(result.claim.note, 'Refactoring');
@@ -429,7 +461,7 @@ describe('AgentchatBridge', () => {
 			// Verify claim in repo
 			const claim = agentchatRepo.getClaim('test-project', 'src/utils.ts');
 			assert.ok(claim);
-			assert.equal(claim.agentId, 'member-001');
+			assert.equal(claim.agent_id, 'member-001');
 		});
 
 		test('creates claim with TTL', () => {
@@ -450,10 +482,11 @@ describe('AgentchatBridge', () => {
 
 			assert.equal(result.success, true);
 			assert.ok(result.claim);
-			// Verify expiration is approximately 60 seconds from now
-			assert.ok(result.claim.expiresAt);
-			assert.ok(result.claim.expiresAt >= now + 59000);
-			assert.ok(result.claim.expiresAt <= now + 61000);
+			// expires_at is now an ISO8601 string; parse to milliseconds for comparison
+			assert.ok(result.claim.expires_at);
+			const expiresAtMs = new Date(result.claim.expires_at).getTime();
+			assert.ok(expiresAtMs >= now + 59000);
+			assert.ok(expiresAtMs <= now + 61000);
 		});
 
 		test('blocks claim on already-claimed path without force', () => {
@@ -501,7 +534,7 @@ describe('AgentchatBridge', () => {
 			// Verify claim is now held by member-002
 			const claim = agentchatRepo.getClaim('test-project', 'src/contested.ts');
 			assert.ok(claim);
-			assert.equal(claim.agentId, 'member-002');
+			assert.equal(claim.agent_id, 'member-002');
 		});
 
 		test('rejects absolute paths', () => {
@@ -565,7 +598,7 @@ describe('AgentchatBridge', () => {
 			// Verify claim message was created
 			const messages = agentchatRepo.getMessages('test-project', { kind: 'claim' });
 			assert.equal(messages.length, 1);
-			assert.equal(messages[0].fromAgent, 'member-001');
+			assert.equal(messages[0].from_agent, 'member-001');
 			assert.ok(messages[0].content.includes('Claimed file "src/main.ts"'));
 			assert.ok(messages[0].content.includes('Working on it'));
 		});
@@ -671,7 +704,7 @@ describe('AgentchatBridge', () => {
 			// Verify release message was created
 			const messages = agentchatRepo.getMessages('test-project', { kind: 'release' });
 			assert.equal(messages.length, 1);
-			assert.equal(messages[0].fromAgent, 'member-001');
+			assert.equal(messages[0].from_agent, 'member-001');
 			assert.ok(messages[0].content.includes('Released file "src/main.ts"'));
 		});
 	});
@@ -762,20 +795,20 @@ describe('AgentchatBridge', () => {
 				projectId: 'test-project',
 			};
 
-			// Broadcast - fromAgent comes from ctx
+			// Broadcast - from_agent comes from ctx
 			const broadcastResult = bridge.broadcast(ctx, 'I am member-002!', {
-				// No way to override fromAgent
+				// No way to override from_agent
 				meta: { claimed_sender: 'member-002' }, // This is just metadata, not identity
 			});
-			assert.equal(broadcastResult.message.fromAgent, 'member-001');
+			assert.equal(broadcastResult.message.from_agent, 'member-001');
 
-			// DM - fromAgent comes from ctx
+			// DM - from_agent comes from ctx
 			const dmResult = bridge.dm(ctx, 'member-002', 'Private from member-002');
-			assert.equal(dmResult.message.fromAgent, 'member-001');
+			assert.equal(dmResult.message.from_agent, 'member-001');
 
-			// Claim - agentId comes from ctx
+			// Claim - agent_id comes from ctx
 			const claimResult = bridge.claim(ctx, 'src/test.ts', 'file');
-			assert.equal(claimResult.claim?.agentId, 'member-001');
+			assert.equal(claimResult.claim?.agent_id, 'member-001');
 		});
 	});
 });

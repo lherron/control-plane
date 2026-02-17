@@ -43,6 +43,3 @@ export { SessionOutputsRepositoryDb, resolveStorageRoot } from './session-output
 
 // Specs
 export { SpecsRepositoryDb } from './specs-repository.js';
-
-// Agentchat
-export { AgentchatRepositoryDb } from './agentchat-repository.js';

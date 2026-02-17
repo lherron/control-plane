@@ -113,7 +113,8 @@ export function createInjectFunction(
 		// =========================================================================
 		// Step 1: Get session ID from agent metadata, or create session on demand
 		// =========================================================================
-		const metadata = agent.metadata as AgentMetadata | undefined;
+		const metadata: AgentMetadata | undefined =
+			typeof agent.metadata === 'string' ? JSON.parse(agent.metadata) : agent.metadata ?? undefined;
 		let sessionId = metadata?.sessionId;
 
 		// If no session exists, try to create one on demand
@@ -453,7 +454,8 @@ function tryCreateSession(options: {
  */
 function determineTriggerPolicy(message: MessageRow): boolean {
 	// Check for explicit override in message metadata
-	const meta = message.meta as { triggerTurn?: boolean } | null | undefined;
+	const meta: { triggerTurn?: boolean } | null | undefined =
+		typeof message.meta === 'string' ? JSON.parse(message.meta) : message.meta;
 	if (meta && typeof meta.triggerTurn === 'boolean') {
 		return meta.triggerTurn;
 	}

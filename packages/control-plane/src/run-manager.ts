@@ -158,7 +158,7 @@ export class RunManager {
 			recordToolEnd: (run, opts) => this.recordToolEnd(run, opts),
 			takeApprovalInfo: (toolUseId) => this.takeApprovalInfo(toolUseId),
 			onCompleteRun: (projectId, run, hook, sessionId) => {
-				this.completeRun(projectId, run, hook).catch((e) => {
+				this.completeRun(projectId, run, hook, 'hook').catch((e) => {
 					log.warn('completeRun failed', {
 						trace: { projectId, runId: run.runId, sessionId },
 						err: { message: e instanceof Error ? e.message : String(e) },
@@ -331,6 +331,15 @@ export class RunManager {
 
 		// Handle run_completed events from session backends (e.g., ASP)
 		if (event.type === 'run_completed') {
+			// Guard against duplicate backend events and re-entrant session-event routing.
+			if (run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled') {
+				log.warn('run.session-event.already-terminal', {
+					message: `Ignoring run_completed for run already in ${run.status}`,
+					trace: { projectId, runId },
+				});
+				return;
+			}
+
 			// Use finalOutput from event if available
 			if (event.finalOutput && !run.finalOutput) {
 				const response = truncateText(event.finalOutput, MAX_RESPONSE_BYTES);
@@ -342,7 +351,7 @@ export class RunManager {
 				type: 'session_completed',
 				completedAt: event.completedAt,
 			};
-			this.completeRun(projectId, run, hook).catch((e) => {
+			this.completeRun(projectId, run, hook, 'session_event').catch((e) => {
 				log.warn('run.session-event.complete-failed', {
 					message: 'Failed to complete run from session event',
 					trace: { projectId, runId },
@@ -494,6 +503,7 @@ export class RunManager {
 			runId,
 			projectId: input.projectId,
 			sessionId: resolvedSessionId,
+			completionAuthority: 'session_event',
 			createdAt: now,
 			input,
 			ui: input.ui,
@@ -587,6 +597,7 @@ export class RunManager {
 			runId,
 			projectId,
 			sessionId,
+			completionAuthority: 'hook',
 			createdAt: now,
 			input,
 			ui,
@@ -667,6 +678,7 @@ export class RunManager {
 			runId,
 			projectId,
 			sessionId,
+			completionAuthority: 'hook',
 			createdAt: now,
 			input,
 			ui,
@@ -958,7 +970,7 @@ export class RunManager {
 	private maybeStartNext(projectId: ProjectId, sessionId?: SessionId): void {
 		const key = sessionKey(projectId, sessionId);
 		if (this.store.hasActive(key)) return;
-		const run = this.store.dequeue(key);
+		const run = this.store.claimNextForSession(key);
 		if (!run) return;
 		this.startRun(run).catch((error) => {
 			log.error('run.start.failed', {
@@ -995,7 +1007,9 @@ export class RunManager {
 	private async startRun(run: Run): Promise<void> {
 		const sessionId = getSessionIdFromRun(run);
 		const key = sessionKey(run.projectId, sessionId);
-		this.store.setActive(key, run);
+		if (this.store.getActive(key)?.runId !== run.runId) {
+			this.store.setActive(key, run);
+		}
 
 		// Set status to 'running' and emit events BEFORE the blocking start() call.
 		// This ensures the run shows as 'running' during execution, not 'injecting'.
@@ -1101,7 +1115,17 @@ export class RunManager {
 		projectId: ProjectId,
 		run: Run,
 		hook: Record<string, unknown>,
+		source: 'hook' | 'session_event',
 	): Promise<void> {
+		if (run.completionAuthority && run.completionAuthority !== source) {
+			log.warn('run.complete.authority-mismatch', {
+				message: `Ignoring completion from ${source}; authority is ${run.completionAuthority}`,
+				trace: { projectId, runId: run.runId },
+				data: { source, completionAuthority: run.completionAuthority, status: run.status },
+			});
+			return;
+		}
+
 		// Terminal state guard: prevent completing an already-terminal run
 		// This guards against double-completion, which could corrupt history and emit duplicate events
 		if (run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled') {

@@ -59,9 +59,6 @@ export { SessionOutputsRepositoryDb, resolveStorageRoot } from './repositories/i
 // Specs
 export { SpecsRepositoryDb } from './repositories/index.js';
 
-// Agentchat
-export { AgentchatRepositoryDb } from './repositories/index.js';
-
 // CLI commands
 export {
 	handleDbCommand,

@@ -20,6 +20,12 @@ export interface GatewayWsClientOptions {
 	url: string;
 	hello: GatewayHello;
 	retry?: RetryOptions;
+	/** Auto-reconnect on abnormal close (default: false) */
+	autoReconnect?: boolean;
+	/** Initial delay before first reconnect attempt in ms (default: 2000) */
+	reconnectDelayMs?: number;
+	/** Maximum delay between reconnect attempts in ms (default: 60000) */
+	maxReconnectDelayMs?: number;
 }
 
 const DEFAULT_RETRY: Required<RetryOptions> = {
@@ -51,6 +57,9 @@ export class GatewayWsClient extends EventEmitter {
 	private ws: WebSocket | null = null;
 	private openPromise: Promise<void> | null = null;
 	private readonly retryOptions: Required<RetryOptions>;
+	private intentionalClose = false;
+	private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+	private reconnectAttempts = 0;
 
 	constructor(private readonly options: GatewayWsClientOptions) {
 		super();
@@ -59,6 +68,7 @@ export class GatewayWsClient extends EventEmitter {
 
 	connect(): Promise<void> {
 		if (this.openPromise) return this.openPromise;
+		this.intentionalClose = false;
 		this.openPromise = this.connectWithRetry();
 		return this.openPromise;
 	}
@@ -115,6 +125,7 @@ export class GatewayWsClient extends EventEmitter {
 			ws.on('open', () => {
 				this.sendEnvelope(makeEnvelope('gateway.hello', this.options.hello));
 				this.emit('open');
+				this.reconnectAttempts = 0;
 				resolve();
 			});
 
@@ -133,6 +144,7 @@ export class GatewayWsClient extends EventEmitter {
 				this.emit('close', { code, reason: reason.toString() });
 				this.ws = null;
 				this.openPromise = null;
+				this.scheduleReconnect(code);
 			});
 
 			ws.on('error', (err) => {
@@ -142,7 +154,48 @@ export class GatewayWsClient extends EventEmitter {
 		});
 	}
 
+	private scheduleReconnect(code: number): void {
+		if (!this.options.autoReconnect) return;
+		if (this.intentionalClose) return;
+		if (code === 1000) return; // Normal close — don't reconnect
+		if (code === 4000) return; // Replaced by newer connection — don't reconnect
+		if (this.reconnectTimer) return; // Already scheduled
+
+		const initialDelay = this.options.reconnectDelayMs ?? 2000;
+		const maxDelay = this.options.maxReconnectDelayMs ?? 60000;
+		const delay = calculateBackoff(this.reconnectAttempts, initialDelay, maxDelay, 0.2);
+		this.reconnectAttempts++;
+
+		log.info('gw.ws.reconnect.scheduled', {
+			message: `Reconnecting in ${Math.round(delay)}ms`,
+			data: { attempt: this.reconnectAttempts, delayMs: Math.round(delay), closeCode: code },
+		});
+		this.emit('reconnecting', { attempt: this.reconnectAttempts, delayMs: Math.round(delay) });
+
+		this.reconnectTimer = setTimeout(async () => {
+			this.reconnectTimer = null;
+			const attemptNumber = this.reconnectAttempts;
+			try {
+				await this.connect();
+				this.emit('reconnected', { attempt: attemptNumber });
+			} catch (err) {
+				log.error('gw.ws.reconnect.failed', {
+					message: 'Reconnect failed',
+					err: { message: err instanceof Error ? err.message : String(err) },
+					data: { attempt: this.reconnectAttempts },
+				});
+				// connectWithRetry exhausted its retries; schedule another round
+				this.scheduleReconnect(code);
+			}
+		}, delay);
+	}
+
 	close(): void {
+		this.intentionalClose = true;
+		if (this.reconnectTimer) {
+			clearTimeout(this.reconnectTimer);
+			this.reconnectTimer = null;
+		}
 		this.ws?.close();
 		this.ws = null;
 		this.openPromise = null;

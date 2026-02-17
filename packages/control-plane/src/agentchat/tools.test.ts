@@ -59,11 +59,12 @@ function createMockBridge(): AgentchatBridge & {
 					id: messageIdCounter++,
 					channel: ctx.projectId,
 					kind: 'chat',
-					fromAgent: ctx.memberId,
-					toAgent: null,
+					from_agent: ctx.memberId,
+					to_agent: null,
+					thread_id: null,
 					content,
 					meta: null,
-					createdAt: Date.now(),
+					timestamp: new Date().toISOString(),
 				},
 				deliveryCount: 3,
 			};
@@ -82,11 +83,12 @@ function createMockBridge(): AgentchatBridge & {
 					id: messageIdCounter++,
 					channel: ctx.projectId,
 					kind: 'dm',
-					fromAgent: ctx.memberId,
-					toAgent: toMemberId,
+					from_agent: ctx.memberId,
+					to_agent: toMemberId,
+					thread_id: null,
 					content,
 					meta: null,
-					createdAt: Date.now(),
+					timestamp: new Date().toISOString(),
 				},
 				deliveryCount: 1,
 			};
@@ -94,6 +96,7 @@ function createMockBridge(): AgentchatBridge & {
 
 		claim(ctx: MemberContext, path: string, scope: string, opts?: unknown): ClaimResult {
 			mock.lastClaim = { ctx, path, scope, opts };
+			claimIdCounter++;
 
 			// Simulate path already claimed
 			if (path === 'already-claimed.ts') {
@@ -107,15 +110,13 @@ function createMockBridge(): AgentchatBridge & {
 			return {
 				success: true,
 				claim: {
-					id: claimIdCounter++,
 					channel: ctx.projectId,
-					agentId: ctx.memberId,
+					agent_id: ctx.memberId,
 					path,
-					scope: scope as 'file' | 'directory',
+					scope: (scope === 'directory' ? 'dir' : scope) as 'file' | 'dir',
 					note: (opts as { note?: string })?.note ?? null,
-					expiresAt: null,
-					createdAt: Date.now(),
-					updatedAt: Date.now(),
+					expires_at: null,
+					claimed_at: new Date().toISOString(),
 				},
 			};
 		},

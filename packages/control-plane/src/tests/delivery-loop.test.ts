@@ -16,45 +16,45 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { openDatabase } from '@agentchat/database';
+import { AgentchatDatabaseAdapter } from '../agentchat/agentchat-database-adapter.js';
 import { DeliveryLoop, type InjectAttemptResult } from '../agentchat/delivery-loop.js';
-import type { DeliveryRow, MessageRow } from '../agentchat/types.js';
-import { AgentchatRepositoryDb } from '../db/repositories/agentchat-repository.js';
-import { SqliteState } from '../db/sqlite-state.js';
+import type { DeliveryRow, DeliveryWithMessage, MessageRow } from '../agentchat/types.js';
 
 let stateDir: string;
-let sqliteState: SqliteState | null = null;
+let agentchatDb: ReturnType<typeof openDatabase> | null = null;
 
 before(() => {
 	stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rex-delivery-loop-test-'));
 });
 
 after(() => {
-	sqliteState?.close();
+	agentchatDb?.close();
 	if (stateDir) {
 		fs.rmSync(stateDir, { recursive: true, force: true });
 	}
 });
 
 function cleanupDb() {
-	sqliteState?.close();
-	sqliteState = null;
-	const dbPath = path.join(stateDir, 'control-plane.db');
-	if (fs.existsSync(dbPath)) fs.rmSync(dbPath);
-	if (fs.existsSync(`${dbPath}-wal`)) fs.rmSync(`${dbPath}-wal`);
-	if (fs.existsSync(`${dbPath}-shm`)) fs.rmSync(`${dbPath}-shm`);
+	agentchatDb?.close();
+	agentchatDb = null;
+	const agentchatDir = path.join(stateDir, '.agentchat');
+	if (fs.existsSync(agentchatDir)) {
+		fs.rmSync(agentchatDir, { recursive: true, force: true });
+	}
 }
 
-function setupRepo(): AgentchatRepositoryDb {
+function setupRepo(): AgentchatDatabaseAdapter {
 	cleanupDb();
-	sqliteState = SqliteState.open({ stateDir });
-	return new AgentchatRepositoryDb(sqliteState.db);
+	agentchatDb = openDatabase(stateDir);
+	return new AgentchatDatabaseAdapter(agentchatDb.raw);
 }
 
 /**
  * Create a test agent.
  */
 function createTestAgent(
-	repo: AgentchatRepositoryDb,
+	repo: AgentchatDatabaseAdapter,
 	overrides: { id?: string; channel?: string; active?: boolean } = {},
 ) {
 	const id = overrides.id ?? `agent-${Date.now()}`;
@@ -75,7 +75,7 @@ function createTestAgent(
  * Create a test message and delivery.
  */
 function createTestMessageAndDelivery(
-	repo: AgentchatRepositoryDb,
+	repo: AgentchatDatabaseAdapter,
 	fromAgent: string,
 	toAgent: string,
 	channel = 'test-channel',
@@ -90,6 +90,7 @@ function createTestMessageAndDelivery(
 
 	const delivery = repo.createDelivery({
 		messageId: message.id,
+		channel,
 		toAgent,
 	});
 
@@ -260,7 +261,7 @@ describe('DeliveryLoop', () => {
 				memberId: string;
 				message: MessageRow;
 				agent: { id: string };
-				delivery: DeliveryRow;
+				delivery: DeliveryWithMessage;
 			}
 			const capturedParams: InjectParams[] = [];
 
@@ -280,7 +281,8 @@ describe('DeliveryLoop', () => {
 			assert.equal(params.memberId, 'recipient-001');
 			assert.equal(params.message.id, message.id);
 			assert.equal(params.agent.id, 'recipient-001');
-			assert.equal(params.delivery.id, delivery.id);
+			assert.equal(params.delivery.message_id, delivery.message_id);
+			assert.equal(params.delivery.to_agent, delivery.to_agent);
 		});
 	});
 
@@ -388,11 +390,23 @@ describe('DeliveryLoop', () => {
 			const sender = createTestAgent(repo, { id: 'sender-001' });
 			const recipient = createTestAgent(repo, { id: 'recipient-001' });
 
-			// Create delivery with non-existent message ID
+			// Create a valid message and delivery, then delete the message
+			// to simulate orphaned delivery. With JOIN-based getPendingDeliveries,
+			// the delivery won't be returned at all (JOIN excludes it).
+			const message = repo.createMessage({
+				channel: 'test-channel',
+				kind: 'dm',
+				fromAgent: sender.id,
+				toAgent: recipient.id,
+				content: 'Test message',
+			});
 			repo.createDelivery({
-				messageId: 999999, // Non-existent
+				messageId: message.id,
+				channel: 'test-channel',
 				toAgent: recipient.id,
 			});
+			// Delete the message - delivery becomes orphaned
+			agentchatDb!.raw.prepare('DELETE FROM messages WHERE id = ?').run(message.id);
 
 			const loop = new DeliveryLoop({
 				agentchatRepo: repo,
@@ -401,29 +415,38 @@ describe('DeliveryLoop', () => {
 
 			await loop.forcePoll();
 
+			// With JOIN-based getPendingDeliveries, orphaned deliveries are excluded
 			const stats = loop.getStats();
-			assert.equal(stats.deliveriesFailed, 1);
+			assert.equal(stats.deliveriesAttempted, 0);
 		});
 
 		test('marks delivery failed when agent not found', async () => {
 			const repo = setupRepo();
 
 			const sender = createTestAgent(repo, { id: 'sender-001' });
-			// Create recipient agent but it will be in our message/delivery
+			const recipient = createTestAgent(repo, { id: 'ephemeral-agent' });
 
+			// Create valid message and delivery
 			const message = repo.createMessage({
 				channel: 'test-channel',
 				kind: 'dm',
 				fromAgent: sender.id,
-				toAgent: 'non-existent-agent', // This agent doesn't exist
+				toAgent: recipient.id,
 				content: 'Test',
 			});
-
-			// Manually create delivery (bypassing agent check)
 			repo.createDelivery({
 				messageId: message.id,
-				toAgent: 'non-existent-agent',
+				channel: 'test-channel',
+				toAgent: recipient.id,
 			});
+
+			// Simulate race condition: agent exists during getPendingDeliveries
+			// (passes activeOnly filter) but is gone by the time getAgent is called
+			const originalGetAgent = repo.getAgent.bind(repo);
+			repo.getAgent = (agentId: string) => {
+				if (agentId === recipient.id) return undefined;
+				return originalGetAgent(agentId);
+			};
 
 			const loop = new DeliveryLoop({
 				agentchatRepo: repo,
@@ -434,6 +457,9 @@ describe('DeliveryLoop', () => {
 
 			const stats = loop.getStats();
 			assert.equal(stats.deliveriesFailed, 1);
+
+			// Restore original
+			repo.getAgent = originalGetAgent;
 		});
 
 		test('handles inject function throwing error', async () => {
@@ -552,9 +578,21 @@ describe('DeliveryLoop', () => {
 			});
 
 			// Create deliveries to all recipients
-			repo.createDelivery({ messageId: message.id, toAgent: recipient1.id });
-			repo.createDelivery({ messageId: message.id, toAgent: recipient2.id });
-			repo.createDelivery({ messageId: message.id, toAgent: recipient3.id });
+			repo.createDelivery({
+				messageId: message.id,
+				channel: 'test-channel',
+				toAgent: recipient1.id,
+			});
+			repo.createDelivery({
+				messageId: message.id,
+				channel: 'test-channel',
+				toAgent: recipient2.id,
+			});
+			repo.createDelivery({
+				messageId: message.id,
+				channel: 'test-channel',
+				toAgent: recipient3.id,
+			});
 
 			const deliveredTo: string[] = [];
 			const loop = new DeliveryLoop({

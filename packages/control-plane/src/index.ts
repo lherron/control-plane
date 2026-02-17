@@ -2,8 +2,9 @@
 import { mkdirSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveConfigOrThrow as resolveAgentchatConfigOrThrow } from '@agentchat/shared';
 import { AspClientBackend } from '@lherron/session-agent-spaces';
 import type {
 	GatewayAction,
@@ -17,8 +18,10 @@ import { type Logger, createLogger, isSessionRuntimeEvent } from '@lherron/share
 import express from 'express';
 
 const log = createLogger({ component: 'control-plane' });
+import { openDatabase as openAgentchatDatabase } from '@agentchat/database';
 import { createAdminRouter } from './admin-router.js';
 import { AgentchatBridge } from './agentchat/bridge.js';
+import { AgentchatDatabaseAdapter } from './agentchat/agentchat-database-adapter.js';
 import { DeliveryLoop } from './agentchat/delivery-loop.js';
 import { createInjectFunction } from './agentchat/inject.js';
 import { TurnTrigger } from './agentchat/trigger.js';
@@ -26,7 +29,6 @@ import { AsyncLineWriter } from './async-line-writer.js';
 import { createBrowserRouter } from './browser/index.js';
 import { type ControlPlaneConfig, loadConfig } from './config.js';
 import {
-	AgentchatRepositoryDb,
 	HarnessProcessRepositoryDb,
 	MediaRepositoryDb,
 	PreferenceStoreDb,
@@ -269,14 +271,22 @@ async function main(): Promise<void> {
 
 	const projectRosterRepo = new ProjectRosterRepositoryDb(sqliteState.db);
 
-	// Agentchat repository and bridge (SQLite-only)
-	const agentchatRepo: IAgentchatRepository = new AgentchatRepositoryDb(sqliteState.db);
+	// Agentchat repository and bridge — use repo-root .agentchat/chat.db so Animata/runtime tail the same bus.
+	// process.cwd() may be packages/control-plane under stackctl, which would split the message bus.
+	const agentchatRoot = process.env.CP_AGENTCHAT_ROOT?.trim() || resolve(__dirname, '../../..');
+	const agentchatConfig = resolveAgentchatConfigOrThrow({ root: agentchatRoot });
+	const agentchatChannel = agentchatConfig.channel;
+	const agentchatDb = openAgentchatDatabase(agentchatRoot);
+	process.on('beforeExit', () => agentchatDb.close());
+	const agentchatRepo: IAgentchatRepository = new AgentchatDatabaseAdapter(agentchatDb.raw);
 	const agentchatBridge = new AgentchatBridge({
 		agentchatRepo,
 		projectRosters: projectRosterRepo,
+		channelResolver: () => agentchatChannel,
 	});
 	log.info('cp.agentchat.init', {
-		message: 'Agentchat bridge initialized',
+		message: 'Agentchat bridge initialized (using .agentchat/chat.db)',
+		data: { dbPath: agentchatDb.path, channel: agentchatChannel },
 	});
 
 	// Wire up roster lifecycle callbacks to sync agents (spec section 12)

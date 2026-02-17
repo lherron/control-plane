@@ -12,7 +12,8 @@
 	},
 	"scripts": {
 		"build": "tsc --build",
-		"dev": "tsc --build --watch"
+		"dev": "tsc --build --watch",
+		"test": "tsc --build && node --test --test-reporter spec dist/ws-client.test.js"
 	},
 	"dependencies": {
 		"@lherron/shared": "*",

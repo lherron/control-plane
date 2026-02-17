@@ -17,14 +17,14 @@
 
 import type { WorkItemRosterMember, WorkItemRosterV1 } from '@lherron/shared';
 import type { IAgentchatRepository, IProjectRosterRepository } from '../repository-interfaces.js';
-import { buildAgentTarget, canonicalProjectChannel } from './channel.js';
+import { buildAgentTarget } from './channel.js';
 import type {
 	AgentRow,
 	BroadcastOpts,
 	ClaimOpts,
 	ClaimResult,
 	ClaimRow,
-	ClaimScope,
+	CpClaimScope,
 	DmOpts,
 	MemberContext,
 	MessageRow,
@@ -46,6 +46,9 @@ const DEFAULT_ENTER_POLICY = 'never';
 /** Transport type for control-plane sessions */
 const TRANSPORT_CP_SESSION = 'control-plane-session';
 
+/** Resolves the agentchat channel for a project. */
+type ChannelResolver = (projectId: string) => string;
+
 // =============================================================================
 // Bridge Dependencies
 // =============================================================================
@@ -58,6 +61,8 @@ export interface AgentchatBridgeDeps {
 	agentchatRepo: IAgentchatRepository;
 	/** Repository for project rosters */
 	projectRosters: IProjectRosterRepository;
+	/** Channel resolver delegated from agentchat config resolution. */
+	channelResolver: ChannelResolver;
 }
 
 // =============================================================================
@@ -69,7 +74,11 @@ export interface AgentchatBridgeDeps {
  *
  * Usage:
  * ```typescript
- * const bridge = new AgentchatBridge({ agentchatRepo, projectRosters });
+ * const bridge = new AgentchatBridge({
+ *   agentchatRepo,
+ *   projectRosters,
+ *   channelResolver: () => 'main',
+ * });
  *
  * // Sync roster to agents (call on roster changes)
  * bridge.syncRosterToAgents(projectId);
@@ -86,10 +95,12 @@ export interface AgentchatBridgeDeps {
 export class AgentchatBridge {
 	private readonly agentchatRepo: IAgentchatRepository;
 	private readonly projectRosters: IProjectRosterRepository;
+	private readonly channelResolver: ChannelResolver;
 
 	constructor(deps: AgentchatBridgeDeps) {
 		this.agentchatRepo = deps.agentchatRepo;
 		this.projectRosters = deps.projectRosters;
+		this.channelResolver = deps.channelResolver;
 	}
 
 	// =========================================================================
@@ -105,7 +116,7 @@ export class AgentchatBridge {
 	 *
 	 * Agent mapping (spec section 5.1):
 	 * - AgentRow.id = memberId
-	 * - AgentRow.channel = canonicalProjectChannel(projectId)
+	 * - AgentRow.channel = resolveChannel(projectId)
 	 * - AgentRow.transport = "control-plane-session"
 	 * - AgentRow.target = "{projectId}/{memberId}"
 	 * - AgentRow.active = 1 iff member.state === 'active'
@@ -129,7 +140,7 @@ export class AgentchatBridge {
 	 * @internal
 	 */
 	private syncRoster(projectId: string, roster: WorkItemRosterV1): number {
-		const channel = canonicalProjectChannel(projectId);
+		const channel = this.resolveChannel(projectId);
 		let count = 0;
 
 		for (const member of roster.members) {
@@ -184,7 +195,7 @@ export class AgentchatBridge {
 	 * @returns The created message and delivery count
 	 */
 	broadcast(ctx: MemberContext, content: string, opts?: BroadcastOpts): SendResult {
-		const channel = canonicalProjectChannel(ctx.projectId);
+		const channel = this.resolveChannel(ctx.projectId);
 		const kind = opts?.kind ?? 'chat';
 
 		// Build metadata with triggerTurn flag (default: false for broadcasts)
@@ -220,6 +231,7 @@ export class AgentchatBridge {
 
 			this.agentchatRepo.createDelivery({
 				messageId: message.id,
+				channel,
 				toAgent: agent.id,
 			});
 			deliveryCount++;
@@ -242,7 +254,7 @@ export class AgentchatBridge {
 	 * @throws Error if recipient agent not found
 	 */
 	dm(ctx: MemberContext, toMemberId: string, content: string, opts?: DmOpts): SendResult {
-		const channel = canonicalProjectChannel(ctx.projectId);
+		const channel = this.resolveChannel(ctx.projectId);
 
 		// Verify recipient exists
 		const recipient = this.agentchatRepo.getAgent(toMemberId);
@@ -270,6 +282,7 @@ export class AgentchatBridge {
 		// Create single delivery record
 		this.agentchatRepo.createDelivery({
 			messageId: message.id,
+			channel,
 			toAgent: toMemberId,
 		});
 
@@ -292,8 +305,8 @@ export class AgentchatBridge {
 	 * @param opts - Optional claim options
 	 * @returns Claim result
 	 */
-	claim(ctx: MemberContext, path: string, scope: ClaimScope, opts?: ClaimOpts): ClaimResult {
-		const channel = canonicalProjectChannel(ctx.projectId);
+	claim(ctx: MemberContext, path: string, scope: CpClaimScope, opts?: ClaimOpts): ClaimResult {
+		const channel = this.resolveChannel(ctx.projectId);
 
 		// Validate path (no traversal, no absolute paths)
 		const pathError = this.validateClaimPath(path);
@@ -303,12 +316,12 @@ export class AgentchatBridge {
 
 		// Check for existing claim
 		const existingClaim = this.agentchatRepo.getClaim(channel, path);
-		if (existingClaim && existingClaim.agentId !== ctx.memberId) {
+		if (existingClaim && existingClaim.agent_id !== ctx.memberId) {
 			if (!opts?.force) {
 				return {
 					success: false,
 					error: 'Path already claimed by another agent',
-					existingHolder: existingClaim.agentId,
+					existingHolder: existingClaim.agent_id,
 				};
 			}
 			// Force mode: proceed to overwrite
@@ -342,7 +355,7 @@ export class AgentchatBridge {
 	 * @returns Release result
 	 */
 	release(ctx: MemberContext, path: string, opts?: ReleaseOpts): ReleaseResult {
-		const channel = canonicalProjectChannel(ctx.projectId);
+		const channel = this.resolveChannel(ctx.projectId);
 
 		// Check for existing claim
 		const existingClaim = this.agentchatRepo.getClaim(channel, path);
@@ -351,7 +364,7 @@ export class AgentchatBridge {
 		}
 
 		// Verify ownership (unless force mode)
-		if (existingClaim.agentId !== ctx.memberId && !opts?.force) {
+		if (existingClaim.agent_id !== ctx.memberId && !opts?.force) {
 			return { success: false, error: 'Cannot release claim owned by another agent' };
 		}
 
@@ -374,7 +387,7 @@ export class AgentchatBridge {
 	 * @returns Array of active claims
 	 */
 	getClaims(projectId: string): ClaimRow[] {
-		const channel = canonicalProjectChannel(projectId);
+		const channel = this.resolveChannel(projectId);
 		return this.agentchatRepo.getClaims(channel);
 	}
 
@@ -397,7 +410,7 @@ export class AgentchatBridge {
 		content: string;
 		source: { kind: 'discord'; userId?: string; channelId?: string };
 	}): SendResult | undefined {
-		const channel = canonicalProjectChannel(opts.projectId);
+		const channel = this.resolveChannel(opts.projectId);
 		const fromAgent = opts.source.userId
 			? `human:discord:${opts.source.userId}`
 			: 'human:discord:unknown';
@@ -434,6 +447,7 @@ export class AgentchatBridge {
 			if (agent.active) {
 				this.agentchatRepo.createDelivery({
 					messageId: message.id,
+					channel,
 					toAgent: agent.id,
 				});
 				deliveryCount++;
@@ -459,7 +473,7 @@ export class AgentchatBridge {
 		agentId: string;
 		sessionId?: string;
 	}): SendResult | undefined {
-		const channel = canonicalProjectChannel(opts.projectId);
+		const channel = this.resolveChannel(opts.projectId);
 
 		// Resolve agentId: if it looks like a role name (not a UUID), look up the memberId
 		let resolvedAgentId = opts.agentId;
@@ -493,6 +507,7 @@ export class AgentchatBridge {
 			if (agent.id !== resolvedAgentId && agent.active) {
 				this.agentchatRepo.createDelivery({
 					messageId: message.id,
+					channel,
 					toAgent: agent.id,
 				});
 				deliveryCount++;
@@ -517,7 +532,7 @@ export class AgentchatBridge {
 	 * Get all agents in a project channel.
 	 */
 	getAgentsForProject(projectId: string): AgentRow[] {
-		const channel = canonicalProjectChannel(projectId);
+		const channel = this.resolveChannel(projectId);
 		return this.agentchatRepo.getAgentsByChannel(channel);
 	}
 
@@ -525,7 +540,7 @@ export class AgentchatBridge {
 	 * Get messages for a project channel.
 	 */
 	getMessages(projectId: string, opts?: { limit?: number; after?: number }): MessageRow[] {
-		const channel = canonicalProjectChannel(projectId);
+		const channel = this.resolveChannel(projectId);
 		return this.agentchatRepo.getMessages(channel, opts);
 	}
 
@@ -536,8 +551,15 @@ export class AgentchatBridge {
 	 * @returns Number of deliveries reset to pending
 	 */
 	retryFailedDeliveries(projectId: string): number {
-		const channel = canonicalProjectChannel(projectId);
+		const channel = this.resolveChannel(projectId);
 		return this.agentchatRepo.resetFailedDeliveries(channel);
+	}
+
+	/**
+	 * Resolve the effective agentchat channel for a project.
+	 */
+	resolveChannel(projectId: string): string {
+		return this.channelResolver(projectId);
 	}
 
 	// =========================================================================
@@ -575,7 +597,7 @@ export class AgentchatBridge {
 		claim: ClaimRow,
 		kind: 'claim' | 'release',
 	): void {
-		const channel = canonicalProjectChannel(ctx.projectId);
+		const channel = this.resolveChannel(ctx.projectId);
 		const content =
 			kind === 'claim'
 				? `Claimed ${claim.scope} "${claim.path}"${claim.note ? `: ${claim.note}` : ''}`
@@ -601,6 +623,7 @@ export class AgentchatBridge {
 			if (agent.id !== ctx.memberId && agent.active) {
 				this.agentchatRepo.createDelivery({
 					messageId: message.id,
+					channel,
 					toAgent: agent.id,
 				});
 			}

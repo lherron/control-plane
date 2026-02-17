@@ -13,7 +13,7 @@
 
 import type { IAgentchatRepository } from '../repository-interfaces.js';
 import { parseAgentTarget } from './channel.js';
-import type { AgentRow, DeliveryRow, MessageRow } from './types.js';
+import type { AgentRow, DeliveryWithMessage, MessageRow } from './types.js';
 
 // =============================================================================
 // Constants
@@ -64,7 +64,7 @@ export type InjectFunction = (params: {
 	memberId: string;
 	message: MessageRow;
 	agent: AgentRow;
-	delivery: DeliveryRow;
+	delivery: DeliveryWithMessage;
 }) => Promise<InjectAttemptResult>;
 
 /**
@@ -222,7 +222,7 @@ export class DeliveryLoop {
 	 * Returns promise that resolves when the poll cycle completes.
 	 */
 	async forcePoll(): Promise<void> {
-		await this.poll();
+		await this.poll(true);
 	}
 
 	// =========================================================================
@@ -252,14 +252,16 @@ export class DeliveryLoop {
 
 	/**
 	 * Execute a single poll cycle.
+	 * @param force - If true, bypasses the running check (used by forcePoll).
 	 */
-	private async poll(): Promise<void> {
-		if (!this.running) return;
+	private async poll(force = false): Promise<void> {
+		if (!force && !this.running) return;
 
 		this.stats.pollCount++;
 
 		try {
 			// Get pending deliveries for active agents only
+			// getPendingDeliveries returns DeliveryWithMessage[] (delivery + joined message)
 			const deliveries = this.agentchatRepo.getPendingDeliveries({
 				activeOnly: true,
 			});
@@ -270,7 +272,7 @@ export class DeliveryLoop {
 
 			// Process each delivery
 			for (const delivery of deliveries) {
-				if (!this.running) break;
+				if (!force && !this.running) break;
 				await this.processDelivery(delivery);
 			}
 
@@ -293,22 +295,23 @@ export class DeliveryLoop {
 
 	/**
 	 * Process a single delivery.
+	 * DeliveryWithMessage includes the joined message, so no separate getMessage call is needed.
 	 */
-	private async processDelivery(delivery: DeliveryRow): Promise<void> {
+	private async processDelivery(delivery: DeliveryWithMessage): Promise<void> {
 		this.stats.deliveriesAttempted++;
 
-		// Get the message
-		const message = this.agentchatRepo.getMessage(delivery.messageId);
+		// The message is already joined on the delivery (DeliveryWithMessage)
+		const message = delivery.message;
 		if (!message) {
-			this.logger?.warn(`[DeliveryLoop] Message ${delivery.messageId} not found, marking failed`);
+			this.logger?.warn(`[DeliveryLoop] Message ${delivery.message_id} not found on delivery, marking failed`);
 			this.markFailed(delivery, 'Message not found');
 			return;
 		}
 
 		// Get the recipient agent
-		const agent = this.agentchatRepo.getAgent(delivery.toAgent);
+		const agent = this.agentchatRepo.getAgent(delivery.to_agent);
 		if (!agent) {
-			this.logger?.warn(`[DeliveryLoop] Agent ${delivery.toAgent} not found, marking failed`);
+			this.logger?.warn(`[DeliveryLoop] Agent ${delivery.to_agent} not found, marking failed`);
 			this.markFailed(delivery, 'Agent not found');
 			return;
 		}
@@ -370,18 +373,20 @@ export class DeliveryLoop {
 
 	/**
 	 * Mark a delivery as successfully delivered.
+	 * Uses composite key (message_id, channel, to_agent) instead of surrogate id.
 	 */
-	private markDelivered(delivery: DeliveryRow): void {
+	private markDelivered(delivery: DeliveryWithMessage): void {
+		const deliveryKey = `${delivery.message_id}/${delivery.channel}/${delivery.to_agent}`;
 		try {
-			this.agentchatRepo.markDelivered(delivery.id);
+			this.agentchatRepo.markDelivered(delivery.message_id, delivery.channel, delivery.to_agent);
 			this.stats.deliveriesSucceeded++;
-			this.logger?.debug(`[DeliveryLoop] Delivery ${delivery.id} succeeded`);
+			this.logger?.debug(`[DeliveryLoop] Delivery ${deliveryKey} succeeded`);
 		} catch (err) {
 			if (this.isSqliteBusyError(err)) {
 				this.dbBusyBackoffLevel = Math.min(10, this.dbBusyBackoffLevel + 1);
 			}
 			this.logger?.error(
-				`[DeliveryLoop] Failed to mark delivery ${delivery.id} as delivered:`,
+				`[DeliveryLoop] Failed to mark delivery ${deliveryKey} as delivered:`,
 				err,
 			);
 		}
@@ -389,38 +394,42 @@ export class DeliveryLoop {
 
 	/**
 	 * Mark a delivery as failed (final failure).
+	 * Uses composite key (message_id, channel, to_agent) instead of surrogate id.
 	 */
-	private markFailed(delivery: DeliveryRow, error: string): void {
+	private markFailed(delivery: DeliveryWithMessage, error: string): void {
+		const deliveryKey = `${delivery.message_id}/${delivery.channel}/${delivery.to_agent}`;
 		try {
-			this.agentchatRepo.updateDeliveryStatus(delivery.id, 'failed', error);
+			this.agentchatRepo.updateDeliveryStatus(delivery.message_id, delivery.channel, delivery.to_agent, 'failed', error);
 			this.stats.deliveriesFailed++;
-			this.logger?.warn(`[DeliveryLoop] Delivery ${delivery.id} failed permanently: ${error}`);
+			this.logger?.warn(`[DeliveryLoop] Delivery ${deliveryKey} failed permanently: ${error}`);
 		} catch (err) {
 			if (this.isSqliteBusyError(err)) {
 				this.dbBusyBackoffLevel = Math.min(10, this.dbBusyBackoffLevel + 1);
 			}
-			this.logger?.error(`[DeliveryLoop] Failed to mark delivery ${delivery.id} as failed:`, err);
+			this.logger?.error(`[DeliveryLoop] Failed to mark delivery ${deliveryKey} as failed:`, err);
 		}
 	}
 
 	/**
 	 * Schedule a delivery for retry.
+	 * Uses composite key (message_id, channel, to_agent) instead of surrogate id.
 	 */
-	private scheduleRetry(delivery: DeliveryRow, error?: string): void {
+	private scheduleRetry(delivery: DeliveryWithMessage, error?: string): void {
+		const deliveryKey = `${delivery.message_id}/${delivery.channel}/${delivery.to_agent}`;
 		try {
 			// Update status to failed with error, but it will be retried
 			// because status is 'failed' which getPendingDeliveries includes
-			this.agentchatRepo.updateDeliveryStatus(delivery.id, 'failed', error ?? 'Retry scheduled');
+			this.agentchatRepo.updateDeliveryStatus(delivery.message_id, delivery.channel, delivery.to_agent, 'failed', error ?? 'Retry scheduled');
 			this.stats.retriesScheduled++;
 			this.logger?.debug(
-				`[DeliveryLoop] Delivery ${delivery.id} scheduled for retry (attempt ${delivery.attempts + 1})`,
+				`[DeliveryLoop] Delivery ${deliveryKey} scheduled for retry (attempt ${delivery.attempts + 1})`,
 			);
 		} catch (err) {
 			if (this.isSqliteBusyError(err)) {
 				this.dbBusyBackoffLevel = Math.min(10, this.dbBusyBackoffLevel + 1);
 			}
 			this.logger?.error(
-				`[DeliveryLoop] Failed to schedule retry for delivery ${delivery.id}:`,
+				`[DeliveryLoop] Failed to schedule retry for delivery ${deliveryKey}:`,
 				err,
 			);
 		}

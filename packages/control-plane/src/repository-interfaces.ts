@@ -910,13 +910,14 @@ import type {
 	CreateDeliveryParams,
 	CreateMessageParams,
 	DeliveryRow,
-	InboxEntry,
+	DeliveryWithMessage,
 	InjectParams,
 	InjectResult,
 	ListDeliveriesOptions,
 	ListDirectMessagesOptions,
 	ListMessagesOptions,
 	MessageRow,
+	SessionInboxRow,
 } from './agentchat/types.js';
 
 /**
@@ -1201,7 +1202,7 @@ export interface IAgentchatRepository {
 	/**
 	 * Set agent active status.
 	 */
-	setAgentActive(agentId: string, active: boolean): void;
+	setAgentActive(channel: string, agentId: string, active: boolean): void;
 
 	// =========================================================================
 	// Messages
@@ -1238,20 +1239,26 @@ export interface IAgentchatRepository {
 	createDelivery(params: CreateDeliveryParams): DeliveryRow;
 
 	/**
-	 * Get pending deliveries.
+	 * Get pending deliveries (with joined message data).
 	 * Optionally filter by recipient agent.
 	 */
-	getPendingDeliveries(options?: ListDeliveriesOptions): DeliveryRow[];
+	getPendingDeliveries(options?: ListDeliveriesOptions): DeliveryWithMessage[];
 
 	/**
-	 * Update delivery status.
+	 * Update delivery status using composite key.
 	 */
-	updateDeliveryStatus(deliveryId: number, status: string, error?: string): void;
+	updateDeliveryStatus(
+		messageId: number,
+		channel: string,
+		toAgent: string,
+		status: string,
+		error?: string,
+	): void;
 
 	/**
-	 * Mark a delivery as successfully delivered.
+	 * Mark a delivery as successfully delivered using composite key.
 	 */
-	markDelivered(deliveryId: number): void;
+	markDelivered(messageId: number, channel: string, toAgent: string): void;
 
 	// =========================================================================
 	// Claims
@@ -1294,7 +1301,7 @@ export interface IAgentchatRepository {
 	 * Get unconsumed inbox entries for a session.
 	 * Returns entries ordered by creation time (oldest first).
 	 */
-	getUnconsumedInbox(sessionId: string): InboxEntry[];
+	getUnconsumedInbox(sessionId: string): SessionInboxRow[];
 
 	/**
 	 * Mark inbox entries as consumed.

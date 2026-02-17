@@ -225,18 +225,22 @@ export class RunCompleter {
 			sessionId,
 		);
 
-		this.deps.emitEvent(
-			projectId,
-			{
-				type: 'run_completed',
-				runId: run.runId,
+		// For session backend completions, the backend already emitted run_completed.
+		// Avoid emitting a second run_completed from CP completion bookkeeping.
+		if (hook.type !== 'session_completed') {
+			this.deps.emitEvent(
 				projectId,
-				completedAt: now,
-				...(output !== '[completed]' && { finalOutput: output }),
-			},
-			run.runId,
-			sessionId,
-		);
+				{
+					type: 'run_completed',
+					runId: run.runId,
+					projectId,
+					completedAt: now,
+					...(output !== '[completed]' && { finalOutput: output }),
+				},
+				run.runId,
+				sessionId,
+			);
+		}
 
 		return { output };
 	}

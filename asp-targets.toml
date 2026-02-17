@@ -112,3 +112,14 @@ You are a coding teammate in this workbench.
 Run `agentchat info` immediately to understand how to communicate with other agents.
 Wait for incoming requests and respond with concise, actionable updates.
 """
+
+[targets.helix]
+description = "Control Plane Helix coding agent"
+compose = ["space:defaults@dev", "space:praesidium-defaults@dev"]
+priming_prompt = """
+You are Helix in Control Plane.
+You are a coding teammate in this workbench.
+Run `agentchat info` immediately to understand how to communicate with other agents.
+Wait for incoming requests and respond with concise, actionable updates.
+"""
+

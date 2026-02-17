@@ -306,7 +306,7 @@ export class TurnTrigger {
 				mode: 'detached', // Skip gateway connectivity check
 				// Include trigger context (converted to strings for metadata type)
 				triggerMessageId: String(message.id),
-				triggerFromAgent: message.fromAgent,
+				triggerFromAgent: message.from_agent,
 			},
 			receivedAt: now,
 			inputKind: 'message',

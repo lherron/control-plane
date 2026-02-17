@@ -10,7 +10,7 @@
  */
 
 import type { IAgentchatRepository } from '../repository-interfaces.js';
-import type { InboxEntry, MessageRow } from './types.js';
+import type { MessageRow, SessionInboxRow } from './types.js';
 
 // =============================================================================
 // Constants
@@ -149,11 +149,11 @@ export class InboxContextBuilder {
 		const consumedIds: number[] = [];
 
 		for (const entry of inboxEntries) {
-			const message = this.agentchatRepo.getMessage(entry.messageId);
+			const message = this.agentchatRepo.getMessage(entry.message_id);
 
 			if (!message) {
 				this.logger?.warn(
-					`[InboxContext] Message ${entry.messageId} not found for inbox entry ${entry.id}`,
+					`[InboxContext] Message ${entry.message_id} not found for inbox entry ${entry.id}`,
 				);
 				// Still mark as consumed to avoid retrying missing messages
 				consumedIds.push(entry.id);
@@ -212,7 +212,7 @@ export class InboxContextBuilder {
 		const consumedIds: number[] = [];
 
 		for (const entry of inboxEntries) {
-			const message = this.agentchatRepo.getMessage(entry.messageId);
+			const message = this.agentchatRepo.getMessage(entry.message_id);
 
 			if (!message) {
 				continue;
@@ -246,7 +246,7 @@ export class InboxContextBuilder {
 	 * @param message - The message to format
 	 * @returns Formatted message
 	 */
-	private formatMessage(entry: InboxEntry, message: MessageRow): FormattedInboxMessage {
+	private formatMessage(entry: SessionInboxRow, message: MessageRow): FormattedInboxMessage {
 		// Truncate content if needed
 		let content = message.content;
 		if (content.length > this.maxInjectChars) {
@@ -262,7 +262,7 @@ export class InboxContextBuilder {
 		// Build header line
 		// Format: "# [agentchat] {kind} from {fromAgent} (msg {id}):"
 		const kindLabel = this.getKindLabel(message.kind);
-		const header = `${this.guardPrefix}${kindLabel} from ${message.fromAgent} (msg ${message.id}):`;
+		const header = `${this.guardPrefix}${kindLabel} from ${message.from_agent} (msg ${message.id}):`;
 
 		// Combine header and content
 		const formattedText = `${header}\n${content}`;
@@ -272,8 +272,11 @@ export class InboxContextBuilder {
 			messageId: message.id,
 			formattedText,
 			kind: message.kind,
-			fromAgent: message.fromAgent,
-			timestamp: message.createdAt,
+			fromAgent: message.from_agent,
+			timestamp:
+				typeof message.timestamp === 'string'
+					? new Date(message.timestamp).getTime()
+					: message.timestamp,
 		};
 	}
 

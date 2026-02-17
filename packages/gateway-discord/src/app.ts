@@ -70,6 +70,7 @@ export async function startGateway(): Promise<void> {
 	const ws = new GatewayWsClient({
 		url: cpWsUrl,
 		hello: { gatewayId, kind: 'discord', capabilities, authToken },
+		autoReconnect: true,
 	});
 
 	const bot = new Client({
@@ -559,6 +560,22 @@ export async function startGateway(): Promise<void> {
 			message: `WebSocket closed: ${code} ${reason}`,
 			trace: { gatewayId },
 			data: { code, reason },
+		});
+	});
+
+	ws.on('reconnecting', ({ attempt, delayMs }) => {
+		log.warn('gw.ws.reconnecting', {
+			message: `Reconnecting to CP (attempt ${attempt}, delay ${delayMs}ms)`,
+			trace: { gatewayId },
+			data: { attempt, delayMs },
+		});
+	});
+
+	ws.on('reconnected', ({ attempt }) => {
+		log.info('gw.ws.reconnected', {
+			message: `Reconnected to CP after ${attempt} attempt(s)`,
+			trace: { gatewayId },
+			data: { attempt },
 		});
 	});
 

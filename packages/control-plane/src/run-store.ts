@@ -88,6 +88,17 @@ export class RunStore {
 		return run;
 	}
 
+	claimNextForSession(key: string): Run | undefined {
+		const queue = this.queueBySession.get(key);
+		if (!queue || queue.length === 0) return undefined;
+		const run = queue.shift();
+		this.queueBySession.set(key, queue);
+		if (!run) return undefined;
+		this.activeBySession.set(key, run);
+		this.assertInvariantForRun(key, run);
+		return run;
+	}
+
 	removeFromQueue(key: string, runId: RunId): boolean {
 		const queue = this.queueBySession.get(key);
 		if (!queue || queue.length === 0) return false;
@@ -172,7 +183,7 @@ export class RunStore {
 			});
 		}
 
-		if (run.status === 'queued' && !inQueue) {
+		if (run.status === 'queued' && !inQueue && !inActive) {
 			log.warn('run.store.invariant.queued-missing', {
 				message: 'Queued run missing from queue',
 				trace: { runId: run.runId, projectId: run.projectId },

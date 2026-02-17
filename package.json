@@ -10,10 +10,10 @@
 	"scripts": {
 		"preinstall": "cd ../agent-spaces && bun run build",
 		"build": "tsc --build",
-		"dev": "concurrently -n tsc,cp -c blue,green \"tsc --build --watch\" \"bun run --filter @lherron/control-plane start\"",
+		"dev": "concurrently -n tsc,cp -c blue,green \"tsc --build --watch\" \"bun run start:cp\"",
 		"lint": "biome check . && node scripts/check-file-size.mjs",
 		"lint:fix": "biome check --write .",
-		"start:cp": "bun run --filter @lherron/control-plane start",
+		"start:cp": "bun packages/control-plane/dist/index.js",
 		"start:discord": "bun run --filter @lherron/gateway-discord start",
 		"start:admin": "bun run --filter @rex/admin-ui dev",
 		"test": "bun run build && node scripts/run-integration-tests.mjs",
@@ -37,6 +37,8 @@
 	},
 	"overrides": {
 		"agent-spaces": "file:../agent-spaces/packages/agent-spaces",
+		"@agentchat/database": "file:../agentchat/packages/database",
+		"@agentchat/shared": "file:../agentchat/packages/shared",
 		"spaces-config": "file:../agent-spaces/packages/config",
 		"spaces-execution": "file:../agent-spaces/packages/execution",
 		"spaces-runtime": "file:../agent-spaces/packages/runtime",

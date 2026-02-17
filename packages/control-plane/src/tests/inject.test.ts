@@ -15,41 +15,41 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
+import { openDatabase } from '@agentchat/database';
 import type { SessionRecord } from '@lherron/shared';
+import { AgentchatDatabaseAdapter } from '../agentchat/agentchat-database-adapter.js';
 import { type CreateInjectFunctionDeps, createInjectFunction } from '../agentchat/inject.js';
 import type { TriggerResult, TurnTrigger } from '../agentchat/trigger.js';
 import type { AgentRow, DeliveryRow, MessageRow } from '../agentchat/types.js';
-import { AgentchatRepositoryDb } from '../db/repositories/agentchat-repository.js';
-import { SqliteState } from '../db/sqlite-state.js';
 import type { ISessionRepository } from '../repository-interfaces.js';
 
 let stateDir: string;
-let sqliteState: SqliteState | null = null;
+let agentchatDb: ReturnType<typeof openDatabase> | null = null;
 
 before(() => {
 	stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rex-inject-test-'));
 });
 
 after(() => {
-	sqliteState?.close();
+	agentchatDb?.close();
 	if (stateDir) {
 		fs.rmSync(stateDir, { recursive: true, force: true });
 	}
 });
 
 function cleanupDb() {
-	sqliteState?.close();
-	sqliteState = null;
-	const dbPath = path.join(stateDir, 'control-plane.db');
-	if (fs.existsSync(dbPath)) fs.rmSync(dbPath);
-	if (fs.existsSync(`${dbPath}-wal`)) fs.rmSync(`${dbPath}-wal`);
-	if (fs.existsSync(`${dbPath}-shm`)) fs.rmSync(`${dbPath}-shm`);
+	agentchatDb?.close();
+	agentchatDb = null;
+	const agentchatDir = path.join(stateDir, '.agentchat');
+	if (fs.existsSync(agentchatDir)) {
+		fs.rmSync(agentchatDir, { recursive: true, force: true });
+	}
 }
 
-function setupRepo(): AgentchatRepositoryDb {
+function setupRepo(): AgentchatDatabaseAdapter {
 	cleanupDb();
-	sqliteState = SqliteState.open({ stateDir });
-	return new AgentchatRepositoryDb(sqliteState.db);
+	agentchatDb = openDatabase(stateDir);
+	return new AgentchatDatabaseAdapter(agentchatDb.raw);
 }
 
 /**
@@ -132,7 +132,7 @@ function createMockTurnTrigger(
  * Create a test agent.
  */
 function createTestAgent(
-	repo: AgentchatRepositoryDb,
+	repo: AgentchatDatabaseAdapter,
 	overrides: {
 		id?: string;
 		channel?: string;
@@ -161,7 +161,7 @@ function createTestAgent(
  * Create a test message.
  */
 function createTestMessage(
-	repo: AgentchatRepositoryDb,
+	repo: AgentchatDatabaseAdapter,
 	fromAgent: string,
 	toAgent: string,
 	overrides: {
@@ -184,12 +184,14 @@ function createTestMessage(
  * Create a test delivery.
  */
 function createTestDelivery(
-	repo: AgentchatRepositoryDb,
+	repo: AgentchatDatabaseAdapter,
 	messageId: number,
 	toAgent: string,
+	channel = 'test-channel',
 ): DeliveryRow {
 	return repo.createDelivery({
 		messageId,
+		channel,
 		toAgent,
 	});
 }
@@ -340,8 +342,8 @@ describe('Inject Function', () => {
 			// Verify inbox entry was created
 			const inbox = repo.getUnconsumedInbox(sessionId);
 			assert.equal(inbox.length, 1);
-			assert.equal(inbox[0].messageId, message.id);
-			assert.equal(inbox[0].sessionId, sessionId);
+			assert.equal(inbox[0].message_id, message.id);
+			assert.equal(inbox[0].session_id, sessionId);
 		});
 
 		test('returns success but does not duplicate on second injection', async () => {

@@ -654,6 +654,8 @@ export type RunStatus =
 	| 'cancelled'
 	| 'launched';
 
+export type RunCompletionAuthority = 'hook' | 'session_event';
+
 export interface ToolHistoryEntry {
 	toolUseId?: string;
 	toolName: string;
@@ -676,6 +678,8 @@ export interface Run {
 	projectId: ProjectId;
 	/** Session this run belongs to (for threaded sessions) */
 	sessionId?: SessionId;
+	/** Which event source is allowed to terminally complete this run */
+	completionAuthority?: RunCompletionAuthority;
 	workItemId?: WorkItemId;
 	kind?: RunKind;
 	roleName?: WorkItemRoleName;

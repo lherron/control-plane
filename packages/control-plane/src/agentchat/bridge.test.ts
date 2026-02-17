@@ -15,13 +15,14 @@ import type {
 	CreateMessageParams,
 	DeliveryRow,
 	DeliveryStatus,
-	InboxEntry,
+	DeliveryWithMessage,
 	InjectParams,
 	InjectResult,
 	ListDeliveriesOptions,
 	ListDirectMessagesOptions,
 	ListMessagesOptions,
 	MessageRow,
+	SessionInboxRow,
 } from './types.js';
 
 /**
@@ -33,23 +34,25 @@ function createMockAgentchatRepo(): IAgentchatRepository {
 	const messages: MessageRow[] = [];
 	const deliveries: DeliveryRow[] = [];
 	let messageIdCounter = 1;
-	let deliveryIdCounter = 1;
 
 	return {
 		// Agents
 		upsertAgent(options: UpsertAgentOptions): AgentRow {
-			const now = Date.now();
+			const now = new Date().toISOString();
 			const agent: AgentRow = {
 				id: options.id,
 				channel: options.channel,
 				transport: options.transport,
 				target: options.target,
 				active: options.active ? 1 : 0,
-				guardPrefix: options.guardPrefix ?? '# [agentchat] ',
-				enterPolicy: options.enterPolicy ?? 'never',
-				metadata: options.metadata as AgentRow['metadata'],
-				createdAt: now,
-				updatedAt: now,
+				guard_prefix: options.guardPrefix ?? '# [agentchat] ',
+				enter_policy: (options.enterPolicy ?? 'never') as AgentRow['enter_policy'],
+				metadata: options.metadata ? JSON.stringify(options.metadata) : null,
+				registered_at: now,
+				updated_at: now,
+				last_seen: now,
+				deregistered_at: null,
+				max_inject_chars: 0,
 			};
 			agents.set(options.id, agent);
 			return agent;
@@ -60,19 +63,20 @@ function createMockAgentchatRepo(): IAgentchatRepository {
 		getAgentsByChannel(channel: string): AgentRow[] {
 			return Array.from(agents.values()).filter((a) => a.channel === channel);
 		},
-		setAgentActive(_agentId: string, _active: boolean): void {},
+		setAgentActive(_channel: string, _agentId: string, _active: boolean): void {},
 
 		// Messages
 		createMessage(params: CreateMessageParams): MessageRow {
 			const msg: MessageRow = {
 				id: messageIdCounter++,
 				channel: params.channel,
-				kind: params.kind,
-				fromAgent: params.fromAgent,
-				toAgent: params.toAgent ?? null,
+				kind: params.kind as MessageRow['kind'],
+				from_agent: params.fromAgent,
+				to_agent: params.toAgent ?? null,
+				thread_id: null,
 				content: params.content,
-				meta: params.meta,
-				createdAt: Date.now(),
+				meta: params.meta ? JSON.stringify(params.meta) : null,
+				timestamp: new Date().toISOString(),
 			};
 			messages.push(msg);
 			return msg;
@@ -90,29 +94,43 @@ function createMockAgentchatRepo(): IAgentchatRepository {
 		// Deliveries
 		createDelivery(params: CreateDeliveryParams): DeliveryRow {
 			const delivery: DeliveryRow = {
-				id: deliveryIdCounter++,
-				messageId: params.messageId,
-				toAgent: params.toAgent,
+				message_id: params.messageId,
+				channel: params.channel,
+				to_agent: params.toAgent,
 				status: 'pending' as DeliveryStatus,
 				attempts: 0,
-				createdAt: Date.now(),
-				updatedAt: Date.now(),
+				last_error: null,
+				delivered_at: null,
 			};
 			deliveries.push(delivery);
 			return delivery;
 		},
-		getPendingDeliveries(_options?: ListDeliveriesOptions): DeliveryRow[] {
-			return deliveries.filter((d) => d.status === 'pending');
+		getPendingDeliveries(_options?: ListDeliveriesOptions): DeliveryWithMessage[] {
+			const pending = deliveries.filter((d) => d.status === 'pending');
+			return pending.map((d) => {
+				const message = messages.find((m) => m.id === d.message_id)!;
+				return { ...d, message };
+			});
 		},
-		markDelivered(deliveryId: number): void {
-			const d = deliveries.find((d) => d.id === deliveryId);
+		markDelivered(messageId: number, channel: string, toAgent: string): void {
+			const d = deliveries.find(
+				(d) => d.message_id === messageId && d.channel === channel && d.to_agent === toAgent,
+			);
 			if (d) d.status = 'delivered';
 		},
-		updateDeliveryStatus(deliveryId: number, status: DeliveryStatus, error?: string): void {
-			const d = deliveries.find((d) => d.id === deliveryId);
+		updateDeliveryStatus(
+			messageId: number,
+			channel: string,
+			toAgent: string,
+			status: DeliveryStatus,
+			error?: string,
+		): void {
+			const d = deliveries.find(
+				(d) => d.message_id === messageId && d.channel === channel && d.to_agent === toAgent,
+			);
 			if (d) {
 				d.status = status;
-				d.lastError = error ?? null;
+				d.last_error = error ?? null;
 			}
 		},
 		resetFailedDeliveries(_channel: string): number {
@@ -137,7 +155,7 @@ function createMockAgentchatRepo(): IAgentchatRepository {
 		injectToInbox(_params: InjectParams): InjectResult {
 			return { created: true };
 		},
-		getUnconsumedInbox(_sessionId: string): InboxEntry[] {
+		getUnconsumedInbox(_sessionId: string): SessionInboxRow[] {
 			return [];
 		},
 		markInboxConsumed(_inboxIds: number[]): void {},
@@ -189,6 +207,7 @@ describe('agentchat/bridge', () => {
 			const bridge = new AgentchatBridge({
 				agentchatRepo,
 				projectRosters: rostersRepo,
+				channelResolver: (projectId) => projectId,
 			});
 
 			const result = bridge.dm(
@@ -198,8 +217,9 @@ describe('agentchat/bridge', () => {
 			);
 
 			assert.ok(result.message.meta, 'message should have meta');
+			const meta = JSON.parse(result.message.meta as string) as { triggerTurn?: boolean };
 			assert.strictEqual(
-				(result.message.meta as { triggerTurn?: boolean }).triggerTurn,
+				meta.triggerTurn,
 				true,
 				'DM should have triggerTurn=true by default',
 			);
@@ -223,6 +243,7 @@ describe('agentchat/bridge', () => {
 			const bridge = new AgentchatBridge({
 				agentchatRepo,
 				projectRosters: rostersRepo,
+				channelResolver: (projectId) => projectId,
 			});
 
 			const result = bridge.dm(
@@ -233,8 +254,9 @@ describe('agentchat/bridge', () => {
 			);
 
 			assert.ok(result.message.meta, 'message should have meta');
+			const meta = JSON.parse(result.message.meta as string) as { triggerTurn?: boolean };
 			assert.strictEqual(
-				(result.message.meta as { triggerTurn?: boolean }).triggerTurn,
+				meta.triggerTurn,
 				false,
 				'DM should respect explicit triggerTurn=false',
 			);
@@ -258,6 +280,7 @@ describe('agentchat/bridge', () => {
 			const bridge = new AgentchatBridge({
 				agentchatRepo,
 				projectRosters: rostersRepo,
+				channelResolver: (projectId) => projectId,
 			});
 
 			const result = bridge.dm(
@@ -267,7 +290,7 @@ describe('agentchat/bridge', () => {
 				{ meta: { customField: 'value' }, triggerTurn: true },
 			);
 
-			const meta = result.message.meta as Record<string, unknown>;
+			const meta = JSON.parse(result.message.meta as string) as Record<string, unknown>;
 			assert.strictEqual(meta.triggerTurn, true);
 			assert.strictEqual(meta.customField, 'value');
 		});
@@ -281,6 +304,7 @@ describe('agentchat/bridge', () => {
 			const bridge = new AgentchatBridge({
 				agentchatRepo,
 				projectRosters: rostersRepo,
+				channelResolver: (projectId) => projectId,
 			});
 
 			const result = bridge.broadcast(
@@ -289,8 +313,9 @@ describe('agentchat/bridge', () => {
 			);
 
 			assert.ok(result.message.meta, 'message should have meta');
+			const meta = JSON.parse(result.message.meta as string) as { triggerTurn?: boolean };
 			assert.strictEqual(
-				(result.message.meta as { triggerTurn?: boolean }).triggerTurn,
+				meta.triggerTurn,
 				false,
 				'Broadcast should have triggerTurn=false by default',
 			);
@@ -303,6 +328,7 @@ describe('agentchat/bridge', () => {
 			const bridge = new AgentchatBridge({
 				agentchatRepo,
 				projectRosters: rostersRepo,
+				channelResolver: (projectId) => projectId,
 			});
 
 			const result = bridge.broadcast(
@@ -312,8 +338,9 @@ describe('agentchat/bridge', () => {
 			);
 
 			assert.ok(result.message.meta, 'message should have meta');
+			const meta = JSON.parse(result.message.meta as string) as { triggerTurn?: boolean };
 			assert.strictEqual(
-				(result.message.meta as { triggerTurn?: boolean }).triggerTurn,
+				meta.triggerTurn,
 				true,
 				'Broadcast should respect explicit triggerTurn=true',
 			);
@@ -326,6 +353,7 @@ describe('agentchat/bridge', () => {
 			const bridge = new AgentchatBridge({
 				agentchatRepo,
 				projectRosters: rostersRepo,
+				channelResolver: (projectId) => projectId,
 			});
 
 			const result = bridge.broadcast(
@@ -334,7 +362,7 @@ describe('agentchat/bridge', () => {
 				{ meta: { priority: 'high' }, triggerTurn: false },
 			);
 
-			const meta = result.message.meta as Record<string, unknown>;
+			const meta = JSON.parse(result.message.meta as string) as Record<string, unknown>;
 			assert.strictEqual(meta.triggerTurn, false);
 			assert.strictEqual(meta.priority, 'high');
 		});
@@ -345,22 +373,22 @@ describe('agentchat/bridge', () => {
 			const agentchatRepo = createMockAgentchatRepo();
 			const rostersRepo = createMockProjectRostersRepo(new Map());
 
-			agentchatRepo.upsertAgent({
-				id: 'member-1',
-				channel: 'test-project',
-				transport: 'control-plane-session',
-				target: 'test-project/member-1',
-				active: true,
+				agentchatRepo.upsertAgent({
+					id: 'member-1',
+					channel: 'main',
+					transport: 'control-plane-session',
+					target: 'test-project/member-1',
+					active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
 			});
-			agentchatRepo.upsertAgent({
-				id: 'member-2',
-				channel: 'test-project',
-				transport: 'control-plane-session',
-				target: 'test-project/member-2',
-				active: true,
+				agentchatRepo.upsertAgent({
+					id: 'member-2',
+					channel: 'main',
+					transport: 'control-plane-session',
+					target: 'test-project/member-2',
+					active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
@@ -369,6 +397,7 @@ describe('agentchat/bridge', () => {
 			const bridge = new AgentchatBridge({
 				agentchatRepo,
 				projectRosters: rostersRepo,
+				channelResolver: () => 'main',
 			});
 
 			const result = bridge.mirrorInbound({
@@ -378,11 +407,11 @@ describe('agentchat/bridge', () => {
 			});
 
 			assert.ok(result);
-			assert.strictEqual(result.message.fromAgent, 'human:discord:12345');
-			assert.strictEqual(result.message.toAgent, null);
+			assert.strictEqual(result.message.from_agent, 'human:discord:12345');
+			assert.strictEqual(result.message.to_agent, null);
 			assert.strictEqual(result.deliveryCount, 2);
 
-			const meta = result.message.meta as {
+			const meta = JSON.parse(result.message.meta as string) as {
 				triggerTurn?: boolean;
 				source?: string;
 				discordChannelId?: string;
@@ -396,12 +425,12 @@ describe('agentchat/bridge', () => {
 			const agentchatRepo = createMockAgentchatRepo();
 			const rostersRepo = createMockProjectRostersRepo(new Map());
 
-			agentchatRepo.upsertAgent({
-				id: 'member-1',
-				channel: 'test-project',
-				transport: 'control-plane-session',
-				target: 'test-project/member-1',
-				active: true,
+				agentchatRepo.upsertAgent({
+					id: 'member-1',
+					channel: 'main',
+					transport: 'control-plane-session',
+					target: 'test-project/member-1',
+					active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
@@ -410,6 +439,7 @@ describe('agentchat/bridge', () => {
 			const bridge = new AgentchatBridge({
 				agentchatRepo,
 				projectRosters: rostersRepo,
+				channelResolver: () => 'main',
 			});
 
 			const result = bridge.mirrorInbound({
@@ -419,8 +449,8 @@ describe('agentchat/bridge', () => {
 			});
 
 			assert.ok(result);
-			assert.strictEqual(result.message.fromAgent, 'human:discord:unknown');
-			const meta = result.message.meta as { triggerTurn?: boolean };
+			assert.strictEqual(result.message.from_agent, 'human:discord:unknown');
+			const meta = JSON.parse(result.message.meta as string) as { triggerTurn?: boolean };
 			assert.strictEqual(meta.triggerTurn, false);
 		});
 
@@ -428,22 +458,22 @@ describe('agentchat/bridge', () => {
 			const agentchatRepo = createMockAgentchatRepo();
 			const rostersRepo = createMockProjectRostersRepo(new Map());
 
-			agentchatRepo.upsertAgent({
-				id: 'member-1',
-				channel: 'test-project',
-				transport: 'control-plane-session',
-				target: 'test-project/member-1',
-				active: true,
+				agentchatRepo.upsertAgent({
+					id: 'member-1',
+					channel: 'main',
+					transport: 'control-plane-session',
+					target: 'test-project/member-1',
+					active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
 			});
-			agentchatRepo.upsertAgent({
-				id: 'member-2',
-				channel: 'test-project',
-				transport: 'control-plane-session',
-				target: 'test-project/member-2',
-				active: true,
+				agentchatRepo.upsertAgent({
+					id: 'member-2',
+					channel: 'main',
+					transport: 'control-plane-session',
+					target: 'test-project/member-2',
+					active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
@@ -452,6 +482,7 @@ describe('agentchat/bridge', () => {
 			const bridge = new AgentchatBridge({
 				agentchatRepo,
 				projectRosters: rostersRepo,
+				channelResolver: () => 'main',
 			});
 
 			const result = bridge.mirrorOutbound({
@@ -462,34 +493,34 @@ describe('agentchat/bridge', () => {
 			});
 
 			assert.ok(result);
-			assert.strictEqual(result.message.fromAgent, 'member-1');
+			assert.strictEqual(result.message.from_agent, 'member-1');
 			assert.strictEqual(result.deliveryCount, 1);
 
 			const deliveries = agentchatRepo.getPendingDeliveries();
 			assert.strictEqual(deliveries.length, 1);
-			assert.strictEqual(deliveries[0].toAgent, 'member-2');
+			assert.strictEqual(deliveries[0].to_agent, 'member-2');
 		});
 
 		it('mirrorOutbound includes runId in metadata', () => {
 			const agentchatRepo = createMockAgentchatRepo();
 			const rostersRepo = createMockProjectRostersRepo(new Map());
 
-			agentchatRepo.upsertAgent({
-				id: 'member-1',
-				channel: 'test-project',
-				transport: 'control-plane-session',
-				target: 'test-project/member-1',
-				active: true,
+				agentchatRepo.upsertAgent({
+					id: 'member-1',
+					channel: 'main',
+					transport: 'control-plane-session',
+					target: 'test-project/member-1',
+					active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
 			});
-			agentchatRepo.upsertAgent({
-				id: 'member-2',
-				channel: 'test-project',
-				transport: 'control-plane-session',
-				target: 'test-project/member-2',
-				active: true,
+				agentchatRepo.upsertAgent({
+					id: 'member-2',
+					channel: 'main',
+					transport: 'control-plane-session',
+					target: 'test-project/member-2',
+					active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
@@ -498,6 +529,7 @@ describe('agentchat/bridge', () => {
 			const bridge = new AgentchatBridge({
 				agentchatRepo,
 				projectRosters: rostersRepo,
+				channelResolver: () => 'main',
 			});
 
 			const result = bridge.mirrorOutbound({
@@ -508,7 +540,7 @@ describe('agentchat/bridge', () => {
 			});
 
 			assert.ok(result);
-			const meta = result.message.meta as {
+			const meta = JSON.parse(result.message.meta as string) as {
 				triggerTurn?: boolean;
 				source?: string;
 				runId?: string;

@@ -51,10 +51,12 @@ function createTestMessage(overrides: Partial<MessageRow> = {}): MessageRow {
 		id: 1,
 		channel: 'test-channel',
 		kind: 'dm',
-		fromAgent: 'sender-agent',
-		toAgent: 'recipient-agent',
+		from_agent: 'sender-agent',
+		to_agent: 'recipient-agent',
+		thread_id: null,
 		content: 'Test message',
-		createdAt: Date.now(),
+		meta: null,
+		timestamp: new Date().toISOString(),
 		...overrides,
 	};
 }
@@ -91,7 +93,7 @@ describe('TurnTrigger', () => {
 			});
 			const trigger = new TurnTrigger({ runManager });
 
-			const message = createTestMessage({ id: 42, fromAgent: 'sender-xyz' });
+			const message = createTestMessage({ id: 42, from_agent: 'sender-xyz' });
 
 			await trigger.triggerTurn({
 				projectId: 'test-project',
