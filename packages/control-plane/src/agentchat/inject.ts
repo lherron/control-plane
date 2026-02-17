@@ -114,7 +114,9 @@ export function createInjectFunction(
 		// Step 1: Get session ID from agent metadata, or create session on demand
 		// =========================================================================
 		const metadata: AgentMetadata | undefined =
-			typeof agent.metadata === 'string' ? JSON.parse(agent.metadata) : agent.metadata ?? undefined;
+			typeof agent.metadata === 'string'
+				? JSON.parse(agent.metadata)
+				: (agent.metadata ?? undefined);
 		let sessionId = metadata?.sessionId;
 
 		// If no session exists, try to create one on demand

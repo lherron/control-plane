@@ -51,6 +51,7 @@ function makeClient(
 				supportsEdits: false,
 				supportsButtons: false,
 				supportsReactions: false,
+				maxMessageChars: 2000,
 			},
 			authToken: '',
 		},

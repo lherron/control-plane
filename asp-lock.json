@@ -1,35 +1,19 @@
 {
   "lockfileVersion": 1,
   "resolverVersion": 1,
-  "generatedAt": "2026-02-17T15:49:15.254Z",
+  "generatedAt": "2026-02-17T19:16:20.822Z",
   "registry": {
     "type": "git",
     "url": "/Users/lherron/praesidium/var/spaces-repo/repo"
   },
   "spaces": {
-    "defaults@dev": {
-      "id": "defaults",
+    "smokey@dev": {
+      "id": "smokey",
       "commit": "dev",
-      "path": "spaces/defaults",
+      "path": "spaces/smokey",
       "integrity": "sha256:dev",
       "plugin": {
-        "name": "defaults",
-        "version": "1.0.0"
-      },
-      "deps": {
-        "spaces": []
-      },
-      "resolvedFrom": {
-        "selector": "dev"
-      }
-    },
-    "praesidium-defaults@dev": {
-      "id": "praesidium-defaults",
-      "commit": "dev",
-      "path": "spaces/praesidium-defaults",
-      "integrity": "sha256:dev",
-      "plugin": {
-        "name": "praesidium-defaults",
+        "name": "smokey",
         "version": "0.1.0"
       },
       "deps": {
@@ -38,26 +22,44 @@
       "resolvedFrom": {
         "selector": "dev"
       }
+    },
+    "defaults@c6fa9d09fd62": {
+      "id": "defaults",
+      "commit": "c6fa9d09fd627eccb3132a5d271fed8176c08de5",
+      "path": "spaces/defaults",
+      "integrity": "sha256:5783a9caceed13a49575e4dfd26b570160c0b5d137fb82fb6d067d30a062e293",
+      "plugin": {
+        "name": "defaults",
+        "version": "1.0.0"
+      },
+      "deps": {
+        "spaces": []
+      },
+      "resolvedFrom": {
+        "selector": "stable",
+        "tag": "space/defaults/v1.0.0",
+        "semver": "1.0.0"
+      }
     }
   },
   "targets": {
-    "clod": {
+    "smokey": {
       "compose": [
-        "space:defaults@dev",
-        "space:praesidium-defaults@dev"
+        "space:smokey@dev",
+        "space:defaults@stable"
       ],
       "roots": [
-        "defaults@dev",
-        "praesidium-defaults@dev"
+        "smokey@dev",
+        "defaults@c6fa9d09fd62"
       ],
       "loadOrder": [
-        "defaults@dev",
-        "praesidium-defaults@dev"
+        "smokey@dev",
+        "defaults@c6fa9d09fd62"
       ],
-      "envHash": "sha256:61cb0bb1eaed7dcbcf2f67cf04983784e1a7298c043ab165123b01c9a0986f80",
+      "envHash": "sha256:b3b44ec2b11100bb1c6bba52e01149c1e2d2a03c6c39a4fdd45c2a2ae445543a",
       "harnesses": {
         "claude": {
-          "envHash": "sha256:b9d5e624ab36f067939be2f1308301acb29a81c880fd164ba32c436b80970bb5"
+          "envHash": "sha256:092e785fdabf03d9610d7bfac766f3a6fc0378cbfc5e1eff228e07f4850143d8"
         }
       }
     }

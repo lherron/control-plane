@@ -218,11 +218,7 @@ describe('agentchat/bridge', () => {
 
 			assert.ok(result.message.meta, 'message should have meta');
 			const meta = JSON.parse(result.message.meta as string) as { triggerTurn?: boolean };
-			assert.strictEqual(
-				meta.triggerTurn,
-				true,
-				'DM should have triggerTurn=true by default',
-			);
+			assert.strictEqual(meta.triggerTurn, true, 'DM should have triggerTurn=true by default');
 		});
 
 		it('should store explicit triggerTurn=false in message metadata', () => {
@@ -255,11 +251,7 @@ describe('agentchat/bridge', () => {
 
 			assert.ok(result.message.meta, 'message should have meta');
 			const meta = JSON.parse(result.message.meta as string) as { triggerTurn?: boolean };
-			assert.strictEqual(
-				meta.triggerTurn,
-				false,
-				'DM should respect explicit triggerTurn=false',
-			);
+			assert.strictEqual(meta.triggerTurn, false, 'DM should respect explicit triggerTurn=false');
 		});
 
 		it('should preserve custom meta alongside triggerTurn', () => {
@@ -373,22 +365,22 @@ describe('agentchat/bridge', () => {
 			const agentchatRepo = createMockAgentchatRepo();
 			const rostersRepo = createMockProjectRostersRepo(new Map());
 
-				agentchatRepo.upsertAgent({
-					id: 'member-1',
-					channel: 'main',
-					transport: 'control-plane-session',
-					target: 'test-project/member-1',
-					active: true,
+			agentchatRepo.upsertAgent({
+				id: 'member-1',
+				channel: 'main',
+				transport: 'control-plane-session',
+				target: 'test-project/member-1',
+				active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
 			});
-				agentchatRepo.upsertAgent({
-					id: 'member-2',
-					channel: 'main',
-					transport: 'control-plane-session',
-					target: 'test-project/member-2',
-					active: true,
+			agentchatRepo.upsertAgent({
+				id: 'member-2',
+				channel: 'main',
+				transport: 'control-plane-session',
+				target: 'test-project/member-2',
+				active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
@@ -425,12 +417,12 @@ describe('agentchat/bridge', () => {
 			const agentchatRepo = createMockAgentchatRepo();
 			const rostersRepo = createMockProjectRostersRepo(new Map());
 
-				agentchatRepo.upsertAgent({
-					id: 'member-1',
-					channel: 'main',
-					transport: 'control-plane-session',
-					target: 'test-project/member-1',
-					active: true,
+			agentchatRepo.upsertAgent({
+				id: 'member-1',
+				channel: 'main',
+				transport: 'control-plane-session',
+				target: 'test-project/member-1',
+				active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
@@ -458,22 +450,22 @@ describe('agentchat/bridge', () => {
 			const agentchatRepo = createMockAgentchatRepo();
 			const rostersRepo = createMockProjectRostersRepo(new Map());
 
-				agentchatRepo.upsertAgent({
-					id: 'member-1',
-					channel: 'main',
-					transport: 'control-plane-session',
-					target: 'test-project/member-1',
-					active: true,
+			agentchatRepo.upsertAgent({
+				id: 'member-1',
+				channel: 'main',
+				transport: 'control-plane-session',
+				target: 'test-project/member-1',
+				active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
 			});
-				agentchatRepo.upsertAgent({
-					id: 'member-2',
-					channel: 'main',
-					transport: 'control-plane-session',
-					target: 'test-project/member-2',
-					active: true,
+			agentchatRepo.upsertAgent({
+				id: 'member-2',
+				channel: 'main',
+				transport: 'control-plane-session',
+				target: 'test-project/member-2',
+				active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
@@ -505,22 +497,22 @@ describe('agentchat/bridge', () => {
 			const agentchatRepo = createMockAgentchatRepo();
 			const rostersRepo = createMockProjectRostersRepo(new Map());
 
-				agentchatRepo.upsertAgent({
-					id: 'member-1',
-					channel: 'main',
-					transport: 'control-plane-session',
-					target: 'test-project/member-1',
-					active: true,
+			agentchatRepo.upsertAgent({
+				id: 'member-1',
+				channel: 'main',
+				transport: 'control-plane-session',
+				target: 'test-project/member-1',
+				active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},
 			});
-				agentchatRepo.upsertAgent({
-					id: 'member-2',
-					channel: 'main',
-					transport: 'control-plane-session',
-					target: 'test-project/member-2',
-					active: true,
+			agentchatRepo.upsertAgent({
+				id: 'member-2',
+				channel: 'main',
+				transport: 'control-plane-session',
+				target: 'test-project/member-2',
+				active: true,
 				guardPrefix: '# [agentchat] ',
 				enterPolicy: 'never',
 				metadata: {},

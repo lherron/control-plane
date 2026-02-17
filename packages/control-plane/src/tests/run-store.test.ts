@@ -39,4 +39,3 @@ describe('RunStore claimNextForSession', () => {
 		assert.equal(store.getQueue(key)?.length ?? 0, 0);
 	});
 });
-

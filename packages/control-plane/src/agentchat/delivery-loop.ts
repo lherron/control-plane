@@ -303,7 +303,9 @@ export class DeliveryLoop {
 		// The message is already joined on the delivery (DeliveryWithMessage)
 		const message = delivery.message;
 		if (!message) {
-			this.logger?.warn(`[DeliveryLoop] Message ${delivery.message_id} not found on delivery, marking failed`);
+			this.logger?.warn(
+				`[DeliveryLoop] Message ${delivery.message_id} not found on delivery, marking failed`,
+			);
 			this.markFailed(delivery, 'Message not found');
 			return;
 		}
@@ -399,7 +401,13 @@ export class DeliveryLoop {
 	private markFailed(delivery: DeliveryWithMessage, error: string): void {
 		const deliveryKey = `${delivery.message_id}/${delivery.channel}/${delivery.to_agent}`;
 		try {
-			this.agentchatRepo.updateDeliveryStatus(delivery.message_id, delivery.channel, delivery.to_agent, 'failed', error);
+			this.agentchatRepo.updateDeliveryStatus(
+				delivery.message_id,
+				delivery.channel,
+				delivery.to_agent,
+				'failed',
+				error,
+			);
 			this.stats.deliveriesFailed++;
 			this.logger?.warn(`[DeliveryLoop] Delivery ${deliveryKey} failed permanently: ${error}`);
 		} catch (err) {
@@ -419,7 +427,13 @@ export class DeliveryLoop {
 		try {
 			// Update status to failed with error, but it will be retried
 			// because status is 'failed' which getPendingDeliveries includes
-			this.agentchatRepo.updateDeliveryStatus(delivery.message_id, delivery.channel, delivery.to_agent, 'failed', error ?? 'Retry scheduled');
+			this.agentchatRepo.updateDeliveryStatus(
+				delivery.message_id,
+				delivery.channel,
+				delivery.to_agent,
+				'failed',
+				error ?? 'Retry scheduled',
+			);
 			this.stats.retriesScheduled++;
 			this.logger?.debug(
 				`[DeliveryLoop] Delivery ${deliveryKey} scheduled for retry (attempt ${delivery.attempts + 1})`,

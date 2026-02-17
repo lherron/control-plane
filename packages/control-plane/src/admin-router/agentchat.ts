@@ -156,7 +156,8 @@ function resolvePersonaToAgentId(
 	// Find agent by persona in metadata (agentchat stores metadata as JSON string)
 	const agent = agents.find((a) => {
 		if (!a.metadata) return false;
-		const metadata: { persona?: string } = typeof a.metadata === 'string' ? JSON.parse(a.metadata) : a.metadata;
+		const metadata: { persona?: string } =
+			typeof a.metadata === 'string' ? JSON.parse(a.metadata) : a.metadata;
 		return metadata.persona === persona;
 	});
 
