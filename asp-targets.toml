@@ -3,7 +3,7 @@ schema = 1
 [targets.clod]
 description = "clod code rules the world"
 yolo = true
-compose = ["space:defaults@dev", "space:praesidium-defaults@dev"]
+compose = ["space:defaults@dev", "space:praesidium-defaults@dev", "space:praesidium-architect@dev"]
 
 
 [targets.ralph-plan]

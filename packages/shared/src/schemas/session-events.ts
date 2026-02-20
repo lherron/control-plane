@@ -270,6 +270,19 @@ export const NoticeEventSchema = z.object({
 	runId: z.string().optional(),
 });
 
+export const ContextCompactionEventSchema = z.object({
+	type: z.literal('context_compaction'),
+	trigger: z.string().optional(),
+	customInstructions: z.string().optional(),
+	details: z.record(z.unknown()).optional(),
+});
+
+export const SubagentStartEventSchema = z.object({
+	type: z.literal('subagent_start'),
+	agentId: z.string().optional(),
+	agentType: z.string().optional(),
+});
+
 // ============================================================================
 // Rex Extension Schemas - Session Runtime Events
 // ============================================================================
@@ -426,6 +439,8 @@ export const RexSessionEventSchema = z.union([
 	RunLifecycleEventSchema,
 	PermissionEventSchema,
 	NoticeEventSchema,
+	ContextCompactionEventSchema,
+	SubagentStartEventSchema,
 	SessionRuntimeEventSchema,
 ]);
 

@@ -293,8 +293,24 @@ export interface NoticeEvent {
 	runId?: RunId;
 }
 
+/** Emitted when the harness triggers context compaction */
+export interface ContextCompactionEvent {
+	type: 'context_compaction';
+	trigger?: 'manual' | 'auto' | string;
+	customInstructions?: string;
+	/** Additional hook payload fields (e.g., token stats) */
+	details?: Record<string, unknown>;
+}
+
+/** Emitted when a subagent run begins */
+export interface SubagentStartEvent {
+	type: 'subagent_start';
+	agentId?: string;
+	agentType?: string;
+}
+
 /** Utility events */
-export type UtilityEvent = NoticeEvent;
+export type UtilityEvent = NoticeEvent | ContextCompactionEvent | SubagentStartEvent;
 
 // ============================================================================
 // Rex Extensions - Session Runtime Events (CP-owned)

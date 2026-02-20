@@ -109,6 +109,26 @@ function formatToolSummary(
 	return toolName;
 }
 
+function compactHookDetails(hook: Record<string, unknown>): Record<string, unknown> | undefined {
+	const details: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(hook)) {
+		if (
+			key === 'hook_event_name' ||
+			key === 'cp_run_id' ||
+			key === 'session_id' ||
+			key === 'transcript_path' ||
+			key === 'permission_mode' ||
+			key === 'cwd' ||
+			key === 'trigger' ||
+			key === 'custom_instructions'
+		) {
+			continue;
+		}
+		details[key] = value;
+	}
+	return Object.keys(details).length > 0 ? details : undefined;
+}
+
 export class HookEventHandler {
 	constructor(private readonly deps: HookEventHandlerDeps) {}
 
@@ -221,6 +241,49 @@ export class HookEventHandler {
 					sessionId,
 				);
 			}
+			return;
+		}
+
+		if (hookName === 'PreCompact') {
+			const trigger = typeof hook.trigger === 'string' ? hook.trigger : undefined;
+			const customInstructions =
+				typeof hook.custom_instructions === 'string' ? hook.custom_instructions : undefined;
+			const triggerLabel = trigger ? ` (${trigger})` : '';
+			run.progress = { toolUseId, lastMessage: `Context compaction${triggerLabel}` };
+
+			this.deps.emitEvent(
+				projectId,
+				{
+					type: 'context_compaction',
+					trigger,
+					customInstructions,
+					details: compactHookDetails(hook),
+				},
+				run.runId,
+				sessionId,
+			);
+			return;
+		}
+
+		if (hookName === 'SubagentStart') {
+			const agentId = typeof hook.agent_id === 'string' ? hook.agent_id : undefined;
+			const agentType = typeof hook.agent_type === 'string' ? hook.agent_type : undefined;
+			const label =
+				agentType || agentId
+					? `${agentType ?? 'subagent'}${agentId ? ` (${agentId})` : ''}`
+					: 'subagent';
+			run.progress = { toolUseId, lastMessage: `Subagent start: ${label}` };
+
+			this.deps.emitEvent(
+				projectId,
+				{
+					type: 'subagent_start',
+					agentId,
+					agentType,
+				},
+				run.runId,
+				sessionId,
+			);
 			return;
 		}
 

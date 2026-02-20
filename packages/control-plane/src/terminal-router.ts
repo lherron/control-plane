@@ -714,6 +714,7 @@ export function createTerminalRouter(deps: TerminalRouterDeps): express.Router {
 		}
 
 		const envDefaults: Record<string, string> = {};
+		envDefaults.WRKQ_PROJECT_ROOT = project.wrkqDisplayName || project.projectId;
 		if (taskSummary) {
 			envDefaults.WRKQ_TASK_ID = taskSummary.id;
 			envDefaults.WRKQ_TASK_TITLE = taskSummary.title ?? taskSummary.id;
