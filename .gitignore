@@ -62,3 +62,7 @@ packages/admin-ui/playwright-report/
 # ASP cache
 .asp-cache.json
 
+# Agent chat & animata
+.agentchat/
+.animata/
+
