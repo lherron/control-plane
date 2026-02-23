@@ -54,6 +54,7 @@ interface ProjectState {
 	subscribed: boolean;
 	lastSeq: number;
 	runs: Map<string, RunState>;
+	internalRunIds: Set<string>;
 	focusedRunId?: string;
 	/** Whether initial connect has happened (for replay-on-connect logic) */
 	hadInitialConnect: boolean;
@@ -517,6 +518,7 @@ export class SessionEventsManager {
 				subscribed: false,
 				lastSeq: 0,
 				runs: new Map(),
+				internalRunIds: new Set(),
 				hadInitialConnect: false,
 			});
 		} else {
@@ -647,6 +649,9 @@ export class SessionEventsManager {
 				if (currentState && entry.seq <= currentState.lastSeq) {
 					continue; // Skip already-seen events
 				}
+				if (entry.runId && currentState?.internalRunIds.has(entry.runId)) {
+					continue;
+				}
 				this.processAndEmit(projectId, entry.event, entry.runId, entry.seq);
 			}
 		}
@@ -655,6 +660,7 @@ export class SessionEventsManager {
 	private handleEvent(env: Envelope): void {
 		const payload = env.payload as ControlPlaneSessionEvent;
 		const { projectId, event, runId, seq } = payload;
+		const isInternal = payload.run?.visibility === 'internal';
 
 		// Dedupe: ignore events with seq <= lastSeq (may overlap with replay)
 		const state = this.projects.get(projectId);
@@ -664,6 +670,13 @@ export class SessionEventsManager {
 				trace: { gatewayId: this.gatewayId, projectId, runId },
 				data: { eventType: event.type, seq, lastSeq: state.lastSeq },
 			});
+			return;
+		}
+		if (state && runId && (isInternal || state.internalRunIds.has(runId))) {
+			state.lastSeq = seq;
+			if (isInternal) {
+				state.internalRunIds.add(runId);
+			}
 			return;
 		}
 

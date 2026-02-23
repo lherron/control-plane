@@ -33,6 +33,7 @@ import { migration030 } from './030-simplify-project-config.js';
 import { migration031 } from './031-drop-legacy-project-columns.js';
 import { migration032 } from './032-binding-verbose.js';
 import { migration033 } from './033-binding-agent-id.js';
+import { migration034 } from './034-cron-heartbeat.js';
 
 type SqliteDatabase = InstanceType<typeof Database>;
 
@@ -76,6 +77,7 @@ export const migrations: Migration[] = [
 	migration031,
 	migration032,
 	migration033,
+	migration034,
 ];
 
 function hasMigrationsTable(db: SqliteDatabase): boolean {

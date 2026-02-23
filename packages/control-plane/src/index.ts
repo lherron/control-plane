@@ -22,6 +22,7 @@ import { openDatabase as openAgentchatDatabase } from '@agentchat/database';
 import { createAdminRouter } from './admin-router.js';
 import { AgentchatDatabaseAdapter } from './agentchat/agentchat-database-adapter.js';
 import { AgentchatBridge } from './agentchat/bridge.js';
+import { canonicalProjectChannel } from './agentchat/channel.js';
 import { DeliveryLoop } from './agentchat/delivery-loop.js';
 import { createInjectFunction } from './agentchat/inject.js';
 import { TurnTrigger } from './agentchat/trigger.js';
@@ -29,7 +30,9 @@ import { AsyncLineWriter } from './async-line-writer.js';
 import { createBrowserRouter } from './browser/index.js';
 import { type ControlPlaneConfig, loadConfig } from './config.js';
 import {
+	CronJobsRepositoryDb,
 	HarnessProcessRepositoryDb,
+	HeartbeatConfigRepositoryDb,
 	MediaRepositoryDb,
 	PreferenceStoreDb,
 	ProjectRepositoryDb,
@@ -45,6 +48,7 @@ import {
 	SessionRepositoryDb,
 	SpecsRepositoryDb,
 	SqliteState,
+	SystemEventsRepositoryDb,
 	WorkItemEventsRepositoryDb,
 	WorkItemLocksRepositoryDb,
 	WorkItemRepositoryDb,
@@ -66,7 +70,9 @@ import { HannibalRalphCoordinator } from './ralph/hannibal.js';
 import { RecordingsManager } from './recordings/manager.js';
 import type {
 	IAgentchatRepository,
+	ICronJobsRepository,
 	IHarnessProcessRepository,
+	IHeartbeatConfigRepository,
 	IMediaRepository,
 	IPreferenceStore,
 	IProjectRepository,
@@ -77,6 +83,7 @@ import type {
 	ISessionOutputsRepository,
 	ISessionRepository,
 	ISpecsRepository,
+	ISystemEventsRepository,
 	IWorkItemEventsRepository,
 	IWorkItemLocksRepository,
 	IWorkItemRepository,
@@ -84,6 +91,8 @@ import type {
 } from './repository-interfaces.js';
 import { RunManager } from './run-manager.js';
 import { RuntimePatchStore } from './runtime-patch-store.js';
+import { CronSchedulerService } from './scheduler/cron-scheduler.js';
+import { HeartbeatService } from './scheduler/heartbeat-service.js';
 import { GhosttyClient } from './services/ghostty-client.js';
 import { loadModelRegistry } from './services/model-registry.js';
 import { WrkqCli } from './services/wrkq-cli.js';
@@ -275,18 +284,17 @@ async function main(): Promise<void> {
 	// process.cwd() may be packages/control-plane under stackctl, which would split the message bus.
 	const agentchatRoot = process.env.CP_AGENTCHAT_ROOT?.trim() || resolve(__dirname, '../../..');
 	const agentchatConfig = resolveAgentchatConfigOrThrow({ root: agentchatRoot });
-	const agentchatChannel = agentchatConfig.channel;
 	const agentchatDb = openAgentchatDatabase(agentchatRoot);
 	process.on('beforeExit', () => agentchatDb.close());
 	const agentchatRepo: IAgentchatRepository = new AgentchatDatabaseAdapter(agentchatDb.raw);
 	const agentchatBridge = new AgentchatBridge({
 		agentchatRepo,
 		projectRosters: projectRosterRepo,
-		channelResolver: () => agentchatChannel,
+		channelResolver: (projectId) => canonicalProjectChannel(projectId),
 	});
 	log.info('cp.agentchat.init', {
 		message: 'Agentchat bridge initialized (using .agentchat/chat.db)',
-		data: { dbPath: agentchatDb.path, channel: agentchatChannel },
+		data: { dbPath: agentchatDb.path, configuredChannel: agentchatConfig.channel },
 	});
 
 	// Wire up roster lifecycle callbacks to sync agents (spec section 12)
@@ -370,6 +378,11 @@ async function main(): Promise<void> {
 		{ onAppend: (event) => workItemEventHub.emit(event) },
 	);
 	const runEventsRepo: IRunEventsRepository = new RunEventsRepositoryDb(sqliteState.db);
+	const cronJobsRepo: ICronJobsRepository = new CronJobsRepositoryDb(sqliteState.db);
+	const systemEventsRepo: ISystemEventsRepository = new SystemEventsRepositoryDb(sqliteState.db);
+	const heartbeatConfigRepo: IHeartbeatConfigRepository = new HeartbeatConfigRepositoryDb(
+		sqliteState.db,
+	);
 
 	// Harness process repository (CP-2: tracks in-flight harness process executions)
 	const harnessProcessRepo: IHarnessProcessRepository = new HarnessProcessRepositoryDb(
@@ -562,6 +575,7 @@ async function main(): Promise<void> {
 					});
 				}
 			},
+			getRunMeta: (runId) => runsRef?.getRunMeta(runId),
 			// CP-5c: Session lookup for sessionRuntime in snapshots
 			getSession: (sessionId) => sessionRepo.getSession(sessionId),
 			getActiveProcessStatus: (sessionId) => {
@@ -653,6 +667,52 @@ async function main(): Promise<void> {
 	});
 	runsRef = runs;
 	workItemRunsRef = runs;
+
+	const heartbeatService = new HeartbeatService({
+		heartbeatConfigs: heartbeatConfigRepo,
+		systemEvents: systemEventsRepo,
+		sessions: sessionRepo,
+		runs,
+		registry,
+		gatewayServer,
+		getProject: (projectId) => registry.getProject(projectId),
+		defaultBackendKind: defaultBackend,
+		enabled: cfg.heartbeatEnabled,
+		defaultEvery: cfg.heartbeatDefaultEvery,
+		defaultAckMaxChars: cfg.heartbeatAckMaxChars,
+		busyRetryDelayMs: cfg.heartbeatBusyRetryDelayMs,
+		wakeNowBusyMaxWaitMs: cfg.heartbeatWakeNowBusyMaxWaitMs,
+		runTimeoutMs: cfg.cronJobTimeoutMs,
+	});
+	heartbeatService.start();
+
+	const cronScheduler = new CronSchedulerService({
+		cronJobs: cronJobsRepo,
+		systemEvents: systemEventsRepo,
+		sessions: sessionRepo,
+		runs,
+		heartbeat: heartbeatService,
+		registry,
+		gatewayServer,
+		getProject: (projectId) => registry.getProject(projectId),
+		defaultBackendKind: defaultBackend,
+		interruptInFlight: (projectId, opts) => sessionBackend.interruptInFlight(projectId, opts),
+		pollIntervalMs: cfg.cronPollIntervalMs,
+		dueLimit: cfg.cronDueLimit,
+		jobTimeoutMs: cfg.cronJobTimeoutMs,
+		stuckRunMs: cfg.cronStuckRunMs,
+		maxScheduleErrors: cfg.cronMaxScheduleErrors,
+		errorBackoffBaseMs: cfg.cronErrorBackoffBaseMs,
+		errorBackoffMaxMs: cfg.cronErrorBackoffMaxMs,
+		sessionRetentionMs: cfg.cronSessionRetentionMs,
+		reaperMinIntervalMs: cfg.cronReaperMinIntervalMs,
+		webhookHostAllowlist: cfg.webhookHostAllowlist,
+		webhookAllowPrivateIp: cfg.webhookAllowPrivateIp,
+		defaultWebhookToken: cfg.cronWebhookToken,
+	});
+	if (cfg.cronEnabled) {
+		cronScheduler.start();
+	}
 
 	// Ralph coordinator (Hannibal)
 	if (runHistory) {
@@ -1052,6 +1112,11 @@ async function main(): Promise<void> {
 			workItemCoordinator,
 			workItemLockManager,
 			workItemEventHub,
+			cronJobsRepo,
+			systemEventsRepo,
+			heartbeatConfigRepo,
+			cronScheduler,
+			heartbeatService,
 			// Agentchat dependencies
 			agentchatBridge,
 			agentchatRepo,
@@ -1166,6 +1231,14 @@ async function main(): Promise<void> {
 		// Stop the agentchat delivery loop
 		deliveryLoop.stop();
 		log.info('cp.shutdown.delivery-loop-stopped', { message: 'Agentchat delivery loop stopped' });
+
+		// Stop cron scheduler loop
+		cronScheduler.stop();
+		log.info('cp.shutdown.cron-stopped', { message: 'Cron scheduler stopped' });
+
+		// Stop heartbeat service loop
+		heartbeatService.stop();
+		log.info('cp.shutdown.heartbeat-stopped', { message: 'Heartbeat service stopped' });
 
 		// Give active operations time to complete (max 10 seconds)
 		const shutdownTimeout = setTimeout(() => {

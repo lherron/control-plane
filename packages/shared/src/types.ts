@@ -583,6 +583,9 @@ export type SessionSource =
 	| {
 			kind: 'batch';
 			interactive?: false;
+			batchKind?: 'system' | 'cron_run';
+			cronJobId?: string;
+			runAtMs?: number;
 	  };
 
 /** Gateway-specific metadata for a session */
@@ -743,6 +746,104 @@ export interface RunDetail {
 		message: string;
 	};
 }
+
+// ============================================================================
+// Cron + Heartbeat Types
+// ============================================================================
+
+export type CronWakeMode = 'now' | 'next-heartbeat';
+export type CronSessionTarget = 'main' | 'isolated';
+
+export type CronSchedule =
+	| { kind: 'every'; every: string; anchorMs?: number }
+	| { kind: 'cron'; expr: string; timezone?: string; staggerMs?: number }
+	| { kind: 'at'; at: string };
+
+export type CronPayload =
+	| { kind: 'systemEvent'; text: string }
+	| {
+			kind: 'agentTurn';
+			message: string;
+			model?: string;
+			harness?: string;
+			timeoutSeconds?: number;
+	  };
+
+export type DeliveryTarget =
+	| { kind: 'none' }
+	| { kind: 'last' }
+	| { kind: 'binding'; bindingId: string }
+	| { kind: 'conversation'; gatewayId: GatewayId; conversation: ConversationRef };
+
+export type CronDelivery =
+	| { mode: 'none' }
+	| { mode: 'announce'; target: DeliveryTarget; bestEffort?: boolean }
+	| { mode: 'webhook'; to: string; token?: string; bestEffort?: boolean };
+
+export type CronJobState = {
+	nextRunAtMs?: number;
+	runningAtMs?: number;
+	lastRunAtMs?: number;
+	lastDurationMs?: number;
+	lastStatus?: 'ok' | 'error' | 'skipped';
+	lastError?: string;
+	lastSummary?: string;
+	scheduleErrorCount?: number;
+	scheduleError?: string;
+	consecutiveErrors?: number;
+	lastRunSessionId?: SessionId;
+	lastRunId?: RunId;
+};
+
+export type CronJob = {
+	jobId: string;
+	projectId: ProjectId;
+	name: string;
+	enabled: boolean;
+	createdAt: number;
+	updatedAt: number;
+	sessionTarget: CronSessionTarget;
+	sessionId?: SessionId;
+	wakeMode: CronWakeMode;
+	deleteAfterRun?: boolean;
+	schedule: CronSchedule;
+	payload: CronPayload;
+	delivery?: CronDelivery;
+	state: CronJobState;
+};
+
+export type SystemEventKind = 'cron' | 'exec' | 'manual' | 'heartbeat-noise';
+
+export type SystemEvent = {
+	id: string;
+	projectId: ProjectId;
+	sessionId: SessionId;
+	kind: SystemEventKind;
+	contextKey?: string;
+	text: string;
+	createdAt: number;
+	claimedBy?: string;
+	claimedAt?: number;
+};
+
+export type HeartbeatActiveHours = {
+	timezone: string;
+	start: string;
+	end: string;
+};
+
+export type HeartbeatConfig = {
+	projectId: ProjectId;
+	enabled: boolean;
+	sessionId?: SessionId;
+	every?: string;
+	prompt?: string;
+	ackMaxChars?: number;
+	activeHours?: HeartbeatActiveHours;
+	target?: DeliveryTarget;
+	model?: string;
+	harness?: string;
+};
 
 export interface WorkItemSourceRef {
 	dbPath: string;

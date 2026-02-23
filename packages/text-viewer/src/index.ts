@@ -253,6 +253,7 @@ function startViewerForProject(
 	let backoff = INITIAL_BACKOFF_MS;
 	let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 	let lastSeq = 0;
+	const internalRunIds = new Set<string>();
 	let promptSent = false;
 	let sseAbort: AbortController | null = null;
 
@@ -418,6 +419,13 @@ function startViewerForProject(
 			if (payload.seq > lastSeq) {
 				lastSeq = payload.seq;
 			}
+			if (payload.runId && payload.run?.visibility === 'internal') {
+				internalRunIds.add(payload.runId);
+				return;
+			}
+			if (payload.runId && internalRunIds.has(payload.runId)) {
+				return;
+			}
 
 			// Verbose logging
 			if (opts.verbose) {
@@ -526,6 +534,13 @@ function startViewerForProject(
 
 				if (payload.seq > lastSeq) {
 					lastSeq = payload.seq;
+				}
+				if (payload.runId && payload.run?.visibility === 'internal') {
+					internalRunIds.add(payload.runId);
+					return;
+				}
+				if (payload.runId && internalRunIds.has(payload.runId)) {
+					return;
 				}
 
 				if (opts.verbose) {

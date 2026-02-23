@@ -3,7 +3,9 @@ import { Router } from 'express';
 import { registerAdminAgentchatRoutes } from './admin-router/agentchat.js';
 import { registerAdminAspRoutes } from './admin-router/asp.js';
 import { registerAdminBindingRoutes } from './admin-router/bindings.js';
+import { registerAdminCronRoutes } from './admin-router/cron.js';
 import { registerAdminGatewayRoutes } from './admin-router/gateways.js';
+import { registerAdminHeartbeatRoutes } from './admin-router/heartbeat.js';
 import { registerAdminMediaRoutes } from './admin-router/media.js';
 import { registerAdminProjectRosterRoutes } from './admin-router/project-rosters.js';
 import { registerAdminProjectRoutes } from './admin-router/projects.js';
@@ -15,6 +17,7 @@ import { registerAdminSessionRoutes } from './admin-router/sessions.js';
 import type { AdminRouterDeps } from './admin-router/shared.js';
 import { registerAdminSpecsRoutes } from './admin-router/specs.js';
 import { registerAdminStatusRoutes } from './admin-router/status.js';
+import { registerAdminSystemEventsRoutes } from './admin-router/system-events.js';
 import { registerAdminWorkItemRoutes } from './admin-router/work-items.js';
 import { requireAuth } from './middleware/auth.js';
 
@@ -31,6 +34,9 @@ export function createAdminRouter(deps: AdminRouterDeps): Router {
 	registerAdminRalphRoutes(router, deps);
 	registerAdminBindingRoutes(router, deps);
 	registerAdminAspRoutes(router, deps);
+	registerAdminCronRoutes(router, deps);
+	registerAdminHeartbeatRoutes(router, deps);
+	registerAdminSystemEventsRoutes(router, deps);
 	registerAdminSessionRoutes(router, deps);
 	registerAdminGatewayRoutes(router, deps);
 	registerAdminRunRoutes(router, deps);

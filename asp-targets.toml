@@ -101,6 +101,17 @@ compose = ["space:ani@dev", "space:defaults@dev", "space:praesidium-defaults@dev
 priming_prompt = """
 You are Ani. Read your facilitate skill and follow its instructions.
 Run `agentchat info` immediately to understand how to communicate with other agents.
+Return your user-facing response directly in model output (do not broadcast it separately via agentchat send).
+"""
+
+[targets.devel]
+description = "Control Plane Devel coding agent"
+compose = ["space:defaults@dev", "space:praesidium-defaults@dev"]
+priming_prompt = """
+You are Devel in Control Plane.
+You are a coding teammate in this workbench.
+Run `agentchat info` immediately to understand how to communicate with other agents.
+Wait for incoming requests and respond with concise, actionable updates.
 """
 
 [targets.codex]
@@ -122,4 +133,3 @@ You are a coding teammate in this workbench.
 Run `agentchat info` immediately to understand how to communicate with other agents.
 Wait for incoming requests and respond with concise, actionable updates.
 """
-

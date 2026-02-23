@@ -8,12 +8,20 @@
 import type {
 	Binding,
 	ConversationRef,
+	CronDelivery,
+	CronJob,
+	CronJobState,
+	CronPayload,
+	CronSchedule,
+	CronSessionTarget,
+	CronWakeMode,
 	ExecTargetRef,
 	GatewayId,
 	GhosttySurfaceId,
 	HarnessFrontend,
 	HarnessProcess,
 	HarnessProcessId,
+	HeartbeatConfig,
 	HookCatalogMeta,
 	InteractionMode,
 	IoMode,
@@ -35,6 +43,8 @@ import type {
 	SessionGatewayMeta,
 	SessionId,
 	SessionRecord,
+	SystemEvent,
+	SystemEventKind,
 	TaskState,
 	TmuxPaneRef,
 	ToolCatalogMeta,
@@ -478,6 +488,114 @@ export interface IRunEventsRepository {
 
 	/** Count events for a run */
 	countEvents(runId: RunId): number;
+}
+
+// =============================================================================
+// Cron + Heartbeat Repository Types
+// =============================================================================
+
+export interface CreateCronJobOptions {
+	jobId?: string;
+	projectId: ProjectId;
+	name: string;
+	enabled?: boolean;
+	sessionTarget: CronSessionTarget;
+	sessionId?: SessionId;
+	wakeMode?: CronWakeMode;
+	deleteAfterRun?: boolean;
+	schedule: CronSchedule;
+	payload: CronPayload;
+	delivery?: CronDelivery;
+	state?: CronJobState;
+	createdAt?: number;
+	updatedAt?: number;
+}
+
+export interface UpdateCronJobOptions {
+	name?: string;
+	enabled?: boolean;
+	sessionTarget?: CronSessionTarget;
+	sessionId?: SessionId | null;
+	wakeMode?: CronWakeMode;
+	deleteAfterRun?: boolean;
+	schedule?: CronSchedule;
+	payload?: CronPayload;
+	delivery?: CronDelivery | null;
+	state?: Partial<CronJobState>;
+	updatedAt?: number;
+}
+
+export interface ICronJobsRepository {
+	getJob(jobId: string): CronJob | null;
+	listJobs(options?: {
+		projectId?: ProjectId;
+		enabled?: boolean;
+		sessionTarget?: CronSessionTarget;
+		limit?: number;
+	}): CronJob[];
+	createJob(options: CreateCronJobOptions): CronJob;
+	updateJob(jobId: string, patch: UpdateCronJobOptions): CronJob;
+	deleteJob(jobId: string): boolean;
+	listDueJobs(nowMs: number, options?: { projectId?: ProjectId; limit?: number }): CronJob[];
+	tryAcquireRunLease(jobId: string, runningAtMs?: number): boolean;
+	clearRunLease(jobId: string): boolean;
+}
+
+export interface EnqueueSystemEventOptions {
+	id?: string;
+	projectId: ProjectId;
+	sessionId: SessionId;
+	kind: SystemEventKind;
+	contextKey?: string;
+	text: string;
+	createdAt?: number;
+}
+
+export interface EnqueueSystemEventResult {
+	inserted: boolean;
+	replaced: boolean;
+	deduped: boolean;
+	event?: SystemEvent;
+}
+
+export interface ISystemEventsRepository {
+	enqueueEvent(options: EnqueueSystemEventOptions, queueLimit?: number): EnqueueSystemEventResult;
+	listEvents(options: {
+		projectId: ProjectId;
+		sessionId: SessionId;
+		includeClaimed?: boolean;
+		limit?: number;
+	}): SystemEvent[];
+	claimEvents(options: {
+		projectId: ProjectId;
+		sessionId: SessionId;
+		claimId: string;
+		limit?: number;
+	}): SystemEvent[];
+	drainClaim(claimId: string): number;
+	releaseClaim(claimId: string): number;
+	clearSession(projectId: ProjectId, sessionId: SessionId): number;
+	countPending(projectId: ProjectId, sessionId: SessionId): number;
+}
+
+export interface IHeartbeatConfigRepository {
+	getConfig(projectId: ProjectId): HeartbeatConfig | null;
+	listConfigs(options?: { enabled?: boolean; limit?: number }): HeartbeatConfig[];
+	upsertConfig(
+		projectId: ProjectId,
+		patch: {
+			enabled?: boolean;
+			sessionId?: SessionId | null;
+			every?: string | null;
+			prompt?: string | null;
+			ackMaxChars?: number | null;
+			activeHours?: HeartbeatConfig['activeHours'] | null;
+			target?: HeartbeatConfig['target'] | null;
+			model?: string | null;
+			harness?: string | null;
+		},
+	): HeartbeatConfig;
+	deleteConfig(projectId: ProjectId): boolean;
 }
 
 // =============================================================================
