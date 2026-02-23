@@ -12,6 +12,7 @@ import type {
 	RunId,
 	RunSummary,
 	SessionBackend,
+	SessionEventRunMeta,
 	SessionId,
 	SessionRecord,
 } from '@lherron/shared';
@@ -38,6 +39,10 @@ const log = createLogger({ component: 'control-plane' });
 const MAX_TOOL_INPUT_BYTES = Number.parseInt(process.env.CP_TOOL_INPUT_MAX_BYTES || '16384', 10);
 const MAX_TOOL_OUTPUT_BYTES = Number.parseInt(process.env.CP_TOOL_OUTPUT_MAX_BYTES || '65536', 10);
 const MAX_RESPONSE_BYTES = Number.parseInt(process.env.CP_RUN_RESPONSE_MAX_BYTES || '131072', 10);
+const INTERNAL_RUN_KINDS = new Set(['heartbeat', 'cron.isolated', 'cron.maintenance']);
+
+const DEFAULT_WAIT_TIMEOUT_MS = 30_000;
+const DEFAULT_WAIT_POLL_INTERVAL_MS = 100;
 
 function stringifyToolValue(value: unknown): string | undefined {
 	if (value === undefined || value === null) return undefined;
@@ -194,6 +199,57 @@ export class RunManager {
 
 	getRunDetail(runId: RunId): RunDetail | undefined {
 		return this.store.getRunDetail(runId);
+	}
+
+	getRunMeta(runId: RunId): SessionEventRunMeta | undefined {
+		const inMemory = this.store.getRun(runId);
+		if (inMemory) {
+			return this.buildRunMeta({
+				kind: inMemory.kind ?? inMemory.input.metadata?.kind,
+				visibility: inMemory.input.metadata?.visibility,
+			});
+		}
+
+		const fromHistory = this.deps.runHistory?.getRunDetail(runId);
+		if (!fromHistory) return undefined;
+		return this.buildRunMeta({ kind: fromHistory.kind });
+	}
+
+	getQueueDepthForSession(projectId: ProjectId, sessionId?: SessionId): number {
+		const key = sessionKey(projectId, sessionId);
+		return this.store.getQueue(key)?.length ?? 0;
+	}
+
+	async waitForCompletion(
+		runId: RunId,
+		options?: { timeoutMs?: number; pollIntervalMs?: number },
+	): Promise<{
+		status: 'completed' | 'failed' | 'cancelled' | 'timeout' | 'not_found';
+		run?: Run;
+	}> {
+		const timeoutMs = Math.max(1, options?.timeoutMs ?? DEFAULT_WAIT_TIMEOUT_MS);
+		const pollIntervalMs = Math.max(10, options?.pollIntervalMs ?? DEFAULT_WAIT_POLL_INTERVAL_MS);
+		const deadlineMs = Date.now() + timeoutMs;
+
+		while (Date.now() <= deadlineMs) {
+			const run = this.store.getRun(runId);
+			if (!run) {
+				return { status: 'not_found' };
+			}
+			if (run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled') {
+				return {
+					status: run.status,
+					run,
+				};
+			}
+			await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+		}
+
+		const run = this.store.getRun(runId);
+		return {
+			status: 'timeout',
+			...(run ? { run } : {}),
+		};
 	}
 
 	/**
@@ -403,14 +459,16 @@ export class RunManager {
 	 * Includes queued, active, and recently completed runs across all sessions.
 	 * Applies MAX_SESSIONS_IN_SNAPSHOT cap to limit total sessions included.
 	 */
-	getRunSummaries(projectId: ProjectId): RunSummary[] {
+	getRunSummaries(projectId: ProjectId, options?: { includeInternal?: boolean }): RunSummary[] {
 		const summaries: RunSummary[] = [];
 		const sessionsIncluded = new Set<string>();
+		const includeInternal = options?.includeInternal ?? false;
 
 		// Add queued runs from all sessions for this space
 		for (const [, queue] of this.store.queueEntries()) {
 			for (const run of queue) {
 				if (run.projectId === projectId) {
+					if (!includeInternal && this.isInternalRun(run)) continue;
 					const sid = getSessionIdFromRun(run) ?? 'default';
 					sessionsIncluded.add(sid);
 					summaries.push({
@@ -428,6 +486,7 @@ export class RunManager {
 		// Add active runs from all sessions for this space
 		for (const run of this.store.activeRuns()) {
 			if (run.projectId === projectId) {
+				if (!includeInternal && this.isInternalRun(run)) continue;
 				const sid = getSessionIdFromRun(run) ?? 'default';
 				sessionsIncluded.add(sid);
 				summaries.push({
@@ -446,6 +505,7 @@ export class RunManager {
 		for (const [, completed] of this.store.completedEntries()) {
 			for (const run of completed) {
 				if (run.projectId === projectId) {
+					if (!includeInternal && this.isInternalRun(run)) continue;
 					const sid = getSessionIdFromRun(run) ?? 'default';
 
 					// Skip if we've hit the session cap (unless this session is already included)
@@ -467,6 +527,32 @@ export class RunManager {
 		}
 
 		return summaries;
+	}
+
+	private buildRunMeta(input: {
+		kind?: string;
+		visibility?: string;
+	}): SessionEventRunMeta | undefined {
+		const kind = input.kind;
+		const visibility =
+			input.visibility === 'internal' || input.visibility === 'user'
+				? input.visibility
+				: kind && INTERNAL_RUN_KINDS.has(kind)
+					? 'internal'
+					: undefined;
+		if (!kind && !visibility) return undefined;
+		return {
+			...(kind ? { kind } : {}),
+			...(visibility ? { visibility } : {}),
+		};
+	}
+
+	private isInternalRun(run: Run): boolean {
+		const meta = this.buildRunMeta({
+			kind: run.kind ?? run.input.metadata?.kind,
+			visibility: run.input.metadata?.visibility,
+		});
+		return meta?.visibility === 'internal';
 	}
 
 	/**

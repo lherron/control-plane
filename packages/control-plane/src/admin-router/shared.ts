@@ -15,6 +15,8 @@ import type { GatewayConnection, GatewayServer } from '../gateway-server.js';
 import type { Ledger } from '../ledger.js';
 import type { IRecordingsRepository } from '../recordings/types.js';
 import type {
+	ICronJobsRepository,
+	IHeartbeatConfigRepository,
 	IMediaRepository,
 	IProjectRepository,
 	IProjectRosterRepository,
@@ -26,6 +28,7 @@ import type {
 	ISessionOutputsRepository,
 	ISessionRepository,
 	ISpecsRepository,
+	ISystemEventsRepository,
 	IWorkItemEventsRepository,
 	IWorkItemLocksRepository,
 	IWorkItemRepository,
@@ -34,6 +37,8 @@ import type {
 import type { IAgentchatRepository } from '../repository-interfaces.js';
 import type { RunManager } from '../run-manager.js';
 import type { RuntimePatchStore } from '../runtime-patch-store.js';
+import type { CronSchedulerService } from '../scheduler/cron-scheduler.js';
+import type { HeartbeatService } from '../scheduler/heartbeat-service.js';
 import type { IModelRegistry } from '../services/model-registry.js';
 import type { SessionBackendRouter } from '../session-backend-router.js';
 import type { WorkItemCoordinator } from '../work-items/coordinator.js';
@@ -71,6 +76,12 @@ export interface AdminRouterDeps {
 	workItemCoordinator?: WorkItemCoordinator;
 	workItemLockManager?: WorkItemLockManager;
 	workItemEventHub?: WorkItemEventHub;
+	// Cron + heartbeat dependencies
+	cronJobsRepo?: ICronJobsRepository;
+	systemEventsRepo?: ISystemEventsRepository;
+	heartbeatConfigRepo?: IHeartbeatConfigRepository;
+	cronScheduler?: CronSchedulerService;
+	heartbeatService?: HeartbeatService;
 	// Agentchat dependencies (optional to avoid breaking existing code)
 	agentchatBridge?: AgentchatBridge;
 	agentchatRepo?: IAgentchatRepository;

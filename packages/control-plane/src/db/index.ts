@@ -38,6 +38,9 @@ export { WorkItemEventsRepositoryDb } from './repositories/index.js';
 export { RunOutputsRepositoryDb } from './repositories/index.js';
 export { RunEventsRepositoryDb } from './repositories/index.js';
 export { HarnessProcessRepositoryDb } from './repositories/index.js';
+export { CronJobsRepositoryDb } from './repositories/index.js';
+export { SystemEventsRepositoryDb } from './repositories/index.js';
+export { HeartbeatConfigRepositoryDb } from './repositories/index.js';
 
 // Ralph (agentic spec loop)
 export {

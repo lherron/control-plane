@@ -621,6 +621,12 @@ export interface ControlPlaneSessionSubscribeAck {
 	snapshot?: SessionEventsSnapshot;
 }
 
+/** Run metadata attached to event envelopes for downstream filtering/rendering. */
+export interface SessionEventRunMeta {
+	kind?: string;
+	visibility?: 'user' | 'internal';
+}
+
 /** CP -> Gateway: Session event delivery */
 export interface ControlPlaneSessionEvent {
 	projectId: ProjectId;
@@ -628,6 +634,7 @@ export interface ControlPlaneSessionEvent {
 	streamId: string;
 	seq: number;
 	event: RexSessionEvent;
+	run?: SessionEventRunMeta;
 }
 
 /** Gateway -> CP: User input for session */

@@ -545,6 +545,11 @@ export const ControlPlaneSessionSubscribeAckSchema = z.object({
 	snapshot: SessionEventsSnapshotSchema.optional(),
 });
 
+export const SessionEventRunMetaSchema = z.object({
+	kind: z.string().optional(),
+	visibility: z.enum(['user', 'internal']).optional(),
+});
+
 /** CP -> Gateway: Session event delivery */
 export const ControlPlaneSessionEventSchema = z.object({
 	projectId: z.string(),
@@ -552,6 +557,7 @@ export const ControlPlaneSessionEventSchema = z.object({
 	streamId: z.string(),
 	seq: z.number(),
 	event: RexSessionEventSchema,
+	run: SessionEventRunMetaSchema.optional(),
 });
 
 /** Gateway -> CP: User input for session */

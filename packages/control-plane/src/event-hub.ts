@@ -25,6 +25,7 @@ import type {
 	RexSessionEvent,
 	RunId,
 	RunSummary,
+	SessionEventRunMeta,
 	SessionEventsSnapshot,
 	SessionId,
 	SessionRecord,
@@ -62,6 +63,7 @@ interface EventCacheEntry {
 type SendToGateway = (gatewayId: GatewayId, env: Envelope) => void;
 type GetRunSummaries = (projectId: ProjectId) => RunSummary[];
 type GetLastCompletedRunId = (projectId: ProjectId) => RunId | undefined;
+type GetRunMeta = (runId: RunId) => SessionEventRunMeta | undefined;
 type GetSession = (sessionId: SessionId) => SessionRecord | undefined;
 type GetActiveProcessStatus = (sessionId: SessionId) => ProcessStatus | undefined;
 type OnRexEvent = (
@@ -87,6 +89,7 @@ export interface EventHubOptions {
 	maxEventsPerSpace?: number;
 	maxEventAgeMs?: number;
 	onPersistEvent?: OnPersistEvent;
+	getRunMeta?: GetRunMeta;
 	/** Callback to get session record by ID (for sessionRuntime in snapshots) */
 	getSession?: GetSession;
 	/** Callback to get active process status (for sessionRuntime in snapshots) */
@@ -101,6 +104,7 @@ export class EventHub {
 	private readonly maxEventsPerSpace: number;
 	private readonly maxEventAgeMs: number;
 	private readonly onPersistEvent?: OnPersistEvent;
+	private readonly getRunMeta?: GetRunMeta;
 	private readonly getSession?: GetSession;
 	private readonly getActiveProcessStatus?: GetActiveProcessStatus;
 
@@ -114,6 +118,7 @@ export class EventHub {
 		this.maxEventsPerSpace = options?.maxEventsPerSpace ?? DEFAULT_MAX_EVENTS_PER_SPACE;
 		this.maxEventAgeMs = options?.maxEventAgeMs ?? DEFAULT_MAX_EVENT_AGE_MS;
 		this.onPersistEvent = options?.onPersistEvent;
+		this.getRunMeta = options?.getRunMeta;
 		this.getSession = options?.getSession;
 		this.getActiveProcessStatus = options?.getActiveProcessStatus;
 	}
@@ -314,6 +319,7 @@ export class EventHub {
 		runId?: RunId,
 	): void {
 		const seq = this.getNextSeq(projectId, streamId);
+		const runMeta = runId ? this.getRunMeta?.(runId) : undefined;
 
 		// Cache the event (only for main stream to avoid duplication)
 		if (streamId === 'main') {
@@ -330,6 +336,7 @@ export class EventHub {
 			streamId,
 			seq,
 			event,
+			...(runMeta ? { run: runMeta } : {}),
 		};
 
 		// Count subscribers for this stream (including external/SSE)
@@ -598,6 +605,7 @@ export class EventHub {
 
 		const missed = cached.filter((e) => {
 			if (e.seq <= sinceSeq) return false;
+			if (this.isInternalRun(e.runId)) return false;
 			// For attach mode, only include events for the subscribed run
 			if (mode === 'attach' && runId) {
 				if (e.runId !== runId) return false;
@@ -688,6 +696,9 @@ export class EventHub {
 			// No target run found (e.g., no completed runs yet for last_run_completed)
 			return {};
 		}
+		if (this.isInternalRun(targetRunId)) {
+			return {};
+		}
 
 		// Filter cached events for the target run
 		const filtered = cached.filter((e) => e.runId === targetRunId);
@@ -724,6 +735,11 @@ export class EventHub {
 				oldestSeq: replay.length > 0 ? replay[0].seq : undefined,
 			},
 		};
+	}
+
+	private isInternalRun(runId?: RunId): boolean {
+		if (!runId) return false;
+		return this.getRunMeta?.(runId)?.visibility === 'internal';
 	}
 
 	/**

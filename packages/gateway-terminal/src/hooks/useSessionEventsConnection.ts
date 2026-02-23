@@ -481,6 +481,8 @@ export function useSessionEventsConnection(
 	const lastSeqRef = useRef<number>(0);
 	// Track whether this is the initial connection (vs reconnect)
 	const isInitialConnectRef = useRef<boolean>(true);
+	// Defensive suppression for runs marked internal.
+	const internalRunIdsRef = useRef<Set<string>>(new Set());
 
 	useEffect(() => {
 		mountedRef.current = true;
@@ -574,6 +576,9 @@ export function useSessionEventsConnection(
 						if (entry.seq > lastSeqRef.current) {
 							lastSeqRef.current = entry.seq;
 						}
+						if (entry.runId && internalRunIdsRef.current.has(entry.runId)) {
+							continue;
+						}
 						dispatch({
 							type: 'EVENT',
 							event: entry.event,
@@ -593,6 +598,13 @@ export function useSessionEventsConnection(
 				}
 				// Track highest seq for resync on reconnect
 				lastSeqRef.current = payload.seq;
+				if (payload.runId && payload.run?.visibility === 'internal') {
+					internalRunIdsRef.current.add(payload.runId);
+					return;
+				}
+				if (payload.runId && internalRunIdsRef.current.has(payload.runId)) {
+					return;
+				}
 				dispatch({
 					type: 'EVENT',
 					event: payload.event,

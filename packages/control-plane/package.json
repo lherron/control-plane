@@ -32,6 +32,7 @@
 		"@agentchat/shared": "file:../../../agentchat/packages/shared",
 		"@lherron/session-agent-spaces": "*",
 		"@lherron/shared": "*",
+		"cron-parser": "^5.3.1",
 		"diff": "^8.0.2",
 		"express": "^4.21.0",
 		"ws": "^8.18.0",
