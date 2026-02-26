@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { openDatabase } from '@agentchat/database';
+import { openDatabase } from '@lherron/agentchat/database';
 import type { SessionRecord } from '@lherron/shared';
 import { AgentchatDatabaseAdapter } from '../agentchat/agentchat-database-adapter.js';
 import { type CreateInjectFunctionDeps, createInjectFunction } from '../agentchat/inject.js';

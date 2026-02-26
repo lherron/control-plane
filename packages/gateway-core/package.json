@@ -1,7 +1,16 @@
 {
 	"name": "@lherron/gateway-core",
 	"version": "0.2.0",
+	"description": "Core gateway library for Praesidium messaging integrations",
+	"license": "MIT",
+	"author": "Luke Herron",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/lherron/control-plane",
+		"directory": "packages/gateway-core"
+	},
 	"type": "module",
+	"files": ["dist"],
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
 	"exports": {

@@ -4,7 +4,7 @@ import http from 'node:http';
 import os from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveConfigOrThrow as resolveAgentchatConfigOrThrow } from '@agentchat/shared';
+import { resolveConfigOrThrow as resolveAgentchatConfigOrThrow } from '@lherron/agentchat/shared';
 import { AspClientBackend } from '@lherron/session-agent-spaces';
 import type {
 	GatewayAction,
@@ -18,7 +18,7 @@ import { type Logger, createLogger, isSessionRuntimeEvent } from '@lherron/share
 import express from 'express';
 
 const log = createLogger({ component: 'control-plane' });
-import { openDatabase as openAgentchatDatabase } from '@agentchat/database';
+import { openDatabase as openAgentchatDatabase } from '@lherron/agentchat/database';
 import { createAdminRouter } from './admin-router.js';
 import { AgentchatDatabaseAdapter } from './agentchat/agentchat-database-adapter.js';
 import { AgentchatBridge } from './agentchat/bridge.js';

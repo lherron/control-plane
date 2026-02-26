@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { type Database, openDatabase } from '@agentchat/database';
+import { type Database, openDatabase } from '@lherron/agentchat/database';
 import type { WorkItemRosterMember, WorkItemRosterV1 } from '@lherron/shared';
 import { AgentchatDatabaseAdapter } from '../agentchat/agentchat-database-adapter.js';
 import { AgentchatBridge } from '../agentchat/bridge.js';

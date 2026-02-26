@@ -10,6 +10,11 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
+import type {
+	AgentSpacesClient,
+	RunTurnInFlightRequest,
+	RunTurnNonInteractiveRequest,
+} from '@lherron/agent-spaces/runtime';
 import {
 	type AspAgentEvent,
 	AspClientBackend,
@@ -18,11 +23,6 @@ import {
 	mapAspEventToRexEvent,
 } from '@lherron/session-agent-spaces';
 import type { ProjectConfig, RexSessionEvent, RunId, SessionRecord } from '@lherron/shared';
-import type {
-	AgentSpacesClient,
-	RunTurnInFlightRequest,
-	RunTurnNonInteractiveRequest,
-} from 'agent-spaces';
 
 /** Helper to create base event fields required by all AgentEvent types */
 function baseEvent(): {

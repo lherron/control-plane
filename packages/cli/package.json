@@ -1,7 +1,16 @@
 {
 	"name": "@lherron/cli",
 	"version": "1.0.0-alpha.1",
+	"description": "CLI for the Praesidium control plane",
+	"license": "MIT",
+	"author": "Luke Herron",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/lherron/control-plane",
+		"directory": "packages/cli"
+	},
 	"type": "module",
+	"files": ["dist"],
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
 	"bin": {

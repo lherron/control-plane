@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { openDatabase } from '@agentchat/database';
+import { openDatabase } from '@lherron/agentchat/database';
 import { AgentchatDatabaseAdapter } from '../agentchat/agentchat-database-adapter.js';
 import { DeliveryLoop, type InjectAttemptResult } from '../agentchat/delivery-loop.js';
 import type { DeliveryRow, DeliveryWithMessage, MessageRow } from '../agentchat/types.js';

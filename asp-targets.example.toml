@@ -1,0 +1,12 @@
+schema = 1
+
+# Each target defines an agent persona with composed Agent Spaces.
+# Targets are referenced by roster members when starting sessions.
+
+[targets.example-agent]
+description = "Example agent target"
+compose = ["space:defaults@dev"]
+
+[targets.coding-agent]
+description = "Coding assistant with project defaults"
+compose = ["space:coding@dev", "space:defaults@dev"]

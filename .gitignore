@@ -55,6 +55,7 @@ packages/admin-ui/playwright-report/
 
 # Generated archives
 *.zip
+*.tgz
 
 # Backup files
 *.bak.*
@@ -65,4 +66,39 @@ packages/admin-ui/playwright-report/
 # Agent chat & animata
 .agentchat/
 .animata/
+
+# Internal cleanup plan
+PUBLIC_CLEANUP.md
+
+# Generated lockfile with local filesystem paths
+asp-lock.json
+
+# Internal spec/status documents
+STATUS.md
+CRON_STATUS.md
+CRON_SPEC.md
+CRON_SPEC_REMAINING.md
+RUN_SPEC.md
+SESSION.md
+TWO.md
+IMPLEMENTATION_PLAN.md
+
+# Agent configuration files (internal infrastructure details)
+AGENTS.md
+CLAUDE.md
+
+# Internal operational playbooks
+runbooks/
+
+# Agent personas (internal)
+asp-targets.toml
+
+# Ralph configuration (internal)
+ralph/
+
+# Internal project intelligence
+.pi/
+
+# Patches (local overrides)
+patches/
 

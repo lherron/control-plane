@@ -3,68 +3,49 @@ name: Publish Packages
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
-    inputs:
-      package:
-        description: 'Package to publish'
-        required: true
-        type: choice
-        options:
-          - all
-          - shared
-          - hooks
 
 permissions:
   id-token: write
   contents: read
 
 jobs:
-  publish-shared:
+  build:
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' || github.event.inputs.package == 'all' || github.event.inputs.package == 'shared'
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
-
-      - name: Update npm
-        run: npm install -g npm@latest
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build
-        run: npm run build
-
-      - name: Publish @lherron/rex-shared
-        run: npm publish --access public
-        working-directory: packages/shared
-
-  publish-hooks:
-    runs-on: ubuntu-latest
-    needs: publish-shared
-    if: github.event_name == 'push' || github.event.inputs.package == 'all' || github.event.inputs.package == 'hooks'
-    steps:
-      - uses: actions/checkout@v4
+          bun-version: latest
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          registry-url: 'https://registry.npmjs.org'
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
 
-      - name: Update npm
-        run: npm install -g npm@latest
+      - run: bun install
+      - run: bun run build
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Publish packages (in dependency order)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          # Layer 0: no internal deps
+          cd packages/shared && npm publish --access public && cd ../..
 
-      - name: Build
-        run: npm run build
+          # Layer 1: depends on shared
+          cd packages/session-agent-spaces && npm publish --access public && cd ../..
+          cd packages/gateway-core && npm publish --access public && cd ../..
+          cd packages/hooks-runtime && npm publish --access public && cd ../..
 
-      - name: Publish @lherron/rex-hooks
-        run: npm publish --access public
-        working-directory: packages/hooks
+          # Layer 2: depends on layer 1
+          cd packages/control-plane && npm publish --access public && cd ../..
+          cd packages/gateway-discord && npm publish --access public && cd ../..
+          cd packages/gateway-terminal && npm publish --access public && cd ../..
+          cd packages/text-viewer && npm publish --access public && cd ../..
+          cd packages/hooks-bin && npm publish --access public && cd ../..
+
+          # Layer 3: depends on control-plane
+          cd packages/cli && npm publish --access public && cd ../..

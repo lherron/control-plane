@@ -110,7 +110,7 @@ Session and agent logs share the same JSONL format with minor differences:
   "sessionId": "parent-session-uuid",
   "message": { "role": "...", "content": [...] },
   "timestamp": "2025-12-31T18:08:52.692Z",
-  "cwd": "/Users/lherron/projects/rex",
+  "cwd": "/path/to/project",
   "gitBranch": "main",
   "version": "2.0.76",
   "userType": "external",
@@ -357,7 +357,7 @@ claude --resume $NEW_UUID
 set -e
 
 AGENT_ID="${1:?Usage: $0 <agent-id>}"
-PROJECT_DIR="$HOME/.claude/projects/-Users-lherron-projects-rex"
+PROJECT_DIR="$HOME/.claude/projects/-path-to-project"
 AGENT_LOG="${PROJECT_DIR}/agent-${AGENT_ID}.jsonl"
 
 if [[ ! -f "$AGENT_LOG" ]]; then

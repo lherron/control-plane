@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { validateTarget } from '@lherron/agent-spaces/core';
 import type { ProjectId, RunId } from '@lherron/shared';
 import type { Response, Router } from 'express';
-import { validateTarget } from 'spaces-config';
 import { z } from 'zod';
 import { getDefaultRalphConfig } from '../ralph/defaults.js';
 import { RalphConfigSchema, RalphRunStateSchema } from '../ralph/schemas.js';

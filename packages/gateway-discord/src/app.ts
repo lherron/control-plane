@@ -605,7 +605,7 @@ export async function startGateway(): Promise<void> {
 			});
 			return;
 		}
-		const VIRTU_BOT_ID = '1165644636807778414';
+		const VIRTU_BOT_ID = process.env.DISCORD_VIRTU_BOT_ID ?? '';
 		if (message.author.bot) {
 			if (message.author.id === VIRTU_BOT_ID) {
 				// Allow virtu test bot through

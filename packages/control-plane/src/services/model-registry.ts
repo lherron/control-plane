@@ -1,4 +1,4 @@
-import { harnessRegistry } from 'spaces-execution';
+import { harnessRegistry } from '@lherron/agent-spaces/engine';
 
 export interface ModelInfo {
 	id: string;

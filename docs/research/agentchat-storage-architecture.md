@@ -2,7 +2,7 @@
 
 **Date:** 2026-01-20
 **Purpose:** Document the data storage architecture of the agentchat project for potential integration with control-plane
-**Project Location:** `/Users/lherron/praesidium/agentchat`
+**Project Location:** `<agentchat-repo-root>`
 
 ---
 
@@ -1262,14 +1262,14 @@ For control-plane, I recommend:
 ## 11. References
 
 ### 11.1 Source Files
-- **Schema**: `/Users/lherron/praesidium/agentchat/packages/database/src/schema.ts`
-- **Connection**: `/Users/lherron/praesidium/agentchat/packages/database/src/connection.ts`
-- **Agents**: `/Users/lherron/praesidium/agentchat/packages/database/src/agents.ts`
-- **Messages**: `/Users/lherron/praesidium/agentchat/packages/database/src/messages.ts`
-- **Claims**: `/Users/lherron/praesidium/agentchat/packages/database/src/claims.ts`
-- **Migrations**: `/Users/lherron/praesidium/agentchat/packages/database/src/migrations.ts`
-- **Concurrent Tests**: `/Users/lherron/praesidium/agentchat/packages/database/src/__tests__/concurrent.test.ts`
-- **Implementation Plan**: `/Users/lherron/praesidium/agentchat/IMPLEMENTATION_PLAN.md`
+- **Schema**: `packages/packages/database/src/schema.ts`
+- **Connection**: `packages/packages/database/src/connection.ts`
+- **Agents**: `packages/packages/database/src/agents.ts`
+- **Messages**: `packages/packages/database/src/messages.ts`
+- **Claims**: `packages/packages/database/src/claims.ts`
+- **Migrations**: `packages/packages/database/src/migrations.ts`
+- **Concurrent Tests**: `packages/packages/database/src/__tests__/concurrent.test.ts`
+- **Implementation Plan**: `packages/IMPLEMENTATION_PLAN.md`
 
 ### 11.2 Key Concepts
 - **WAL Mode**: [SQLite WAL Documentation](https://www.sqlite.org/wal.html)

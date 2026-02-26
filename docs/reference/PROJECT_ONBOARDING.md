@@ -5,14 +5,14 @@ Steps to add a new project to the Rex control plane with wrkq task tracking.
 ## Prerequisites
 
 - Control plane running (`just up` or `CP_TOKEN=dev CP_PORT=18420 bun run start:cp`)
-- Project directory exists (e.g., `/Users/lherron/projects/<project-name>`)
+- Project directory exists (e.g., `/path/to/projects/<project-name>`)
 
 ## Steps
 
 ### 1. Add Project to Control Plane
 
 ```bash
-just add-project /Users/lherron/projects/<project-name> <project-id>
+just add-project /path/to/projects/<project-name> <project-id>
 ```
 
 ### 2. Configure Canonical wrkq Database
@@ -25,7 +25,7 @@ curl -s -X PATCH "http://localhost:18420/admin/projects/<project-id>" \
   -H "Content-Type: application/json" \
   -d '{
     "wrkqEnabled": true,
-    "wrkqDbPath": "/Users/lherron/praesidium/var/db/wrkq.db",
+    "wrkqDbPath": "$PRAESIDIUM_ROOT/var/db/wrkq.db",
     "wrkqDisplayName": "<project-id>"
   }' | jq .
 ```
@@ -35,8 +35,8 @@ curl -s -X PATCH "http://localhost:18420/admin/projects/<project-id>" \
 Create or update `.env.local` in the project directory (and ensure these vars are exported in your shell before running `wrkq` commands):
 
 ```bash
-cat > /Users/lherron/projects/<project-name>/.env.local << 'EOF'
-WRKQ_DB_PATH=/Users/lherron/praesidium/var/db/wrkq.db
+cat > /path/to/projects/<project-name>/.env.local << 'EOF'
+WRKQ_DB_PATH=$PRAESIDIUM_ROOT/var/db/wrkq.db
 WRKQ_PROJECT_ROOT=<project-id>
 WRKQ_ACTOR=claude-code-agent
 EOF
@@ -54,7 +54,7 @@ WRKQ_PROJECT_ROOT=<project-id> wrkq mkdir inbox backlog active roadmap
 ### 5. Verify Setup
 
 ```bash
-cd /Users/lherron/projects/<project-name>
+cd /path/to/projects/<project-name>
 source .env.local
 wrkq tree
 ```

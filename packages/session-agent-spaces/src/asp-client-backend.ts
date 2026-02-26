@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { readTargetsToml } from '@lherron/agent-spaces/core';
 import type {
 	AttachmentRef,
 	ContentBlock,
@@ -15,7 +16,6 @@ import type {
 	WorkItemRoleName,
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import { readTargetsToml } from 'spaces-config';
 
 const log = createLogger({ component: 'control-plane' });
 /**
@@ -41,8 +41,8 @@ import type {
 	RunTurnNonInteractiveRequest,
 	RunTurnNonInteractiveResponse,
 	SpaceSpec,
-} from 'agent-spaces';
-import { createAgentSpacesClient } from 'agent-spaces';
+} from '@lherron/agent-spaces/runtime';
+import { createAgentSpacesClient } from '@lherron/agent-spaces/runtime';
 
 /**
  * Check if a value looks like a content block (has type property with known value).

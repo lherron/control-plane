@@ -6,7 +6,7 @@
 set -euo pipefail
 
 # Default channel: #rex
-CP_CHANNEL_ID="${CP_CHANNEL_ID:-1450244145217015961}"
+CP_CHANNEL_ID="${CP_CHANNEL_ID:?Error: CP_CHANNEL_ID must be set}"
 
 # Get virtu bot token from Consul
 VIRTU_TOKEN=$(consul kv get cfg/dev/_global/discord/virtu_bot_token 2>/dev/null) || {

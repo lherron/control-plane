@@ -8,6 +8,11 @@
 import { execFile } from 'node:child_process';
 import { isAbsolute, join } from 'node:path';
 import { promisify } from 'node:util';
+import {
+	type HarnessContinuationRef as AspContinuationRef,
+	type ProviderDomain as AspProviderDomain,
+	createAgentSpacesClient,
+} from '@lherron/agent-spaces/runtime';
 import { buildSpaceSpec } from '@lherron/session-agent-spaces';
 import type {
 	ExecTargetRef,
@@ -18,11 +23,6 @@ import type {
 	TmuxPaneRef,
 } from '@lherron/shared';
 import { createLogger } from '@lherron/shared';
-import {
-	type HarnessContinuationRef as AspContinuationRef,
-	type ProviderDomain as AspProviderDomain,
-	createAgentSpacesClient,
-} from 'agent-spaces';
 import express from 'express';
 import { z } from 'zod';
 import type { HarnessProcessManager } from './harness-process-manager.js';

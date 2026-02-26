@@ -35,7 +35,7 @@ curl -s 'http://127.0.0.1:18420/admin/projects' -H 'x-cp-token: dev' | jq '.proj
 If `control-plane` is missing:
 
 ```bash
-just add-project /Users/lherron/praesidium/control-plane control-plane
+just add-project /path/to/control-plane control-plane
 ```
 
 4. Optional: run a webhook receiver for delivery verification:

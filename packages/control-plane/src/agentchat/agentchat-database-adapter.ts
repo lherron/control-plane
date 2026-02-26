@@ -33,7 +33,7 @@ import {
 	markInboxConsumed as markInboxConsumedDb,
 	registerAgent,
 	resetFailedDeliveries as resetFailedDeliveriesDb,
-} from '@agentchat/database';
+} from '@lherron/agentchat/database';
 import type { IAgentchatRepository, UpsertAgentOptions } from '../repository-interfaces.js';
 import type {
 	CreateClaimParams,

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
+import { validateTarget } from '@lherron/agent-spaces/core';
 import type { WorkItemRosterMember } from '@lherron/shared';
 import type { Router } from 'express';
-import { validateTarget } from 'spaces-config';
 import { z } from 'zod';
 import {
 	ProjectRosterRoleConflictError,

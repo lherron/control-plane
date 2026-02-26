@@ -1,6 +1,13 @@
 {
 	"name": "rex-control-plane",
 	"private": true,
+	"description": "Praesidium control plane — multi-agent orchestration platform",
+	"license": "MIT",
+	"author": "Luke Herron",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/lherron/control-plane"
+	},
 	"type": "module",
 	"workspaces": ["packages/*"],
 	"packageManager": "bun@1.2.22",
@@ -8,7 +15,6 @@
 		"node": ">=22.0.0"
 	},
 	"scripts": {
-		"preinstall": "cd ../agent-spaces && bun run build",
 		"build": "tsc --build",
 		"dev": "concurrently -n tsc,cp -c blue,green \"tsc --build --watch\" \"bun run start:cp\"",
 		"lint": "biome check . && node scripts/check-file-size.mjs",
@@ -31,27 +37,13 @@
 	},
 	"dependencies": {
 		"@crosscopy/clipboard": "^0.2.8",
-		"agent-spaces": "file:../agent-spaces/packages/agent-spaces",
+		"@iarna/toml": "^2.2.5",
+		"@lherron/agent-spaces": "^0.3.6",
 		"ajv": "^8.17.1",
-		"discord.js": "^14.16.0",
-		"spaces-config": "file:../agent-spaces/packages/config",
-		"spaces-execution": "file:../agent-spaces/packages/execution",
-		"spaces-runtime": "file:../agent-spaces/packages/runtime",
-		"spaces-harness-claude": "file:../agent-spaces/packages/harness-claude",
-		"spaces-harness-codex": "file:../agent-spaces/packages/harness-codex",
-		"spaces-harness-pi": "file:../agent-spaces/packages/harness-pi",
-		"spaces-harness-pi-sdk": "file:../agent-spaces/packages/harness-pi-sdk"
+		"ajv-formats": "^3.0.1",
+		"discord.js": "^14.16.0"
 	},
 	"overrides": {
-		"agent-spaces": "file:../agent-spaces/packages/agent-spaces",
-		"@agentchat/database": "file:../agentchat/packages/database",
-		"@agentchat/shared": "file:../agentchat/packages/shared",
-		"spaces-config": "file:../agent-spaces/packages/config",
-		"spaces-execution": "file:../agent-spaces/packages/execution",
-		"spaces-runtime": "file:../agent-spaces/packages/runtime",
-		"spaces-harness-claude": "file:../agent-spaces/packages/harness-claude",
-		"spaces-harness-codex": "file:../agent-spaces/packages/harness-codex",
-		"spaces-harness-pi": "file:../agent-spaces/packages/harness-pi",
-		"spaces-harness-pi-sdk": "file:../agent-spaces/packages/harness-pi-sdk"
+		"@lherron/agentchat": "^0.1.1"
 	}
 }

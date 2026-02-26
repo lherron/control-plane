@@ -15,7 +15,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const WS_URL = process.env.CP_WS_URL || 'ws://127.0.0.1:18420/ws';
 const TOKEN = process.env.CP_TOKEN || 'dev';
 const GATEWAY_ID = process.argv[2] || 'discord-795e8a21';
-const CHANNEL_ID = process.argv[3] || '1450887352795795526';
+const CHANNEL_ID = process.argv[3] || process.env.CP_CHANNEL_ID || '';
 
 // Load test transcript
 const transcriptPath = join(__dirname, 'fixtures', 'transcript-with-code.jsonl');

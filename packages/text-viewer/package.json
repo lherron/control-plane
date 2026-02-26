@@ -1,7 +1,16 @@
 {
 	"name": "@lherron/text-viewer",
 	"version": "0.1.0",
+	"description": "Text viewer component for the Praesidium control plane",
+	"license": "MIT",
+	"author": "Luke Herron",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/lherron/control-plane",
+		"directory": "packages/text-viewer"
+	},
 	"type": "module",
+	"files": ["dist"],
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
 	"bin": {

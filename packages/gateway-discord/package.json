@@ -1,7 +1,16 @@
 {
 	"name": "@lherron/gateway-discord",
 	"version": "0.2.0",
+	"description": "Discord gateway for the Praesidium control plane",
+	"license": "MIT",
+	"author": "Luke Herron",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/lherron/control-plane",
+		"directory": "packages/gateway-discord"
+	},
 	"type": "module",
+	"files": ["dist"],
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
 	"bin": {

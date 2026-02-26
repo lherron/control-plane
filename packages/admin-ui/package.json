@@ -2,6 +2,14 @@
 	"name": "@rex/admin-ui",
 	"private": true,
 	"version": "0.1.0",
+	"description": "Admin UI for the Praesidium control plane",
+	"license": "MIT",
+	"author": "Luke Herron",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/lherron/control-plane",
+		"directory": "packages/admin-ui"
+	},
 	"type": "module",
 	"overrides": {
 		"react": "$react",

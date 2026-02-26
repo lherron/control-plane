@@ -2,7 +2,7 @@
 	"spaces": {
 		"e2e-test-space": {
 			"spaceId": "e2e-test-space",
-			"rootDir": "/Users/lherron/projects/rex-rearch/tests/fixtures/e2e-space",
+			"rootDir": "/tmp/e2e-space",
 			"createdAt": 1765998105111
 		}
 	}

@@ -20,7 +20,7 @@ export type {
 	DeliveryStatus,
 	ClaimScope,
 	DeliveryWithMessage,
-} from '@agentchat/database';
+} from '@lherron/agentchat/database';
 
 // =============================================================================
 // CP-Specific Agent Types
@@ -198,7 +198,7 @@ export interface ReleaseOpts {
  * Result of a broadcast or DM operation.
  */
 export interface SendResult {
-	message: import('@agentchat/database').MessageRow;
+	message: import('@lherron/agentchat/database').MessageRow;
 	deliveryCount: number;
 }
 
@@ -207,7 +207,7 @@ export interface SendResult {
  */
 export interface ClaimResult {
 	success: boolean;
-	claim?: import('@agentchat/database').ClaimRow;
+	claim?: import('@lherron/agentchat/database').ClaimRow;
 	error?: string;
 	existingHolder?: string;
 }

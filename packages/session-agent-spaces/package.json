@@ -1,7 +1,16 @@
 {
 	"name": "@lherron/session-agent-spaces",
 	"version": "0.2.0",
+	"description": "Agent Spaces session backend for the Praesidium control plane",
+	"license": "MIT",
+	"author": "Luke Herron",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/lherron/control-plane",
+		"directory": "packages/session-agent-spaces"
+	},
 	"type": "module",
+	"files": ["dist"],
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
 	"exports": {
@@ -15,8 +24,7 @@
 		"dev": "tsc --build --watch"
 	},
 	"dependencies": {
-		"@lherron/shared": "*",
-		"agent-spaces": "*",
-		"spaces-config": "*"
+		"@lherron/agent-spaces": "^0.3.6",
+		"@lherron/shared": "*"
 	}
 }
