@@ -245,11 +245,30 @@ async function main(): Promise<void> {
 			}
 
 			if (missingInboxes.length > 0) {
-				log.error('cp.wrkq.missing-inboxes', {
-					message: `Projects missing inbox containers: ${missingInboxes.join(', ')}`,
-					data: { missingProjects: missingInboxes },
-				});
-				process.exit(1);
+				// Auto-delete stale e2e test projects that have no wrkq inbox
+				const staleE2e = missingInboxes.filter((p) => p.startsWith('e2e-'));
+				const remaining = missingInboxes.filter((p) => !p.startsWith('e2e-'));
+
+				if (staleE2e.length > 0) {
+					for (const projectId of staleE2e) {
+						registry.removeProject(projectId);
+					}
+					log.info('cp.wrkq.auto-cleanup', {
+						message: `Auto-removed ${staleE2e.length} stale e2e project(s) missing wrkq inboxes`,
+						data: { removed: staleE2e },
+					});
+				}
+
+				if (remaining.length > 0) {
+					log.error('cp.wrkq.missing-inboxes', {
+						message: `Projects missing inbox containers: ${remaining.join(', ')}`,
+						data: { missingProjects: remaining },
+					});
+					console.error(
+						`\n=== STARTUP FAILED: missing wrkq inbox containers ===\n${remaining.length} project(s) in the CP database have no wrkq inbox container.\n\nProjects missing inboxes:\n${remaining.map((p) => `  - ${p}`).join('\n')}\n\nTo fix, either create the missing inboxes:\n${remaining.map((p) => `  wrkq touch ${p}/inbox`).join('\n')}\n\nOr remove the stale projects from the CP database:\n  sqlite3 "${cfg.stateDir}/control-plane.db" "DELETE FROM projects WHERE project_id IN (${remaining.map((p) => `'${p}'`).join(', ')});"\n`,
+					);
+					process.exit(1);
+				}
 			}
 
 			log.info('cp.wrkq.inbox-check-passed', {
